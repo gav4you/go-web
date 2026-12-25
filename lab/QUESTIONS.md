@@ -89,9 +89,10 @@ The question about 4K and 8K (Q-09) will get its steps when its test page exists
 |---|---|---|
 | Can a page made with Go Web do what ordinary websites do? A first answer to Q-14 | In part. Known test apps nearly all work, and of 78 small things that looked doubtful, 47 do. [The coverage page](COVERAGE.md) has all gaps and their order | [WEB-002](experiments/WEB-002-ordinary-pages) |
 | Q-15: Do the same pages work in Firefox and Safari? | Yes. No scenario differs | [WEB-002](experiments/WEB-002-ordinary-pages) |
-| Q-16: Does a page always say when it can't work? | Yes, within five seconds, in 54 cases and three browsers | [WEB-003](experiments/WEB-003-missing-code) |
+| Q-16: Does a page always say when it can't work? | Yes, within five seconds, in 57 cases and three browsers | [WEB-003](experiments/WEB-003-missing-code) |
 | Q-03: How much ordinary Go does it accept, and is all of that right? | A fifth of Go's own tests, and 6 of 100 functions of popular modules. All of that is right | [WEB-004](experiments/WEB-004-ordinary-go) |
 | Q-13: Can page code use modules that ask for a Go before 1.22? | Yes. Their loops keep the old meaning | [WEB-004](experiments/WEB-004-ordinary-go) |
 | Does page code get every form exactly as the browser would send it? | Yes, 400 of 400 random forms in each browser, except for files | [WEB-005](experiments/WEB-005-random-forms) |
+| Who tells somebody who makes a usual mistake? | For 44 of 82, `goweb build`, the server or the browser's console. 5 more with words that don't help. For 28 nobody, which is gap 14 | [WEB-009](experiments/WEB-009-usual-mistakes) |
 | Q-18: How large can a website get? | 1,000 pages with 12,001 functions make no page larger, and are built in 8 seconds | [WEB-006](experiments/WEB-006-large-websites) |
 | In which order does Go start packages that don't need each other? | In the order of its linker, which isn't the order in Go's specification | [EXP-051](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-051-start-up-order) |

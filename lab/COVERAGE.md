@@ -3,7 +3,7 @@
 The goal is full coverage: whatever Go code somebody writes and whatever a website does, a page made with
 Go Web gets it right, or says clearly that it can't. This page asks where that isn't so. Every answer was
 tried with the real thing on 25 December 2026, with commit
-[71cd616](https://github.com/gav4you/go-web/commit/71cd616) of
+[36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7) of
 [pull request 2](https://github.com/gav4you/go-web/pull/2), or with an earlier version of that day where the
 page says "measured once".
 
@@ -20,7 +20,9 @@ page says "measured once".
 - **Pages:** known test apps nearly all work. Of 78 small things that we suspected, 47 work, 28 fail and 3 are
   refused. The most important ones that fail are the address with the Back button, signing in with a token,
   prices and dates.
-- **When something gets lost on the way,** the visitor hears about it within five seconds, in all 54 cases.
+- **When something gets lost on the way,** the visitor hears about it within five seconds, in all 57 cases.
+- **When somebody makes a mistake** in their page, they hear of it in 44 of 82 usual cases. Nobody tells 28, such as a
+  misspelled event.
 - **People's browsers:** Chrome, Firefox and Safari agree in everything that we could test. It works in
   browsers from 2020 on. About 1 in 100 visitors has an older one, and is told.
 - **Its own tests** notice 796 of 901 small mistakes in the part that calculates, and none of the others can make
@@ -41,8 +43,7 @@ advertising and statistics scripts, too, so only their order means something. Th
 | 6 | **Time and numbers.** There is a clock now. Dates, the visitor's time zone, chance, and numbers with decimals are missing | A price, a date, a dice. `strconv.ParseFloat`, `time.Now` and `fmt.Sprintf` are among the seven functions that popular modules use most and page code can't. 37% ask for the visitor's time zone or way to write a date | Its four scenarios work |
 | 7 | **More about each event:** where, which files, how wide the window is, how far it is scrolled, whether Ctrl was pressed. And a way to say no to what the browser does by itself | 73% ask how wide the window is, 71% where something is, and 58% how far it is scrolled. 58% can ask before somebody leaves | Its 10 scenarios work |
 | 8 | **Interfaces**, with type switches and own error types, then generic code and more of the standard library | They open the most Go code. Of 100 functions in popular modules, page code could use 6 now, 12 with interfaces, and 33 with generic code, `regexp`, `fmt` and all of `strings` and `strconv` | [WEB-004](experiments/WEB-004-ordinary-go) again, with nothing wrong |
-| 12 | **Servers that only trust scripts with a nonce.** A page never works there, because the tags that Go Web writes have none. It says so | 35% have such scripts. It's a small change | The two cases with a nonce in [WEB-003](experiments/WEB-003-missing-code) work, without luck |
-| 2 | **A mistake leads to its line in Go.** Programs that collect a website's errors hear of a mistake now, but with a place in the JavaScript | Its maker can't find it otherwise | They get the file and the line in Go |
+| 14 | **Mistakes that nobody tells.** An event called `clik`, a key called `Esc`, a time limit in seconds, `SetText` for a field, `Form` with the id of a button: the page does nothing, and says nothing to its maker. And page code can't print anything | Whoever starts makes them first, and `goweb build` or the page could know most of them | [WEB-009](experiments/WEB-009-usual-mistakes): nobody tells only what no program can know |
 | 10 | **Drawing and long work:** a canvas, and calculations that don't stop the page | 37% draw on a canvas, 21% use a worker | Both scenarios work |
 | 13 | **Smaller things that pages do:** HTML from the server, news that the server sends by itself, more rows at the end of a list, the clipboard, a picture or another file that isn't text in `//go:embed` | 56% notice when something is scrolled into view, and 11% keep a connection open for news | Their scenarios work |
 
@@ -60,8 +61,9 @@ pull request 2:
 | | Gap | How we know |
 |---|---|---|
 | 1 | **Mistakes in what it already has.** They were wrong, and nobody was told: loops in old modules, embedded files, a text of more than 64 KB that was never saved, a shortcut that took its letter out of every text field, and more | [WEB-002](experiments/WEB-002-ordinary-pages), [WEB-004](experiments/WEB-004-ordinary-go) and its own tests have a case for each of them. Only Turbo's copy is left, now gap 11 |
-| 2 | **Silence.** A page did nothing and said nothing if its code didn't arrive, if it was opened from the disk, or if the browser was too old | [WEB-003](experiments/WEB-003-missing-code): 54 cases in three browsers. Only the line in Go is left |
+| 2 | **Silence.** A page did nothing and said nothing if its code didn't arrive, if it was opened from the disk, or if the browser was too old. And nothing led from a visitor's mistake to its line in Go | [WEB-003](experiments/WEB-003-missing-code): 57 cases in three browsers, and three about what the maker hears |
 | 3 | **A command for any website.** It built only its own demo | WEB-003, WEB-005 and WEB-006 build their websites with it. Whether a stranger can is Q-04 |
+| 12 | **Servers that only trust scripts with a nonce.** A page never worked there, because the tags that Go Web writes had none | [WEB-003](experiments/WEB-003-missing-code): four cases with a nonce |
 | 9 | **Modules that ask for an older Go.** They were refused, because loops had another meaning before Go 1.22 | [WEB-004](experiments/WEB-004-ordinary-go): 267 programs in a module for Go 1.21 give the same results as in Go |
 
 ## The questions, one by one
@@ -77,7 +79,7 @@ pull request 2:
 | How much of the language works? | Half | 50 of 96 features. Missing are interfaces, generic code, `defer`, goroutines, pointers to numbers and texts, and others. [WEB-004](experiments/WEB-004-ordinary-go) |
 | How much of the standard library? | Little | 21 of the 150 most used functions. [WEB-004](experiments/WEB-004-ordinary-go) |
 | Other people's modules? | Hardly | 285 of 6,222 functions of 64 popular modules. [WEB-004](experiments/WEB-004-ordinary-go) |
-| Texts from files, with `//go:embed`? | **Yes** | The same as in Go, also with Windows line ends, a byte order mark, signs of every language and 1 MB. A file that isn't text is refused, but the message doesn't say that it means the file. Measured once |
+| Texts from files, with `//go:embed`? | **Yes** | The same as in Go, also with Windows line ends, a byte order mark, signs of every language and 1 MB. A file that isn't text is refused, and the message says so. Measured once |
 | Large tables and long texts? | **Yes** | Measured once: a table with 30,000 rows in the code builds in 0.2 seconds. With 100,000 letters or items, everything that we tried took time in proportion to the length. JSON with 100,000 items takes 0.6 seconds to write or read, and in Go less than 0.1 |
 
 ### Making and publishing a website
@@ -86,10 +88,11 @@ pull request 2:
 |---|---|---|
 | Can somebody build a website of their own? | **Yes** | `goweb build` made the websites of three experiments here. Whether a stranger can do it with the guide is Q-04 |
 | Does a page stay small in a large website? | **Yes** | The same page is the same file in a website with 10 and with 1,000 pages. All 1,000 are built in 8 seconds. [WEB-006](experiments/WEB-006-large-websites) |
-| Can its maker find a mistake that a visitor had? | Partly | Programs that collect errors hear of it. They get a place in the JavaScript, such as `open.js:1:907`, and not the line in Go |
+| Can its maker find a mistake that a visitor had? | **Yes** | The server hears of it, with the line in Go, if the page names an address for that. So do programs that collect errors. Not when the page's code never comes and the connection stays open. [WEB-003](experiments/WEB-003-missing-code) |
+| Does its maker hear of their own mistakes? | Mostly | Of 82 usual ones, 44 are told, and 5 with words that don't help. Nobody tells 28. [WEB-009](experiments/WEB-009-usual-mistakes) |
 | Is a new release safe for people who have the old page open? | **Yes** | A new release while somebody fills in its form: [WEB-002](experiments/WEB-002-ordinary-pages), and its own checks |
 | Does it work on somebody else's server, such as GitHub Pages? | Unknown | Q-06 |
-| With a server's strict rules (`Content-Security-Policy`)? | Mostly | With the rules that the guide names, also with Trusted Types. Not where only a nonce counts. [WEB-003](experiments/WEB-003-missing-code) |
+| With a server's strict rules (`Content-Security-Policy`)? | **Yes** | With the rules that the guide names, with Trusted Types, and with a nonce. [WEB-003](experiments/WEB-003-missing-code) |
 
 ### What a page does
 
@@ -130,7 +133,7 @@ pull request 2:
 | Question | | What we know |
 |---|---|---|
 | The connection breaks, data is damaged, the storage is full, a new release comes? | **Yes** | Its own checks. No work is lost |
-| The page's code or data doesn't arrive? | **Yes** | The visitor hears about it within five seconds, in all 54 cases, and it works when they try again. [WEB-003](experiments/WEB-003-missing-code) |
+| The page's code or data doesn't arrive? | **Yes** | The visitor hears about it within five seconds, in all 57 cases, and it works when they try again. [WEB-003](experiments/WEB-003-missing-code) |
 | Somebody clicks, types or sends a form before the code is there? | **Yes** | Nothing is lost. [WEB-002](experiments/WEB-002-ordinary-pages) |
 | Page code has a mistake? | **Yes** | The page stops and tells the visitor, and programs that collect errors. [WEB-002](experiments/WEB-002-ordinary-pages) |
 | Somebody leaves and comes back, opens two tabs, uses it for hours? | **Yes** | 100,000 clicks don't lose memory, and a stopwatch is right after its tab was hidden. [WEB-002](experiments/WEB-002-ordinary-pages) |
@@ -141,8 +144,8 @@ pull request 2:
 
 | Question | | What we know |
 |---|---|---|
-| Would they notice a mistake? | Mostly | In the part that calculates, they notice 796 of 901 small mistakes that a program put in, and none of the others can make an answer wrong. [EXP-055](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-055-deliberate-mistakes) again, with [d8710c3](https://github.com/gav4you/go-web/commit/d8710c3). For the part that connects the code with the page, 516 more wait: Q-19 |
-| Do they ask about more than the demo? | **Yes** | WEB-002 to WEB-006 run whenever the platform changes, and fail if anything does less than before |
+| Would they notice a mistake? | Mostly | In the part that calculates, they notice 796 of 901 small mistakes that a program put in, and none of the others can make an answer wrong. [EXP-055](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-055-deliberate-mistakes) again, with [d8710c3](https://github.com/gav4you/go-web/commit/d8710c3). For the part that connects the code with the page, [WEB-008](experiments/WEB-008-deliberate-mistakes) tries 672 more |
+| Do they ask about more than the demo? | **Yes** | WEB-002 to WEB-006 and WEB-009 run whenever the platform changes, and fail if anything does less than before |
 | How often do they fail? | Unknown | Q-02 |
 
 ## How we looked
@@ -161,7 +164,7 @@ of Go Web:
 ## What nobody has looked at
 
 - **People**: with a screen reader, with a finger, with a Japanese keyboard: Q-07, Q-17.
-- **Strangers who write page code**, and what its messages tell them: Q-04.
+- **Strangers who write page code**, and whether its messages help them: Q-04.
 - **The examples in Go's documentation**, which people copy first: Q-26.
 - **Everything around a page**: pages behind a company's proxy that changes them, extensions that change them,
   printing, and pages inside of apps: Q-27.
