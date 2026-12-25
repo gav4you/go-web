@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -86,7 +88,7 @@ func run(goweb string, seed uint64, pages int, page string, small bool, nth int)
 	return ok && right, err
 }
 
-// notices returns an error if an old version with two of the mistakes seems to be right, because then this
+// notices returns an error if an old version with some of the mistakes seems to be right, because then this
 // program wouldn't notice a mistake.
 func notices(c *checker, dir string, samples []sample) error {
 	if err := getOld(dir); err != nil {
@@ -101,7 +103,7 @@ func notices(c *checker, dir string, samples []sample) error {
 		return err
 	}
 	for i, s := range samples {
-		mistake := s.name == "left-replaced.go" || s.name == "package-counter.go"
+		mistake := slices.Contains(oldMistakes, s.name)
 		if v := answers[i].verdict; mistake != v.bad() {
 			return fmt.Errorf("this should be able to tell a right version from a wrong one, but with the old one, %s gives: %s", s.name, v)
 		}
@@ -123,7 +125,7 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 		}
 		for i, a := range answers {
 			answers[i].code = "" // there can be many
-			if a.verdict < itself && (repair != nil || a.verdict != refused) {
+			if fine := repair != nil || strings.Contains(some[i].code, "Go Web may refuse this"); a.verdict < itself && (fine || a.verdict != refused) {
 				continue
 			}
 			text := fmt.Sprintf("%s: %s, %s\n", some[i].name, a.verdict, a.why)
@@ -132,7 +134,7 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 			}
 			lock.Lock()
 			fmt.Print(text)
-			ok = ok && (a.verdict == itself || a.verdict == lost)
+			ok = ok && (a.verdict == itself || a.verdict == sooner || a.verdict == lost)
 			lock.Unlock()
 		}
 		lock.Lock()

@@ -124,7 +124,7 @@ func (p platform) compareAll(pages []sample, repair func(string, ...int) string)
 func count(titles []string, lists ...[]answer) string {
 	var b strings.Builder
 	line := func(first string, cells ...string) {
-		text := fmt.Sprintf("%-24s", first)
+		text := fmt.Sprintf("%-25s", first)
 		for _, cell := range cells {
 			text += fmt.Sprintf("  %-16s", cell)
 		}

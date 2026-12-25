@@ -150,6 +150,39 @@ func (s source) vital(offset int) bool {
 	return found
 }
 
+// endless finds the loops that have lost what ends them.
+func (s source) endless() (offsets []int) {
+	ast.Inspect(s.file, func(n ast.Node) bool {
+		if loop, ok := n.(*ast.ForStmt); ok && loop.Cond == nil && !leaves(loop.Body, false) {
+			offsets = append(offsets, int(loop.Pos()-s.file.FileStart))
+		}
+		return true
+	})
+	return offsets
+}
+
+// leaves says whether something in n can end the loop around it. A break inside another loop or a switch only
+// ends that one.
+func leaves(n ast.Node, inside bool) (found bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			found = true
+		case *ast.BranchStmt:
+			found = found || n.Label != nil || n.Tok == token.BREAK && !inside
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt:
+			if !inside {
+				found = found || leaves(n, true)
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
 // without returns the page without the statements at these offsets, and without those that Go doesn't
 // accept then. It returns "" if there is no such page.
 func (c *checker) without(code string, offsets ...int) string {
@@ -161,6 +194,7 @@ func (c *checker) without(code string, offsets ...int) string {
 		for _, err := range s.errs {
 			offsets = append(offsets, int(err.Pos-s.file.FileStart))
 		}
+		offsets = append(offsets, s.endless()...)
 		if len(offsets) == 0 {
 			return code
 		}

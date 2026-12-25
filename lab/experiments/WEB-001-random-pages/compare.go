@@ -70,6 +70,59 @@ func Text(s string)   { add(Note{Kind: 2, Text: s}) }
 func Bool(b bool)     { add(Note{Kind: 3, Bool: b}) }
 `
 
+// alarm ends the program when a page never ends, or before it fills the memory of the whole computer, and says
+// which one it was. It is there before any page starts. Go Web doesn't see it, because it reads the files for a
+// browser.
+const alarm = `//go:build !js
+
+package note
+
+import (
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+var begin atomic.Int64
+
+// Begin says that the next page begins.
+func Begin() { begin.Store(time.Now().UnixNano()) }
+
+func init() {
+	Begin()
+	go func() {
+		for range time.Tick(10 * time.Millisecond) {
+			var now runtime.MemStats
+			if runtime.ReadMemStats(&now); now.HeapAlloc > 1<<30 {
+				end("it needs more than 1 GB of memory")
+			}
+			if time.Now().UnixNano()-begin.Load() > int64(20*time.Second) {
+				end("it never ends")
+			}
+		}
+	}()
+}
+
+func end(why string) {
+	all := make([]byte, 1<<20)
+	all = all[:runtime.Stack(all, true)]
+	for line := range strings.Lines(string(all)) {
+		if strings.HasPrefix(line, "example.test/p") {
+			why += ", in " + line
+			break
+		}
+	}
+	fmt.Fprintln(os.Stderr, "alarm: "+why)
+	os.Exit(1)
+}
+`
+
+// alarmed finds the page that an alarm was about.
+var alarmed = regexp.MustCompile(`(?m)^alarm: (.*), in example\.test/p(\d+)\b`)
+
 // files returns the Go files of a page, with those that connect it with the platform.
 func files(page string, parts []part) map[string]string {
 	all := map[string]string{}
@@ -120,8 +173,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"runtime"
-	"time"
 
 	"example.test/note"
 	"PLATFORM/web"
@@ -132,21 +183,10 @@ type result struct {
 	Stopped string
 }
 
-// watch ends the program before a page fills the memory of the whole computer.
-func watch() {
-	for range time.Tick(10 * time.Millisecond) {
-		var now runtime.MemStats
-		if runtime.ReadMemStats(&now); now.HeapAlloc > 1<<30 {
-			fmt.Fprintln(os.Stderr, "it needs more than 1 GB of memory")
-			os.Exit(1)
-		}
-	}
-}
-
 func main() {
-	go watch()
 	out := json.NewEncoder(os.Stdout)
 	for _, page := range pages {
+		note.Begin()
 		var s note.State
 		var r result
 		func() {
@@ -305,7 +345,9 @@ for (const name of process.argv.slice(2)) {
 	const dir = process.cwd() + "/" + name;
 	const result = { Notes: [], Stopped: "", Refused: "" };
 	const stop = (e) => { result.Stopped = e?.constructor == Error ? e.message || "stopped" : "JavaScript: " + e; };
-	if (fs.existsSync(dir + "/refused.json")) {
+	if (name == "-") {
+		// Go doesn't get to the end of this page.
+	} else if (fs.existsSync(dir + "/refused.json")) {
 		Object.assign(result, JSON.parse(fs.readFileSync(dir + "/refused.json", "utf8")));
 	} else {
 		let state;
@@ -347,7 +389,8 @@ const (
 	refused                 // with a reason
 	limit                   // stopped with a message that the guide of the platform lists
 	itself                  // Go gives another answer when it doesn't optimize, and Go Web gives that one
-	lost                    // Go gives no answer: the page ends the whole program, or its compiler
+	sooner                  // both stop for the same reason, but Go first does the calls that come after it
+	lost                    // Go gives no answer: the page ends the whole program, or Go itself fails
 	crashed                 // there is no page, because the translator stopped in the middle
 	surprise                // refused for a reason that isn't in reasons
 	stopped                 // stopped with another message, where Go goes on
@@ -355,7 +398,7 @@ const (
 )
 
 func (v verdict) String() string {
-	return []string{"The same", "Refused", "Stops with a message", "Go disagrees with itself", "Go itself gives no answer", "The translator crashes", "REFUSED, BUT NEW", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
+	return []string{"The same", "Refused", "Stops with a message", "Go disagrees with itself", "Both stop, Go Web sooner", "Go itself gives no answer", "The translator crashes", "REFUSED, BUT NEW", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
 }
 
 var limits = []string{"too large for exact arithmetic", "wraps around in Go", "doesn't fit the integer type", "not valid UTF-8", "slicing past the length"}
@@ -372,8 +415,8 @@ var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + string
 	`[!=]= between values of type \*\[\d+\]\w+$`,
 	`a switch on (error|\*.+)$`,
 	`a value for a field called _ that is not a constant$`,
-	`json\.Unmarshal into \*\[\d+\]\w+: `,
-	`JSON for (error|float32|func\(.+|map\[bool\].+|\[\]uint8|\w+\.L\d+|.+, which has an embedded field)$`,
+	`json\.Unmarshal into ([^*].*|\*[*\[].*|\*\w+\.[LN]\d+): only pointers to structs work$`,
+	`JSON for (error|float32|func\(.+|map\[(bool|\w+\.N\d+)\].+|\[\]uint8|(\[\])?\w+\.[LN]\d+|.+, which has an embedded field)$`,
 	`this loop: its file is for Go 1\.21 or older, `,
 }, "|") + `)`)
 
@@ -419,6 +462,8 @@ func judge(real, web result) (verdict, string) {
 	}
 	why := fmt.Sprintf("after %d notes, Go says %s and Go Web says %s", at, next(real), next(web))
 	switch {
+	case at == len(real.Notes) && strings.HasPrefix(real.Stopped, "reflect: "): // JSON into a list that holds itself
+		return lost, "Go stops with " + real.Stopped
 	case at < len(web.Notes):
 		return wrong, why
 	case web.Stopped == "" && (at < len(real.Notes) || real.Stopped != ""):
@@ -427,8 +472,29 @@ func judge(real, web result) (verdict, string) {
 		return same, ""
 	case slices.ContainsFunc(limits, func(l string) bool { return strings.Contains(web.Stopped, l) }):
 		return limit, web.Stopped
+	case alike(real.Stopped, web.Stopped):
+		return sooner, fmt.Sprintf("after %d notes instead of %d, %s", at, len(real.Notes), real.Stopped)
 	}
 	return stopped, why
+}
+
+// stops has what Go says when it stops a page, and what Go Web says for the same reason.
+var stops = [][]string{
+	{"nil pointer dereference", "nil pointer dereference", "TypeError: Cannot read properties of null", "TypeError: Cannot set properties of null"},
+	{"index out of range", "index out of range"},
+	{"slice bounds out of range", "slice bounds out of range"},
+	{"divide by zero", "divide by zero"},
+	{"nil map", "nil map"},
+	{"negative shift amount", "negative shift amount"},
+}
+
+// alike says whether both stop for the same reason. In f(p.x, g()), Go calls g before it finds out that p is
+// nil, and Go Web finds it out first. Go's specification allows both. Nobody who looks at the page can see it,
+// because an action that stops doesn't change anything there.
+func alike(real, web string) bool {
+	return slices.ContainsFunc(stops, func(s []string) bool {
+		return strings.Contains(real, s[0]) && slices.ContainsFunc(s[1:], func(w string) bool { return strings.Contains(web, w) })
+	})
 }
 
 func writeFile(name, text string) error {
@@ -536,7 +602,7 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 		}
 		return writeAll(files(name(i), p.c.parts(name(i), code)))
 	}
-	if err := writeAll(map[string]string{"go.mod": p.goMod("example.test"), "note/note.go": notePackage, "main.go": native, "run.mjs": script}); err != nil {
+	if err := writeAll(map[string]string{"go.mod": p.goMod("example.test"), "note/note.go": notePackage, "note/alarm.go": alarm, "main.go": native, "run.mjs": script}); err != nil {
 		return nil, err
 	}
 	for i := range pages {
@@ -606,11 +672,12 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 	}
 
 	early := map[int]string{} // the pages that stop in Go while they start, and why
+	gone := map[int]string{}  // the pages that end the whole program, and why
 	native := func(flags string) ([]result, error) {
 		for {
 			imports, uses := "", ""
 			for i := range pages {
-				if _, stops := early[i]; stops {
+				if early[i]+gone[i] != "" {
 					uses += "\t{},\n"
 					continue
 				}
@@ -631,6 +698,12 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 			all, err := results(dir, p.limit, len(pages), filepath.Join(dir, "native.exe"))
 			if err != nil {
 				// Such a page stops the whole program, so the others have to run without it.
+				if m := alarmed.FindStringSubmatch(err.Error()); m != nil {
+					i, _ := strconv.Atoi(m[2])
+					gone[i] = m[1]
+					names[i] = "-"
+					continue
+				}
 				if m := startup.FindStringSubmatch(err.Error()); m != nil {
 					i, _ := strconv.Atoi(m[2])
 					early[i] = "while it starts: " + m[1]
@@ -652,11 +725,11 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 		if len(list) > 0 {
 			_, errs[1] = translate(list, nil)
 		}
-		if errs[1] == nil {
-			web, errs[1] = results(dir, p.limit, len(pages), "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
-		}
 	})
 	group.Wait()
+	if errs[0] == nil && errs[1] == nil {
+		web, errs[1] = results(dir, p.limit, len(pages), "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
+	}
 	if err := errors.Join(errs[:]...); err != nil {
 		var end *exec.ExitError
 		if !errors.As(err, &end) || !errors.Is(err, errRun) {
@@ -677,7 +750,9 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 	differ := false
 	for i := range pages {
 		a := &answers[i]
-		a.verdict, a.why = judge(real[i], web[i])
+		if a.verdict, a.why = judge(real[i], web[i]); gone[i] != "" {
+			a.verdict, a.why = lost, "Go says: "+gone[i]
+		}
 		a.code, a.real = pages[i], real[i]
 		differ = differ || a.verdict.bad()
 	}
@@ -705,7 +780,7 @@ var errRun = errors.New("the pages were not done")
 
 // results runs a program that prints one result for every page.
 func results(dir string, limit time.Duration, count int, name string, args ...string) ([]result, error) {
-	out, err := command(dir, limit, name, args...)
+	out, err := command(dir, min(limit, time.Minute), name, args...)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errRun, err)
 	}
