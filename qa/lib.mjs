@@ -61,7 +61,7 @@ export function match(got, pattern, what) {
 // every worker, and notes when a click showed its first result and the first
 // picture of the video.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => seen.problems.push(`${e.violatedDirective} forbids ${e.blockedURI}`));
@@ -81,6 +81,7 @@ const watch = () => {
 	document.addEventListener("DOMContentLoaded", () => {
 		const video = document.getElementById("video");
 		if (!video) return;
+		video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").at(-1)}: ${video.error?.message}`), true);
 		new MutationObserver(() => requestAnimationFrame(() => setTimeout(() => (seen.marks.shown ??= performance.now())))).observe(document.getElementById("status"), { childList: true });
 		const frame = () => (seen.marks.frame ??= performance.now());
 		const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => (frame(), next())) : video.addEventListener("playing", frame));
@@ -138,10 +139,14 @@ export class Test {
 	/** Opens a page and waits until its code has run. */
 	async page(where, url) {
 		const context = where?.newPage ? where : await this.profile(where);
+		this.step = "opening a window";
 		const page = await context.newPage();
+		page.test = this;
 		page.problems = [];
 		page.on("pageerror", (e) => page.problems.push(e.message));
-		page.on("console", (m) => m.type() == "error" && page.problems.push(m.text()));
+		// WebKit on a Mac reports missing pictures of its own video controls.
+		page.on("console", (m) => m.type() == "error" && !/^Button failed to load, iconName/.test(m.text()) && page.problems.push(m.text()));
+		this.step = "opening " + url;
 		await page.goto(url);
 		await ready(page);
 		return page;
@@ -168,15 +173,17 @@ export class Test {
 
 /** Waits for something in the page, and says what was missing if it never comes. */
 export async function until(page, what, f, arg, timeout = 15000) {
+	if (page.test) page.test.step = what;
 	try {
 		await page.waitForFunction(f, arg, { timeout });
 	} catch (e) {
 		if (!/Timeout/.test(e.message)) throw e;
-		const now = await page.evaluate(() => {
+		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
 			const text = ["status", "server", "count", "scene-status"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, error: video?.error?.message });
+			return JSON.stringify({ text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, errors: globalThis.qa?.video });
 		});
+		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
 		throw Error(`${what} did not happen in ${timeout / 1000} s: ${now}${page.problems?.length ? " " + page.problems.join("; ") : ""}`);
 	}
 }

@@ -1,5 +1,6 @@
 // How long things take. The network is simulated by the test server: every
 // answer starts after a delay, and all answers share one line.
+import os from "node:os";
 import { ok, sleep } from "../lib.mjs";
 
 const lines = {
@@ -8,6 +9,19 @@ const lines = {
 	slow: { name: "560 ms and 1.6 Mbit/s", delay: 560, rate: 1.6e6 / 8 },
 };
 const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1];
+
+/** Waits until the computer has little else to do, for at most a minute.
+ * It returns how busy the processor still is, in percent. */
+async function calm() {
+	const used = () => os.cpus().reduce(([idle, all], { times }) => [idle + times.idle, all + Object.values(times).reduce((a, b) => a + b)], [0, 0]);
+	for (let tries = 0, before = used(); ; tries++) {
+		await sleep(1000);
+		const now = used();
+		const busy = Math.round(100 - (100 * (now[0] - before[0])) / (now[1] - before[1]));
+		if (busy < 15 || tries == 60) return busy;
+		before = now;
+	}
+}
 
 export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 	["auto", "bundle"].map((mode) => ({
@@ -18,6 +32,7 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 		name: `Time with ${name}, ${mode == "auto" ? "automatic loading" : "one bundle"}`,
 		run: async (t) => {
 			const runs = [];
+			const busy = await calm();
 			for (let i = 0; i < 5; i++) {
 				const site = await t.site(mode + "-1"); // an address that no cache knows
 				Object.assign(site, { delay, rate });
@@ -33,6 +48,8 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 						const paint = performance.getEntriesByName("first-contentful-paint")[0];
 						const [code, data] = [load(/lesson-player/), load(/data\/course-1/)];
 						return {
+							asked: performance.getEntriesByType("navigation")[0].requestStart,
+							style: load(/style-/).responseEnd,
 							text: paint?.startTime,
 							usable: ready,
 							click: marks.shown - marks.click,
@@ -49,7 +66,7 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 				const list = runs.map((r) => r[key]).filter((x) => x != null);
 				if (list.length) result[key] = Math.round(middle(list));
 			}
-			t.notes = { milliseconds: result, runs: runs.length };
+			t.notes = { milliseconds: result, runs: runs.length, busy };
 			ok(result.click < 100, `the answer to a click took ${result.click} ms`);
 		},
 	})),

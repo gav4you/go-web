@@ -69,7 +69,7 @@ const one = async (check) => {
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
 		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
-		const limit = new Promise((_, fail) => (timer = setTimeout(fail, 180000, Error("took longer than 3 minutes"))));
+		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error("took longer than 3 minutes. The last step was " + t.step)), 180000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
 	} catch (e) {
@@ -85,7 +85,7 @@ const one = async (check) => {
 };
 // Playing several videos at a time is work. Checks that measure time run alone,
 // after the others.
-const atOnce = flags.workers ?? (world.name == "safari" ? 1 : Math.min(6, 2 * os.availableParallelism() - 1));
+const atOnce = flags.workers ?? (world.name == "safari" ? 1 : Math.min(6, 2 * os.availableParallelism() - 2));
 const queue = checks.filter((c) => !c.alone);
 await Promise.all(
 	Array.from({ length: Math.max(1, atOnce) }, async () => {
