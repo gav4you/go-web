@@ -5,6 +5,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { chrome, Missing, sleep } from "../WEB-002-ordinary-pages/chrome.mjs";
+import { share } from "../WEB-002-ordinary-pages/share.mjs";
 import { webdriver } from "../WEB-002-ordinary-pages/webdriver.mjs";
 
 const [, , siteFile, kind, path, only] = process.argv;
@@ -29,6 +30,7 @@ const accidents = {
 	"leads to such a page on another website": { status: 302, elsewhere: true },
 };
 
+const more = "Other conditions", control = "The page without its messages";
 let place, accident; // what happens now, and to which file
 let policy, elsewhere;
 let loads = 0; // each page gets new addresses for its files, so that none comes from the browser's cache
@@ -58,17 +60,13 @@ const server = createServer(async (request, response) => {
 });
 const other = createServer((request, response) => response.writeHead(200, { "Content-Type": "text/html" }).end(signIn));
 const listen = (server) => new Promise((yes) => server.listen(0, "127.0.0.1", () => yes(`http://127.0.0.1:${server.address().port}/`)));
-const address = await listen(server);
-elsewhere = await listen(other);
-
-let browser;
-try {
+let address, browser;
+const start = async () => {
+	address = await listen(server);
+	elsewhere = await listen(other);
 	browser = await (kind == "chrome" ? chrome(path) : webdriver(kind, path));
-} catch (e) {
-	if (!(e instanceof Missing)) throw e;
-	console.log(e.message);
-	process.exit(3);
-}
+	return { name: browser.name, answer: ([name, what]) => ask[name]?.(what) ?? happens(places[name], accidents[what]), close: () => browser.close() };
+};
 
 // open starts the page, and ready waits until it is complete.
 const open = async (at = "") => {
@@ -128,27 +126,18 @@ const places = {
 	"Data": { file: /^\/price\.json$/, ...presses("ask") },
 };
 
-let silent = 0, lost = 0;
-const say = (what, said) => console.log(`  ${what.padEnd(41)}${said}`);
-for (const [name, { file, use, again, works }] of Object.entries(places)) {
-	const list = Object.entries(accidents).filter(([what]) => !only || `${name} ${what}`.includes(only));
-	// Half a page is still a page. With the other accidents, the browser shows its own page or somebody else's.
-	const possible = file.test("/") ? list.filter(([, a]) => a.half) : list;
-	if (possible.length) console.log(`\n${name}`);
-	for (const [what, a] of possible) {
-		[place, accident] = [file, a];
-		const t = await use();
-		const first = await hears(t, works, 25);
-		let later = first == "it works" || (a.wait && (await look(t, works, 10, false)));
-		place = undefined;
-		// The visitor tries it again every two seconds, now that nothing is wrong any more.
-		for (const end = Date.now() + 30000; !later && Date.now() < end; ) await again(t), (later = await look(t, works, 2, false));
-		if (first == "SILENT") silent++;
-		if (!later) lost++;
-		say(what, first + (later ? "" : ", and doesn't work when somebody tries it again"));
-		await t.close();
-	}
-}
+// happens gives what the visitor sees after an accident, and whether the page recovers from it.
+const happens = async ({ file, use, again, works }, a) => {
+	[place, accident] = [file, a];
+	const t = await use();
+	const said = await hears(t, works, 25);
+	let recovers = said == "it works" || (a.wait && (await look(t, works, 10, false)));
+	place = undefined;
+	// The visitor tries it again every two seconds, now that nothing is wrong any more.
+	for (const end = Date.now() + 30000; !recovers && Date.now() < end; ) await again(t), (recovers = await look(t, works, 2, false));
+	await t.close();
+	return { said, recovers: !!recovers };
+};
 
 // Where a page can be opened, and what a server can forbid.
 const under = (rules, { file, use, works }, what) => async () => {
@@ -173,23 +162,53 @@ const conditions = {
 	"the same with strict-dynamic": under(`script-src 'nonce-n' 'strict-dynamic' ${site.policy}`, opening),
 	"rules that forbid all code": under(`${self}; script-src 'none'`, { use: open, works: async () => false }),
 };
-const some = Object.entries(conditions).filter(([what]) => !only || what.includes(only));
-if (some.length) console.log("\nOther conditions");
-for (const [what, use] of some) {
-	const [t, first] = await use();
-	policy = undefined;
-	if (!first) silent++;
-	say(what, first || "SILENT");
-	await t.close();
-}
-console.log(`\n${silent} accidents leave the visitor without a word. After ${lost} of them, trying it again doesn't help.`);
+const ask = {
+	[more]: async (what) => {
+		const [t, said = "SILENT"] = await conditions[what]();
+		policy = place = undefined;
+		await t.close();
+		return { said, recovers: true };
+	},
+	// Without its two messages, a page can't tell anything. This has to find that.
+	[control]: async () => {
+		const page = site["/"];
+		site["/"] = page.replace(/<p id="goweb-(waiting|stopped)".*\n/g, "");
+		[place, accident] = [places["The code that opens the page"].file, accidents["is gone (404)"]];
+		const t = await open();
+		const said = await hears(t, counts, 10);
+		site["/"] = page;
+		place = undefined;
+		await t.close();
+		return { said };
+	},
+};
 
-// Without its two messages, a page can't tell anything. This has to find that.
-if (!only) {
-	site["/"] = site["/"].replace(/<p id="goweb-(waiting|stopped)".*\n/g, "");
-	[place, accident] = [places["The code that opens the page"].file, accidents["is gone (404)"]];
-	console.log(`The page without its messages, when its code is gone: ${await hears(await open(), counts, 10)}`);
+const list = [];
+for (const [name, { file }] of Object.entries(places)) {
+	// Half a page is still a page. With the other accidents, the browser shows its own page or somebody else's.
+	for (const [what, a] of Object.entries(accidents)) if (!file.test("/") || a.half) list.push([name, what]);
 }
-console.log(`\n~ ${browser.name}`);
-await browser.close();
+list.push(...Object.keys(conditions).map((what) => [more, what]), [control, "when its code is gone"]);
+const some = list.filter((item) => !only || item.join(" ").includes(only));
+
+// Safari's driver has only one session at a time.
+const { name, answers } = await share(some, kind == "safari" ? 1 : 8, start).catch((e) => {
+	if (!(e instanceof Missing)) throw e;
+	console.log(e.message);
+	process.exit(3);
+});
+let silent = 0, lost = 0, before;
+for (const [i, [name, what]] of some.entries()) {
+	const { said, recovers } = answers[i];
+	if (name == control) {
+		console.log(`\n${silent} accidents leave the visitor without a word. After ${lost} of them, trying it again doesn't help.`);
+		console.log(`${name}, ${what}: ${said}`);
+		continue;
+	}
+	if (name != before) console.log(`\n${(before = name)}`);
+	if (said == "SILENT") silent++;
+	if (!recovers) lost++;
+	console.log(`  ${what.padEnd(41)}${said}${recovers ? "" : ", and doesn't work when somebody tries it again"}`);
+}
+console.log(`\n~ ${name}`);
 process.exit();

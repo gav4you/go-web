@@ -25,12 +25,10 @@ What a visitor does
   works    a field that the browser fills again after Back
   works    a form with a field that is called id
   works    a form with fields that are called submit, elements, reset and so on
-  fails    a field that stands outside of its form
-             the page doesn't hear of it
+  works    a field that stands outside of its form
   works    a check of two fields, and then the browser sends the form
   works    a field that is somebody else's web component
-  fails    a button in a row of a list with numbers
-             the page only gets "row"
+  works    a button in a row of a list with numbers
   fails    a link that the page answers itself
              the browser follows the link
   fails    a section that opens and closes (details)
@@ -51,7 +49,7 @@ What a page shows
              page code can't use (time.Time).Format
   refused  a dice
              page code can't use math/rand.Intn
-  works    a stopwatch, while another tab is in front
+  works    a stopwatch, after another tab was in front
   fails    20 more rows at the end of a list, and not before
              20, 40, 60
   fails    another page for a narrow window
@@ -105,18 +103,20 @@ What happens to a page
   fails    a click during a long calculation
              only after the calculation
   works    used for a long time: 100,000 clicks
-  fails    a button that only some visitors get
-             the button does nothing, and the page says so
-  fails    another script puts a button there anew, as HTMX and Turbo do
-             the new button does nothing, without a message
+  works    a button that only some visitors get
+  works    another script puts a button there anew, as HTMX and Turbo do
   fails    two parts with code of their own
-             one, one
-  fails    prepared by the browser before somebody opens it
-             it tells the server that somebody sees it, and nobody does
+             both stay empty, and the page says so
+  works    another script brings a button that wasn't there
+  fails    Turbo opens the page again without loading it
+             the button does nothing, and the page says so
+  fails    Turbo shows its copy of the page after Back
+             the button does nothing, without a message
+  works    prepared by the browser before somebody opens it
   works    it asks the server again and again, but not in a hidden tab
   works    the connection goes away and comes back
 
-41 work, 31 fail, 3 are refused when they are built. All of them work when they are made by hand.
+47 work, 28 fail, 3 are refused when they are built. All of them work when they are made by hand.
 
 Well-known test apps, made with Go Web
   7GUIs, temperature converter: 3 of 3 right

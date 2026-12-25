@@ -8,11 +8,13 @@ import { readFile } from "node:fs/promises";
 import { join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chrome, Missing, NotHere, sleep } from "./chrome.mjs";
+import { share } from "./share.mjs";
 import { webdriver } from "./webdriver.mjs";
 import { apps } from "./apps.mjs";
 import { scenarios } from "./scenarios.mjs";
 
-const [, , pagesFile, folder, kind, path, only] = process.argv;
+const [, , pagesFile, work, kind, path, only] = process.argv;
+const folder = join(work, String(process.pid)); // each copy of this program has its own
 const { pages, releases } = JSON.parse(readFileSync(pagesFile, "utf8"));
 
 // The guide asks every page for two messages, and for this style, which shows the first after 4 seconds.
@@ -98,8 +100,7 @@ const server = createServer(async (request, response) => {
 		answer(404, "missing");
 	}
 });
-await new Promise((yes) => server.listen(0, "127.0.0.1", yes));
-const site = `http://127.0.0.1:${server.address().port}/`;
+let site;
 
 // A page that comes back from the browser's memory never lost its fields, so two scenarios need a
 // browser without that. Safari can't do without it, and only one can run at a time.
@@ -134,18 +135,40 @@ const use = async (s, i, by, is) => {
 };
 
 writeFileSync(join(folder, "hello.txt"), "hello");
-await browserFor({}).catch((e) => {
+const start = async () => {
+	await new Promise((yes) => server.listen(0, "127.0.0.1", yes));
+	site = `http://127.0.0.1:${server.address().port}/`;
+	const { name } = await browserFor({});
+	const answer = async ({ i }) => {
+		const s = everything[i];
+		if (i >= scenarios.length) {
+			let right = 0;
+			const wrong = [];
+			const stopped = await use(s, i, "go", (what, got, want) => (got === want ? right++ : wrong.push(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`)));
+			if (stopped) wrong.push(stopped);
+			return { right, wrong };
+		}
+		const plain = await use(s, i, "js");
+		return { plain, got: plain != s.want || s.refused ? "" : await use(s, i, "go") };
+	};
+	const close = async () => { for (const b of browsers.values()) await b.close(); };
+	return { name, answer, close };
+};
+
+const list = everything.flatMap(({ name }, i) => (!only || name.includes(only) ? [{ i, name }] : []));
+// Safari's driver has only one session at a time.
+const { name, answers } = await share(list, kind == "safari" ? 1 : 4, start).catch((e) => {
 	if (!(e instanceof Missing)) throw e;
 	console.log(e.message);
 	process.exit(3);
 });
 let area, broken = 0;
 const count = { works: 0, fails: 0, refused: 0 };
-for (const [i, s] of scenarios.entries()) {
-	if (only && !s.name.includes(only)) continue;
+for (const [k, { i }] of list.entries()) {
+	if (i >= scenarios.length) break;
+	const s = scenarios[i], { plain, got } = answers[k];
 	if (s.area != area) console.log(`\n${(area = s.area)}`);
 	const show = (mark, text = "") => console.log(`  ${mark.padEnd(8)} ${s.name}${text}`);
-	const plain = await use(s, i, "js");
 	if (plain != s.want) {
 		const known = plain.startsWith("not tested");
 		if (!known) broken++;
@@ -153,7 +176,6 @@ for (const [i, s] of scenarios.entries()) {
 		continue;
 	}
 	const { refused } = s;
-	const got = refused ? "" : await use(s, i, "go");
 	const result = refused ? "refused" : got == s.want ? "works" : "fails";
 	count[result]++;
 	show(result, result == "works" ? "" : `\n             ${refused ? refused.split("\n")[0].replace(/^.*?\.go:\d+:\d+: /, "") : got || "nothing is shown"}`);
@@ -161,15 +183,10 @@ for (const [i, s] of scenarios.entries()) {
 console.log(`\n${count.works} work, ${count.fails} fail, ${count.refused} are refused when they are built. All of them work when they are made by hand.`);
 
 console.log("\nWell-known test apps, made with Go Web");
-for (const [i, s] of apps.entries()) {
-	if (only && !s.name.includes(only)) continue;
-	let right = 0;
-	const wrong = [];
-	const stopped = await use(s, scenarios.length + i, "go", (what, got, want) => (got === want ? right++ : wrong.push(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`)));
-	if (stopped) wrong.push(stopped);
-	console.log(`  ${s.name}: ${right} of ${right + wrong.length} right${wrong.map((w) => "\n             " + w).join("")}`);
+for (const [k, { i }] of list.entries()) {
+	if (i < scenarios.length) continue;
+	const { right, wrong } = answers[k];
+	console.log(`  ${everything[i].name}: ${right} of ${right + wrong.length} right${wrong.map((w) => "\n             " + w).join("")}`);
 }
-console.log(`\n~ ${(await browserFor({})).name}`);
-for (const b of browsers.values()) await b.close();
-server.close();
+console.log(`\n~ ${name}`);
 if (broken) console.log(`${broken} scenarios don't work when they are made by hand, so their tests are wrong.`), (process.exitCode = 1);

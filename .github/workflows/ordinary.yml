@@ -1,6 +1,6 @@
-# Repeats three experiments of the lab whenever the platform changes: ordinary pages, files that get lost on
-# the way, and ordinary Go. They fail if anything does less than before. When the experiments themselves
-# change, lab.yml repeats them, and also every week on Linux.
+# Repeats five experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the
+# way, ordinary Go, random forms and large websites. They fail if anything does less than before. When the
+# experiments themselves change, lab.yml repeats them, and also every week on Linux.
 name: Ordinary pages and code
 
 on:
@@ -23,18 +23,18 @@ concurrency:
 defaults:
   run:
     shell: bash
-    working-directory: lab
 
 jobs:
-  linux:
+  linux: # with Chrome and Firefox
     name: ${{ matrix.experiment }}, Linux
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 3 # the platform's own tests need computers, too
       matrix:
-        experiment: [WEB-002, WEB-003, WEB-004]
+        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006]
     steps: &steps
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -47,16 +47,18 @@ jobs:
       - name: Run it
         env:
           EXPERIMENT: ${{ matrix.experiment }}
+          FLAGS: ${{ runner.os == 'macOS' && '-browser safari' || '' }}
         run: |
-          set -o pipefail
-          { echo '```'; go run . run "$EXPERIMENT" 2>&1; result=$?; echo '```'; exit $result; } | tee -a "$GITHUB_STEP_SUMMARY"
+          cd lab/experiments/"$EXPERIMENT"-*/
+          { echo '```'; go run . $FLAGS 2>&1 || result=$?; echo '```'; exit ${result:-0}; } | tee -a "$GITHUB_STEP_SUMMARY"
 
-  mac: # with Chrome, Firefox and Safari, whose driver doesn't start on macos-26-intel
-    name: ${{ matrix.experiment }}, Mac
+  mac: # only for Safari, whose driver doesn't start on macos-26-intel
+    name: ${{ matrix.experiment }}, Safari
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        experiment: [WEB-002, WEB-003]
+        experiment: [WEB-002, WEB-003, WEB-005]
     steps: *steps

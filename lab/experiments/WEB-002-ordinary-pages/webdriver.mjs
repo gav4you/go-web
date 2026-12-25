@@ -83,7 +83,7 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 	}
 	const id = "/" + session.sessionId;
 	const send = (method, path, body) => call(method, id + path, body);
-	await send("POST", "/timeouts", { script: 120000 });
+	await send("POST", "/timeouts", { script: 20000 });
 	const first = await send("GET", "/window"); // stays open, so that the session does
 	let front = first;
 	const use = async (handle) => {

@@ -36,7 +36,7 @@ What a page shows
              page code can't use (time.Time).Format
   refused  a dice
              page code can't use math/rand.Intn
-  works    a stopwatch, while another tab is in front
+  works    a stopwatch, after another tab was in front
   fails    20 more rows at the end of a list, and not before
              20, 40, 60
   fails    another page for a narrow window

@@ -322,17 +322,16 @@ export const scenarios = [
 		check: async (t) => { await t.click("roll"); return /^[1-6]$/.test(await t.text("out")) ? "1 to 6" : "nothing"; },
 	},
 	{
-		area: "What a page shows", name: "a stopwatch, while another tab is in front", page: "Stopwatch", want: "the right time",
+		area: "What a page shows", name: "a stopwatch, after another tab was in front", page: "Stopwatch", want: "the right time",
 		html: button("begin", "Start") + out,
 		plain: `begin.onclick = () => { const start = Date.now(); setInterval(() => { out.textContent = ((Date.now() - start) / 1000).toFixed(1); }, 100); };`,
 		check: async (t, { browser }) => {
-			await t.run(`document.addEventListener("visibilitychange", () => { window.hidden ||= document.hidden; })`);
-			await t.click("begin"); const start = Date.now();
-			const other = await browser.tab(); await sleep(5000);
-			// A browser may let a hidden tab wait for some time before it can say anything.
-			const late = (Date.now() - start) / 1000 - parseFloat(await t.text("out")), hidden = await t.run("window.hidden"); await other.close();
-			if (!hidden) throw new NotHere("this browser goes on showing the tab");
-			return Math.abs(late) < 2.5 ? "the right time" : "another time";
+			await t.run(`void (document.addEventListener("visibilitychange", () => { window.hidden ||= document.hidden; }), begin.addEventListener("click", () => { window.began = Date.now(); }))`);
+			await t.click("begin");
+			const other = await browser.tab(); await sleep(5000); await other.close(); await t.front();
+			if (!(await t.run("window.hidden"))) throw new NotHere("this browser goes on showing the tab");
+			// A browser lets the timers of a hidden tab wait, up to a minute. What counts is what somebody sees who comes back.
+			return (await t.until("Math.abs((Date.now() - window.began) / 1000 - parseFloat(out.textContent)) < 0.5")) ? "the right time" : "another time";
 		},
 	},
 	{
