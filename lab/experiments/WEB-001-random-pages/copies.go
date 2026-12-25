@@ -3,7 +3,8 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/types"
+	"go/parser"
+	"go/token"
 	"strings"
 )
 
@@ -47,19 +48,14 @@ func (c *checker) copies() (pages []sample, err error) {
 					for i, row := range [][]string{source, target, change} {
 						used[fmt.Sprint(i, row)] = true
 					}
-					parts = append(parts, s.renamed(fmt.Sprint("_", len(parts)+1)))
+					parts = append(parts, renamed(s.code, fmt.Sprint("_", len(parts)+1)))
 				}
 				if len(parts) > 0 {
 					what := "the original"
 					if side == copied {
 						what = "the copy"
 					}
-					page := strings.Join(parts, "\n")
-					page += "\nfunc body() {\n"
-					for i := range parts {
-						page += fmt.Sprintf("\tbody_%d()\n", i+1)
-					}
-					pages = append(pages, sample{fmt.Sprintf("%s to %s, and %s changes", value, name, what), withImports(page + "}\n")})
+					pages = append(pages, sample{fmt.Sprintf("%s to %s, and %s changes", value, name, what), joined(parts)})
 				}
 			}
 		}
@@ -86,29 +82,49 @@ var b0 = true
 `
 
 // renamed returns the declarations of a page, with an ending at every name that the page declares. So several pages
-// fit into one, and each has its own types.
-func (s source) renamed(ending string) string {
-	own := func(o types.Object) bool {
-		return o != nil && o.Pkg() != nil && o.Parent() == o.Pkg().Scope() && o.Pkg().Path() == "page"
+// fit into one, and each has its own types. An embedded field has the name of its type, so it gets the ending, too.
+func renamed(page, ending string) string {
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "page.go", page, parser.SkipObjectResolution)
+	if err != nil {
+		panic(err)
 	}
-	var cuts []cut
-	for _, names := range []map[*ast.Ident]types.Object{s.info.Defs, s.info.Uses} {
-		for id, o := range names {
-			// An embedded field has the name of its type.
-			if f, ok := o.(*types.Var); ok && f.Embedded() {
-				t := types.Unalias(f.Type())
-				if p, ok := t.(*types.Pointer); ok {
-					t = types.Unalias(p.Elem())
+	own := map[string]bool{}
+	for _, d := range file.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			own[d.Name.Name] = own[d.Name.Name] || d.Recv == nil
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					own[spec.Name.Name] = true
+				case *ast.ValueSpec:
+					for _, name := range spec.Names {
+						own[name.Name] = true
+					}
 				}
-				if n, ok := t.(*types.Named); ok {
-					o = n.Obj()
-				}
-			}
-			if own(o) {
-				cuts = append(cuts, s.cut(id.End(), id.End(), ending))
 			}
 		}
 	}
-	code := s.apply(cuts...)
-	return code[strings.Index(code, ")\n")+2:]
+	var code strings.Builder
+	at := strings.Index(page, ")\n") + 2 // after the imports
+	ast.Inspect(file, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && own[id.Name] && id.Name != "_" {
+			end := files.Position(id.End()).Offset
+			code.WriteString(page[at:end] + ending)
+			at = end
+		}
+		return true
+	})
+	return code.String() + page[at:]
+}
+
+// joined puts what renamed returns into one page, which runs one after the other.
+func joined(parts []string) string {
+	page := strings.Join(parts, "\n") + "\nfunc body() {\n"
+	for i := range parts {
+		page += fmt.Sprintf("\tbody_%d()\n", i+1)
+	}
+	return withImports(page + "}\n")
 }

@@ -416,8 +416,9 @@ var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + string
 	`a switch on (error|\*.+|\w+\.P|(\[\d\])+int)$`,
 	`(a slice of \[\d\]int|len here)$`,
 	`a value for a field called _ that is not a constant$`,
-	`json\.Unmarshal into ([^*].*|\*[*\[].*|\*\w+\.[LN]\d+): only pointers to structs work$`,
+	`json\.Unmarshal into ([^*].*|\*[*\[].*|\*[a-z]\w*(\[.+)?|\*\w+\.[LN]\d+): only pointers to structs work$`,
 	`.+ \(only pointers to structs work\)$`,
+	`an assignment to this$`, // *w = v for a pointer to anything else
 	`(.+ )?map\[(error|float64|\*?\w+\.P|(\[\d\])+int)\]int( \(map keys have to be strings, integers or booleans\))?$`,
 	`a slice expression with a capacity$`,
 	`JSON for (error|float32|func\(.+|map\[(bool|\w+\.N\d+)\].+|\[\]uint8|(\[\])?\w+\.[LN]\d+|.+, which has an embedded field)$`,
