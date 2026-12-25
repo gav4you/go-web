@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
 const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic unicode late again started".split(" ");
-const stops = 30;
+const stops = 34;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name) => page.evaluate((name) => dispatchEvent(new Event(name)), name);

@@ -86,6 +86,9 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 	media.Captions(b, "video", s.Lang)
 	s.Ready = true
 	b.Show("poster", false)
+	// The page has the video without the browser's controls, because Safari needs a
+	// tenth of a second to make them, and would show the page later.
+	b.SetAttr("video", "controls", "")
 	b.Show("video", true)
 	b.Enable("captions", true)
 	start(s, b)

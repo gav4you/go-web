@@ -20,7 +20,9 @@ func Load(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.load", ID: id}
 
 // Play starts the video or sound with this id. If the browser wants a new press
 // first, the action called "refused" gets an event. If it can't play any of the
-// files, "broken" does. Body says why.
+// files, or can't go on, "broken" does. Num is where it stopped, in milliseconds,
+// and Body says why. A video that waits also counts as broken once nothing new
+// has arrived for 15 seconds.
 func Play(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.play", ID: id}) }
 
 // Pause pauses it.

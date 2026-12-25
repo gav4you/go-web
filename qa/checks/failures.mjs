@@ -199,6 +199,49 @@ export default [
 		},
 	},
 	{
+		id: "fail-video-stalled",
+		area: "Correctness",
+		name: "The server stops sending in the middle of the video, but keeps the connection: the page says so, and the next Play goes on from there",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			let held = false;
+			site.fault = (entry) => {
+				if (!film.test(entry.path)) return;
+				const first = !held;
+				held = true;
+				return { cut: first ? 120000 : 0, hold: new Promise(() => {}) };
+			};
+			await page.click("#play");
+			await plays(page, 2.5);
+			// Nothing arrives for 15 seconds after the last picture.
+			await says(page, "status", /^The video stopped loading\. Your place is kept\.$/, 45000);
+			const { position, done } = (await stored(page)).progress;
+			t.notes.stoppedAt = position / 1000;
+			ok(!done && position >= 2000 && position < 15000, "the place is kept: " + position);
+			is([await shown(page, "video"), await shown(page, "poster")], [false, true], "video and picture are shown");
+			site.fault = undefined;
+			await page.click("#play");
+			await plays(page, position / 1000 + 1);
+			ok((await time(page)) < position / 1000 + 5, "it started somewhere else");
+			await healthy(page);
+		},
+	},
+	{
+		id: "fail-video-silent",
+		area: "Correctness",
+		name: "The server never answers for the video: the page says so, and pressing again works",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			fail(site, film, { wait: new Promise(() => {}) }, Infinity);
+			await page.click("#play");
+			await says(page, "status", "The lesson did not load: the video can't be played", 30000);
+			site.fault = undefined;
+			await recovers(page);
+		},
+	},
+	{
 		id: "fail-video-damaged",
 		area: "Experience",
 		name: "The video is damaged from some place on: the page says that it stopped, and the next Play goes on with the other format",
@@ -207,8 +250,9 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			site.fault = damaged;
 			await page.click("#play");
-			// Safari looks at the whole file first, and then doesn't start it.
-			await says(page, "status", /^The video stopped loading|the video can't be played$/, 30000);
+			// Safari looks at the whole file first, and then doesn't start it, without
+			// a word. The page notices that after 15 seconds.
+			await says(page, "status", /^The video stopped loading|the video can't be played$/, 45000);
 			return other(t, page);
 		},
 	},

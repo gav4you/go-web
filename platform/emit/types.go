@@ -398,11 +398,15 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 		d = b.add(helperDecl, structName(t)+"$"+what)
 		b.byKey[key] = d
 		var parts []string
+		first := "$" // a field, if there is one: reading it fails on a nil pointer
 		for i := range s.NumFields() {
 			f := s.Field(i)
 			name := f.Name()
 			if name == "_" {
 				continue
+			}
+			if first == "$" {
+				first = name
 			}
 			switch what {
 			case "zero":
@@ -426,10 +430,17 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 		case "zero":
 			d.code = "function " + self + "(){return{" + strings.Join(parts, ",") + "}}"
 		case "copy":
-			d.code = "function " + self + "(o){return{" + strings.Join(append([]string{"...o"}, parts...), ",") + "}}"
+			if first == "$" {
+				d.code = "function " + self + "(o){return o.$,{}}"
+				break
+			}
+			if len(parts) == 0 {
+				parts = []string{first + ":o." + first}
+			}
+			d.code = "function " + self + "(o){return{...o," + strings.Join(parts, ",") + "}}"
 		case "equal":
 			if len(parts) == 0 {
-				parts = []string{"true"}
+				parts = []string{"(a.$,b.$,true)"}
 			}
 			d.code = "function " + self + "(a,b){return " + strings.Join(parts, "&&") + "}"
 		case "set":
