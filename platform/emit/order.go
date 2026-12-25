@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
+	"slices"
 )
 
 // Go leaves some orders open. In
@@ -17,6 +19,9 @@ import (
 //
 // The check knows what every function may change, but not which value it is
 // changed in. It can refuse code that would be fine. A variable solves it.
+//
+// Go also leaves open which of two packages starts first when neither imports
+// the other. starts refuses start-up code for which that would matter.
 
 // A place is something that can be read and changed: a variable, a field of a
 // struct type, or the elements of a type of slice, array or map.
@@ -31,13 +36,30 @@ func (p places) add(q places) {
 	}
 }
 
+// meets reports whether the sets have something in common.
+func (p places) meets(q places) bool {
+	for k := range p {
+		if q[k] {
+			return true
+		}
+	}
+	return false
+}
+
 type order struct {
 	b      *builder
 	direct map[*decl]places    // what a function changes itself
 	all    map[*decl]places    // and what the functions it uses change
-	values places              // what functions that are used as values change
-	open   map[*types.Var]bool // variables that can be changed through a pointer
+	open   map[*types.Var]bool // variables that can be changed through a pointer, or nil for all
+
+	// Functions that are used as values.
+	literals []body              // those without a name
+	outer    map[*types.Var]bool // variables that they use, but don't declare
+	named    []*decl             // the others, and the functions that literals call
+	values   places              // what all of them change
 }
+
+func (o *order) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
 
 // body is code that is checked: a function, or the value of a variable.
 type body struct {
@@ -45,36 +67,47 @@ type body struct {
 	node ast.Node
 }
 
-func (b *builder) checkOrder() {
-	o := &order{b: b, direct: map[*decl]places{}, all: map[*decl]places{}, values: places{}, open: map[*types.Var]bool{}}
-	var bodies []body
+func (b *builder) checkOrder(parts []*decl) {
+	o := &order{b: b, direct: map[*decl]places{}, all: map[*decl]places{}, values: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}}
+	var all []body
 	for _, d := range b.decls {
-		switch {
-		case d.kind == funcDecl && d.src != nil:
-			bodies = append(bodies, body{d.pkg, d.src.Body})
-		case d.kind == startDecl && d.pkg != nil:
-			for _, i := range d.pkg.info.InitOrder {
-				bodies = append(bodies, body{d.pkg, i.Rhs})
-			}
-			for _, src := range d.pkg.inits {
-				bodies = append(bodies, body{d.pkg, src.Body})
-			}
-		}
+		all = append(all, d.bodies()...)
 	}
-	for _, x := range bodies {
+	for _, x := range all {
 		o.pointers(x)
 	}
 	for _, d := range b.decls {
-		if d.kind == funcDecl && d.src != nil {
-			o.direct[d] = o.changes(d.pkg, d.src.Body)
+		o.direct[d] = places{}
+		for _, x := range d.bodies() {
+			o.direct[d].add(o.changes(x.p, x.node))
 		}
 	}
-	for _, x := range bodies {
+	for _, x := range all {
 		o.functions(x)
 	}
-	for _, x := range bodies {
+	for _, x := range all {
 		o.check(x.p, x.node)
 	}
+	o.starts(parts)
+}
+
+// bodies returns the Go code of d.
+func (d *decl) bodies() []body {
+	var list []body
+	switch {
+	case d.src != nil:
+		list = append(list, body{d.pkg, d.src.Body})
+	case d.init != nil:
+		list = append(list, body{d.pkg, d.init})
+	case d.kind == startDecl && d.pkg != nil:
+		for _, i := range d.pkg.computed() {
+			list = append(list, body{d.pkg, i.Rhs})
+		}
+		for _, src := range d.pkg.inits {
+			list = append(list, body{d.pkg, src.Body})
+		}
+	}
+	return list
 }
 
 // pointers finds the variables that something points to.
@@ -136,19 +169,30 @@ func root(p *pkg, e ast.Expr) *types.Var {
 	return nil
 }
 
-// functions records what functions change that are stored or handed on.
+// functions finds the functions that are stored or handed on, and what they
+// change.
 func (o *order) functions(x body) {
 	calls := map[ast.Expr]bool{}
+	used := func(d *decl) {
+		o.named = append(o.named, d)
+		o.values.add(o.reach(d))
+	}
 	ast.Inspect(x.node, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			calls[ast.Unparen(n.Fun)] = true
 		case *ast.FuncLit:
+			o.literals = append(o.literals, body{x.p, n.Body})
 			o.values.add(o.changes(x.p, n.Body))
 			ast.Inspect(n.Body, func(m ast.Node) bool {
-				if call, ok := m.(*ast.CallExpr); ok {
-					if d := o.callee(x.p, call.Fun); d != nil {
-						o.values.add(o.reach(d))
+				switch m := m.(type) {
+				case *ast.CallExpr:
+					if d := o.callee(x.p, m.Fun); d != nil {
+						used(d)
+					}
+				case *ast.Ident:
+					if v, ok := x.p.info.Uses[m].(*types.Var); ok && (v.Pos() < n.Pos() || v.Pos() > n.End()) {
+						o.outer[v] = true
 					}
 				}
 				return true
@@ -156,7 +200,7 @@ func (o *order) functions(x body) {
 		case *ast.Ident, *ast.SelectorExpr:
 			e := n.(ast.Expr)
 			if d := o.callee(x.p, e); d != nil && !calls[e] {
-				o.values.add(o.reach(d))
+				used(d)
 			}
 			if s, ok := n.(*ast.SelectorExpr); ok {
 				calls[s.Sel] = true // it was looked at as a part of s
@@ -223,7 +267,7 @@ func (o *order) changes(p *pkg, n ast.Node) places {
 		e = ast.Unparen(e)
 		if v := root(p, e); v != nil {
 			set[v] = true
-			if !o.open[v] {
+			if !o.pointed(v) {
 				return
 			}
 		}
@@ -278,37 +322,44 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	}
 	if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
 		if fn, ok := p.info.Uses[s.Sel].(*types.Func); ok && fn.FullName() == "encoding/json.Unmarshal" {
-			o.filled(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{})
+			inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
 		}
 	}
 	return set
 }
 
-// filled adds everything that reading JSON into a t can change.
-func (o *order) filled(set places, t types.Type, seen map[types.Type]bool) {
+// inside adds everything that can be found in a value of type t, also behind
+// its pointers.
+func inside(set places, t types.Type, seen map[types.Type]bool) {
 	if seen[t] {
 		return
 	}
 	seen[t] = true
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Pointer:
-		o.filled(set, u.Elem(), seen)
+		inside(set, u.Elem(), seen)
 	case *types.Slice:
 		set[elements(t)] = true
-		o.filled(set, u.Elem(), seen)
+		inside(set, u.Elem(), seen)
 	case *types.Array:
 		set[elements(t)] = true
-		o.filled(set, u.Elem(), seen)
+		inside(set, u.Elem(), seen)
 	case *types.Map:
 		set[elements(t)] = true
-		o.filled(set, u.Elem(), seen)
+		inside(set, u.Elem(), seen)
 	case *types.Struct:
 		for i := range u.NumFields() {
 			set[u.Field(i)] = true
-			o.filled(set, u.Field(i).Type(), seen)
+			inside(set, u.Field(i).Type(), seen)
 		}
+	case *types.Signature:
+		set[anyFunction] = true
 	}
 }
+
+// anyFunction is a place in which there can be any function that is used as a
+// value.
+const anyFunction = "a function"
 
 // called returns what the calls inside e change, and the first of them.
 func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
@@ -491,7 +542,7 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 		o.way(p, e, set)
 		if v := root(p, e); v != nil {
 			set[v] = true
-			if !o.open[v] {
+			if !o.pointed(v) {
 				return
 			}
 		}
@@ -563,18 +614,7 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 		if s == nil {
 			return
 		}
-		// Embedded pointers are read on the way, too.
-		t := s.Recv()
-		for _, i := range s.Index()[:len(s.Index())-1] {
-			if ptr, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
-				t = ptr.Elem()
-			}
-			f := types.Unalias(t).Underlying().(*types.Struct).Field(i)
-			if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
-				set[f] = true
-			}
-			t = f.Type()
-		}
+		set.add(embedded(s))
 		if _, ok := types.Unalias(s.Recv()).Underlying().(*types.Pointer); ok {
 			o.reads(p, x.X, set)
 		} else {
@@ -589,5 +629,135 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 		o.reads(p, x.Index, set)
 	case *ast.CallExpr, *ast.CompositeLit:
 		o.reads(p, x, set)
+	}
+}
+
+// embedded returns the embedded pointers that a selection goes through.
+func embedded(s *types.Selection) places {
+	set := places{}
+	t := s.Recv()
+	for _, i := range s.Index()[:len(s.Index())-1] {
+		if ptr, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+			t = ptr.Elem()
+		}
+		f := types.Unalias(t).Underlying().(*types.Struct).Field(i)
+		if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
+			set[f] = true
+		}
+		t = f.Type()
+	}
+	return set
+}
+
+// starts looks for two packages of which neither imports the other, and whose
+// start-up code gets to the same thing and changes it. Which of them Go starts
+// first follows from the names of all packages in the program, and from what
+// the compiler could compute before.
+func (o *order) starts(parts []*decl) {
+	of := map[*pkg]*decl{}
+	for _, d := range parts {
+		of[d.pkg] = d
+	}
+
+	// uses returns the package variables that start-up code gets to. A variable of
+	// a package may hold what that package got from others when it started.
+	used := map[*decl]map[*decl]bool{}
+	var uses func(d *decl) map[*decl]bool
+	uses = func(d *decl) map[*decl]bool {
+		if used[d] == nil {
+			used[d] = map[*decl]bool{}
+			for v := range reach([]*decl{d}) {
+				if v.kind != varDecl {
+					continue
+				}
+				used[d][v] = true
+				if s := of[v.pkg]; s != nil && s != d {
+					maps.Copy(used[d], uses(s))
+				}
+			}
+		}
+		return used[d]
+	}
+
+	// holds returns what code can get to through a variable.
+	held := map[*decl]places{}
+	holds := func(v *decl) places {
+		if held[v] == nil {
+			set := places{v.v: true}
+			inside(set, v.v.Type(), map[types.Type]bool{})
+			if set[anyFunction] {
+				o.functionsUse(set)
+			}
+			held[v] = set
+		}
+		return held[v]
+	}
+
+	changed := map[*decl]places{}
+	for _, d := range parts {
+		changed[d] = maps.Clone(o.reach(d))
+		for v := range uses(d) {
+			if holds(v)[anyFunction] {
+				changed[d].add(o.values)
+			}
+		}
+	}
+
+	prog := o.b.prog
+	for i, x := range parts {
+		for _, y := range parts[i+1:] {
+			if imports(prog, y.pkg, x.pkg) {
+				continue
+			}
+			// What only one of the packages imports can't be known to the other.
+			both := func(v *decl) bool { return imports(prog, x.pkg, v.pkg) && imports(prog, y.pkg, v.pkg) }
+			open := func(v, w *decl) bool {
+				for k := range holds(v) {
+					local, ok := k.(*types.Var)
+					if ok && (local.Pkg() == x.pkg.types || local.Pkg() == y.pkg.types) && !local.IsField() {
+						continue
+					}
+					if holds(w)[k] && (changed[x][k] || changed[y][k]) {
+						return true
+					}
+				}
+				return false
+			}
+			const settle = "neither imports the other, so the order is not certain. An import in one of them settles it"
+			mine, theirs := ordered(uses(x)), ordered(uses(y))
+			if i := slices.IndexFunc(mine, func(v *decl) bool { return uses(y)[v] && both(v) && open(v, v) }); i >= 0 {
+				o.b.fail(mine[i].pos, "page code can't use %s in the start-up code of both %s and %s, because one of them changes it: %s", mine[i].v.Name(), x.pkg.path, y.pkg.path, settle)
+				continue
+			}
+			for _, v := range mine {
+				if i := slices.IndexFunc(theirs, func(w *decl) bool { return both(v) && both(w) && open(v, w) }); i >= 0 {
+					o.b.fail(v.pos, "page code can't use %s in the start-up code of %s and %s in that of %s, because one of them changes what can be the same in both: %s", v.v.Name(), x.pkg.path, theirs[i].v.Name(), y.pkg.path, settle)
+					break
+				}
+			}
+		}
+	}
+}
+
+// functionsUse adds what functions get to that are used as values.
+func (o *order) functionsUse(set places) {
+	list := slices.Clone(o.literals)
+	for d := range reach(o.named) {
+		list = append(list, d.bodies()...)
+	}
+	for _, x := range list {
+		ast.Inspect(x.node, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				if v, ok := x.p.info.Uses[id].(*types.Var); ok && (o.outer[v] || v.IsField() || v.Parent() == v.Pkg().Scope()) {
+					set[v] = true
+				}
+			}
+			if e, ok := n.(ast.Expr); ok {
+				if t := x.p.info.TypeOf(e); t != nil {
+					inside(set, t, map[types.Type]bool{})
+				}
+			}
+			return true
+		})
 	}
 }

@@ -12,10 +12,10 @@ import (
 )
 
 // Panics counts the cases in which Go panics, too. They come first.
-const Panics = 23
+const Panics = 26
 
 // Cases counts all cases.
-const Cases = 38
+const Cases = 41
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -86,37 +86,47 @@ func run(s *conform.State, n int) {
 	case 23:
 		s.Text("abc"[zero-1:])
 	case 24:
-		s.Int(big + 1)
+		var p *conform.Point
+		_ = *p
 	case 25:
-		s.Int(big * 3)
+		var p *conform.Point
+		q := &*p
+		s.Bool(q == nil)
 	case 26:
-		s.Int(-big - 2)
+		var p *struct{}
+		*p = struct{}{}
 	case 27:
-		s.Int(1 << (three * 20))
+		s.Int(big + 1)
 	case 28:
-		s.Int(int(uint(zero) - 1))
+		s.Int(big * 3)
 	case 29:
-		s.Int(int(uint(zero - 5)))
+		s.Int(-big - 2)
 	case 30:
-		s.Text("é"[:1])
+		s.Int(1 << (three * 20))
 	case 31:
-		s.Text(string([]byte{0xff}))
+		s.Int(int(uint(zero) - 1))
 	case 32:
-		s.Int(list[:1][:3]...)
+		s.Int(int(uint(zero - 5)))
 	case 33:
-		s.Int(int(1e300 * float64(three)))
+		s.Text("é"[:1])
 	case 34:
+		s.Text(string([]byte{0xff}))
+	case 35:
+		s.Int(list[:1][:3]...)
+	case 36:
+		s.Int(int(1e300 * float64(three)))
+	case 37:
 		s.Count = big
 		s.Count++
-	case 35:
+	case 38:
 		x := big
 		x += three
 		s.Int(x)
-	case 36:
+	case 39:
 		s.Int(int(int8(127.5 + float64(three))))
-	case 37:
+	case 40:
 		s.Int(int(uint32(float64(zero) - 1)))
-	case 38:
+	case 41:
 		s.Int(int(int16(float64(zero) / float64(zero))))
 	}
 }

@@ -19,6 +19,8 @@ var (
 	x1, x2  = divide(17, 3)
 	_       = note("blank")
 	pointer = &conform.Point{X: first}
+	keyed   = map[int]string{second: "k", 1: "one"}
+	listing = ([]int{5, 6})
 )
 
 func third() int { note("third"); return 40 }
@@ -51,6 +53,8 @@ func started(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(words...)
 	s.Int(conform.Level, conform.Limits[1])
 	s.Text(conform.Label)
+	s.Text(keyed[40], keyed[1])
+	s.Int(listing...)
 	log = nil
 	first++
 	s.Int(first)

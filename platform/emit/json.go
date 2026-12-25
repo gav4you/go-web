@@ -29,7 +29,7 @@ func init() {
 		"$rint": `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isSafeInteger(v)||v<a||v>b||!a&&Object.is(v,-0)?f("an integer",v,o):v+0`,
 		// Like Go, $rlist reads into the elements that are there, up to the
 		// capacity, and into a longer copy after that.
-		"$rlist": `const $rlist=(r,z,dup)=>(v,o,f)=>{if(v===null)return $nil;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return $list([]);let{a,o:s,c}=o;v.forEach((x,i)=>{if(i==c){a=$items(new $Slice(a,s,i,i),dup);s=0;c=Math.max(v.length,2*c)}const y=a[s+i];a[s+i]=r(x,y===undefined?z():y,f)});return new $Slice(a,s,v.length,c)}`,
+		"$rlist": `const $rlist=(r,z,w,dup)=>(v,o,f)=>{if(v===null)return $nil;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return $list([]);let{a,o:s,c}=o;v.forEach((x,i)=>{if(i==c){a=$items(new $Slice(a,s,i,i),dup);s=0;c=$room(c+1,c,w)}const y=a[s+i];a[s+i]=r(x,y===undefined?z():y,f)});return new $Slice(a,s,v.length,c)}`,
 		"$rfix":  `const $rfix=(r,z,set)=>(v,o,f)=>v===null?o:Array.isArray(v)?o.map((x,i)=>i<v.length?r(v[i],x,f):set?(set(x,z()),x):z()):f("an array",v,o)`,
 		"$rmap":  `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k(n,f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
 		"$rkey":  `const $rkey=(a,b)=>(n,f)=>(a?/^[-+]?[0-9]+$/:/^[0-9]+$/).test(n)&&Number.isSafeInteger(+n)&&+n>=a&&+n<=b?+n+0:f("an integer key",n)`,
@@ -45,7 +45,7 @@ func init() {
 		"$wtext":  `const $wtext=v=>$print(v)`,
 		"$wfloat": `const $wfloat=v=>{if(!Number.isFinite(v))throw{json:$error("json: unsupported value: "+(v!=v?v:v>0?"+Inf":"-Inf"))};return Object.is(v,-0)?"-0":""+v}`,
 		// $write is only needed where a value can turn out to be impossible.
-		"$write": `const $write=(w,v)=>{try{return[$list($bytes(w(v))),null]}catch(e){if(e.json)return[$nil,e.json];throw e}}`,
+		"$write": `const $write=(w,v)=>{try{return[$wide($bytes(w(v)),1),null]}catch(e){if(e.json)return[$nil,e.json];throw e}}`,
 		"$wlist": `const $wlist=w=>v=>v===$nil?"null":"["+$items(v).map(x=>w(x)).join()+"]"`,
 		"$wfix":  `const $wfix=w=>v=>"["+v.map(x=>w(x)).join()+"]"`,
 		"$wmap":  `const $wmap=w=>v=>v?"{"+[...v].map(([k,x])=>[""+k,x]).sort((a,b)=>$less(a[0],b[0])?-1:1).map(([k,x])=>$print(k)+":"+w(x)).join()+"}":"null"`,
@@ -141,7 +141,7 @@ func intRange(k intKind) (string, string) {
 // reader returns the code of a reader for type t, for use in d.
 func (f *fn) reader(n ast.Node, d *decl, t types.Type) string {
 	use := func(name string) string { return f.b.use(d, name) }
-	zero := func(t types.Type) string { return "()=>" + strings.Replace(f.b.zero(d, t), "{", "({", 1) }
+	zero := func(t types.Type) string { return "()=>" + f.b.zero(d, t) }
 	if hasMethods(t) {
 		f.unsupported(n, "JSON for %s, which has its own JSON methods", typeName(t))
 		return ""
@@ -160,7 +160,7 @@ func (f *fn) reader(n ast.Node, d *decl, t types.Type) string {
 		return use("$rint") + "(" + a + "," + b + ")"
 	case slice:
 		if e := elemOf(t); !isByte(e) {
-			return use("$rlist") + "(" + f.reader(n, d, e) + "," + zero(e) + f.b.duplicate(d, e) + ")"
+			return use("$rlist") + "(" + f.reader(n, d, e) + "," + zero(e) + "," + f.b.size(e) + f.b.duplicate(d, e) + ")"
 		}
 	case array:
 		e := types.Unalias(t).Underlying().(*types.Array).Elem()
@@ -229,7 +229,7 @@ func (f *fn) writer(n ast.Node, d *decl, t types.Type) string {
 // jsonHelper returns the reader or writer of a struct type. Recursive types
 // refer to themselves through a function that is called later.
 func (f *fn) jsonHelper(n ast.Node, t types.Type, what string) *decl {
-	key := "json " + what + " " + types.TypeString(t, nil)
+	key := "json " + what + " " + f.b.typeKey(t)
 	if d := f.b.byKey[key]; d != nil {
 		return d
 	}
@@ -260,6 +260,8 @@ func (f *fn) jsonHelper(n ast.Node, t types.Type, what string) *decl {
 				part += ",v=>!v.n"
 			case table:
 				part += ",v=>!v?.size"
+			case array:
+				part += ",v=>!v.length"
 			}
 		}
 		parts = append(parts, part+"]")
@@ -312,7 +314,7 @@ func (f *fn) marshal(x *ast.CallExpr) js {
 	if hasFloat(t, map[types.Type]bool{}) {
 		return call(f.use("$write") + "(" + w + "," + v + ")")
 	}
-	return call("[" + f.use("$list") + "(" + f.use("$bytes") + "(" + w + "(" + v + "))),null]")
+	return call("[" + f.use("$wide") + "(" + f.use("$bytes") + "(" + w + "(" + v + ")),1),null]")
 }
 
 // hasFloat reports whether a float can be part of a value.

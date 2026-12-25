@@ -303,7 +303,7 @@ func (l *layout) collect() {
 	}
 	l.startup()
 	b.drain()
-	b.checkOrder()
+	b.checkOrder(l.starts)
 }
 
 // startup collects the code that Go runs before main: the values of package
@@ -338,10 +338,7 @@ func (l *layout) startup() {
 				parts = append(parts, d)
 			}
 		}
-		for _, i := range p.info.InitOrder {
-			if p.plain(i.Rhs) {
-				continue
-			}
+		for _, i := range p.computed() {
 			step()
 			b.now = i.Rhs.Pos()
 			if len(i.Lhs) == 1 {
@@ -390,22 +387,6 @@ func (l *layout) startup() {
 		}
 	}
 
-	b.drain()
-	// The order in which Go starts two packages that don't import each other
-	// follows from the names of all packages in the program. It must not matter.
-	for i, x := range parts {
-		for _, y := range parts[i+1:] {
-			if imports(b.prog, y.pkg, x.pkg) {
-				continue
-			}
-			mine := reach([]*decl{x})
-			for d := range reach([]*decl{y}) {
-				if d.kind == varDecl && mine[d] && d.assigned {
-					b.fail(d.pos, "page code can't use %s in the start-up code of both %s and %s: neither imports the other, so the order is not certain", d.name, x.pkg.path, y.pkg.path)
-				}
-			}
-		}
-	}
 	l.starts = parts
 }
 
@@ -707,11 +688,7 @@ func (l *layout) part(d *decl, size int, roots []*decl) Part {
 		case i > 0 && chain[i-1] != l.entry:
 			p.Why = append(p.Why, l.b.prog.where(chain[i-1].where[x])+" uses "+strings.TrimPrefix(strings.ReplaceAll(x.name, "$", "."), "."))
 		case i > 0:
-			if w := l.why[x]; w != "" {
-				p.Why = append(p.Why, w)
-			} else {
-				p.Why = append(p.Why, "the browser adapter")
-			}
+			p.Why = append(p.Why, "the browser adapter")
 		}
 	}
 	return p

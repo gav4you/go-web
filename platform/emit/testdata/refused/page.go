@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"sort"
 	"strconv"
@@ -28,6 +29,8 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "constants", Do: constants},
 	{Name: "jsons", Do: jsons},
 	{Name: "functions", Do: functions},
+	{Name: "values", Do: values},
+	{Name: "ways", Do: ways},
 }}
 
 type State struct {
@@ -105,8 +108,10 @@ func types(s *State, b *web.Browser, e web.Event) {
 func generic[T any](x T) T { return x }
 
 func functions(s *State, b *web.Browser, e web.Event) {
-	s.Count = generic(1) // refused: generic function
-	f := generic[int]    // refused: generic
+	s.Count = generic(1)      // refused: generic function
+	s.Count = generic[int](1) // refused: generic functions
+	_ = unsafe.String(nil, 0) // refused: unsafe.String here
+	f := generic[int]         // refused: generic
 	_ = f
 	s.Count = many(two()) // refused: several results as the arguments
 	println("x")          // refused: println here
@@ -116,6 +121,8 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	_ = unsafe.Pointer(nil) // refused: unsafe
 	_ = recover()           // refused: recover here
 }
+
+type wrap struct{ *Point }
 
 func two() (int, int)      { return 1, 2 }
 func many(list ...int) int { return len(list) }
@@ -135,8 +142,9 @@ again: // refused: a label here
 	for x := range walk { // refused: range over
 		s.Count = x
 	}
-	i, s.List[i] = 1, 2 // refused: a left side that depends on another one
-	switch s.Point {    // refused: a switch on
+	var w wrap
+	w.Point, w.X = &s.Point, 1 // refused: a left side that depends on another one
+	switch s.Point {           // refused: a switch on
 	case Point{}:
 	}
 	s.List[next(s)] += next(s) // refused: put the parts with calls in variables first
@@ -162,6 +170,7 @@ func constants(s *State, b *web.Browser, e web.Event) {
 	s.Count = -1 << 63 // refused: a browser is only exact up to
 	bad := "\xff"      // refused: not valid UTF-8
 	_ = bad
+	bad = "\ufffd\xff" // refused: not valid UTF-8
 	x := float32(1)
 	_ = x
 	var y struct{ __proto__ int } // refused: a field called __proto__
@@ -244,3 +253,95 @@ func order(s *State, b *web.Browser, e web.Event) {
 }
 
 func replace(s *State) int { s.Next = &State{}; return 1 }
+
+var pipe chan int // refused: chan int
+
+type trouble struct{}
+
+type piped struct{ C chan int }
+
+func (t trouble) Error() string { return "trouble" }
+
+type hole struct{ A, _ int }
+
+type inner struct{ X int }
+
+func (i *inner) Set(n int) int { i.X = n; return n }
+func (i inner) Get() int       { return i.X }
+
+func words() (string, int) { return "a", 1 }
+func word() string         { return "a" }
+func wrapped() complex128  { return 0 } // refused: complex128
+
+func values(s *State, b *web.Browser, e web.Event) {
+	_ = io.EOF                // refused: the variable io.EOF
+	var any1 any = 5          // refused: the interface
+	var err error = trouble{} // refused: only errors.New makes one
+	text := err.Error         // refused: the method Error as a value
+	_ = text
+	f := generic[int] // refused: generic
+	_ = f
+	_ = []int{1 << 17: 1}       // refused: elements left out
+	_ = []*[2]int{}             // refused: only pointers to structs work
+	_ = strings.Repeat(words()) // refused: several results as the arguments
+	valid := json.Valid         // refused: json.Valid as a value
+	_ = valid
+	_ = word() > word()              // refused: between two calls
+	_ = [2]int(s.List)               // refused: a conversion from
+	_ = hole{1, next(s)}             // refused: for a field called _
+	for n, _ := 0, next(s); n < 0; { // refused: this start of a for statement
+	}
+	_ = any1
+	_ = wrapped()
+	if pipe == nil { // refused: chan int
+	}
+	s.Count = <-pipe                  // refused: the operator <-
+	pipe = nil                        // refused: nil as a chan int
+	_ = json.Unmarshal(nil, &piped{}) // refused: chan int
+	_, _ = json.Marshal(piped{})      // refused: chan int
+	c := make(chan int)               // refused: chan int
+	_ = c == nil                      // refused: chan int
+	func(x complex64) {}(0)           // refused: complex64
+}
+
+// What a call can change next to it, in every way to read it.
+func ways(s *State, b *web.Browser, e web.Event) {
+	take := func(list ...int) {}
+	var i inner
+	take((s.Count), next(s))                  // refused: next to the call on line
+	take(-s.Count, next(s))                   // refused: next to the call on line
+	take(int(float64(s.Count)), next(s))      // refused: next to the call on line
+	take(min(s.Count, 1), next(s))            // refused: next to the call on line
+	take(len(s.List), more(s))                // refused: next to the call on line
+	take(len(s.Map), more(s))                 // refused: next to the call on line
+	take(s.List[s.Count:][0], next(s))        // refused: next to the call on line
+	take(s.List[:s.Count][0], next(s))        // refused: next to the call on line
+	take(i.X, i.Set(5))                       // refused: next to the call on line
+	give(i.Get, i.Set(5))                     // refused: next to the call on line
+	hold(&Point{X: s.Count}, next(s))         // refused: next to the call on line
+	hold(&s.Next.Point, replace(s))           // refused: next to the call on line
+	hold(&Point{Y: s.Count}, next(s))         // refused: next to the call on line
+	copied(Point{s.Count, 1}, next(s))        // refused: next to the call on line
+	copied((*s.Next).Point, replace(s))       // refused: next to the call on line
+	copied([]Point{{X: s.Count}}[0], next(s)) // refused: next to the call on line
+	take(s.List[s.Count], next(s))            // refused: next to the call on line
+	take([2]int{s.Count}[0], next(s))         // refused: next to the call on line
+	set := func(n int) int { i.X = n; return n }
+	take(i.X, set(1)) // refused: next to the call on line
+	w := &wrap{&s.Point}
+	take(w.X, rewrap(w)) // refused: next to the call on line
+	// These are fine.
+	take(i.Set(5), i.X)
+	take(cap1(s), next(s), i.X)
+	take(len("abc"), next(s))
+	hold(&s.Point, next(s))
+	give(i.Get, next(s))
+	s.List = append(s.List)
+}
+
+func rewrap(w *wrap) int       { w.Point = &Point{}; return 1 }
+func cap1(s *State) int        { return len(s.List) }
+func more(s *State) int        { s.List = append(s.List, 1); s.Map["a"]++; return 1 }
+func give(f func() int, n int) {}
+func hold(p *Point, n int)     {}
+func copied(p Point, n int)    {}

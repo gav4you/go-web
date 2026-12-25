@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/echo"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
 )
 
@@ -34,7 +35,14 @@ func Late(s *conform.State, b *web.Browser, e web.Event) {
 	conform.Label += "ate"
 	conform.Limits[0], conform.Limits[1] = conform.Level, 9
 	b.SetText("out", "late")
+	echo.Shout(b, "echoed", "late")
 	b.Fire("again")
+}
+
+// Both is an action, and the opening code calls it, too.
+func Both(s *conform.State, b *web.Browser, e web.Event) {
+	calls += 10
+	s.Int(calls)
 }
 
 // Again sees what Late left.

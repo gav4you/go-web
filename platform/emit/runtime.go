@@ -41,11 +41,20 @@ var runtime = map[string]string{
 	"$aat":   `const $aat=(a,i)=>i>=0&&i<a.length?a[i]:$range(i,a.length)`,
 	"$aset":  `const $aset=(a,i,v)=>{i>=0&&i<a.length||$range(i,a.length);a[i]=v}`,
 	"$cut":   `const $cut=(s,i,j=s.n)=>j<0||j>s.c?$panic("slice bounds out of range [:"+j+"] with capacity "+s.c):i<0||i>j?$panic("slice bounds out of range ["+i+":"+j+"]"):j>s.n?$panic("slicing past the length of a slice is not supported in a browser"):s===$nil?s:new $Slice(s.a,s.o+i,j-i,s.c-i)`,
-	// $append takes the new elements as an Array. dup copies an element when the
-	// elements move to a new Array and could be changed in place.
-	"$append": `const $append=(s,v,dup)=>{const n=s.n+v.length;if(!v.length)return s;if(n<=s.c){for(let i=0;i<v.length;i++)s.a[s.o+s.n+i]=v[i];return new $Slice(s.a,s.o,n,s.c)}const a=s.a.slice(s.o,s.o+s.n);if(dup)for(let i=0;i<a.length;i++)a[i]=dup(a[i]);for(const x of v)a.push(x);return new $Slice(a,0,n,Math.max(n,2*s.c))}`,
-	"$copy":   `const $copy=(d,s,dup)=>{const n=Math.min(d.n,s.n),v=s.a.slice(s.o,s.o+n);for(let i=0;i<n;i++)d.a[d.o+i]=dup?dup(v[i]):v[i];return n}`,
-	"$items":  `const $items=(s,dup)=>{const v=s.a.slice(s.o,s.o+s.n);return dup?v.map(x=>dup(x)):v}`,
+	// $append takes the new elements as an Array, and the size of one, see $room.
+	// dup copies an element when the elements move to a new Array and could be
+	// changed in place.
+	"$append": `const $append=(s,v,z,dup)=>{const n=s.n+v.length;if(!v.length)return s;if(n<=s.c){for(let i=0;i<v.length;i++)s.a[s.o+s.n+i]=v[i];return new $Slice(s.a,s.o,n,s.c)}const a=s.a.slice(s.o,s.o+s.n);if(dup)for(let i=0;i<a.length;i++)a[i]=dup(a[i]);for(const x of v)a.push(x);return new $Slice(a,0,n,$room(n,s.c,z))}`,
+	// Whether two slices share their elements after an append depends on how much
+	// room there was. $room gives the capacity that Go gives a slice with n
+	// elements that had room for c: the next step of its growth, rounded up to one
+	// of the sizes in which Go divides memory. z is the size of an element in
+	// bytes, below zero if there are pointers in it.
+	"$room":  `const $room=(n,c,z)=>{let r=n>2*c?n:2*c;if(n<=2*c&&c>255)for(r=c;(r+=r+768>>2)<n;);const w=Math.abs(z),b=r*w,h=z<0&&b>512?8:0;return b?Math.floor((b>32760?Math.ceil(b/8192)*8192:$sizes.find(x=>x>=b+h)-h)/w):n}`,
+	"$sizes": `const $sizes=(()=>{let n=0;const f=(k,s)=>[...s].map(c=>n+=k*parseInt(c,36));return[...f(8,"111122222222222222444444448888"),...f(128,"11111122233125646321aa245ba6gg5bamlbw")]})()`,
+	"$wide":  `const $wide=(a,z)=>new $Slice(a,0,a.length,$room(a.length,0,z))`,
+	"$copy":  `const $copy=(d,s,dup)=>{const n=Math.min(d.n,s.n),v=s.a.slice(s.o,s.o+n);for(let i=0;i<n;i++)d.a[d.o+i]=dup?dup(v[i]):v[i];return n}`,
+	"$items": `const $items=(s,dup)=>{const v=s.a.slice(s.o,s.o+s.n);return dup?v.map(x=>dup(x)):v}`,
 
 	// Maps.
 	"$get":  `const $get=(m,k,z)=>m&&m.has(k)?m.get(k):z`,

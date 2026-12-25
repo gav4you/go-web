@@ -89,6 +89,29 @@ func reading(s *conform.State, b *web.Browser, e web.Event) {
 	err = json.Unmarshal([]byte(`{"list":[{"y":1},{"y":2}]}`), &r)
 	s.Bool(err == nil)
 	keep(s, record{List: list})
+
+	// Lists in lists, with a struct at the end of each way.
+	var n nests
+	err = json.Unmarshal([]byte(`{"a":[[{"x":1},{"y":2}],[{"x":3}]],"b":{"k":[{"x":4}]},"c":[[{"y":5}]],"d":[[6]],"e":[1],"f":[{"x":7},{"x":8},{"x":9}],"g":[{"z":{"x":10}}],"h":[{"x":11},null],"i":[{"Q":12}],"j":{"S":"x"}}`), &n)
+	s.Bool(err == nil)
+	text, err := json.Marshal(n)
+	s.Bool(err == nil)
+	s.Text(string(text))
+	text, _ = json.Marshal(nests{})
+	s.Text(string(text))
+}
+
+type nests struct {
+	A [][2]point           `json:"a"`
+	B map[string][2]point  `json:"b"`
+	C [2][2]point          `json:"c"`
+	D [][2]int             `json:"d,omitempty"`
+	E [0]int               `json:"e,omitempty"`
+	F [2]point             `json:"f,omitempty"`
+	G []map[string]point   `json:"g"`
+	H []*point             `json:"h"`
+	I []struct{ Q, R int } `json:"i"`
+	J struct{ S string }   `json:"j"`
 }
 
 func keep(s *conform.State, r record) {

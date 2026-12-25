@@ -4,6 +4,7 @@ package page
 
 import (
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/echo"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/late"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/stops"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
@@ -38,9 +39,20 @@ var Page = web.Page[conform.State]{
 		{Name: "kinds", On: "kinds", Do: kinds},
 		{Name: "nested", On: "nested", Do: nested},
 		{Name: "variadic", On: "variadic", Do: variadic},
+		{Name: "copies", On: "copies", Do: copies},
+		{Name: "pairs", On: "pairs", Do: pairs},
+		{Name: "targets", On: "targets", Do: targets},
+		{Name: "rounds", On: "rounds", Do: rounds},
+		{Name: "results", On: "results", Do: results},
+		{Name: "room", On: "room", Do: room},
+		{Name: "empties", On: "empties", Do: empties},
+		{Name: "odds", On: "odds", Do: odds},
 
 		{Name: "late", On: "late", Do: late.Late},
 		{Name: "again", On: "again", Do: late.Again},
+		{Name: "both", On: "both", Do: late.Both},
+		{Name: "echo", On: "echo", Do: says},
+		{Name: "echoed", Do: echoed},
 
 		{Name: "count", On: "count", Do: count},
 		{Name: "stop", On: "stop", Do: stops.Stop},
@@ -55,6 +67,13 @@ func Open(s *conform.State, b *web.Browser, start web.Start) {
 }
 
 func count(s *conform.State, b *web.Browser, e web.Event) { s.Count++ }
+
+func says(s *conform.State, b *web.Browser, e web.Event) {
+	late.Both(s, b, e)
+	echo.Say(b, "echoed", "é😀")
+}
+
+func echoed(s *conform.State, b *web.Browser, e web.Event) { s.Text(e.Value) }
 
 // Loading leaves no trace in the state, because only the browser downloads.
 func Loading(s *conform.State, b *web.Browser, load web.Load) {}

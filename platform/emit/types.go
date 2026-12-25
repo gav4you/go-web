@@ -302,7 +302,7 @@ func (b *builder) setting(d *decl, t types.Type) string {
 	if classOf(t) == object {
 		return b.structHelper(d, t, "set")
 	}
-	key := "set " + types.TypeString(t, nil)
+	key := "set " + b.typeKey(t)
 	h := b.byKey[key]
 	if h == nil {
 		h = b.add(helperDecl, "array$set")
@@ -372,7 +372,7 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 		return b.structHelper(d, t, "equal") + "(" + x + "," + y + ")"
 	case array:
 		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
-		key := "equal " + types.TypeString(t.Underlying(), nil)
+		key := "equal " + b.typeKey(t.Underlying())
 		h := b.byKey[key]
 		if h == nil {
 			h = b.add(helperDecl, "array$equal")
@@ -388,10 +388,10 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 // struct type t: zero, copy, equal, or set, which copies into an existing one.
 func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 	s := types.Unalias(t).Underlying().(*types.Struct)
-	key := what + " " + types.TypeString(s, nil)
+	key := what + " " + b.typeKey(s)
 	if what == "set" || what == "zero" {
 		// The key has to tell apart types that differ in what is shared.
-		key += " " + types.TypeString(t, nil)
+		key += " " + b.typeKey(t)
 	}
 	d := b.byKey[key]
 	if d == nil {
@@ -444,6 +444,9 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 			}
 			d.code = "function " + self + "(a,b){return " + strings.Join(parts, "&&") + "}"
 		case "set":
+			if len(parts) == 0 {
+				parts = []string{"a.$,b.$"}
+			}
 			d.code = "function " + self + "(a,b){" + strings.Join(parts, ";") + "}"
 		}
 	}

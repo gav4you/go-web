@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -31,8 +32,10 @@ type decl struct {
 	src   *ast.FuncDecl // of a function
 
 	// For package variables.
-	value    string // the first value, or "" if start-up code sets it
-	assigned bool   // changed after its first value, so it has to exist once
+	v        *types.Var
+	init     ast.Expr // the first value, or nil if start-up code computes it
+	value    string   // the first value in JavaScript
+	assigned bool     // changed after its first value, so it has to exist once
 
 	where map[*decl]token.Pos // where refs come from, to explain a download
 }
@@ -49,10 +52,23 @@ type builder struct {
 	errs     Errors
 	seen     map[string]bool // messages already reported
 	names    map[string]bool
+	types    map[string][]types.Type // see typeKey
 }
 
 func newBuilder(prog *Program) *builder {
-	return &builder{prog: prog, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}}
+	return &builder{prog: prog, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}}
+}
+
+// typeKey returns a text for t that no other type has. The name alone is not
+// enough: two functions can each have a type of their own called T.
+func (b *builder) typeKey(t types.Type) string {
+	name := types.TypeString(t, nil)
+	n := slices.IndexFunc(b.types[name], func(u types.Type) bool { return types.Identical(t, u) })
+	if n < 0 {
+		n = len(b.types[name])
+		b.types[name] = append(b.types[name], t)
+	}
+	return name + " " + strconv.Itoa(n)
 }
 
 func (b *builder) fail(pos token.Pos, format string, args ...any) {
@@ -171,7 +187,7 @@ func (b *builder) variable(v *types.Var) *decl {
 	}
 	p := b.prog.pkgs[v.Pkg().Path()]
 	d := b.add(varDecl, p.types.Name()+"$"+v.Name())
-	d.pkg, d.pos = p, v.Pos()
+	d.pkg, d.pos, d.v = p, v.Pos(), v
 	b.byObj[v] = d
 	if bad := b.prog.badType(v.Type()); bad != "" {
 		b.fail(v.Pos(), "page code can't use %s", bad)
@@ -183,6 +199,7 @@ func (b *builder) variable(v *types.Var) *decl {
 		case init == nil:
 			d.value = b.zero(d, v.Type())
 		case p.plain(init):
+			d.init = init
 			d.value = newFn(b, p, d).value(init, v.Type())
 		default:
 			// Start-up code sets it. Until then it is the zero value, which other
@@ -214,12 +231,15 @@ func (p *pkg) initializer(v *types.Var) ast.Expr {
 	return nil
 }
 
+// computed returns the values of package variables that start-up code computes,
+// in Go's order.
+func (p *pkg) computed() []*types.Initializer {
+	return slices.DeleteFunc(slices.Clone(p.info.InitOrder), func(i *types.Initializer) bool { return p.plain(i.Rhs) })
+}
+
 // plain reports whether evaluating e at any time gives the same value and does
 // nothing else: it is built from constants, literals and names of functions.
 func (p *pkg) plain(e ast.Expr) bool {
-	if e == nil {
-		return true
-	}
 	if tv := p.info.Types[e]; tv.Value != nil || tv.IsNil() || tv.IsType() {
 		return true
 	}

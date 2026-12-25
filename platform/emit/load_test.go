@@ -83,6 +83,14 @@ func TestBadPages(t *testing.T) {
 		{"no event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", ID: "x", Do: Do}}}`, "an ID but no event"},
 		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
+		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
+		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
+		{"Do closure", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: func(s *S, b *web.Browser, e web.Event) {}}}}`, "name a function here"},
+		{"action elsewhere", `var a web.Action[S]
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{a}}`, "an action has to be written as a literal"},
+		{"state", `type T struct{ C chan int }
+			func OpenT(t *T, b *web.Browser, start web.Start) {}
+			var Page = web.Page[T]{Open: OpenT}`, "page code can't use chan int"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := build(module(t, "1.26", "page.go", start+c.page))
@@ -101,6 +109,13 @@ func TestBadModules(t *testing.T) {
 		want          string
 	}{
 		{"old Go", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"old\"\n", "old/go.mod", "module old\n\ngo 1.21\n", "old/old.go", "package old\n"}, "needs go 1.22 or newer"},
+		{"old loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for i := 0; i < 1; i++ { } }\n"}, "old.go:3:1: a //go:build line with go1.18 means that loops share their variable"},
+		{"old range", "1.26", []string{"page.go", start + page, "old.go", "//go:build !go1.99 || go1.21\n\npackage site\n"}, ""},
+		{"old range loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.21\n\npackage site\n\nfunc f() { for i := range []int{1} { _ = i } }\n"}, "means that loops share their variable"},
+		{"old file without a loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for { } }\n"}, ""},
+		{"cgo", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"site/c\"\n", "c/c.go", "package c\n\nimport \"C\"\n"}, "build constraints exclude all Go files"},
+		{"syntax", "1.26", []string{"page.go", start + page + "func {"}, "syntax error"},
+		{"no such package", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"nothere\"\n"}, "nothere"},
 		{"assembly", "1.26", []string{"page.go", start + page, "add.s", "", "add.go", "package site"}, "contains assembly"},
 		{"type error", "1.26", []string{"page.go", start + page + "var x int = \"\""}, "cannot use"},
 		{"import cycle", "1.26", []string{"page.go", strings.Replace(start, "import (", "", 1) + page, "a/a.go", "package a\nimport _ \"site/b\"", "b/b.go", "package b\nimport _ \"site/a\"", "c.go", "package site\nimport _ \"site/a\""}, "import cycle"},
@@ -109,23 +124,47 @@ func TestBadModules(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := build(module(t, c.version, c.files...))
-			if err == nil || !strings.Contains(err.Error(), c.want) {
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("got %v, want %q", err, c.want)
 			}
 		})
 	}
 }
 
-// Two packages that don't import each other may start in any order.
+// The reasons come in the order of the source, and a long list is cut short.
+func TestErrors(t *testing.T) {
+	many := strings.Repeat("	println()\n", 22)
+	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { println() }\n")
+	_, err := build(dir)
+	lines := strings.Split(err.Error(), "\n")
+	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:16: ") || !strings.HasPrefix(lines[1], "page.go:12:2: ") || lines[20] != "and 3 more" {
+		t.Errorf("got %v", err)
+	}
+	if msg := (&Error{Msg: "no place"}).Error(); msg != "no place" {
+		t.Errorf("got %q", msg)
+	}
+	prog, err := Load(dir, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prog.Page("nothere", "Page", Options{}); err == nil || err.Error() != "package nothere was not loaded" {
+		t.Errorf("got %v", err)
+	}
+	if _, err := Load(filepath.Join(dir, "nothere"), "."); err == nil {
+		t.Error("a directory that isn't there was loaded")
+	}
+}
+
+// Two packages that don't import each other may start in any order, so nothing
+// may depend on it.
 func TestStartUpOrder(t *testing.T) {
-	_, err := build(module(t, "1.26",
-		"page.go", `package site
+	const page = `package site
 
 import (
 	_ "site/a"
 	_ "site/b"
 
-	"`+WebPath+`"
+	"` + WebPath + `"
 )
 
 type S struct{ N int }
@@ -133,12 +172,74 @@ type S struct{ N int }
 func Open(s *S, b *web.Browser, start web.Start) {}
 
 var Page = web.Page[S]{Open: Open}
-`,
-		"shared/shared.go", "package shared\n\nvar N = 1\n",
-		"a/a.go", "package a\n\nimport \"site/shared\"\n\nfunc init() { shared.N++ }\n",
-		"b/b.go", "package b\n\nimport \"site/shared\"\n\nfunc init() { shared.N *= 2 }\n",
-	))
-	if err == nil || !strings.Contains(err.Error(), "the order is not certain") {
-		t.Errorf("got %v", err)
+`
+	for _, c := range []struct{ name, shared, a, b, want string }{
+		{"a variable", "var N = 1", "func init() { shared.N++ }", "func init() { shared.N *= 2 }", "can't use N in"},
+		{"a map", `var table = map[string]string{"x": "none"}
+			func Set(n string) { table["x"] = n }`, `func init() { shared.Set("a") }`, `func init() { shared.Set("b") }`, "can't use table in"},
+		{"deleting", `var Table = map[string]string{"x": "none"}`, `func init() { delete(shared.Table, "x") }`, `var n = len(shared.Table)`, "can't use Table in"},
+		{"a slice", "var List = []int{0}", "func init() { shared.List[0] = 1 }", "func init() { shared.List[0] = 2 }", "can't use List in"},
+		{"an array", "var List [2]int", "func init() { shared.List[0] = 1 }", "func init() { shared.List[0] = 2 }", "can't use List in"},
+		{"a pointer", "type T struct{ N int }\nvar P = &T{}", "func init() { shared.P.N = 1 }", "func init() { shared.P.N = 2 }", "can't use P in"},
+		{"a struct", "type T struct{ N int }\nvar V T", "func init() { shared.V.N = 1 }", "func init() { shared.V.N = 2 }", "can't use V in"},
+		{"a method", "type T struct{ n int }\nfunc (t *T) Set(n int) { t.n = n }\nvar V T", "func init() { shared.V.Set(1) }", "func init() { shared.V.Set(2) }", "can't use V in"},
+		{"copy", "var List = []int{0}", "func init() { copy(shared.List, []int{1}) }", "func init() { copy(shared.List, []int{2}) }", "can't use List in"},
+		{"append", "type T struct{ List []int }\nvar V T", "func init() { v := &shared.V; v.List = append(v.List, 1) }", "func init() { v := &shared.V; v.List = append(v.List, 2) }", "can't use V in"},
+		{"the first counts", `var Name = ""
+			func Set(n string) { if Name == "" { Name = n } }`, `func init() { shared.Set("a") }`, `func init() { shared.Set("b") }`, "can't use Name in"},
+		{"a map of functions", "var Do = map[string]func() int{}", `func init() { shared.Do["x"] = func() int { return 1 } }`, `func init() { shared.Do["x"] = func() int { return 2 } }`, "can't use Do in"},
+		{"JSON", "type T struct{ N int }\nvar V T", `func init() { json.Unmarshal([]byte("{}"), &shared.V) }`, "var n = shared.V.N", "can't use V in"},
+		{"only one changes it", "var Table = map[string]int{}", `func init() { shared.Table["x"] = 1 }`, `var n = shared.Table["x"]`, "can't use Table in"},
+		{"two names", `type T struct{ N int }
+			var P = &T{}
+			var Q = P`, "func init() { shared.P.N = 1 }", "var n = shared.Q.N", "can't use P in the start-up code of both"},
+		{"two names from elsewhere", "type T struct{ N int }\nvar P, Q = &T{}, &T{}", `import _ "site/extra"
+			func init() { shared.P.N = 1 }`, `import _ "site/extra"
+			var n = shared.Q.N`, "can't use P in the start-up code of site/a and Q in that of site/b"},
+		{"a counter", `func counter() func() int { n := 0; return func() int { n++; return n } }
+			var Next = counter()`, "var n = shared.Next()", "var n = shared.Next()", "can't use Next in"},
+		{"a function without a name", `var table = map[string]int{}
+			var Set = func(n int) { table["x"] = n }`, "func init() { shared.Set(1) }", "func init() { shared.Set(2) }", "can't use table in"},
+		{"a named function as a value", `var table = map[string]int{}
+			func set(n int) { table["x"] = n }
+			var Do = set`, "func init() { shared.Do(1) }", "func init() { shared.Do(2) }", "can't use table in"},
+		{"a function that only one can change", `var Do = func() int { return 1 }`, "func init() { shared.Do = func() int { return 2 } }", "var n = shared.Do()", "can't use Do in"},
+		{"a name of its own", "type T struct{ N int }\nvar P, Q = &T{}, &T{}", `import "site/extra"
+			func init() { extra.Mine.N = 1 }`, "var n = shared.P.N", "can't use P in"},
+
+		{"only reading", `var Table = map[string]int{}
+			func init() { Table["x"] = 1 }`, `var n = shared.Table["x"]`, `var n = shared.Table["x"]`, ""},
+		{"a map each", "var N = 1", `var table = map[string]int{}
+			func init() { table["x"] = shared.N }`, `var table = map[string]int{}
+			func init() { table["x"] = shared.N }`, ""},
+		{"an import says it", "var N = 1", "import _ \"site/b\"\nfunc init() { shared.N++ }", "func init() { shared.N *= 2 }", ""},
+		{"an error", `var Bad = errors.New("bad")`, `var bad = shared.Bad; var list []int; func init() { list = append(list, 1); list[0]++ }`, "var bad = shared.Bad", ""},
+		{"a function without a state", `var Twice = func(n int) int { for i := 0; i < 1; i++ { n *= 2 }; return n }`, `var n = func() int { n := 0; add := func() { n++ }; add(); m := shared.Twice(1); return n + m }()`, "var n = shared.Twice(2)", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			source := func(name, code string) string {
+				head := "package " + name + "\n"
+				for path, use := range map[string]string{"site/shared": "shared.", "encoding/json": "json.", "errors": "errors."} {
+					if strings.Contains(code, use) {
+						head += "import \"" + path + "\"\n"
+					}
+				}
+				return head + code
+			}
+			_, err := build(module(t, "1.26",
+				"page.go", page,
+				"shared/shared.go", source("shared", c.shared),
+				"extra/extra.go", source("extra", map[bool]string{true: "var Mine = shared.P\nfunc init() { shared.Q = shared.P }"}[strings.Contains(c.a, "extra")]),
+				"a/a.go", source("a", c.a),
+				"b/b.go", source("b", c.b),
+			))
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("got %v", err)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "the order is not certain")):
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
 	}
 }

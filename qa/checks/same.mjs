@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic late again started".split(" ");
-const stops = 38;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds echo both late again both started".split(" ");
+const stops = 41;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name, times = 1) =>

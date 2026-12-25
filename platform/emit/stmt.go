@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +22,12 @@ func (f *fn) declaration(src *ast.FuncDecl) string {
 		f.b.fail(src.Pos(), "page code can't use generic functions")
 		return ""
 	}
+	ast.Inspect(src.Body, func(n ast.Node) bool {
+		if _, ok := n.(*ast.FuncLit); ok {
+			f.closures = true
+		}
+		return !f.closures
+	})
 	recv := ""
 	if src.Recv != nil {
 		if bad := f.b.prog.badType(sig.Recv().Type()); bad != "" {
@@ -224,38 +231,79 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 	if len(x.Lhs) == 1 {
 		return f.assignOne(x.Lhs[0], x.Rhs[0])
 	}
-	// The left sides may only mention variables that this statement leaves
-	// alone, or the order of the assignments would show.
-	changed := map[types.Object]bool{}
-	for _, l := range x.Lhs {
-		if v := f.target(l); v != nil {
-			changed[v] = true
-		}
-	}
-	for _, l := range x.Lhs {
-		if f.target(l) == nil && f.mentions(l, changed) {
-			f.unsupported(l, "a left side that depends on another one: use separate statements")
-			return nil
-		}
-	}
-	var out, stores []string
+	out := f.hold(x, x.Lhs)
+	var stores []string
 	for i, r := range x.Rhs {
 		if blank(x.Lhs[i]) {
 			out = append(out, f.assignOne(x.Lhs[i], r)...)
 			continue
 		}
-		t := f.typeOf(x.Lhs[i])
 		tmp := f.temp()
-		out = append(out, "let "+tmp+"="+f.value(r, t))
+		out = append(out, "let "+tmp+"="+f.value(r, f.typeOf(x.Lhs[i])))
 		stores = append(stores, f.store(x.Lhs[i], tmp))
 	}
 	return append(out, stores...)
 }
 
+// hold prepares an assignment to several places. Go finds all of them before it
+// evaluates the right side, and before it changes the first one. What can be
+// different later, or does something, is evaluated and kept.
+func (f *fn) hold(stmt ast.Node, lhs []ast.Expr) []string {
+	o := &order{b: f.b}
+	changed := o.changes(f.p, stmt)
+	var code []string
+	keep := func(e ast.Expr) {
+		reads := places{}
+		o.reads(f.p, e, reads)
+		if f.hasCall(e) || reads.meets(changed) {
+			name := f.temp()
+			code = append(code, "let "+name+"="+f.expr(e).at(precAssign))
+			f.kept[e] = name
+		}
+	}
+	var place func(l ast.Expr)
+	place = func(l ast.Expr) {
+		switch x := ast.Unparen(l).(type) {
+		case *ast.StarExpr:
+			keep(x.X)
+		case *ast.SelectorExpr:
+			s := f.p.info.Selections[x]
+			if s == nil {
+				return // a variable of another package
+			}
+			if classOf(s.Recv()) == pointer {
+				keep(x.X)
+			} else {
+				place(x.X)
+			}
+			if embedded(s).meets(changed) {
+				f.unsupported(l, "a left side that depends on another one: use separate statements")
+			}
+		case *ast.IndexExpr:
+			if classOf(f.typeOf(x.X)) == array {
+				place(x.X)
+			} else {
+				keep(x.X)
+			}
+			keep(x.Index)
+		}
+	}
+	for _, l := range lhs {
+		place(l)
+	}
+	return code
+}
+
 func (f *fn) assignOne(l, r ast.Expr) []string {
 	if blank(l) {
 		// Even without a call, reading a value can fail.
-		if _, ok := ast.Unparen(r).(*ast.Ident); ok || f.p.info.Types[r].Value != nil || f.p.info.Types[r].IsNil() {
+		switch ast.Unparen(r).(type) {
+		case *ast.Ident:
+			return nil
+		case *ast.StarExpr:
+			return []string{f.value(r, f.typeOf(r))}
+		}
+		if f.p.info.Types[r].Value != nil {
 			return nil
 		}
 		return []string{f.start(f.expr(r).s)}
@@ -263,23 +311,9 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 	t := f.typeOf(l)
 	if f.inPlace(l, t) {
 		// The helper copies what has to be copied.
-		if f.p.info.Types[r].IsNil() || f.p.info.Types[r].Value != nil {
-			return []string{f.store(l, f.value(r, t))}
-		}
 		return []string{f.store(l, f.expr(r).at(precAssign))}
 	}
 	return []string{f.store(l, f.value(r, t))}
-}
-
-func (f *fn) mentions(e ast.Expr, objs map[types.Object]bool) bool {
-	found := false
-	ast.Inspect(e, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && objs[f.p.info.Uses[id]] {
-			found = true
-		}
-		return !found
-	})
-	return found
 }
 
 // inPlace reports whether assigning to l has to change an existing object,
@@ -341,8 +375,7 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 	if len(rhs) == 1 && len(lhs) > 1 {
 		return f.unpack(n, lhs, rhs[0], true)
 	}
-	var out []string
-	changed := map[types.Object]bool{}
+	var out, stores []string
 	for i, l := range lhs {
 		if blank(l) {
 			out = append(out, f.assignOne(l, rhs[i])...)
@@ -350,16 +383,12 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 		}
 		v, fresh := f.p.info.Defs[l.(*ast.Ident)].(*types.Var)
 		if !fresh {
-			// a, b := 1, 2 where a exists already.
-			if f.mentions(rhs[i], changed) {
-				f.unsupported(rhs[i], "this mix of new and existing variables: use separate statements")
-			}
-			out = append(out, f.assignOne(l, rhs[i])...)
-			changed[f.p.info.Uses[l.(*ast.Ident)]] = true
+			// a, b := 1, 2 where a exists already. It keeps its old value until all
+			// of the right side is evaluated.
+			tmp := f.temp()
+			out = append(out, "let "+tmp+"="+f.value(rhs[i], f.typeOf(l)))
+			stores = append(stores, f.store(l, tmp))
 			continue
-		}
-		if f.mentions(rhs[i], changed) {
-			f.unsupported(rhs[i], "this mix of new and existing variables: use separate statements")
 		}
 		if bad := f.b.prog.badType(v.Type()); bad != "" {
 			f.unsupported(rhs[i], "%s", bad)
@@ -368,11 +397,12 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 		value := f.value(rhs[i], v.Type())
 		out = append(out, "let "+f.local(v)+"="+value)
 	}
-	return out
+	return append(out, stores...)
 }
 
 // unpack translates an assignment from one expression with several results.
 func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []string {
+	held := f.hold(n, lhs)
 	var code string
 	var kinds []types.Type
 	owner := false // the first result still belongs to a map
@@ -392,6 +422,10 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 	if code == "" {
 		f.unsupported(n, "this assignment")
 		return nil
+	}
+	// divided reports whether a part of v is assigned, too. Then the order counts.
+	divided := func(v *types.Var) bool {
+		return slices.ContainsFunc(lhs, func(l ast.Expr) bool { return f.target(l) == nil && root(f.p, l) == v })
 	}
 	names := make([]string, len(lhs))
 	var after, declared []string
@@ -416,7 +450,7 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 		case isNew:
 			names[i] = f.local(v)
 			declared = append(declared, names[i])
-		case v != nil && v.Parent() != v.Pkg().Scope() && !f.inPlace(l, v.Type()):
+		case v != nil && v.Parent() != v.Pkg().Scope() && !f.inPlace(l, v.Type()) && !divided(v):
 			names[i] = f.local(v)
 			all = false
 		default:
@@ -428,20 +462,19 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 		simple = false
 	}
 	if simple { // nothing is kept
-		return []string{code}
+		return append(held, code)
 	}
 	for len(names) > 0 && names[len(names)-1] == "" {
 		names = names[:len(names)-1]
 	}
 	pattern := "[" + strings.Join(names, ",") + "]=" + code
 	if all {
-		return append([]string{"let " + pattern}, after...)
+		return append(append(held, "let "+pattern), after...)
 	}
-	out := []string{pattern}
 	if len(declared) > 0 {
-		out = append([]string{"let " + strings.Join(declared, ",")}, out...)
+		held = append(held, "let "+strings.Join(declared, ","))
 	}
-	return append(out, after...)
+	return append(append(held, pattern), after...)
 }
 
 var assignOps = map[token.Token]token.Token{
@@ -517,44 +550,83 @@ func (f *fn) incDec(x *ast.IncDecStmt) string {
 }
 
 func (f *fn) ret(x *ast.ReturnStmt) {
-	sig := f.sigs[len(f.sigs)-1]
-	n := sig.Results().Len()
-	switch {
-	case n == 0:
+	results := f.sigs[len(f.sigs)-1].Results()
+	n := results.Len()
+	if n == 0 {
 		f.line("return;")
-	case len(x.Results) == 0:
-		var list []string
-		for i := range n {
-			list = append(list, f.local(sig.Results().At(i)))
-		}
-		if n == 1 {
-			f.line("return " + list[0] + ";")
-		} else {
-			f.line("return[" + strings.Join(list, ",") + "];")
-		}
-	case len(x.Results) == 1 && n > 1:
-		f.line("return " + f.expr(x.Results[0]).s + ";")
-	default:
-		var list []string
-		for i, r := range x.Results {
-			t := sig.Results().At(i).Type()
-			if v := f.target(r); v != nil && owned(t) && f.dies(v) {
-				list = append(list, f.local(v))
-				continue
+		return
+	}
+	var list []string
+	if len(x.Results) > 0 {
+		if len(x.Results) == 1 && n > 1 {
+			if !f.outlives(results) {
+				f.line("return " + f.expr(x.Results[0]).s + ";")
+				return
 			}
-			list = append(list, f.value(r, t))
-		}
-		if n == 1 {
-			f.line("return " + list[0] + ";")
+			for range n {
+				list = append(list, f.temp())
+			}
+			f.line("let [" + strings.Join(list, ",") + "]=" + f.expr(x.Results[0]).s + ";")
 		} else {
-			f.line("return[" + strings.Join(list, ",") + "];")
+			gone := map[*types.Var]bool{}
+			for i, r := range x.Results {
+				t := results.At(i).Type()
+				if v := f.target(r); v != nil && !gone[v] && f.dies(v) {
+					gone[v] = true // so nobody needs a copy
+					list = append(list, f.local(v))
+					continue
+				}
+				list = append(list, f.value(r, t))
+			}
 		}
+	}
+	if len(x.Results) == 0 || f.outlives(results) {
+		// The results are variables that the function gives a value first.
+		if len(x.Results) > 1 {
+			for i, value := range list {
+				list[i] = f.temp()
+				f.line("let " + list[i] + "=" + value + ";")
+			}
+		}
+		for i, value := range list {
+			v := results.At(i)
+			if f.b.pointed(v.Type()) {
+				f.line(f.b.setting(f.d, v.Type()) + "(" + f.local(v) + "," + value + ");")
+			} else {
+				f.line(f.local(v) + "=" + value + ";")
+			}
+		}
+		list = nil
+		for v := range results.Variables() {
+			if !owned(v.Type()) || f.dies(v) {
+				list = append(list, f.local(v))
+			} else {
+				list = append(list, f.b.copying(f.d, v.Type(), f.local(v)))
+			}
+		}
+	}
+	if n == 1 {
+		f.line("return " + list[0] + ";")
+	} else {
+		f.line("return[" + strings.Join(list, ",") + "];")
 	}
 }
 
-// dies reports whether nothing can see v after its function returns.
+// outlives reports whether something may see the variables of the results after
+// the function returned: a function literal, or a pointer.
+func (f *fn) outlives(results *types.Tuple) bool {
+	for v := range results.Variables() {
+		if v.Name() != "" && (f.closures || f.b.pointed(v.Type())) {
+			return true
+		}
+	}
+	return false
+}
+
+// dies reports whether v is a struct or an array that nothing can see after its
+// function returned.
 func (f *fn) dies(v *types.Var) bool {
-	return v.Pkg() != nil && v.Parent() != v.Pkg().Scope() && len(f.sigs) == 1 && !f.closures && !f.b.pointed(v.Type())
+	return owned(v.Type()) && v.Pkg() != nil && v.Parent() != v.Pkg().Scope() && len(f.sigs) == 1 && !f.closures && !f.b.pointed(v.Type()) && !f.lent[v]
 }
 
 func (f *fn) ifStmt(x *ast.IfStmt) {
@@ -588,58 +660,76 @@ func (f *fn) clause(s ast.Stmt) string {
 	case *ast.ExprStmt:
 		return f.expr(x.X).s
 	case *ast.AssignStmt:
-		if x.Tok != token.DEFINE && len(x.Lhs) == 1 {
-			return strings.Join(f.assign(x), ",")
-		}
-		if x.Tok == token.ASSIGN && len(x.Lhs) == len(x.Rhs) {
+		if names := f.plainVars(x.Lhs); len(names) > 1 && len(names) == len(x.Rhs) {
 			// i, j = i+1, j-1
-			var names, values []string
-			for i, l := range x.Lhs {
-				v := f.target(l)
-				if v == nil || v.Parent() == v.Pkg().Scope() || owned(v.Type()) {
-					names = nil
-					break
-				}
-				names = append(names, f.local(v))
-				values = append(values, f.value(x.Rhs[i], v.Type()))
+			var values []string
+			for i, r := range x.Rhs {
+				values = append(values, f.value(r, f.typeOf(x.Lhs[i])))
 			}
-			if names != nil {
-				return "[" + strings.Join(names, ",") + "]=[" + strings.Join(values, ",") + "]"
-			}
+			return "[" + strings.Join(names, ",") + "]=[" + strings.Join(values, ",") + "]"
 		}
+		code := f.assign(x)
+		if len(code) > 1 {
+			return "(()=>{" + strings.Join(code, ";") + "})()"
+		}
+		return strings.Join(code, "")
 	}
-	f.unsupported(s, "this statement in a for clause")
+	f.unsupported(s, "channels") // nothing else can be here
 	return ""
 }
 
-func (f *fn) forStmt(x *ast.ForStmt, label string) {
-	init := ""
-	if x.Init != nil {
-		if a, ok := x.Init.(*ast.AssignStmt); ok && a.Tok == token.DEFINE && len(a.Lhs) == len(a.Rhs) {
-			var parts []string
-			for i, l := range a.Lhs {
-				v, _ := f.p.info.Defs[l.(*ast.Ident)].(*types.Var)
-				if v == nil || blank(l) {
-					f.unsupported(a, "this start of a for statement")
-					return
-				}
-				parts = append(parts, f.local(v)+"="+f.value(a.Rhs[i], v.Type()))
-			}
-			init = "let " + strings.Join(parts, ",")
-		} else {
-			f.initStmt(x.Init)
+// plainVars returns the names of the variables in lhs, or nil if there is
+// something else in it than local variables that can just be replaced.
+func (f *fn) plainVars(lhs []ast.Expr) []string {
+	var names []string
+	for _, l := range lhs {
+		v := f.target(l)
+		if v == nil || v.Parent() == v.Pkg().Scope() || owned(v.Type()) {
+			return nil
 		}
+		names = append(names, f.local(v))
+	}
+	return names
+}
+
+func (f *fn) forStmt(x *ast.ForStmt, label string) {
+	var init, post []string
+	if a, ok := x.Init.(*ast.AssignStmt); ok && a.Tok == token.DEFINE {
+		// Each round has its own variables, in both languages.
+		for _, code := range f.define(a, a.Lhs, a.Rhs) {
+			v, ok := strings.CutPrefix(code, "let ")
+			if !ok {
+				f.unsupported(a, "this start of a for statement")
+				return
+			}
+			init = append(init, v)
+		}
+		for _, l := range a.Lhs {
+			// Go copies structs and arrays for the next round, too.
+			if v := f.target(l); v != nil && owned(v.Type()) && (f.closures || f.b.pointed(v.Type())) {
+				post = append(post, f.local(v)+"="+f.b.copying(f.d, v.Type(), f.local(v)))
+			}
+		}
+	} else if x.Init != nil {
+		f.initStmt(x.Init)
 	}
 	cond := ""
 	if x.Cond != nil {
 		cond = f.expr(x.Cond).s
 	}
-	post := f.counting(x)
-	if post == "" {
-		post = f.clause(x.Post)
+	next := f.counting(x)
+	if next == "" {
+		next = f.clause(x.Post)
+	}
+	if next != "" {
+		post = append(post, next)
+	}
+	head := label + "for("
+	if len(init) > 0 {
+		head += "let " + strings.Join(init, ",")
 	}
 	f.out.WriteString(f.margin())
-	f.braces(label+"for("+init+";"+cond+";"+post+")", x.Body.List)
+	f.braces(head+";"+cond+";"+strings.Join(post, ",")+")", x.Body.List)
 }
 
 // counting returns i++ or i-- for a loop such as
@@ -665,8 +755,8 @@ func (f *fn) counting(x *ast.ForStmt) string {
 	return f.local(v) + inc.Tok.String()
 }
 
-// modifies reports whether the code in n can change the variable v or a part of
-// it.
+// modifies reports whether the code in n assigns to the variable v or to a part
+// of it. It is asked about integers and about structs that nothing points to.
 func (f *fn) modifies(n ast.Node, v *types.Var) bool {
 	found := false
 	root := func(e ast.Expr) {
@@ -700,21 +790,6 @@ func (f *fn) modifies(n ast.Node, v *types.Var) bool {
 			}
 		case *ast.IncDecStmt:
 			root(x.X)
-		case *ast.RangeStmt:
-			if x.Tok == token.ASSIGN {
-				root(x.Key)
-				if x.Value != nil {
-					root(x.Value)
-				}
-			}
-		case *ast.UnaryExpr:
-			if x.Op == token.AND {
-				root(x.X)
-			}
-		case *ast.SelectorExpr:
-			if s := f.p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal && classOf(s.Obj().(*types.Func).Signature().Recv().Type()) == pointer {
-				root(x.X)
-			}
 		}
 		return !found
 	})
@@ -752,8 +827,12 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		if value == nil {
 			return
 		}
-		if owned(elem) && (classOf(elem) != object || f.b.sharedStruct(elem) || f.modifies(x.Body, value)) {
-			code = f.b.copying(f.d, elem, code)
+		if owned(elem) {
+			if classOf(elem) != object || f.b.sharedStruct(elem) || f.modifies(x.Body, value) {
+				code = f.b.copying(f.d, elem, code)
+			} else {
+				f.lent[value] = true // nothing changes it, so it needs no copy here
+			}
 		}
 		first = append(first, "let "+f.local(value)+"="+code)
 	}

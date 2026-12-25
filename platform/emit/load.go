@@ -21,7 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -37,6 +37,7 @@ type Program struct {
 	// through a pointer, a slice element or a map. See copying. filled holds
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
+	sizes          types.Sizes // of values in native Go on a computer with 64 bits
 }
 
 // pkg is one package that is not part of the standard library.
@@ -60,18 +61,12 @@ type listed struct {
 	Export     string
 	Standard   bool
 	GoFiles    []string
-	CgoFiles   []string
 	SFiles     []string
 	Imports    []string
-	ImportMap  map[string]string
 	Module     *struct {
 		Path      string
 		Main      bool
 		GoVersion string
-	}
-	Error *struct {
-		Pos string
-		Err string
 	}
 }
 
@@ -120,10 +115,10 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,GoFiles,CgoFiles,SFiles,Imports,ImportMap,Module,Error", "--"}, patterns...)
+	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,GoFiles,SFiles,Imports,Module", "--"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
+	cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -138,13 +133,10 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		} else if err != nil {
 			return nil, fmt.Errorf("go list: %w", err)
 		}
-		if p.Error != nil {
-			return nil, fmt.Errorf("%s: %s", p.ImportPath, p.Error.Err)
-		}
 		list = append(list, p)
 	}
 
-	prog := &Program{fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}
+	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}
 	export := map[string]string{}
 	for _, p := range list {
 		if p.Standard {
@@ -179,8 +171,6 @@ func (f importFunc) Import(path string) (*types.Package, error) { return f(path)
 func (prog *Program) check(l *listed, std types.Importer) error {
 	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}}
 	switch {
-	case len(l.CgoFiles) > 0:
-		return fmt.Errorf("%s uses cgo, which can't run in a browser", l.ImportPath)
 	case len(l.SFiles) > 0:
 		return fmt.Errorf("%s contains assembly, which can't run in a browser", l.ImportPath)
 	case l.Module != nil && l.Module.GoVersion != "" && olderThan(l.Module.GoVersion, 1, 22):
@@ -197,6 +187,9 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			return err
 		}
 		p.files = append(p.files, f)
+		if f.GoVersion != "" && olderThan(strings.TrimPrefix(f.GoVersion, "go"), 1, 22) && hasLoop(f) {
+			return prog.errorf(f.Pos(), "a //go:build line with %s means that loops share their variable, as they did before Go 1.22; page code can't use that", f.GoVersion)
+		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
 				name, ok := strings.CutPrefix(c.Text, "//goweb:adapter ")
@@ -215,13 +208,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			}
 		}
 	}
-	for _, path := range l.Imports {
-		if real := l.ImportMap[path]; real != "" {
-			path = real
-		}
-		p.imports = append(p.imports, path)
-	}
-	sort.Strings(p.imports)
+	p.imports = slices.Sorted(slices.Values(l.Imports))
 	p.info = &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -231,11 +218,8 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	conf := types.Config{
-		Sizes: types.SizesFor("gc", "wasm"),
+		Sizes: prog.sizes,
 		Importer: importFunc(func(path string) (*types.Package, error) {
-			if real := l.ImportMap[path]; real != "" {
-				path = real
-			}
 			if q := prog.pkgs[path]; q != nil {
 				return q.types, nil
 			}
@@ -264,6 +248,21 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 	}
 	prog.pkgs[p.path] = p
 	return nil
+}
+
+// hasLoop reports whether f has a loop that declares variables.
+func hasLoop(f *ast.File) bool {
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.ForStmt:
+			found = found || x.Init != nil
+		case *ast.RangeStmt:
+			found = found || x.Tok == token.DEFINE
+		}
+		return !found
+	})
+	return found
 }
 
 // olderThan reports whether a go version such as "1.21.3" is older than

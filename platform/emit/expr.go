@@ -6,8 +6,10 @@ import (
 	"go/token"
 	"go/types"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // The precedence levels of JavaScript that are needed to leave out brackets.
@@ -49,9 +51,6 @@ func binary(x js, op string, prec int, y js) js {
 	if (op == "+" || op == "-") && strings.HasPrefix(r, op) {
 		r = " " + r
 	}
-	if op == "in" || op == "instanceof" {
-		op = " " + op + " "
-	}
 	return js{l + op + r, prec}
 }
 
@@ -65,13 +64,15 @@ type fn struct {
 	next     int
 	out      strings.Builder
 	indent   int
-	sigs     []*types.Signature // the functions around the current code, innermost last
-	named    [][]*types.Var     // their named results
-	closures bool               // there is a function literal
+	sigs     []*types.Signature  // the functions around the current code, innermost last
+	named    [][]*types.Var      // their named results
+	closures bool                // there is a function literal
+	lent     map[*types.Var]bool // variables whose struct still belongs to a list or map
+	kept     map[ast.Expr]string // expressions that were evaluated before their turn
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
-	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}}
+	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}}
 }
 
 func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
@@ -156,7 +157,7 @@ func (f *fn) constant(e ast.Expr, v constant.Value, t types.Type) js {
 		return call(strconv.FormatBool(constant.BoolVal(v)))
 	case text:
 		s := constant.StringVal(v)
-		if !validText(s) {
+		if !utf8.ValidString(s) {
 			return f.unsupported(e, "a string constant that is not valid UTF-8")
 		}
 		return call(quote(s))
@@ -185,15 +186,6 @@ func (f *fn) constant(e ast.Expr, v constant.Value, t types.Type) js {
 		return call(number(x))
 	}
 	return f.unsupported(e, "a constant of type %s", typeName(t))
-}
-
-func validText(s string) bool {
-	for _, r := range s {
-		if r == '\ufffd' && !strings.Contains(s, "\ufffd") {
-			return false
-		}
-	}
-	return true
 }
 
 // value translates e for a place of type t, where the result belongs to that
@@ -246,6 +238,9 @@ func (f *fn) expr(e ast.Expr) js {
 	if tv := f.p.info.Types[e]; tv.Value != nil {
 		return f.constant(e, tv.Value, tv.Type)
 	}
+	if name := f.kept[e]; name != "" {
+		return call(name)
+	}
 	f.b.now = e.Pos()
 	switch x := e.(type) {
 	case *ast.ParenExpr:
@@ -290,8 +285,6 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 		return call(f.local(o))
 	case *types.Func:
 		return f.funcValue(x, o)
-	case *types.Nil:
-		return call("null")
 	}
 	return f.unsupported(x, "%s here", x.Name)
 }
@@ -327,6 +320,9 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 				field = u.Field(i)
 			}
 			if field.Name() == "_" {
+				if !f.fixed(el) {
+					return f.unsupported(el, "a value for a field called _ that is not a constant")
+				}
 				continue
 			}
 			set[field.Name()] = f.value(el, field.Type())
@@ -435,7 +431,8 @@ func (f *fn) element(e ast.Expr, t types.Type) string {
 // elements translates the elements of a slice or array literal to an Array.
 func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 	var list []string
-	at := 0
+	var places []int // where the elements go, in the order of the source
+	at, calls := 0, 0
 	for _, el := range x.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
 			n, _ := constant.Int64Val(constant.ToInt(f.p.info.Types[kv.Key].Value))
@@ -451,7 +448,20 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 			list = append(list, "")
 		}
 		list[at] = f.element(el, elem)
+		places = append(places, at)
+		if f.hasCall(el) {
+			calls++
+		}
 		at++
+	}
+	// Go runs the calls in the order of the source, whatever the indexes say.
+	var names, values []string
+	if calls > 1 && !slices.IsSorted(places) {
+		for _, at := range places {
+			names = append(names, f.temp())
+			values = append(values, list[at])
+			list[at] = names[len(names)-1]
+		}
 	}
 	if size > len(list)+8 && len(list) == 0 {
 		return f.b.zero(f.d, types.NewArray(elem, int64(size)))
@@ -464,7 +474,11 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 			list[i] = f.b.zero(f.d, elem)
 		}
 	}
-	return "[" + strings.Join(list, ",") + "]"
+	code := "[" + strings.Join(list, ",") + "]"
+	if names != nil {
+		code = "((" + strings.Join(names, ",") + ")=>" + code + ")(" + strings.Join(values, ",") + ")"
+	}
+	return code
 }
 
 func (f *fn) literal(x *ast.FuncLit) js {
@@ -606,6 +620,9 @@ func (f *fn) unary(x *ast.UnaryExpr) js {
 		}
 		if classOf(f.typeOf(x.X)) != object {
 			return f.unsupported(x, "a pointer to a %s: only pointers to structs work", typeName(f.typeOf(x.X)))
+		}
+		if _, ok := ast.Unparen(x.X).(*ast.StarExpr); ok {
+			return call("(p=>(p.$,p))(" + f.expr(x.X).at(precAssign) + ")") // fails if there is none
 		}
 		return f.expr(x.X)
 	case token.NOT:
@@ -796,7 +813,7 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		a, b := l.at(precAssign), r.at(precAssign)
 		if x.Op == token.GTR || x.Op == token.LEQ {
 			// a > b is b < a. The operands have no effects that could notice.
-			if hasCall(x.X) && hasCall(x.Y) {
+			if f.hasCall(x.X) && f.hasCall(x.Y) {
 				return f.unsupported(x, "%s between two calls: put one result in a variable first", x.Op)
 			}
 			a, b = b, a
@@ -829,13 +846,15 @@ func (f *fn) operand(e ast.Expr, t types.Type) js {
 	return f.expr(e)
 }
 
-func hasCall(e ast.Expr) bool {
+// hasCall reports whether evaluating e calls a function.
+func (f *fn) hasCall(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
-		if _, ok := n.(*ast.CallExpr); ok {
+		if x, ok := n.(*ast.CallExpr); ok && !f.p.info.Types[x.Fun].IsType() {
 			found = true
 		}
-		return !found
+		_, literal := n.(*ast.FuncLit)
+		return !found && !literal
 	})
 	return found
 }
@@ -844,12 +863,6 @@ func hasCall(e ast.Expr) bool {
 func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 	e := x.Args[0]
 	from := f.typeOf(e)
-	if v := f.p.info.Types[e].Value; v != nil && classOf(t) != slice {
-		if classOf(t) == text && classOf(from) == integer {
-			return call(f.use("$rune") + "(" + f.constant(e, v, from).s + ")")
-		}
-		return f.constant(e, v, t)
-	}
 	if f.p.info.Types[e].IsNil() {
 		return f.valueJS(e, t)
 	}
@@ -892,9 +905,9 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		return call(f.use("$items") + "(" + f.expr(e).s + ").map(" + f.use("$rune") + `).join("")`)
 	case to == slice && src == text:
 		if isByte(elemOf(t)) {
-			return call(f.use("$list") + "(" + f.use("$bytes") + "(" + f.operand(e, from).s + "))")
+			return call(f.use("$wide") + "(" + f.use("$bytes") + "(" + f.operand(e, from).s + "),1)")
 		}
-		return call(f.use("$list") + "([..." + f.operand(e, from).at(precAssign) + "].map(x=>x.codePointAt(0)))")
+		return call(f.use("$wide") + "([..." + f.operand(e, from).at(precAssign) + "].map(x=>x.codePointAt(0)),4)")
 	case to == src && types.ConvertibleTo(from, t):
 		return f.expr(e)
 	}
@@ -1021,6 +1034,33 @@ func (b *builder) duplicate(d *decl, t types.Type) string {
 	return ",x=>" + b.copying(d, t, "x")
 }
 
+// size gives the size of a t in bytes for $room, below zero if a pointer is a
+// part of it.
+func (b *builder) size(t types.Type) string {
+	n := b.prog.sizes.Sizeof(t)
+	if hasPointer(t) {
+		n = -n
+	}
+	return strconv.FormatInt(n, 10)
+}
+
+func hasPointer(t types.Type) bool {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Basic:
+		return u.Kind() == types.String
+	case *types.Array:
+		return u.Len() > 0 && hasPointer(u.Elem())
+	case *types.Struct:
+		for v := range u.Fields() {
+			if hasPointer(v.Type()) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
 func (f *fn) builtin(x *ast.CallExpr) js {
 	name := ""
 	switch y := ast.Unparen(x.Fun).(type) {
@@ -1056,13 +1096,13 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			} else {
 				more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
 			}
-			return call(f.use("$append") + "(" + s + "," + more + f.b.duplicate(f.d, elem) + ")")
+			return call(f.use("$append") + "(" + s + "," + more + "," + f.b.size(elem) + f.b.duplicate(f.d, elem) + ")")
 		}
 		var list []string
 		for _, a := range x.Args[1:] {
 			list = append(list, f.value(a, elem))
 		}
-		return call(f.use("$append") + "(" + s + ",[" + strings.Join(list, ",") + "]" + f.b.duplicate(f.d, elem) + ")")
+		return call(f.use("$append") + "(" + s + ",[" + strings.Join(list, ",") + "]," + f.b.size(elem) + f.b.duplicate(f.d, elem) + ")")
 	case "copy":
 		if classOf(f.typeOf(x.Args[1])) == text {
 			return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + f.use("$list") + "(" + f.use("$bytes") + "(" + arg(1).s + ")))")
