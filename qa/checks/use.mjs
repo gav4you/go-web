@@ -274,6 +274,12 @@ export default [
 			if (!renderer) return "this browser has no WebGL 2 here";
 			t.notes.renderer = renderer;
 			await model(page);
+			if (/the graphics card stopped/.test(await text(page, "scene-status"))) {
+				// Virtual machines do that. The page has to work without it, and to try again.
+				t.notes.stopped = true;
+				await page.click("#close-scene");
+				await model(page);
+			}
 			ok(await drawing(page), "there is no drawing: " + (await text(page, "scene-status")));
 			is(requests(site).names, ["assets/lesson-scene.js"], "requests");
 			// How much of the disc is bright on each day, by the angle of the Sun.
@@ -391,7 +397,7 @@ export default [
 			const page = await t.page(phone, site.url + "course/1/");
 			await page.tap("#play");
 			await plays(page, 0.5);
-			is(await page.evaluate(() => [!!document.fullscreenElement, document.getElementById("video").playsInline]), [false, true], "full screen, inside the page");
+			is(await page.evaluate(() => [!!document.fullscreenElement, document.getElementById("video").hasAttribute("playsinline")]), [false, true], "full screen, inside the page");
 			await healthy(page);
 			t.notes.phone = phone.userAgent ?? "390 x 844 pixels with touch";
 		},

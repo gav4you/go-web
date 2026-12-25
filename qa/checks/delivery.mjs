@@ -19,7 +19,7 @@ export default [
 			name: `${mode == "auto" ? "Automatic loading" : "One bundle"}, ${courses.toLocaleString("en")} course${courses > 1 ? "s" : ""}: opening, 30 s idle, first and second Play, second visit`,
 			run: async (t) => {
 				const site = await t.site(`${mode}-${courses}`);
-				const context = await t.profile();
+				const context = await t.profile({ keeps: true });
 				const page = await t.page(context, site.url + "course/1/");
 				const n = (t.notes = {});
 				await sleep(500);
@@ -97,7 +97,7 @@ export default [
 			cpSync(join(t.world.out, "sites", "repo.manifest.json"), dir + ".manifest.json");
 			const site = await t.site("change-" + t.world.name);
 			site.maxAge = 0; // as if the ten minutes of GitHub Pages were over
-			const context = await t.profile();
+			const context = await t.profile({ keeps: true });
 			const visit = async () => {
 				const page = await t.page(context, site.url + "course/1/");
 				await page.click("#play");

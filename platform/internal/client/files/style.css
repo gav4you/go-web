@@ -103,6 +103,9 @@ input {
 	color: var(--ink);
 	font: inherit;
 }
+select {
+	height: 2.75rem;
+}
 button {
 	cursor: pointer;
 }

@@ -44,7 +44,7 @@ export default ({ find, fire }) => {
 				if (!gl.getShaderParameter(part, gl.COMPILE_STATUS) && !gl.isContextLost()) return fail(gl.getShaderInfoLog(part));
 			}
 			gl.linkProgram(p);
-			if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return fail(gl.getProgramInfoLog(p) || "the shader does not link");
+			if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return fail(gl.getProgramInfoLog(p) || "the graphics card stopped");
 			gl.useProgram(p);
 			s.sizes.observe(canvas);
 			tell(true, "");

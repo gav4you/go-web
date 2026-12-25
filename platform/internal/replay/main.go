@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
 	conform "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/page"
@@ -106,22 +105,23 @@ func build(dir string) error {
 		if err := os.MkdirAll(to, 0o755); err != nil {
 			return err
 		}
-		modules := map[string][2]string{}
-		for _, m := range out.Modules {
-			file := "page.js"
-			if m.Name != "" {
-				file = m.Name + ".js"
-				modules[m.Name] = [2]string{file, ""}
+		file := func(m *emit.Module) string {
+			if m.Name == "" {
+				return "./page.js"
 			}
-			if err := os.WriteFile(filepath.Join(to, file), []byte(m.Code), 0o644); err != nil {
+			return "./" + m.Name + ".js"
+		}
+		for _, m := range out.Modules {
+			if err := os.WriteFile(filepath.Join(to, file(m)), []byte(m.Code), 0o644); err != nil {
 				return err
 			}
 		}
-		config, err := json.Marshal(map[string]any{"key": "conform", "modules": modules, "trace": true})
+		tags := out.Tags(file)
+		body, err := tags.Body("conform", nil, true)
 		if err != nil {
 			return err
 		}
-		page := strings.Replace(html, "CONFIG", string(config), 1)
+		page := fmt.Sprintf(html, tags.Head, body)
 		if err := os.WriteFile(filepath.Join(to, "index.html"), []byte(page), 0o644); err != nil {
 			return err
 		}
@@ -133,10 +133,9 @@ const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <title>Translation checks</title>
+%s
 <p id="out"></p>
 <p id="goweb-stopped" hidden>stopped</p>
-<script type="application/json" id="goweb">CONFIG</script>
-<script type="application/json" id="goweb-data">data</script>
-<script type="module" src="page.js"></script>
+%s
 </html>
 `

@@ -9,9 +9,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
-	"crypto/sha512"
 	"embed"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -65,7 +63,7 @@ type Site struct {
 
 	pages   *template.Template
 	shared  shared
-	modules map[string]string // the "goweb" element without the key, by page
+	tags    map[string]*emit.Tags // by page
 	posters map[string]string
 	catalog string
 	tracks  map[string]string // the address of captions by their text
@@ -74,6 +72,10 @@ type Site struct {
 // shared is what every page needs.
 type shared struct {
 	Base, Style, StyleDigest, Icon string
+
+	// For the page's code. A page that has none leaves them empty.
+	Head, Body template.HTML
+	Policy     string
 }
 
 const (
@@ -99,7 +101,7 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 	if len(courses) < 1 {
 		return nil, fmt.Errorf("a site needs at least one course")
 	}
-	s := &Site{Options: opts, Files: map[string]*File{}, Courses: courses, modules: map[string]string{}, posters: map[string]string{}, tracks: map[string]string{}}
+	s := &Site{Options: opts, Files: map[string]*File{}, Courses: courses, tags: map[string]*emit.Tags{}, posters: map[string]string{}, tracks: map[string]string{}}
 	s.shared.Base = base
 	if s.pages, err = template.New("").Funcs(template.FuncMap{"clock": course.Clock, "direction": course.Direction}).ParseFS(files, "files/*.html"); err != nil {
 		return nil, err
@@ -109,7 +111,7 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 		return nil, err
 	}
 	f := s.fixed("assets/style.css", "text/css; charset=utf-8", minifyCSS(style), "any page opens")
-	s.shared.Style, s.shared.StyleDigest = s.url(f), integrity(f.Data)
+	s.shared.Style, s.shared.StyleDigest = s.url(f), emit.Integrity(f.Data)
 	icon, err := files.ReadFile("files/icon.svg")
 	if err != nil {
 		return nil, err
@@ -122,8 +124,8 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 	if s.Home, err = prog.Page(homePage, "Page", page); err != nil {
 		return nil, err
 	}
-	s.scripts("lesson", s.Lesson, "a course page opens")
-	s.scripts("home", s.Home, "the home page opens")
+	s.modules("lesson", s.Lesson, "a course page opens")
+	s.modules("home", s.Home, "the home page opens")
 	if err := s.media(); err != nil {
 		return nil, err
 	}
@@ -205,31 +207,18 @@ func (f *File) Compressed() int {
 	return len(f.Data)
 }
 
-func integrity(data []byte) string {
-	sum := sha512.Sum384(data)
-	return "sha384-" + base64.StdEncoding.EncodeToString(sum[:])
-}
-
-// script is the opening module of a page.
-type script struct{ URL, Digest string }
-
-// scripts adds the modules of a page. The page names the modules that it may
+// modules adds the modules of a page. The page names the modules that it may
 // need later, so that no module holds the address of another one.
-func (s *Site) scripts(name string, out *emit.Output, opens string) {
-	const kind = "text/javascript; charset=utf-8"
-	later := map[string][2]string{}
-	for _, m := range out.Modules[1:] {
+func (s *Site) modules(name string, out *emit.Output, opens string) {
+	s.tags[name] = out.Tags(func(m *emit.Module) string {
+		file, trigger := name+".js", opens
 		if m.Name == "sync" && !s.Options.Native {
-			continue // a page on a static host has no server to send to
+			return "" // a page on a static host has no server to send to
+		} else if m.Name != "" {
+			file, trigger = name+"-"+m.Name+".js", "first "+byHand(m.Events)
 		}
-		f := s.fixed("assets/"+name+"-"+m.Name+".js", kind, []byte(m.Code), "first "+byHand(m.Events))
-		later[m.Name] = [2]string{s.url(f), integrity(f.Data)}
-	}
-	f := s.fixed("assets/"+name+".js", kind, []byte(out.Modules[0].Code), opens)
-	data, _ := json.Marshal(later)
-	s.modules[name] = string(data)
-	s.modules[name+" script"] = s.url(f)
-	s.modules[name+" digest"] = integrity(f.Data)
+		return s.url(s.fixed("assets/"+file, "text/javascript; charset=utf-8", []byte(m.Code), trigger))
+	})
 }
 
 // byHand keeps the events that a person starts. The others, such as the end of a
@@ -243,11 +232,6 @@ func byHand(events []string) string {
 		}
 	}
 	return strings.Join(list, " or ")
-}
-
-// script returns the opening module of a page, "lesson" or "home".
-func (s *Site) script(name string) script {
-	return script{s.modules[name+" script"], s.modules[name+" digest"]}
 }
 
 var kinds = map[string]string{".webm": "video/webm", ".mp4": "video/mp4", ".webp": "image/webp"}
@@ -302,9 +286,6 @@ type lessonView struct {
 	Languages []struct{ Code, Name string }
 	Poster    string
 	Video     string // for browsers without JavaScript
-	Script    script
-	Config    template.JS
-	Data      template.JS
 }
 
 // CoursePage returns the page of a course. stored is what the server knows
@@ -325,15 +306,14 @@ func (s *Site) CoursePage(c course.Course, stored course.Progress) (*File, error
 		data := s.LessonData(c)
 		setup.Lesson = s.Options.Base + lessonFile(c, data)
 	}
-	data, err := json.Marshal(setup)
+	where := "course/" + strconv.Itoa(c.ID) + "/"
+	page, err := s.code("lesson", where, setup)
 	if err != nil {
 		return nil, err
 	}
-	where := "course/" + strconv.Itoa(c.ID) + "/"
 	v := lessonView{
-		shared: s.shared, Course: c, Words: setup.Words, Text: texts[c.Lang], Languages: content.Languages,
-		Poster: s.posters[c.Clip.Name+".webp"], Video: s.posters[c.Clip.Name+".mp4"], Script: s.script("lesson"),
-		Config: s.config("lesson", where), Data: template.JS(data),
+		shared: page, Course: c, Words: setup.Words, Text: texts[c.Lang], Languages: content.Languages,
+		Poster: s.posters[c.Clip.Name+".webp"], Video: s.posters[c.Clip.Name+".mp4"],
 	}
 	return s.render("lesson.html", where+"index.html", v, "the course opens")
 }
@@ -350,19 +330,13 @@ func (s *Site) StaticLesson(c course.Course) *File {
 	return f
 }
 
-// config writes the element that the browser adapter reads. The key keeps two
+// code sets the parts of a page that connect it to its code. The key keeps two
 // sites on the same host apart.
-func (s *Site) config(page, where string) template.JS {
-	c := struct {
-		Key     string          `json:"key"`
-		Modules json.RawMessage `json:"modules"`
-		Trace   bool            `json:"trace,omitempty"`
-	}{"goweb " + s.Options.Base + where, json.RawMessage(s.modules[page]), s.Options.Trace}
-	data, err := json.Marshal(c)
-	if err != nil {
-		panic(err)
-	}
-	return template.JS(data)
+func (s *Site) code(page, where string, data any) (shared, error) {
+	v, t := s.shared, s.tags[page]
+	body, err := t.Body("goweb "+s.Options.Base+where, data, s.Options.Trace)
+	v.Head, v.Body, v.Policy = template.HTML(t.Head), template.HTML(body), t.Policy
+	return v, err
 }
 
 // First is the number of courses that the home page shows without a search.
@@ -372,9 +346,6 @@ type homeView struct {
 	shared
 	Courses []homeCard
 	Total   int
-	Script  script
-	Config  template.JS
-	Data    template.JS
 }
 
 type homeCard struct {
@@ -384,15 +355,14 @@ type homeCard struct {
 
 // HomePage returns the home page.
 func (s *Site) HomePage() (*File, error) {
-	v := homeView{shared: s.shared, Total: len(s.Courses), Script: s.script("home"), Config: s.config("home", "")}
-	for _, c := range s.Courses[:min(First, len(s.Courses))] {
-		v.Courses = append(v.Courses, homeCard{c, s.posters[c.Clip.Name+".webp"]})
-	}
-	data, err := json.Marshal(home.Setup{Catalog: s.catalog, Course: s.Options.Base + "course/", Total: len(s.Courses)})
+	page, err := s.code("home", "", home.Setup{Catalog: s.catalog, Course: s.Options.Base + "course/", Total: len(s.Courses)})
 	if err != nil {
 		return nil, err
 	}
-	v.Data = template.JS(data)
+	v := homeView{shared: page, Total: len(s.Courses)}
+	for _, c := range s.Courses[:min(First, len(s.Courses))] {
+		v.Courses = append(v.Courses, homeCard{c, s.posters[c.Clip.Name+".webp"]})
+	}
 	return s.render("home.html", "index.html", v, "the site opens")
 }
 

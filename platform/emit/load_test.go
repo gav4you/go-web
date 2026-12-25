@@ -101,7 +101,7 @@ func TestBadModules(t *testing.T) {
 		want          string
 	}{
 		{"old Go", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"old\"\n", "old/go.mod", "module old\n\ngo 1.21\n", "old/old.go", "package old\n"}, "needs go 1.22 or newer"},
-		{"assembly", "1.26", []string{"page.go", start + page, "add_amd64.s", "", "add.go", "package site"}, "contains assembly"},
+		{"assembly", "1.26", []string{"page.go", start + page, "add.s", "", "add.go", "package site"}, "contains assembly"},
 		{"type error", "1.26", []string{"page.go", start + page + "var x int = \"\""}, "cannot use"},
 		{"import cycle", "1.26", []string{"page.go", strings.Replace(start, "import (", "", 1) + page, "a/a.go", "package a\nimport _ \"site/b\"", "b/b.go", "package b\nimport _ \"site/a\"", "c.go", "package site\nimport _ \"site/a\""}, "import cycle"},
 		{"adapter path", "1.26", []string{"page.go", start + page + "//goweb:adapter ../x.js\n"}, "one .js file in this directory"},

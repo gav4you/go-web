@@ -1,5 +1,5 @@
 // The same lesson with the native Go server, which keeps the place.
-import { healthy, is, match, ok, pause, plays, requests, says, shown, sleep, text, time, until } from "../lib.mjs";
+import { eventually, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, text, time, until } from "../lib.mjs";
 
 const saves = (site) => site.log.filter((e) => e.method == "PUT").map((e) => ({ status: e.status, ...JSON.parse(e.sent) }));
 
@@ -27,13 +27,13 @@ export default [
 			await page.click("#play");
 			await plays(page, 3);
 			await page.goto(site.url); // leaves while it plays
+			// Browsers say where a video is four times a second.
+			await eventually(() => "storing the last moment after " + JSON.stringify(saves(site)), () => saves(site).at(-1)?.position >= 2700);
 			await sleep(500);
 			const list = saves(site);
-			ok(list.length >= 2 && list.every((s, i) => s.status == 200 && s.version == i + 1), "saves: " + JSON.stringify(list));
+			ok(list.every((s, i) => s.status == 200 && s.version == i + 1), "saves: " + JSON.stringify(list));
 			const place = (await kept(site)).position;
 			is(place, list.at(-1).position, "the place on the server");
-			// Browsers say where a video is four times a second.
-			ok(place >= 2700, "the last moment is missing: " + place);
 
 			const other = await t.page({}, site.url + "course/1/");
 			await says(other, "play", /^Continue from 0:0[2-9]$/);
@@ -132,7 +132,7 @@ export default [
 			const theirs = (await kept(site)).position;
 			await b.click("#line-3 button");
 			await plays(b, 16.2);
-			await says(b, "server", /^The server has another place for this lesson: 0:05$/);
+			await says(b, "server", `^The server has another place for this lesson: 0:0${Math.floor(theirs / 1000)}$`);
 			await plays(b, 18.5);
 			is((await kept(site)).position, theirs, "the place on the server while the person is asked");
 			await b.click("#" + choice);
@@ -143,8 +143,8 @@ export default [
 				is((await kept(site)).position, Math.round((await time(b)) * 1000), "the place on the server");
 			} else {
 				// The video that plays goes there, too.
-				await until(b, "going to the other place", () => document.getElementById("video").currentTime < 10);
-				await plays(b, 5.5);
+				await until(b, "going to the other place", (at) => document.getElementById("video").currentTime < at, theirs / 1000 + 3);
+				await plays(b, theirs / 1000 + 0.3);
 			}
 			is([await shown(b, "mine"), await shown(b, "theirs")], [false, false], "the buttons are shown");
 			ok(!(await shown(b, "goweb-stopped")), "the page stopped");

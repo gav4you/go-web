@@ -1,14 +1,15 @@
 // Runs the browser checks and writes what happened to a file.
 //
 //	node run.mjs                          all checks in Chromium
-//	node run.mjs --browser firefox        chromium, chrome, msedge, firefox or webkit
+//	node run.mjs --browser firefox        chromium, chrome, msedge, firefox, webkit,
+//	                                      or safari on a Mac
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --out DIR                where to build the sites and write results
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { launch, platform, run, Test } from "./lib.mjs";
+import { launch, NotHere, platform, run, Test } from "./lib.mjs";
 import delivery from "./checks/delivery.mjs";
 import failures from "./checks/failures.mjs";
 import native from "./checks/native.mjs";
@@ -22,7 +23,7 @@ const { values: flags } = parseArgs({
 		browser: { type: "string", default: "chromium" },
 		only: { type: "string", default: "" },
 		out: { type: "string", default: join(platform, "out", "qa") },
-		workers: { type: "string", default: "6" },
+		workers: { type: "string" },
 	},
 });
 const out = resolve(flags.out);
@@ -70,8 +71,9 @@ const one = async (check) => {
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
 	} catch (e) {
+		if (e instanceof NotHere) Object.assign(result, { result: "not tested", why: e.message });
 		const why = e.message.split("\nCall log")[0] + (e.cause ? ": " + e.cause.message : "");
-		Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
+		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
 	}
 	clearTimeout(timer);
 	await t.end();
@@ -79,10 +81,12 @@ const one = async (check) => {
 	results.push(result);
 	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);
 };
-// Checks that measure time run alone, after the others.
+// Playing several videos at a time is work. Checks that measure time run alone,
+// after the others.
+const atOnce = flags.workers ?? (world.name == "safari" ? 1 : Math.min(6, 2 * os.availableParallelism() - 1));
 const queue = checks.filter((c) => !c.alone);
 await Promise.all(
-	Array.from({ length: +flags.workers }, async () => {
+	Array.from({ length: Math.max(1, atOnce) }, async () => {
 		while (queue.length) await one(queue.shift());
 	}),
 );
@@ -99,6 +103,7 @@ const report = {
 	commit: process.env.GITHUB_SHA ?? (await run("git", "rev-parse", "HEAD")).trim(),
 	changed: !process.env.GITHUB_SHA && (await run("git", "status", "--porcelain", "..")).trim() != "",
 	go: (await run("go", "env", "GOVERSION")).trim(),
+	release: JSON.parse(readFileSync(join(out, "sites", "repo.manifest.json"))).release, // the same on every system
 	date: new Date().toISOString(),
 	passed: count("passed"),
 	failed: count("failed"),

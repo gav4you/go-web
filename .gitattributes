@@ -1,6 +1,5 @@
-# The same bytes on every system, because file names hold their digests.
+# The same bytes on every computer: goweb names files after their digest.
 * text=auto eol=lf
-*.webm binary
 *.mp4 binary
+*.webm binary
 *.webp binary
-*.png binary

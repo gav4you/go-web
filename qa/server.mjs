@@ -5,7 +5,7 @@ import http from "node:http";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 const types = {
 	".html": "text/html; charset=utf-8",
@@ -19,19 +19,23 @@ const types = {
 	".mp4": "video/mp4",
 };
 
+/** The servers that run, by their origin. */
+export const sites = new Map();
+
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /**
  * Starts a server on a free port.
  *
- * fault(entry) may return {wait, status, lose, change, cut} for a request:
+ * fault(entry) may return {wait, status, lose, change, cut, hold} for a request:
  * wait is a promise or a number of milliseconds, status replaces the answer by
  * an error, lose is "request" or "answer" and closes the connection before or
  * after the request is handled, change is a function that alters the body, and
- * cut closes the connection after that many bytes.
+ * cut closes the connection after that many bytes, once the promise hold is kept.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages by their path.
+ * inject lists scripts that go into every page, before anything else in it.
  */
 export async function serve({ dir, base = "/", to }) {
 	const site = { dir, base, log: [], fault: undefined, delay: 0, rate: 0, maxAge: 600, extra: {} };
@@ -54,9 +58,10 @@ export async function serve({ dir, base = "/", to }) {
 			name = join(site.dir, "404.html");
 			found = statSync(name);
 		}
-		const key = name + found.mtimeMs + found.size;
+		const inject = name.endsWith(".html") && site.inject ? site.inject : [];
+		const key = name + found.mtimeMs + found.size + inject;
 		if (!files.has(key)) {
-			const body = readFileSync(name);
+			const body = Buffer.from(add(inject, readFileSync(name)));
 			const type = types[extname(name)] ?? "application/octet-stream";
 			files.set(key, { type, body, tag: createHash("sha256").update(body).digest("hex").slice(0, 20), zipped: /^(text|application)\/|svg/.test(type) && gzipSync(body, { level: 9 }) });
 		}
@@ -64,19 +69,30 @@ export async function serve({ dir, base = "/", to }) {
 		return zipped && accepts ? { status, type, body: zipped, tag: `"${tag}-gzip"`, encoding: "gzip" } : { status, type, body, tag: `"${tag}"` };
 	};
 
+	const add = (scripts, page) => (scripts?.length ? page.toString().replace("<head>", () => "<head>" + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
+
 	const forward = (request, body) =>
 		new Promise((done, fail) => {
 			const { host, connection, ...headers } = request.headers;
 			const inner = http.request(new URL(request.url, to), { method: request.method, headers: { ...headers, host } }, (answer) => {
 				const parts = [];
 				answer.on("data", (part) => parts.push(part));
-				answer.on("end", () => done({ status: answer.statusCode, headers: answer.headers, type: answer.headers["content-type"], body: Buffer.concat(parts) }));
+				answer.on("end", () => {
+					const { statusCode: status, headers } = answer;
+					let body = Buffer.concat(parts);
+					if (site.inject && /html/.test(headers["content-type"]) && status == 200) {
+						if (headers["content-encoding"]) body = gunzipSync(body);
+						delete headers["content-encoding"];
+						body = Buffer.from(add(site.inject, body));
+					}
+					done({ status, headers, type: headers["content-type"], body });
+				});
 			});
 			inner.on("error", fail);
 			inner.end(body);
 		});
 
-	const send = async (request, response, entry, answer, cut = Infinity) => {
+	const send = async (request, response, entry, answer, { cut = Infinity, hold }) => {
 		const { status, headers, type, tag, encoding } = answer;
 		let { body } = answer;
 		const head = { ...headers };
@@ -117,7 +133,10 @@ export async function serve({ dir, base = "/", to }) {
 			}
 			const ready = response.write(part);
 			entry.bytes += part.length;
-			if (at + size >= cut) return response.destroy();
+			if (at + size >= cut) {
+				await hold;
+				return response.destroy();
+			}
 			if (!ready) {
 				await new Promise((done) => {
 					const go = () => done(response.off("drain", go).off("close", go));
@@ -148,7 +167,7 @@ export async function serve({ dir, base = "/", to }) {
 			if (fault.lose == "answer") return response.destroy();
 			if (fault.status) answer = { status: fault.status, type: "text/plain", body: Buffer.from("made to fail") };
 			if (fault.change) answer = { ...answer, tag: undefined, body: fault.change(answer.body) };
-			await send(request, response, entry, answer, fault.cut);
+			await send(request, response, entry, answer, fault);
 		} catch (e) {
 			entry.error = e.message;
 			response.destroy();
@@ -157,7 +176,9 @@ export async function serve({ dir, base = "/", to }) {
 	await new Promise((done) => server.listen(0, "127.0.0.1", done));
 	site.origin = "http://127.0.0.1:" + server.address().port;
 	site.url = site.origin + base;
+	sites.set(site.origin, site);
 	site.close = () => {
+		sites.delete(site.origin);
 		server.close();
 		server.closeAllConnections();
 	};

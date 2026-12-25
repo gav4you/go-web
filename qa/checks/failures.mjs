@@ -150,25 +150,30 @@ export default [
 			const site = await t.site("repo");
 			const context = await t.profile();
 			const page = await t.page(context, site.url + "course/1/");
+			const breaks = later();
 			let cut = false;
 			site.fault = (entry) => {
 				if (!film.test(entry.path)) return;
 				if (cut) return { lose: "request" };
 				cut = true;
-				return { cut: 200000 };
+				return { cut: 120000, hold: breaks.promise };
 			};
 			await page.click("#play");
 			await plays(page, 2.5);
-			// What the browser does now is up to it: it waits, or it gives up.
-			await until(page, "running out of video", () => {
+			breaks.done();
+			// The browser plays what it has and waits for more, or it gives up.
+			await until(page, "the video standing still", () => {
 				const v = document.getElementById("video");
-				return v.error || v.readyState < 3 || v.hidden || v.ended;
+				const now = performance.now();
+				if (v.currentTime != qa.at) Object.assign(qa, { at: v.currentTime, since: now });
+				return v.hidden || now - qa.since > 1500;
 			}, undefined, 40000);
+			t.notes.says = await text(page, "status");
+			match(t.notes.says, /^(Playing|Paused|The video stopped loading\. Your place is kept\.)$/, "the text");
 			const place = (await stored(page)).progress.position;
-			ok(place >= 2000, "the place is kept: " + place);
+			ok(place >= 2000 && place < 15000, "the place is kept: " + place);
 			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 			t.notes.stoppedAt = place / 1000;
-			t.notes.says = await text(page, "status");
 			site.fault = undefined;
 			const again = await t.page(context, site.url + "course/1/");
 			await again.click("#play");
@@ -235,14 +240,14 @@ export default [
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
-			fail(site, /lesson-scene-/, { lose: "request" }, 5);
+			fail(site, /lesson-scene-/, { lose: "request" }, Infinity);
 			await page.click("#open-scene");
 			await says(page, "scene-status", /^The lesson did not load: ./);
 			await page.click("#play");
 			await plays(page, 0.3);
 			site.fault = undefined;
 			await page.click("#open-scene");
-			await until(page, "the model", () => document.getElementById("phase").textContent);
+			await until(page, "the model or its picture", () => document.getElementById("phase").textContent || document.getElementById("picture").naturalWidth);
 			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 		},
 	},

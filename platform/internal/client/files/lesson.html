@@ -4,7 +4,6 @@
 {{template "head" .}}
 <title>{{.Course.Title}}</title>
 <meta name="description" content="{{.Course.Summary}}">
-<script type="module" src="{{.Script.URL}}" integrity="{{.Script.Digest}}"></script>
 </head>
 <body>
 <a class="skip" href="#main">{{.Text.Skip}}</a>
@@ -57,7 +56,6 @@
 </div>
 </section>
 </main>
-<script type="application/json" id="goweb">{{.Config}}</script>
-<script type="application/json" id="goweb-data">{{.Data}}</script>
+{{.Body}}
 </body>
 </html>

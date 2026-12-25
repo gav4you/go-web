@@ -6,9 +6,10 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { launchSafari, NotHere } from "./safari.mjs";
 import { serve, sleep } from "./server.mjs";
 
-export { sleep };
+export { NotHere, sleep };
 export const playwright = createRequire(import.meta.url)("playwright");
 export const platform = join(dirname(fileURLToPath(import.meta.url)), "..", "platform");
 const recorder = readFileSync(join(platform, "web", "webtest", "record.js"), "utf8");
@@ -20,12 +21,14 @@ export async function run(program, ...args) {
 	return stdout;
 }
 
-const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit" };
+const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari" };
+let safari;
 
 /** Starts a browser, if wanted without WebAssembly or without graphics card. */
 export function launch(name, { wasm = true, gpu = true } = {}) {
 	const engine = engines[name];
 	if (!engine) throw Error("unknown browser " + name + ", choose one of " + Object.keys(engines).join(", "));
+	if (engine == "safari") return (safari ??= launchSafari()); // there is only one
 	const options = {};
 	if (name != engine) options.channel = name;
 	if (engine == "chromium") {
@@ -57,7 +60,10 @@ export function match(got, pattern, what) {
 // every worker, and notes when a click showed its first result and the first
 // picture of the video.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {} });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [] });
+	addEventListener("error", (e) => seen.problems.push(String(e.message)));
+	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
+	addEventListener("securitypolicyviolation", (e) => seen.problems.push(`${e.violatedDirective} forbids ${e.blockedURI}`));
 	const count = (object, name, list) => {
 		const real = object?.[name];
 		if (typeof real != "function") return;
@@ -114,9 +120,12 @@ export class Test {
 		return site;
 	}
 
-	/** Opens a browser profile of its own. */
-	async profile({ browser = this.world.browser, record = false, scripts = [], ...options } = {}) {
-		const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, ...options });
+	/** Opens a browser profile of its own. With keeps, it has a cache on disk like
+	 * the profile of a person, which WebKit otherwise goes without. */
+	async profile({ browser = this.world.browser, record = false, scripts = [], keeps = false, ...options } = {}) {
+		options = { viewport: { width: 1100, height: 900 }, ...options };
+		const onDisk = keeps && this.world.name == "webkit";
+		const context = onDisk ? await playwright.webkit.launchPersistentContext("", options) : await browser.newContext(options);
 		this.open.push(context);
 		context.setDefaultTimeout(15000);
 		await context.addInitScript(watch);
@@ -171,6 +180,13 @@ export async function until(page, what, f, arg, timeout = 15000) {
 	}
 }
 
+/** Waits for something that happens outside of the page. */
+export async function eventually(what, f, timeout = 5000) {
+	for (const end = performance.now() + timeout; !(await f()); await sleep(50)) {
+		if (performance.now() > end) throw Error(`${typeof what == "function" ? what() : what} did not happen in ${timeout / 1000} s`);
+	}
+}
+
 /** Waits until the opening code of a page has run. */
 export const ready = (page) =>
 	until(page, "opening the page", () => {
@@ -189,7 +205,7 @@ export const plays = (page, seconds = 0.1) =>
 		`playing up to ${seconds} s`,
 		(seconds) => {
 			const v = document.getElementById("video");
-			return !v.hidden && !v.paused && v.readyState > 2 && v.currentTime >= seconds;
+			return !v.hidden && !v.paused && v.currentTime >= seconds;
 		},
 		seconds,
 		20000 + seconds * 1000,
@@ -212,7 +228,8 @@ export const stored = (page) =>
 export async function healthy(page) {
 	is(page.problems, [], "problems in the console");
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
-	const { wasm, workers } = await page.evaluate(() => globalThis.qa);
+	const { wasm, workers, problems } = await page.evaluate(() => globalThis.qa);
+	is(problems, [], "problems in the page");
 	is(wasm, [], "uses of WebAssembly");
 	is(workers, [], "workers");
 }

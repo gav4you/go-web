@@ -14,7 +14,8 @@
 //
 // Two JSON elements in the page belong to it. "goweb-data" is the page's own
 // data and reaches Open as it is. "goweb" holds key, the name to save under, and
-// modules, which gives each feature its address and digest.
+// modules, which gives each feature its address. If there are any, the page has
+// an import map with their digests. Tags in package emit writes all of them.
 //
 // Handlers run one at a time, in the order of their events. The requests of a
 // handler are carried out in order before the next one runs. When a handler
@@ -80,17 +81,20 @@ export default (p) => {
 			if (!f.busy) load(f);
 		});
 
-	// load downloads the code of a feature. The browser checks its digest. A
-	// module that failed keeps failing under the same address in some browsers,
-	// so another attempt uses a new one. Nothing is repeated without an event.
+	// load downloads the code of a feature. The browser checks its digest: Safari
+	// with the import map, and others also with modulepreload. A module that
+	// failed keeps failing under the same address in some browsers, so another
+	// attempt uses a new one. The import map doesn't know that address, so then
+	// fetch checks it first. Nothing is repeated without an event.
 	const load = async (f) => {
-		const [address, integrity] = config.modules[f.name];
+		const address = config.modules[f.name];
 		const url = new URL(address + (f.tries ? "?retry=" + f.tries : ""), document.baseURI).href;
-		f.tries++;
+		const integrity = JSON.parse(document.querySelector("script[type=importmap]").textContent).integrity[address];
 		f.busy = true;
 		let timer;
 		try {
 			const late = new Promise((_, no) => (timer = setTimeout(no, 20000, Error("no reply in time"))));
+			if (f.tries++) await Promise.race([fetch(url, { integrity }), late]);
 			const link = document.createElement("link");
 			const checked =
 				link.relList.supports("modulepreload") &&

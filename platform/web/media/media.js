@@ -19,7 +19,9 @@ export default ({ find, fire }) => ({
 	"media.pause": (e) => find(e.ID).pause(),
 	"media.seek": (e) => {
 		const v = find(e.ID);
-		const seek = () => (v.currentTime = e.Num / 1000);
+		const seek = () => {
+			if (Math.abs(v.currentTime * 1000 - e.Num) > 1) v.currentTime = e.Num / 1000;
+		};
 		// Before the length is known, not every browser remembers a position. The
 		// last one that was asked for runs last.
 		if (v.readyState) seek();

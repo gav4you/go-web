@@ -9,8 +9,9 @@ import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/w
 
 //goweb:adapter media.js
 
-// Load starts over with the files that the element has now. Nothing is
-// downloaded before Play if the page says preload="none".
+// Load starts over with the files that the element has now, or stops it for good
+// if there are none. Nothing is downloaded before Play if the page says
+// preload="none".
 func Load(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.load", ID: id}) }
 
 // Play starts the video or sound with this id. If the browser wants a new press

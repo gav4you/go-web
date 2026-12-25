@@ -4,7 +4,6 @@
 {{template "head" .}}
 <title>Small courses</title>
 <meta name="description" content="Short lessons with video, made to show a website that is written in Go.">
-<script type="module" src="{{.Script.URL}}" integrity="{{.Script.Digest}}"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the courses</a>
@@ -25,7 +24,6 @@
 {{if gt .Total (len .Courses)}}<p>These are the first {{len .Courses}} of {{.Total}} courses. Search to find the others.</p>{{end}}
 </div>
 </main>
-<script type="application/json" id="goweb">{{.Config}}</script>
-<script type="application/json" id="goweb-data">{{.Data}}</script>
+{{.Body}}
 </body>
 </html>

@@ -111,6 +111,11 @@ func (l Errors) Error() string {
 // Load reads and type-checks the packages that match the patterns, and
 // everything they import. The patterns are those of the go command, relative to
 // dir. Load runs the go command, and nothing else.
+//
+// The files are chosen as for GOOS=js and GOARCH=wasm, the only system for
+// browsers that the go command knows. So page_js.go is for the browser alone,
+// packages use their plain Go code instead of assembly, and the result is the
+// same on every computer. Nothing is compiled to WebAssembly.
 func Load(dir string, patterns ...string) (*Program, error) {
 	root, err := filepath.Abs(dir)
 	if err != nil {
@@ -119,6 +124,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,GoFiles,CgoFiles,SFiles,Imports,ImportMap,Module,Error", "--"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -226,7 +232,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	conf := types.Config{
-		Sizes: types.SizesFor("gc", "amd64"),
+		Sizes: types.SizesFor("gc", "wasm"),
 		Importer: importFunc(func(path string) (*types.Package, error) {
 			if real := l.ImportMap[path]; real != "" {
 				path = real

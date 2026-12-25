@@ -40,6 +40,7 @@ type Words struct {
 	Canceled  string `json:"canceled"`
 	Failed    string `json:"failed"` // followed by a reason
 	NoVideo   string `json:"novideo"`
+	Cut       string `json:"cut"`
 	Again     string `json:"again"`
 	Refused   string `json:"refused"`
 	Blocked   string `json:"blocked"`
@@ -72,12 +73,13 @@ type State struct {
 	Setup Setup
 	Visit string // names this visit, to give every change a key of its own
 	Phase Phase
-	Asked bool // the lesson's data is on its way
-	Wrong bool // the last answer was wrong, and so may be what the browser kept
-	Ready bool // the video has its files
-	Tries int  // how often none of the files could be played
-	At    int  // position in milliseconds
-	Line  int  // the line of the transcript that is marked, or -1
+	Asked bool   // the lesson's data is on its way
+	Wrong bool   // the last answer was wrong, and so may be what the browser kept
+	Ready bool   // the video has its files
+	Tries int    // how often none of the files could be played
+	At    int    // position in milliseconds
+	Line  int    // the line of the transcript that is marked, or -1
+	Lang  string // of the captions, or empty
 
 	Blocked bool // the browser stores nothing
 	Now     course.Progress

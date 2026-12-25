@@ -232,7 +232,11 @@ func check[T comparable](t *testing.T, what string, got, want T) {
 func (x *tab) ops() string {
 	var list []string
 	for _, e := range x.media {
-		list = append(list, fmt.Sprintf("%s %d", strings.TrimPrefix(e.Op, "media."), e.Num))
+		what := e.Text
+		if e.Op == "media.seek" {
+			what = strconv.Itoa(e.Num)
+		}
+		list = append(list, strings.TrimSpace(strings.TrimPrefix(e.Op, "media.")+" "+what))
 	}
 	x.media = nil
 	return strings.Join(list, ", ")
@@ -251,7 +255,7 @@ func TestPlayAndResume(t *testing.T) {
 	check(t, "button is off", x.attr["play disabled"], "true")
 	check(t, "cancel is hidden", x.hidden["cancel"], false)
 	x.answer(t, "lesson")
-	check(t, "player", x.ops(), "load 0, seek 0, play 0")
+	check(t, "player", x.ops(), "load, captions, seek 0, play")
 	check(t, "first file", x.attr["source-0 type"], "video/webm")
 	check(t, "second file", x.attr["source-1 type"], "video/mp4")
 	check(t, "first captions", x.attr["track-0 srclang"]+x.attr["track-1 srclang"], "enhe")
@@ -271,13 +275,13 @@ func TestPlayAndResume(t *testing.T) {
 	check(t, "button", y.text["play"], "Continue from 0:05")
 	check(t, "forget is hidden", y.hidden["clear"], false)
 	y.press("play").answer(t, "lesson")
-	check(t, "player", y.ops(), "load 0, seek 5300, play 0")
+	check(t, "player", y.ops(), "load, captions, seek 5300, play")
 	y.press("playing").at("ended", 24000)
 	check(t, "done", y.saved(t).Progress, course.Progress{Course: 1, Done: true, Version: 4, Key: "b-1"})
 
 	// Playing again doesn't fetch the lesson again.
 	y.press("play")
-	check(t, "player", y.ops(), "seek 0, play 0")
+	check(t, "player", y.ops(), "seek 0, play")
 	check(t, "fetches", y.asked, 1)
 
 	z := open(t, server, d, "c")
@@ -295,7 +299,7 @@ func TestCancel(t *testing.T) {
 	check(t, "button is off", x.attr["play disabled"], "false")
 	x.press("cancel") // a second press on a button that is about to go
 	x.press("play").answer(t, "lesson")
-	check(t, "player", x.ops(), "load 0, seek 0, play 0")
+	check(t, "player", x.ops(), "load, captions, seek 0, play")
 	check(t, "fetches", x.asked, 2)
 }
 
@@ -309,14 +313,14 @@ func TestJump(t *testing.T) {
 	pick("16000")
 	check(t, "fetches", x.asked, 1)
 	x.answer(t, "lesson")
-	check(t, "player", x.ops(), "load 0, seek 16000, play 0")
+	check(t, "player", x.ops(), "load, captions, seek 16000, play")
 	x.press("playing")
 	for _, bad := range []string{"", "x", "-1", "24001", "1e3"} {
 		pick(bad)
 	}
 	check(t, "player", x.ops(), "")
 	pick("10500")
-	check(t, "player", x.ops(), "seek 10500, play 0")
+	check(t, "player", x.ops(), "seek 10500, play")
 	x.at("time", 10500)
 	check(t, "marked line", x.attr["line-2 aria-current"], "true")
 	check(t, "stored", x.saved(t).Progress.Position, 10500)
@@ -346,17 +350,34 @@ func TestFailures(t *testing.T) {
 	// The files themselves can fail too, before the first picture or later.
 	for range 2 {
 		x.press("play").answer(t, "lesson")
-		check(t, "player", x.ops(), "load 0, seek 0, play 0")
+		check(t, "player", x.ops(), "load, captions, seek 0, play")
 		x.do("broken", web.Event{Body: "no supported source"})
+		check(t, "player", x.ops(), "load") // without files, so it stops
+		check(t, "status", x.text["status"], "The lesson did not load: the video can't be played")
 		check(t, "video is hidden", x.hidden["video"], true)
 		check(t, "button", x.text["play"], "Try again")
 	}
-	x.press("play").answer(t, "lesson").press("playing").at("time", 3000)
+}
+
+// The connection can break while the video plays. Firefox then plays what it
+// has and says that the video ended.
+func TestCut(t *testing.T) {
+	x := open(t, static(t), new(disk), "a")
+	x.press("play").answer(t, "lesson").press("playing").do("captions", web.Event{Value: "he"}).at("time", 3000)
 	check(t, "status", x.text["status"], "Playing")
-	x.do("broken", web.Event{Num: 3000})
 	x.ops()
+	x.at("broken", 3000)
+	for range 2 {
+		check(t, "status", x.text["status"], "The video stopped loading. Your place is kept.")
+		check(t, "button", x.text["play"]+x.attr["play disabled"], "Try againfalse")
+		check(t, "video is hidden", x.hidden["video"], true)
+		check(t, "stored", x.saved(t).Progress, course.Progress{Course: 1, Position: 3000, Version: 1, Key: "a-1"})
+		// None of what still arrives is about a video that is there.
+		x.press("playing").at("time", 24008).at("paused", 24008).at("ended", 24008).at("broken", 0)
+	}
+	check(t, "player", x.ops(), "load")
 	x.press("play").answer(t, "lesson")
-	check(t, "player", x.ops(), "load 0, seek 3000, play 0")
+	check(t, "player", x.ops(), "load, captions he, seek 3000, play")
 }
 
 // A browser can refuse to play without another press, and the video can be
@@ -369,7 +390,7 @@ func TestRefusedAndPausedEarly(t *testing.T) {
 	check(t, "button", x.text["play"], "Continue from 0:09")
 	x.ops()
 	x.press("play")
-	check(t, "player", x.ops(), "seek 9000, play 0")
+	check(t, "player", x.ops(), "seek 9000, play")
 
 	x = open(t, static(t), d, "b")
 	x.press("play").answer(t, "lesson").at("paused", 0)

@@ -17,8 +17,10 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/client"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
@@ -73,20 +75,12 @@ func Site(site *client.Site, out string) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(out), ".goweb-stage-")
+	w, err := newStage(out)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(stage) // after a success there is nothing left to remove
-	if err := os.Chmod(stage, 0o755); err != nil {
-		return nil, err
-	}
+	defer w.end()
 	m := &Manifest{Base: site.Options.Base, Courses: len(site.Courses), Adapters: adapters(site)}
-	w, err := newWriter(stage)
-	if err != nil {
-		return nil, err
-	}
-	defer w.root.Close()
 	add := func(f *client.File, err error) error {
 		if err != nil {
 			return err
@@ -129,10 +123,10 @@ func Site(site *client.Site, out string) (*Manifest, error) {
 	if err := retain(w, m, out); err != nil {
 		return nil, err
 	}
-	if err := Verify(stage, m); err != nil {
+	if err := Verify(w.dir, m); err != nil {
 		return nil, fmt.Errorf("the new release is not complete, so the old one stays: %w", err)
 	}
-	if err := publish(stage, out); err != nil {
+	if err := publish(w, out); err != nil {
 		return nil, err
 	}
 	return m, writeManifest(out, m)
@@ -225,6 +219,7 @@ func readRelease(dir string) (*Release, error) {
 
 // writer writes files that can't end up outside its directory.
 type writer struct {
+	dir  string
 	root *os.Root
 	made map[string]bool
 }
@@ -234,7 +229,27 @@ func newWriter(dir string) (*writer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &writer{root, map[string]bool{".": true}}, nil
+	return &writer{dir, root, map[string]bool{".": true}}, nil
+}
+
+// newStage makes an empty directory next to out.
+func newStage(out string) (*writer, error) {
+	dir, err := os.MkdirTemp(filepath.Dir(out), ".goweb-stage-")
+	if err != nil {
+		return nil, err
+	}
+	w, err := newWriter(dir)
+	if err := errors.Join(err, os.Chmod(dir, 0o755)); err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	return w, nil
+}
+
+// end removes the directory, unless it was published.
+func (w *writer) end() {
+	w.root.Close()
+	os.RemoveAll(w.dir)
 }
 
 var safe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$`)
@@ -318,16 +333,14 @@ func retain(w *writer, m *Manifest, from ...string) error {
 
 // publish puts a finished directory in place. The one that was there before
 // stays next to it.
-func publish(stage, out string) error {
+func publish(w *writer, out string) error {
+	// Windows doesn't move a directory that is open.
+	if err := w.root.Close(); err != nil {
+		return err
+	}
 	previous := Previous(out)
 	if err := os.RemoveAll(previous + ".old"); err != nil {
 		return err
-	}
-	move := func(from, to string) error {
-		if err := os.Rename(from, to); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
 	}
 	if _, err := os.Stat(out); err == nil {
 		if err := move(previous, previous+".old"); err != nil {
@@ -337,7 +350,7 @@ func publish(stage, out string) error {
 			return err
 		}
 	}
-	if err := os.Rename(stage, out); err != nil {
+	if err := rename(w.dir, out); err != nil {
 		return errors.Join(err, move(previous, out), move(previous+".old", previous))
 	}
 	return os.RemoveAll(previous + ".old")
@@ -361,12 +374,25 @@ func writeManifest(out string, m *Manifest) error {
 	return os.WriteFile(file, append(data, '\n'), 0o644)
 }
 
+// move renames something that may not exist.
 func move(from, to string) error {
-	err := os.Rename(from, to)
+	err := rename(from, to)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	return err
+}
+
+// rename is os.Rename with some patience on Windows, where a virus scanner can
+// hold a new file for a moment.
+func rename(from, to string) error {
+	for wait := time.Millisecond; ; wait *= 2 {
+		err := os.Rename(from, to)
+		if err == nil || errors.Is(err, fs.ErrNotExist) || runtime.GOOS != "windows" || wait > time.Second {
+			return err
+		}
+		time.Sleep(wait)
+	}
 }
 
 // ReadManifest reads the manifest of the release in out.
@@ -400,19 +426,11 @@ func Rollback(out string) (*Manifest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("there is no previous release: %w", err)
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(out), ".goweb-stage-")
+	w, err := newStage(out)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(stage)
-	if err := os.Chmod(stage, 0o755); err != nil {
-		return nil, err
-	}
-	w, err := newWriter(stage)
-	if err != nil {
-		return nil, err
-	}
-	defer w.root.Close()
+	defer w.end()
 	back := *old
 	back.Earlier = nil
 	names := []string{marker}
@@ -427,10 +445,10 @@ func Rollback(out string) (*Manifest, error) {
 	if err := retain(w, &back, out, Previous(out)); err != nil {
 		return nil, err
 	}
-	if err := Verify(stage, &back); err != nil {
+	if err := Verify(w.dir, &back); err != nil {
 		return nil, fmt.Errorf("the previous release is damaged, so the current one stays: %w", err)
 	}
-	if err := publish(stage, out); err != nil {
+	if err := publish(w, out); err != nil {
 		return nil, err
 	}
 	return &back, writeManifest(out, &back)

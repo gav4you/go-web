@@ -46,16 +46,16 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		if e.Status != 0 {
 			reason = "HTTP " + strconv.Itoa(e.Status)
 		}
-		fail(s, b, reason)
+		wrong(s, b, reason)
 		return
 	}
 	var l course.Lesson
 	if err := json.Unmarshal([]byte(e.Body), &l); err != nil {
-		fail(s, b, err.Error())
+		wrong(s, b, err.Error())
 		return
 	}
 	if l.Course != s.Setup.Course || len(l.Sources) == 0 {
-		fail(s, b, "wrong data")
+		wrong(s, b, "wrong data")
 		return
 	}
 	s.Wrong = false
@@ -79,6 +79,7 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		b.SetAttr(id, "src", f.URL)
 	}
 	media.Load(b, "video")
+	media.Captions(b, "video", s.Lang)
 	s.Ready = true
 	b.Show("poster", false)
 	b.Show("video", true)
@@ -86,9 +87,13 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 	start(s, b)
 }
 
-func fail(s *lesson.State, b *web.Browser, reason string) {
+func wrong(s *lesson.State, b *web.Browser, reason string) {
+	fail(s, b, s.Setup.Words.Failed+" "+reason)
+}
+
+func fail(s *lesson.State, b *web.Browser, message string) {
 	s.Phase = lesson.Failed
-	lesson.Say(b, s.Setup.Words.Failed+" "+reason)
+	lesson.Say(b, message)
 	b.Enable("play", true)
 	lesson.Offer(s, b)
 }
@@ -98,6 +103,9 @@ func Move(s *lesson.State, b *web.Browser, e web.Event) { media.Seek(b, "video",
 
 // Playing runs when the picture moves.
 func Playing(s *lesson.State, b *web.Browser, e web.Event) {
+	if !s.Ready {
+		return
+	}
 	s.Phase = lesson.Playing
 	lesson.Say(b, s.Setup.Words.Playing)
 	b.Show("play", false)
@@ -172,6 +180,9 @@ func mark(s *lesson.State, b *web.Browser, at int) {
 
 // Ended marks the lesson as done.
 func Ended(s *lesson.State, b *web.Browser, e web.Event) {
+	if !s.Ready {
+		return
+	}
 	s.Phase = lesson.Ended
 	lesson.Change(s, b, 0, true)
 	lesson.Say(b, s.Setup.Words.Ended)
@@ -180,16 +191,24 @@ func Ended(s *lesson.State, b *web.Browser, e web.Event) {
 	lesson.Offer(s, b)
 }
 
-// Broken runs when the browser can't play any of the files.
+// Broken runs when the browser can't play any of the files, or can't go on.
 func Broken(s *lesson.State, b *web.Browser, e web.Event) {
+	if !s.Ready {
+		return // it says the same thing in several ways
+	}
 	s.Ready = false
 	s.Wrong = true
-	if s.Phase == lesson.Loading {
-		s.Tries++
-	}
+	// Firefox would play what it still has, and then say that the video ended.
+	b.Empty("video")
+	media.Load(b, "video")
 	b.Show("video", false)
 	b.Show("poster", true)
-	fail(s, b, s.Setup.Words.NoVideo)
+	if s.Phase == lesson.Loading {
+		s.Tries++
+		wrong(s, b, s.Setup.Words.NoVideo)
+	} else {
+		fail(s, b, s.Setup.Words.Cut)
+	}
 }
 
 // Keys skips with the arrow keys.
@@ -205,7 +224,8 @@ func Keys(s *lesson.State, b *web.Browser, e web.Event) {
 
 // Captions switches the language of the captions.
 func Captions(s *lesson.State, b *web.Browser, e web.Event) {
-	media.Captions(b, "video", e.Value)
+	s.Lang = e.Value
+	media.Captions(b, "video", s.Lang)
 }
 
 // Jump plays from a line of the transcript.
