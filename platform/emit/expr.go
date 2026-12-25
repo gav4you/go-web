@@ -510,12 +510,14 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		if f.b.prog.standard(m.Pkg()) || types.IsInterface(s.Recv()) {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
+		f.asks(m, nil)
 		return call("(r=>(...a)=>" + f.ref(f.b.function(m)) + "(r,...a))(" + f.receiver(x, s) + ")")
 	}
 	m := s.Obj().(*types.Func)
 	if f.b.prog.standard(m.Pkg()) {
 		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 	}
+	f.asks(m, nil)
 	return call(f.ref(f.b.function(m)))
 }
 
@@ -1008,6 +1010,7 @@ func (f *fn) call(x *ast.CallExpr) js {
 		if callee.Signature().TypeParams().Len() > 0 {
 			return f.unsupported(x, "the generic function %s", callee.Name())
 		}
+		f.asks(callee, x.Args)
 		args := f.args(x, sig)
 		if recv != "" && args != "" {
 			args = recv + "," + args
@@ -1027,6 +1030,26 @@ func indexed(e ast.Expr) ast.Expr {
 		return x.X
 	}
 	return e
+}
+
+// asks notes the operation of a call of Browser.Do.
+func (f *fn) asks(callee *types.Func, args []ast.Expr) {
+	if callee.FullName() != "(*"+WebPath+".Browser).Do" {
+		return
+	}
+	op := ""
+	if len(args) == 1 {
+		if lit, ok := ast.Unparen(args[0]).(*ast.CompositeLit); ok {
+			for _, el := range lit.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok && kv.Key.(*ast.Ident).Name == "Op" {
+					if v := f.p.info.Types[kv.Value].Value; v != nil {
+						op = constant.StringVal(v)
+					}
+				}
+			}
+		}
+	}
+	f.b.ops[op] = true
 }
 
 // args translates the arguments of a call to a function with signature sig.

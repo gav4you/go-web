@@ -32,15 +32,26 @@ const WebPath = "github.com/gav4you/go-web/platform/web"
 
 // A Program is a set of type-checked packages that pages are built from.
 type Program struct {
-	fset *token.FileSet
-	root string // positions in messages are relative to this directory
-	pkgs map[string]*pkg
+	fset  *token.FileSet
+	root  string // positions in messages are relative to this directory
+	pkgs  map[string]*pkg
+	asked []Package
 	// shared holds the struct types whose values may be changed in place
 	// through a pointer, a slice element or a map. See copying. filled holds
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
 	sizes          types.Sizes // of values in native Go on a computer with 64 bits
 }
+
+// Package names a package.
+type Package struct {
+	Path string // its import path
+	Name string
+}
+
+// Packages returns the packages that matched the patterns given to Load, without
+// those that they import.
+func (prog *Program) Packages() []Package { return prog.asked }
 
 // pkg is one package that is not part of the standard library.
 type pkg struct {
@@ -65,6 +76,7 @@ type listed struct {
 	Dir        string
 	Export     string
 	Standard   bool
+	DepOnly    bool
 	GoFiles    []string
 	SFiles     []string
 	Imports    []string
@@ -120,7 +132,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,GoFiles,SFiles,Imports,Module", "--"}, patterns...)
+	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
 	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
@@ -161,6 +173,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		}
 		if err := prog.check(p, std); err != nil {
 			return nil, err
+		}
+		if !p.DepOnly {
+			prog.asked = append(prog.asked, Package{p.ImportPath, p.Name})
 		}
 	}
 	for _, p := range prog.pkgs {
@@ -208,6 +223,19 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 					return prog.errorf(c.Pos(), "%v", err)
 				}
 				p.adapter = string(js)
+				open := 0
+				for line := range strings.Lines(p.adapter) {
+					if line = strings.TrimSpace(line); strings.HasPrefix(line, "//goweb:if ") {
+						open++
+					} else if line == "//goweb:end" {
+						if open--; open < 0 {
+							break
+						}
+					}
+				}
+				if open != 0 {
+					return prog.errorf(c.Pos(), "goweb:if and goweb:end don't match in %s", name)
+				}
 			}
 		}
 	}

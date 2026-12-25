@@ -2,13 +2,21 @@
 // touches the document, storage, timers, the network and other modules. goweb
 // puts it into the opening module without these comments.
 //
+// A page only gets the parts that it uses. Those between "goweb:if" and
+// "goweb:end" are left out unless page code can ask for one of the operations
+// that stand there. "on:click" stands for an action that waits for this event,
+// "form" for one that waits for a form, "saved" for an Open function that looks
+// at what was stored before, and "late" for code that is downloaded after the
+// opening.
+//
 // The page object p comes from translated Go code:
 //
 //	state, browser  the page's state and its web.Browser
 //	event()         an empty web.Event
 //	take()          the requests that page code made, as an Array of web.Effect
 //	open, loading   the functions of the same name in the web.Page
-//	actions         [name, function or feature, event, id, keys], one per action
+//	actions         [name, function or feature, event, id, keys, form], one per
+//	                action
 //	adapters        the adapters that came with the opening module
 //	shared          what on-demand modules need from the opening module
 //
@@ -24,8 +32,12 @@
 export default (p) => {
 	const config = JSON.parse(document.getElementById("goweb").textContent);
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
+	//goweb:if late
 	const features = {};
+	//goweb:end
+	//goweb:if fetch put post postform after cancel
 	const pending = new Map();
+	//goweb:end
 	const queue = [];
 	let running = false;
 	let stopped = false;
@@ -49,7 +61,9 @@ export default (p) => {
 			} catch (e) {
 				stopped = true;
 				console.error(e);
+				//goweb:if fetch put post postform after cancel
 				for (const name of pending.keys()) drop(name);
+				//goweb:end
 				document.getElementById("goweb-stopped")?.removeAttribute("hidden");
 			}
 		}
@@ -74,13 +88,21 @@ export default (p) => {
 			const a = actions.get(name);
 			if (!a) return;
 			const event = Object.assign(p.event(), { Name: name, OK: true }, x);
-			if (typeof a[1] != "string") return step(a[1], name, event);
-			const f = (features[a[1]] ||= { name: a[1], waiting: [], tries: 0 });
-			if (f.actions) return step(f.actions[name], name, event);
-			f.waiting.push(event);
-			if (p.loading) step(p.loading, "loading", { Feature: f.name, Failed: false, Reason: "" });
-			if (!f.busy) load(f);
+			//goweb:if late
+			if (typeof a[1] == "string") return wait(a[1], event);
+			//goweb:end
+			step(a[1], name, event);
 		});
+
+	//goweb:if late
+	// wait runs an action of a feature once its code is here.
+	const wait = (name, event) => {
+		const f = (features[name] ||= { name, waiting: [], tries: 0 });
+		if (f.actions) return step(f.actions[event.Name], event.Name, event);
+		f.waiting.push(event);
+		if (p.loading) step(p.loading, "loading", { Feature: name, Failed: false, Reason: "" });
+		if (!f.busy) load(f);
+	};
 
 	// load downloads the code of a feature. The browser checks its digest: Safari
 	// with the import map, and others also with modulepreload. A module that
@@ -122,7 +144,9 @@ export default (p) => {
 		clearTimeout(timer);
 		f.busy = false;
 	};
+	//goweb:end
 
+	//goweb:if fetch put post postform after
 	// later runs f after some milliseconds, and returns how to stop that. A browser
 	// counts up to 2^31-1 of them, about 25 days, and runs anything later at once.
 	const later = (f, ms) => {
@@ -135,7 +159,9 @@ export default (p) => {
 		wait();
 		return () => clearTimeout(timer);
 	};
+	//goweb:end
 
+	//goweb:if fetch put post postform after cancel
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -151,9 +177,13 @@ export default (p) => {
 			set.delete(stop);
 			stop();
 		}
+		//goweb:if late
 		for (const f of Object.values(features)) f.waiting = f.waiting.filter((x) => x.Name != name);
+		//goweb:end
 	};
+	//goweb:end
 
+	//goweb:if fetch put post postform
 	const request = (e, init) => {
 		const abort = new AbortController();
 		const wanted = hold(e.ID, () => abort.abort());
@@ -170,6 +200,26 @@ export default (p) => {
 			.then(async (r) => reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) }))
 			.catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
 	};
+	//goweb:end
+
+	//goweb:if put post postform
+	// A request with keepalive goes on when the page is closed. Browsers allow
+	// that up to 64 KB.
+	const send = (e, method, body = e.Text) =>
+		request(e, { method, body, keepalive: e.Text.length < 2e4, headers: body == e.Text ? { "Content-Type": "application/json" } : {} });
+	//goweb:end
+
+	//goweb:if form
+	// fields reads a form the way the browser would send it, without files.
+	const fields = (form, button) => {
+		const Fields = Object.create(null);
+		const lines = (s) => text(s).replace(/\r\n?|\n/g, "\r\n");
+		for (const [name, value] of new FormData(form, button)) {
+			if (typeof value == "string") (Fields[lines(name)] ||= []).push(lines(value));
+		}
+		return JSON.stringify({ Fields });
+	};
+	//goweb:end
 
 	const effects = {
 		// The same text again would make screen readers repeat it.
@@ -177,13 +227,20 @@ export default (p) => {
 			const x = find(e.ID);
 			if (x.textContent != e.Text) x.textContent = e.Text;
 		},
+		//goweb:if value
 		value: (e) => (find(e.ID).value = e.Text),
+		//goweb:end
 		attr: (e) => (e.On ? find(e.ID).setAttribute(e.Name, e.Text) : find(e.ID).removeAttribute(e.Name)),
 		show: (e) => (find(e.ID).hidden = !e.On),
 		enable: (e) => (find(e.ID).disabled = !e.On),
+		//goweb:if focus
 		focus: (e) => find(e.ID).focus(),
+		//goweb:end
+		//goweb:if add empty
 		add: (e) => (find(e.ID).appendChild(document.createElement(e.Name)).id = e.Text),
 		empty: (e) => find(e.ID).replaceChildren(),
+		//goweb:end
+		//goweb:if save forget
 		save: (e) => {
 			try {
 				localStorage.setItem(config.key, e.Text);
@@ -196,13 +253,28 @@ export default (p) => {
 				localStorage.removeItem(config.key);
 			} catch {}
 		},
+		//goweb:end
+		//goweb:if fetch
 		fetch: (e) => request(e, e.On ? { cache: "reload" } : {}),
-		put: (e) => request(e, { method: "PUT", keepalive: true, body: e.Text, headers: { "Content-Type": "application/json" } }),
+		//goweb:end
+		//goweb:if put
+		put: (e) => send(e, "PUT"),
+		//goweb:end
+		//goweb:if post
+		post: (e) => send(e, "POST"),
+		//goweb:end
+		//goweb:if postform
+		postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text)).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
+		//goweb:end
+		//goweb:if cancel
 		cancel: (e) => drop(e.ID),
-		fire: (e) => fire(e.ID, {}),
+		//goweb:end
+		//goweb:if after
 		after: (e) => {
 			const wanted = hold(e.ID, later(() => wanted() && fire(e.ID, {}), e.Num));
 		},
+		//goweb:end
+		fire: (e) => fire(e.ID, {}),
 	};
 
 	// An adapter can put a function into leaving. When someone leaves the page, it
@@ -216,28 +288,46 @@ export default (p) => {
 	add(p.adapters);
 
 	// listen turns a browser event into a web.Event.
-	for (const [name, , on, id, keys] of p.actions) {
+	for (const [name, , on, id, keys, form] of p.actions) {
 		if (!on) continue;
-		(id ? find(id) : window).addEventListener(on, (e) => {
+		const here = id ? find(id) : window;
+		here.addEventListener(on, (e) => {
 			const x = { ID: id || "" };
 			const t = e.target;
+			//goweb:if on:storage
 			if (on == "storage") {
 				if (e.key != config.key) return;
 				x.Value = text(e.newValue || "");
-			} else if (e.key) {
+			} else
+			//goweb:end
+			//goweb:if on:keydown on:keyup
+			if (e.key) {
 				x.Value = e.key == " " ? "Space" : text(e.key);
 				if (keys) {
 					if (e.ctrlKey || e.metaKey || e.altKey || !keys.split(" ").includes(x.Value)) return;
 					e.preventDefault();
 				}
-			} else if (on == "click") {
+			} else
+			//goweb:end
+			//goweb:if on:click
+			if (on == "click") {
 				const b = t.closest("[value]");
 				if (b) Object.assign(x, { ID: b.id, Value: String(b.value) }); // that of an <li> is a number
-			} else if (on == "submit") {
-				e.preventDefault();
-			} else if (on == "visibilitychange") {
+			} else
+			//goweb:end
+			//goweb:if form
+			if (form) {
+				if (on == "submit") e.preventDefault();
+				x.ID = t.id;
+				x.Value = fields(here, e.submitter);
+			} else
+			//goweb:end
+			//goweb:if on:visibilitychange
+			if (on == "visibilitychange") {
 				x.Value = document.visibilityState;
-			} else if (t.currentTime >= 0) {
+			} else
+			//goweb:end
+			if (t.currentTime >= 0) {
 				x.Num = Math.round(t.currentTime * 1000);
 			} else if (typeof t.value == "string") {
 				x.Value = text(t.value);
@@ -247,9 +337,10 @@ export default (p) => {
 		});
 	}
 
-	// Storage can be missing, switched off or full.
 	let Saved = "";
 	let Blocked = false;
+	//goweb:if saved
+	// Storage can be missing, switched off or full.
 	try {
 		localStorage.setItem("goweb?", "");
 		localStorage.removeItem("goweb?");
@@ -257,6 +348,7 @@ export default (p) => {
 	} catch {
 		Blocked = true;
 	}
+	//goweb:end
 	const Visit = [...crypto.getRandomValues(new Uint8Array(9))].map((n) => (n % 36).toString(36)).join("");
 	run(() => step(p.open, "open", { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit }));
 };

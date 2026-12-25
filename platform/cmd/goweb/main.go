@@ -1,13 +1,20 @@
-// Command goweb builds and serves the course site.
+// Command goweb translates page code written in Go into JavaScript modules.
+//
+//	goweb build --out static ./landing   write the code of the pages in these packages
+//
+// A Go server gives them out with package pages. In a project of your own, add
+// the command to its go.mod with "go get -tool", and call it from a comment:
+//
+//	//go:generate go tool goweb build --out static ./landing
+//
+// The other commands are about the course site that comes with the platform. Run
+// them in the platform's own directory.
 //
 //	goweb export --base /repo/ --out ./out/repo   write the site as plain files
 //	goweb serve --addr 127.0.0.1:8080             serve it with the Go API
 //	goweb preview --out ./out/repo                serve an export, files only
 //	goweb rollback --out ./out/repo               put the previous export back
 //	goweb report                                  show what each page downloads
-//
-// It reads the page code from the packages of this module, so run it from the
-// directory that holds go.mod.
 package main
 
 import (
@@ -27,11 +34,16 @@ import (
 
 	"github.com/gav4you/go-web/platform/emit"
 	"github.com/gav4you/go-web/platform/internal/api"
+	"github.com/gav4you/go-web/platform/internal/build"
 	"github.com/gav4you/go-web/platform/internal/client"
 	"github.com/gav4you/go-web/platform/internal/export"
 )
 
-const usage = `goweb builds and serves the course site.
+const usage = `goweb translates page code written in Go into JavaScript modules.
+
+  goweb build --out static ./landing            write the code of the pages in these packages
+
+The course site that comes with it:
 
   goweb export --base /repo/ --out ./out/repo   write the site as plain files
   goweb serve --addr 127.0.0.1:8080             serve it with the Go API
@@ -58,11 +70,8 @@ func run(args []string, out io.Writer) error {
 	}
 	flags := flag.NewFlagSet("goweb "+args[0], flag.ContinueOnError)
 	opts := client.Options{}
-	site := func() {
-		flags.StringVar(&opts.Base, "base", "/", "path that the site lives under")
-		flags.IntVar(&opts.Courses, "courses", 3, "number of courses")
+	code := func() {
 		flags.BoolVar(&opts.Readable, "readable", false, "keep names and line breaks in the page code")
-		flags.BoolVar(&opts.Trace, "trace", false, "report every step of the page code, for tests")
 		flags.Func("delivery", "auto (default) or bundle, to put all page code into the opening download", func(s string) error {
 			switch s {
 			case "auto":
@@ -75,23 +84,59 @@ func run(args []string, out io.Writer) error {
 			return nil
 		})
 	}
+	site := func() {
+		flags.StringVar(&opts.Base, "base", "/", "path that the site lives under")
+		flags.IntVar(&opts.Courses, "courses", 3, "number of courses")
+		flags.BoolVar(&opts.Trace, "trace", false, "report every step of the page code, for tests")
+		code()
+	}
 	parse := func() error {
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
-		if flags.NArg() > 0 {
+		if flags.NArg() > 0 && args[0] != "build" {
 			return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 		}
 		return nil
 	}
 	switch args[0] {
+	case "build":
+		dir := flags.String("out", "", "directory to write to")
+		check := flags.Bool("check", false, "write nothing, and fail if the directory doesn't fit the page code")
+		code()
+		if err := parse(); err != nil {
+			return err
+		}
+		if *dir == "" {
+			return errors.New("say where to write to, with --out")
+		}
+		pages, err := build.Pages(".", emit.Options{Mode: opts.Mode, Readable: opts.Readable}, flags.Args()...)
+		if err != nil {
+			return err
+		}
+		if *check {
+			return build.Check(*dir, build.Files(pages))
+		}
+		if err := build.Write(*dir, build.Files(pages)); err != nil {
+			return err
+		}
+		for _, p := range pages {
+			for _, m := range p.Code.Modules {
+				name, when := p.Name, "when the page opens"
+				if m.Name != "" {
+					name, when = p.Name+"-"+m.Name, "with the first "+strings.Join(m.Events, " or ")
+				}
+				fmt.Fprintf(out, "%-20s %6d bytes, %5d compressed, %s\n", name, len(m.Code), emit.Compressed(m.Code), when)
+			}
+		}
+		return nil
 	case "export":
 		dir := flags.String("out", "", "directory to write to")
 		site()
 		if err := parse(); err != nil {
 			return err
 		}
-		s, err := build(opts)
+		s, err := demo(opts)
 		if err != nil {
 			return err
 		}
@@ -119,7 +164,7 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 		opts.Native = true
-		s, err := build(opts)
+		s, err := demo(opts)
 		if err != nil {
 			return err
 		}
@@ -143,7 +188,7 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 		opts.Native = *native
-		s, err := build(opts)
+		s, err := demo(opts)
 		if err != nil {
 			return err
 		}
@@ -163,7 +208,8 @@ func kept(m *export.Manifest) int {
 	return n
 }
 
-func build(opts client.Options) (*client.Site, error) {
+// demo makes the course site.
+func demo(opts client.Options) (*client.Site, error) {
 	prog, err := emit.Load(".", client.Sources...)
 	if err != nil {
 		return nil, err

@@ -7,6 +7,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/course"
 )
 
@@ -22,14 +23,14 @@ func (s *Site) Report(w io.Writer, parts bool) error {
 	}
 	for _, p := range []struct {
 		name, code string
-		html       *File
+		html       *asset.File
 		out        *emit.Output
 	}{{"Home page", "home", home, s.Home}, {"Course page", "lesson", lesson, s.Lesson}} {
 		fmt.Fprintf(w, "%s\n\n", p.name)
 		t := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 		fmt.Fprintf(t, "  when\tfile\tbytes\tcompressed\n")
 		total, zipped := 0, 0
-		row := func(when string, f *File) {
+		row := func(when string, f *asset.File) {
 			fmt.Fprintf(t, "  %s\t%s\t%d\t%d\n", when, f.Path, len(f.Data), f.Compressed())
 			if when == "opening" {
 				total += len(f.Data)
