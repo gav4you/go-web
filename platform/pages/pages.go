@@ -51,12 +51,11 @@ var early = func() string {
 	return b.String()
 }()
 
-// allow returns what a Content-Security-Policy needs to let a script in the page
-// itself run.
-func allow(script string) string {
-	sum := sha256.Sum256([]byte(script))
+// policy lets early run, although it stands in the page itself.
+var policy = func() string {
+	sum := sha256.Sum256([]byte(early))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}
+}()
 
 // A Page is the page code of one HTML page.
 type Page struct {
@@ -64,8 +63,8 @@ type Page struct {
 	// See webtest.Recorder.
 	Trace bool
 
-	head, policy string
-	later        map[string]string
+	head  string
+	later map[string][2]string // the address and the digest of each file
 }
 
 // A File is a file with page code.
@@ -80,19 +79,11 @@ type File struct {
 // later, by the name of their Go package. forms has the ids of the forms that only
 // page code can send. Servers get their pages from Read.
 func New(opening File, later map[string]File, forms ...string) Page {
-	p := Page{later: map[string]string{}}
-	digests := map[string]string{}
+	p := Page{later: map[string][2]string{}}
 	for name, f := range later {
-		p.later[name] = f.Address
-		digests[f.Address] = asset.Integrity(f.Code)
+		p.later[name] = [2]string{f.Address, asset.Integrity(f.Code)}
 	}
-	if len(digests) > 0 {
-		data, _ := json.Marshal(map[string]any{"integrity": digests}) // strings can always be written
-		p.policy = allow(string(data)) + " "
-		p.head = `<script type="importmap">` + string(data) + "</script>\n"
-	}
-	p.policy += allow(early)
-	p.head += "<script>" + early + "</script>\n" +
+	p.head = "<script>" + early + "</script>\n" +
 		`<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"`
 	if len(forms) > 0 {
 		p.head += ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
@@ -101,29 +92,29 @@ func New(opening File, later map[string]File, forms ...string) Page {
 	return p
 }
 
-// Head returns the elements for the head of the page. They have to stand before
-// any other script.
+// Head returns the elements for the head of the page.
 //
 // The browser gets the digests of all files with page code, so it doesn't run
 // one that was changed. A small script keeps what people click, type, choose and
 // send before the code is there, and asks for the code twice more when it doesn't
 // arrive. If the page has an element with the id "goweb-waiting", it goes away as
 // soon as the code runs. A style sheet can show it after some seconds, to say that
-// something is missing.
+// something is missing, or that the browser is too old for the code.
 func (p Page) Head() template.HTML { return template.HTML(p.head) }
 
 // Policy returns what script-src of a Content-Security-Policy needs besides
-// 'self'. It allows what is in Head and nothing else.
-func (p Page) Policy() string { return p.policy }
+// 'self'. It allows the small script in Head and nothing else, and it is the same
+// for all pages.
+func (p Page) Policy() string { return policy }
 
 // Body returns the elements for the end of the body. key is the name under which
 // the browser stores what the page saves. data is written as JSON and reaches
 // the page's Open function in Start.Data.
 func (p Page) Body(key string, data any) (template.HTML, error) {
 	config := struct {
-		Key     string            `json:"key"`
-		Modules map[string]string `json:"modules"`
-		Trace   bool              `json:"trace,omitempty"`
+		Key     string               `json:"key"`
+		Modules map[string][2]string `json:"modules"`
+		Trace   bool                 `json:"trace,omitempty"`
 	}{key, p.later, p.Trace}
 	var b strings.Builder
 	for _, e := range []struct {

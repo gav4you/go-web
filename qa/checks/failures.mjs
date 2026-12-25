@@ -1,4 +1,7 @@
 // Things that go wrong between the browser and the server, and in the browser.
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { beganAt, clock, healthy, is, match, ok, pause, plays, requests, saidAt, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 const player = /lesson-player-/;
@@ -91,9 +94,10 @@ const once = (t, names) => {
 const broken = [
 	["module-500", "The player's code gets an error 500", player, { status: 500 }],
 	["module-404", "The player's code is gone, because there is a new version of the website", player, { status: 404 }, /^There is a newer version of this page\. Please load it again\.$/],
+	["module-page", "The player's code is gone, and the server sends its first page instead", player, { page: "<!doctype html><title>Home</title>" }, /^There is a newer version of this page\. Please load it again\.$/],
 	["module-lost", "The connection breaks before the player's code arrives", player, { lose: "request" }],
 	["module-cut", "The connection breaks in the middle of the player's code", player, { cut: 700 }],
-	["module-changed", "The player's code was changed on the way", player, { change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }],
+	["module-changed", "The player's code was changed on the way, twice", player, { change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }, undefined, 2],
 	["data-500", "The lesson's data gets an error 500", data, { status: 500 }],
 	["data-lost", "The connection breaks before the lesson's data arrives", data, { lose: "request" }],
 	["data-changed", "The lesson's data is not what it should be", data, { change: () => Buffer.from("<!doctype html><title>Sign in</title>") }],
@@ -102,7 +106,7 @@ const broken = [
 ];
 
 export default [
-	...broken.map(([id, name, pattern, fault, message = /^The lesson did not load: ./]) => ({
+	...broken.map(([id, name, pattern, fault, message = /^The lesson did not load: ./, times = 1]) => ({
 		id: "fail-" + id,
 		area: "Delivery",
 		name: `${name}: the page says so, and pressing again works`,
@@ -111,16 +115,20 @@ export default [
 			// Some browsers ask again by themselves when a connection breaks.
 			let first = 0;
 			site.fault = (entry) => {
-				if (!pattern.test(entry.path) || /retry/.test(entry.path)) return;
+				if (!pattern.test(entry.path) || (times == 1 && /retry/.test(entry.path))) return;
 				first ||= performance.now();
 				return !page || entry.at < (page.pressed ?? Infinity) ? fault : undefined;
 			};
 			const page = await t.page({}, site.url + "course/1/");
-			await page.click("#play");
-			await says(page, "status", message);
-			t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
-			t.notes.says = await text(page, "status");
-			ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
+			for (let n = 0; n < times; n++) {
+				first = 0;
+				await page.click("#play");
+				await says(page, "status", message);
+				ok(first, "the page asked for nothing");
+				t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
+				t.notes.says = await text(page, "status");
+				ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
+			}
 			const before = site.log.length;
 			await sleep(1500);
 			is(site.log.length, before, "requests without a press");
@@ -473,33 +481,6 @@ export default [
 		},
 	},
 	{
-		id: "fail-module-old",
-		area: "Correctness",
-		name: "A browser that doesn't know the digests in an import map doesn't run code that was changed on the way, either",
-		run: async (t) => {
-			if (/safari|webkit/.test(t.world.name)) return "this browser only checks digests that are in an import map";
-			const site = await t.site("conform", { base: "/" });
-			// The browser reads an import map without digests, and then page code finds
-			// the real one there.
-			const hide = (body) => {
-				const page = body.toString();
-				const [element, map] = /<script type="importmap">(.*?)<\/script>/.exec(page);
-				return Buffer.from(page.replace(element, () => `<script type="importmap">{}</script><script>document.currentScript.previousElementSibling.textContent = ${JSON.stringify(map)};</script>`));
-			};
-			const late = async (fault) => {
-				site.fault = (entry) => (entry.path == "/auto/" ? { change: hide } : /late\.js/.test(entry.path) ? fault : undefined);
-				const page = await (await t.profile({ record: true })).newPage(); // with an empty cache
-				await page.goto(site.url + "auto/");
-				await until(page, "opening the page", () => gowebSteps.length > 0);
-				await page.evaluate(() => void dispatchEvent(new Event("both")));
-				await until(page, "running the action, or saying why not", () => gowebSteps.some(([name, load]) => name == "both" || load.Failed));
-				return page.evaluate(() => [gowebSteps.slice(-1)[0][0], globalThis.changed ?? false]);
-			};
-			is(await late(), ["both", false], "the last step, and changed code");
-			is(await late({ change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }), ["loading", false], "the last step, and changed code");
-		},
-	},
-	{
 		id: "fail-opening",
 		area: "Delivery",
 		name: "The page's own code doesn't load: the page asks for it again by itself, and says that something is missing if that doesn't help. Without JavaScript the text can be read, and there is a link to the video",
@@ -532,6 +513,107 @@ export default [
 			await plain.goto(site.url + "course/1/");
 			match(await plain.locator("noscript a").getAttribute("href"), /^\/repo\/media\/moon-[0-9a-f]{16}\.mp4$/, "the link to the video");
 			ok(await plain.locator("#line-4").isVisible(), "the transcript is missing");
+		},
+	},
+	{
+		id: "fail-old",
+		area: "Experience",
+		name: "A browser that is too old for the page's code: the page says so within five seconds, the server still gets the form that it understands, and what only page code understands isn't sent",
+		run: async (t) => {
+			const version = parseInt(t.world.browser.version());
+			const old = version < { chromium: 85, firefox: 79 }[t.world.browser.browserType().name()];
+			// Newer browsers get a word that none of them knows, and pages without digests,
+			// because those would find first that the code is another one.
+			const spoil = (site) => {
+				site.fault = ({ path }) => {
+					if (/\.js/.test(path)) return { change: (body) => Buffer.concat([Buffer.from("let a = #b;"), body]) };
+					if (/\/$/.test(path)) return { change: (body) => Buffer.from(body.toString().replace(/ integrity="[^"]*"/, "")) };
+				};
+				if (old) site.fault = undefined;
+			};
+			const context = await t.profile({ scripts: [message] });
+			const page = await context.newPage();
+			const site = await t.site("repo");
+			spoil(site);
+			await page.goto(site.url + "course/1/");
+			t.notes.toldAfter = await missing(page);
+			is(await page.evaluate(() => [document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [true, 5], "Play is off, lines of the transcript");
+			ok(!(await shown(page, "goweb-stopped")), "the page says that it stopped");
+
+			const landing = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
+			spoil(landing);
+			await page.goto(landing.url);
+			await missing(page);
+			// Without page code, the browser itself asks for what is missing.
+			for (const [id, value] of Object.entries({ name: "A reader", mail: "reader@example.org", pages: "48", copies: "20" })) await page.fill("#" + id, value);
+			await page.click("input[value=other]");
+			await page.click("#send");
+			await page.waitForURL(/\/orders/);
+			match(await text(page, "wish-wrong"), /what kind of book it is/, "what the server says");
+
+			const conform = await t.site("conform", { base: "/" });
+			spoil(conform);
+			await page.goto(conform.url + "parts/Pressed/");
+			await page.fill("#text", "typed");
+			await page.click("#second");
+			await sleep(500);
+			is(await page.evaluate(() => [location.pathname, document.getElementById("text").value]), ["/parts/Pressed/", "typed"], "the address and the field");
+		},
+	},
+	{
+		id: "fail-disk",
+		area: "Experience",
+		name: "A page that is opened from the disk, where browsers don't run its code: it says so within five seconds, and the console says what it needs",
+		run: async (t) => {
+			const { program, out, browser } = t.world;
+			if (program || browser.phone) return "only a person can open a file of the disk in this browser";
+			const note = `<script>globalThis.qa = {}; console.error = (x) => (qa.console = x); (${message})();</script>`;
+			const folder = mkdtempSync(join(out, "disk-"));
+			cpSync(join(out, "sites", "repo", "assets"), join(folder, "assets"), { recursive: true });
+			const context = await t.profile();
+			const page = await context.newPage();
+			// The addresses of an export start with its base, and its style sheet has a
+			// digest, so there isn't even a style sheet then. Other pages can have one.
+			for (const [name, base] of [["page.html", "/repo/"], ["beside.html", "./"]]) {
+				let html = readFileSync(join(out, "sites", "repo", "course", "1", "index.html"), "utf8").replace("<head>", "<head>" + note);
+				if (base == "./") html = html.replaceAll('"/repo/', '"./').replace(/(<link rel="stylesheet" [^>]*) integrity="[^"]*"/, "$1");
+				writeFileSync(join(folder, name), html);
+				await page.goto(pathToFileURL(join(folder, name)).href);
+				if (base == "./") t.notes.toldAfter = await missing(page);
+				else await until(page, "the message", () => qa.told < 5);
+				match(await page.evaluate(() => qa.console), /only when it comes from a web server/, "what the console says");
+				is(await page.evaluate(() => document.getElementById("play").disabled), true, "Play is off");
+			}
+		},
+	},
+	{
+		id: "trusted",
+		area: "Delivery",
+		name: "A page that only takes the addresses of scripts from policies with a name (Trusted Types) opens at the second attempt, and gets the code that comes later",
+		run: async (t) => {
+			if (t.world.program) return "such a page also refuses the scripts that lead a browser without a driver";
+			const site = await t.site("repo");
+			const demand = `<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; trusted-types goweb goweb-first">`;
+			let first = true;
+			site.fault = ({ path }) => {
+				if (/\/$/.test(path)) return { change: (body) => Buffer.from(body.toString().replace("<head>", "<head>" + demand)) };
+				if (!/assets\/lesson-[0-9a-f]{16}\.js/.test(path) || !first) return;
+				first = false;
+				return { status: 503 };
+			};
+			const page = await t.page({}, site.url + "course/1/");
+			await page.click("#play");
+			await plays(page, 0.1);
+			t.notes.demands = await page.evaluate(() => {
+				if (!globalThis.trustedTypes) return "this browser doesn't know Trusted Types";
+				try {
+					document.createElement("script").src = "x";
+				} catch {
+					return "policies";
+				}
+				return "nothing";
+			});
+			ok(t.notes.demands != "nothing", "the browser didn't demand a policy");
 		},
 	},
 	{

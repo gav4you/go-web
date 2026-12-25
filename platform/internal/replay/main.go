@@ -200,6 +200,7 @@ const html = `<!doctype html>
 const fields = `
 <p id="buttons"><button id="button" value="seven">A <b id="inner">button</b></button> <i id="none">none</i> <progress id="bar" value="3" max="7"></progress></p>
 <ul id="list"><li id="old">old</li></ul>
+<ol><li id="numbered" value="7"><button id="counted">counted</button></li></ol>
 <input id="field" value="old">
 <input id="box" type="checkbox" value="tick">
 <form id="form" method="post" action="never">

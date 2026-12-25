@@ -2,6 +2,10 @@ class B{constructor(a,o,n,c){this.a=a;this.o=o;this.n=n;this.c=c}toJSON(){return
 let config;
 const actions = new Map(p.actions.map((a) => [a[0], a]));
 const features = new Map();
+let policy;
+try {
+policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
+} catch {} // this browser doesn't know that, or the page forbids this name
 const pending = new Map();
 const queue = [];
 let running = false;
@@ -67,11 +71,10 @@ loading(f);
 if (!f.busy) load(f);
 };
 const load = async (f) => {
-const address = config.modules[f.name];
-const again = new URL(address, document.baseURI);
-if (f.tries) again.searchParams.set("retry", Date.now());
-const url = again.href;
-const integrity = JSON.parse(document.querySelector("script[type=importmap]").textContent).integrity[address];
+const [address, integrity] = config.modules[f.name];
+const url = new URL(address, document.baseURI);
+if (f.tries++) url.searchParams.set("retry", Date.now());
+const script = document.createElement("script");
 f.busy = true;
 f.slow = false;
 const slow = setTimeout(() => {
@@ -83,17 +86,10 @@ let timer;
 const after = (ms) => new Promise((_, no) => (timer = setTimeout(no, ms, limit)));
 const late = after(20000);
 try {
-if (f.tries++) await Promise.race([fetch(url, { integrity }), late]);
-const link = document.createElement("link");
-const checked =
-link.relList.supports("modulepreload") &&
-new Promise((yes, no) => {
-link.rel = "modulepreload";
-link.integrity = integrity;
-link.href = url;
-link.onload = yes;
-link.onerror = () => no(Error("the download failed"));
-document.head.append(link);
+const checked = new Promise((yes, no) => {
+Object.assign(script, { type: "module", integrity, src: policy ? policy.createScriptURL(url) : url, fetchPriority: "high", onload: yes });
+script.onerror = () => no(Error("the download failed"));
+document.head.append(script);
 });
 await Promise.race([checked, late]);
 const module = (await Promise.race([import(url), late])).default(p.shared);
@@ -105,7 +101,8 @@ for (const x of f.waiting.splice(0)) fire(x.Name, x);
 } catch (e) {
 let status = 0;
 clearTimeout(timer);
-if (e != limit) await Promise.race([after(3000), fetch(address, { method: "HEAD", cache: "no-store" })]).then((r) => (status = r.status), () => {});
+const ask = fetch(address, { method: "HEAD", cache: "no-store" });
+if (e != limit) await Promise.race([after(3000), ask]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 run(() => {
 const waiting = f.waiting.splice(0);
 if (!waiting.length) return;
@@ -116,6 +113,7 @@ loading(f, { Failed: true, Gone: status == 404 || status == 410, Reason: e.messa
 }
 clearTimeout(slow);
 clearTimeout(timer);
+script.remove();
 f.busy = false;
 };
 const later = (f, ms) => {
@@ -170,7 +168,10 @@ request(e, { method, body, keepalive, headers: body == e.Text ? { "Content-Type"
 };
 const probe = document.createElement("form");
 probe.appendChild(document.createElement("button")).name = "a";
-const complete = new FormData(probe, probe.firstChild).has("a");
+Object.assign(probe.appendChild(document.createElement("input")), { type: "file", name: "b" });
+const example = new FormData(probe, probe.firstChild);
+const complete = example.has("a");
+const files = example.get("b") === "" ? "input[type=file]" : "none";
 const fields = (form, button) => {
 const Fields = Object.create(null);
 const lines = (s) => text(s).replace(/\r\n?|\n/g, "\r\n");
@@ -181,8 +182,9 @@ button.before(field);
 }
 const data = new FormData(form, button);
 field.remove();
+const empty = [...document.querySelectorAll(files)].filter((x) => x.form == form).map((x) => x.name);
 for (const [name, value] of data) {
-if (typeof value == "string") (Fields[lines(name)] ||= []).push(lines(value));
+if (typeof value == "string" && (value || !empty.includes(name))) (Fields[lines(name)] ||= []).push(lines(value));
 }
 return JSON.stringify({ Fields });
 };
@@ -304,11 +306,15 @@ restored = false;
 const open = () => {
 if (document.querySelectorAll("#goweb").length > 1) throw Error("one document can only have one page of Go code");
 dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
-config = JSON.parse(document.getElementById("goweb").textContent);
+const element = document.getElementById("goweb");
+config = JSON.parse(element.textContent);
 add(p.adapters);
 p.start();
 p.actions.forEach(listen);
-if (places.length) new MutationObserver(() => places.forEach((f) => f())).observe(document, { childList: true, subtree: true });
+new MutationObserver(() => {
+if (element.isConnected) places.forEach((f) => f());
+else stopped = true;
+}).observe(document, { childList: true, subtree: true });
 let Saved = "";
 let Blocked = false;
 const written = [...look()].filter(([x]) => !came(x));

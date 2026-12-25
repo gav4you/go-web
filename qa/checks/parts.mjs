@@ -46,8 +46,9 @@ const pages = {
 			await page.click("#inner");
 			await page.click("#none");
 			await page.click("#bar"); // its value is a number
+			await page.click("#counted");
 		},
-		shows: "click button seven ok 0 |click buttons  ok 0 |click bar 3 ok 0 ",
+		shows: "click button seven ok 0 |click buttons  ok 0 |click bar 3 ok 0 |counted counted  ok 0 ",
 	},
 	Keys: {
 		act: async (page) => {

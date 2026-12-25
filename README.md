@@ -78,20 +78,22 @@ page with a form that the browser and the server check with the same Go code.
 
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
    besides `'self'`. A page also has to reach your server with `connect-src`, for example with
-   `'self'`, to ask again when something didn't arrive.
+   `'self'`, to ask again when something didn't arrive. If the policy has `trusted-types`, add
+   `goweb goweb-first` there.
 
 5. Add two messages for the day when something goes wrong, each with the id that the platform looks
    for:
 
    ```html
-   <p id="goweb-waiting">A part of this page is missing. <a href="/">Load the page again</a></p>
+   <p id="goweb-waiting">A part of this page is missing, or this browser is too old for it. <a href="/">Load the page again</a></p>
    <p id="goweb-stopped" role="alert" hidden>This page stopped. Reload the page to continue.</p>
    ```
 
    The first one is removed as soon as the page's code runs. A few lines in your style sheet show it
    when that takes more than four seconds, as in
-   [the example](examples/landing/style.css). The second one appears if page code makes a mistake,
-   because then nobody can trust what the page would do next.
+   [the example](examples/landing/style.css). It also stays when someone opens a page from the disk,
+   because browsers run its code only when it comes from a web server. The second one appears if page
+   code makes a mistake, because then nobody can trust what the page would do next.
 
 `go tool goweb build --check` tells a test or a build server whether someone forgot step 3. The
 translator is not part of the finished server.
@@ -131,10 +133,13 @@ keys, and a form that they send. If your server also understands a form without 
 the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
 landing page's order form works that way.
 
-Other scripts can work on the same page, such as HTMX or Turbo. When one of them puts a new element in
-the place of an old one, the actions go on with the new one. If only some visitors get an element,
-or if it comes later, say `Optional: true` in its action. Without that, a missing element stops the
-page, because it is usually a mistake. An HTML page can only have one page of Go code.
+Other scripts can work on the same page, such as HTMX. When one of them puts a new element in the
+place of an old one, the actions go on with the new one. If only some visitors get an element, or if
+it comes later, say `Optional: true` in its action. Without that, a missing element stops the page,
+because it is usually a mistake.
+
+An HTML page can only have one page of Go code, and that code starts once. A script that replaces the
+whole page without loading it, as Turbo does, doesn't start it again yet.
 
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a

@@ -25,34 +25,26 @@ var (
 
 func TestHead(t *testing.T) {
 	p := New(first, map[string]File{"a": second, "b": third})
-	head := regexp.MustCompile(`^<script type="importmap">(.*)</script>\n<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
+	head := regexp.MustCompile(`^<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
 	if head == nil {
 		t.Fatalf("head: %s", p.Head())
 	}
-	var list struct{ Integrity map[string]string }
-	if err := json.Unmarshal([]byte(head[1]), &list); err != nil {
-		t.Fatal(err)
+	sum := sha256.Sum256([]byte(head[1]))
+	if p.Policy() != "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
+		t.Errorf("the policy %s is not about the script", p.Policy())
 	}
-	if len(list.Integrity) != 2 || list.Integrity["/x/second.js"] != asset.Integrity(second.Code) || list.Integrity["/x/third.js"] != asset.Integrity(third.Code) {
-		t.Errorf("import map: %s", head[1])
-	}
-	digest := func(text string) string {
-		sum := sha256.Sum256([]byte(text))
-		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-	}
-	if p.Policy() != digest(head[1])+" "+digest(head[2]) {
-		t.Errorf("the policy %s is not about the import map and the script", p.Policy())
-	}
-	if head[3] != "/x/first.js" || head[4] != asset.Integrity(first.Code) {
+	if head[2] != "/x/first.js" || head[3] != asset.Integrity(first.Code) {
 		t.Errorf("opening module: %s", p.Head())
 	}
 
-	// One file needs no list. The script is the same with every form.
-	p = New(first, nil, "order", "search")
-	if p.Policy() != digest(head[2]) || strings.Contains(string(p.Head()), "importmap") {
-		t.Errorf("one file: %q and %s", p.Policy(), p.Head())
+	// All lines of the script become one.
+	if strings.Contains(head[1], "//") {
+		t.Errorf("a comment behind code hides everything after it: %s", head[1])
 	}
-	if !strings.HasSuffix(string(p.Head()), ` data-forms="order search"></script>`) {
+
+	// The script is the same with every form.
+	p = New(first, nil, "order", "search")
+	if want := strings.TrimSuffix(head[0], "></script>") + ` data-forms="order search"></script>`; string(p.Head()) != want {
 		t.Errorf("forms: %s", p.Head())
 	}
 }
@@ -64,7 +56,8 @@ func TestBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `<script type="application/json" id="goweb">{"key":"k","modules":{"a":"/x/second.js","b":"/x/third.js"},"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
+	list := `{"a":["/x/second.js","` + asset.Integrity(second.Code) + `"],"b":["/x/third.js","` + asset.Integrity(third.Code) + `"]}`
+	if want := `<script type="application/json" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
 		t.Errorf("body: %s", body)
 	}
 	if n := strings.Count(string(body), "</script>"); n != 2 {
