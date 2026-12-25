@@ -5,7 +5,8 @@
 //	go run . -goweb DIR              with the Go Web in this directory, and not the one of this repository
 //	go run . -page FILE              only the page in this file
 //
-// With -shrink, a page that fails gets as small as possible.
+// With -shrink, a page that fails gets as small as possible. With -mistakes 10, it puts every tenth small
+// mistake into Go Web, one at a time, and says which of them the random pages notice.
 package main
 
 import (
@@ -22,8 +23,9 @@ func main() {
 	pages := flag.Int("pages", 500, "how many random pages")
 	page := flag.String("page", "", "only the page in this file, such as testdata/copy-pointer.go")
 	small := flag.Bool("shrink", false, "make the pages that fail smaller")
+	nth := flag.Int("mistakes", 0, "put every nth small mistake into Go Web, and say which ones the random pages notice")
 	flag.Parse()
-	ok, err := run(*goweb, *seed, *pages, *page, *small)
+	ok, err := run(*goweb, *seed, *pages, *page, *small, *nth)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -33,7 +35,7 @@ func main() {
 	}
 }
 
-func run(goweb string, seed uint64, pages int, page string, small bool) (bool, error) {
+func run(goweb string, seed uint64, pages int, page string, small bool, nth int) (bool, error) {
 	c, err := newChecker()
 	if err != nil {
 		return false, err
@@ -45,6 +47,9 @@ func run(goweb string, seed uint64, pages int, page string, small bool) (bool, e
 	defer os.RemoveAll(dir)
 	// Thousands of pages would fill Go's own cache with gigabytes.
 	os.Setenv("GOCACHE", filepath.Join(dir, "cache"))
+	if nth > 0 {
+		return true, mistakes(c, dir, goweb, seed, pages, nth)
+	}
 	p, err := newPlatform(filepath.Join(dir, "new"), goweb)
 	if err != nil {
 		return false, err
@@ -109,7 +114,7 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 		some := make(i)
 		answers, err := p.compareAll(some, repair)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s to %s: %w", some[0].name, some[len(some)-1].name, err)
 		}
 		for i, a := range answers {
 			answers[i].code = "" // there can be many

@@ -1,0 +1,712 @@
+package main
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// With -mistakes, this program puts small mistakes into Go Web, one at a time, and says which of them its
+// random pages notice.
+
+//go:embed mistakes.mjs
+var listMistakes string
+
+// asked is the program that translates pages with mistakes. With names it does the same as translateAll.
+// Without, it answers questions.
+const translateAsked = `package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"time"
+
+	"PLATFORM/emit"
+)
+
+type question struct {
+	Mistake     int
+	Piece, Code string
+	Names       []string
+	Learn       bool
+	Out         string
+}
+
+type reply struct {
+	Refused, Accepted, Changed []string
+	Asked                      map[string][]int
+	Pieces                     map[string][]string
+	Refusals                   map[string]refusal
+	Crashed                    string
+}
+
+type known struct {
+	code string
+	refusal
+}
+
+var right = map[string]known{}
+
+func main() {
+	debug.SetMaxStack(64 << 20)
+	mistake := flag.Int("mistake", -1, "")
+	piece := flag.String("piece", "", "")
+	file := flag.String("code", "", "")
+	flag.Parse()
+	emit.Mistake = *mistake
+	if *piece != "" {
+		code, err := os.ReadFile(*file)
+		check(err)
+		emit.Pieces[*piece] = string(code)
+	}
+	if names := flag.Args(); len(names) > 0 {
+		prog, err := load(names...)
+		check(err)
+		for _, name := range names {
+			code, r := translate(prog, name)
+			check(write(name, code, r))
+		}
+		return
+	}
+	json.NewEncoder(os.Stdout).Encode(emit.Pieces)
+	go func() {
+		// A mistake can fill the memory.
+		for range time.Tick(50 * time.Millisecond) {
+			var m runtime.MemStats
+			if runtime.ReadMemStats(&m); m.HeapAlloc > 2<<30 {
+				os.Exit(3)
+			}
+		}
+	}()
+	in := json.NewDecoder(bufio.NewReader(os.Stdin))
+	out := json.NewEncoder(os.Stdout)
+	for {
+		var q question
+		if in.Decode(&q) != nil {
+			return
+		}
+		out.Encode(answer(q))
+	}
+}
+
+func check(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func answer(q question) (r reply) {
+	defer func() {
+		if why := recover(); why != nil {
+			r.Crashed = fmt.Sprint(why)
+		}
+	}()
+	if q.Learn {
+		return learn(q.Names)
+	}
+	for _, name := range q.Names {
+		if _, ok := right[name]; !ok {
+			var k known
+			if text, err := os.ReadFile(filepath.Join(name, "refused.json")); err == nil {
+				json.Unmarshal(text, &k.refusal)
+			} else {
+				code, err := os.ReadFile(filepath.Join(name, "page.mjs"))
+				check(err)
+				k.code = string(code)
+			}
+			right[name] = k
+		}
+	}
+	before := emit.Pieces[q.Piece]
+	emit.Mistake = q.Mistake
+	if q.Piece != "" {
+		emit.Pieces[q.Piece] = q.Code
+	}
+	defer func() {
+		emit.Mistake = -1
+		if q.Piece != "" {
+			emit.Pieces[q.Piece] = before
+		}
+	}()
+	wanted := map[string]bool{}
+	for _, name := range q.Names {
+		wanted["example.test/"+name] = true
+	}
+	emit.Want(func(path string) bool { return wanted[path] || !strings.HasPrefix(path, "example.test/p") })
+	prog, err := load("...")
+	if err != nil {
+		r.Crashed = err.Error()
+		return r
+	}
+	for _, name := range q.Names {
+		code, now := translate(prog, name)
+		k := right[name]
+		switch {
+		case strings.HasPrefix(now.Refused, "crash: "):
+			r.Crashed = now.Refused
+			return r
+		case now.Refused == k.Refused && code == k.code:
+		case !all(k.Refused, now.Refused):
+			r.Accepted = append(r.Accepted, name)
+		case now.Refused != k.Refused:
+			r.Refused = append(r.Refused, name)
+		default:
+			r.Changed = append(r.Changed, name)
+			os.MkdirAll(filepath.Join(q.Out, name), 0o755)
+			check(os.WriteFile(filepath.Join(q.Out, name, "page.mjs"), []byte(code), 0o644))
+		}
+	}
+	return r
+}
+
+// all says whether every reason in old is also in now.
+func all(old, now string) bool {
+	reasons := strings.Split(now, "\n")
+	for _, reason := range strings.Split(old, "\n") {
+		if reason != "" && !slices.Contains(reasons, reason) {
+			return false
+		}
+	}
+	return true
+}
+
+// learn translates pages without a mistake, and says which switches and which pieces each of them needs.
+func learn(names []string) (r reply) {
+	r.Asked, r.Pieces, r.Refusals = map[string][]int{}, map[string][]string{}, map[string]refusal{}
+	note := func(name string) {
+		for i, n := range emit.Asked {
+			if n > 0 {
+				r.Asked[name] = append(r.Asked[name], i)
+			}
+		}
+		clear(emit.Asked[:])
+	}
+	clear(emit.Asked[:])
+	prog, err := load(names...)
+	check(err)
+	note("")
+	for _, name := range names {
+		code, now := translate(prog, name)
+		note(name)
+		check(write(name, code, now))
+		if now.Refused != "" {
+			r.Refusals[name] = now
+			continue
+		}
+		out, err := prog.Page("example.test/"+name, "Page", emit.Options{})
+		check(err)
+		for _, p := range out.Modules[0].Parts {
+			if p.Kind == "runtime" {
+				r.Pieces[name] = append(r.Pieces[name], p.Name)
+			}
+		}
+	}
+	return r
+}
+`
+
+type question struct {
+	Mistake     int
+	Piece, Code string
+	Names       []string
+	Learn       bool
+	Out         string
+}
+
+type refusal struct {
+	Refused string
+	At      []int
+}
+
+type reply struct {
+	Refused, Accepted, Changed []string // than without a mistake: more was refused, less, or there is other JavaScript
+	Asked                      map[string][]int
+	Pieces                     map[string][]string
+	Refusals                   map[string]refusal
+	Crashed                    string
+}
+
+// A translator is a running program that answers questions. It starts again after a mistake that ends it.
+type translator struct {
+	dir, tool string
+	cmd       *exec.Cmd
+	in        io.WriteCloser
+	out       *bufio.Reader
+	pieces    map[string]string
+	first     []string // the names in its first question
+}
+
+func (t *translator) start() error {
+	t.cmd = exec.Command(t.tool)
+	t.cmd.Dir = t.dir
+	t.cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+	in, err1 := t.cmd.StdinPipe()
+	out, err2 := t.cmd.StdoutPipe()
+	if err := errors.Join(err1, err2, t.cmd.Start()); err != nil {
+		return err
+	}
+	t.in, t.out = in, bufio.NewReader(out)
+	line, err := t.out.ReadBytes('\n')
+	if err := errors.Join(err, json.Unmarshal(line, &t.pieces)); err != nil || t.first == nil {
+		return err
+	}
+	// The first question takes longer, because the go command has to list all pages.
+	r, err := t.ask(question{Mistake: -1, Names: t.first}, 10*time.Minute)
+	if r.Crashed != "" {
+		return fmt.Errorf("without a mistake: %s", r.Crashed)
+	}
+	return err
+}
+
+func (t *translator) stop() {
+	if t.cmd != nil {
+		t.cmd.Process.Kill()
+		t.cmd.Wait()
+		t.cmd = nil
+	}
+}
+
+// ask returns the reply to a question. If the program ends, or needs too long, that's the reply.
+func (t *translator) ask(q question, limit time.Duration) (r reply, err error) {
+	if t.cmd == nil {
+		if err := t.start(); err != nil {
+			return r, err
+		}
+	}
+	text, err := json.Marshal(q)
+	if err != nil {
+		return r, err
+	}
+	late := time.AfterFunc(limit, func() { t.cmd.Process.Kill() })
+	_, err = t.in.Write(append(text, '\n'))
+	var line []byte
+	if err == nil {
+		line, err = t.out.ReadBytes('\n')
+	}
+	if intime := late.Stop(); err != nil {
+		t.stop()
+		r.Crashed = "the program ends"
+		if !intime {
+			r.Crashed = "hangs"
+		}
+		return r, nil
+	}
+	return r, json.Unmarshal(line, &r)
+}
+
+// A lesson is a random page, with everything that Go Web refused on the way to a page that it accepts.
+type lesson struct {
+	versions []string // the names of their directories
+	code     string   // of the first version
+	real     result   // what the last version does in Go
+	limited  bool     // and Go Web stops it with a message that the guide lists
+}
+
+// An outcome says what a mistake did.
+type outcome int
+
+const (
+	never    outcome = iota // no page came to its place
+	nothing                 // every page got the same JavaScript as before
+	harmless                // a page got other JavaScript, but not another answer
+	counted                 // more pages are refused, or stop with a message that the guide lists
+	broken                  // the translator crashes or never ends, or a page stops or never ends
+	answered                // another answer
+)
+
+func (o outcome) String() string {
+	return []string{"No page needs this place", "The JavaScript stays the same", "Other JavaScript, but the same answers", "Only more refused, or stopped with a message that the guide lists", "Noticed: crashes, hangs, or stops where Go doesn't", "Noticed: another answer"}[o]
+}
+
+// An exam asks random pages about mistakes.
+type exam struct {
+	c       *checker
+	p       platform // with switches for mistakes
+	dir     string   // where all versions of the pages are
+	lessons []lesson
+	names   map[string]int // of the versions, and to which lesson they belong
+	asked   map[int][]int  // for each mistake in Go, the lessons that came to its place
+	uses    map[string][]int
+}
+
+// mistakes puts every nth mistake into the platform and writes down what the pages say.
+func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error {
+	// The folder gets a copy, because the switches go into its files.
+	if err := os.CopyFS(filepath.Join(dir, "spoiled", "platform"), os.DirFS(filepath.Join(goweb, "platform"))); err != nil {
+		return err
+	}
+	list, err := spoil(filepath.Join(dir, "spoiled", "platform", "emit"))
+	if err != nil {
+		return err
+	}
+	e := &exam{c: c, dir: filepath.Join(dir, "pages"), names: map[string]int{}, asked: map[int][]int{}, uses: map[string][]int{}}
+	if e.p, err = newPlatform(filepath.Join(dir, "new"), filepath.Join(dir, "spoiled")); err != nil {
+		return err
+	}
+	if err := e.p.build(filepath.Join(dir, "asked"), translateAsked); err != nil {
+		return err
+	}
+	right, err := newPlatform(filepath.Join(dir, "right"), goweb)
+	if err != nil {
+		return err
+	}
+	first := &translator{dir: e.dir, tool: e.p.tool}
+	defer first.stop()
+	if err := e.learn(first, right, c.samples(seed, pages)); err != nil {
+		return err
+	}
+	inGo := len(list)
+	more, err := pieceMistakes(dir, first.pieces)
+	if err != nil {
+		return err
+	}
+	list = append(list, more...)
+	fmt.Printf("%d pages, %d mistakes in the translator's Go code and %d in its JavaScript\n", len(e.lessons), inGo, len(more))
+
+	// If a mistake that doesn't exist changes something, the comparison is wrong.
+	all := make([]int, len(e.lessons))
+	for i := range all {
+		all[i] = i
+	}
+	if o, _, err := e.ask(first, question{Mistake: -1}, all, filepath.Join(dir, "none")); err != nil || o != nothing {
+		return fmt.Errorf("without a mistake: %v, %w", o, err)
+	}
+
+	type finding struct {
+		mistake
+		outcome
+		after int // so many pages
+	}
+	findings := make([]finding, (len(list)+nth-1)/nth)
+	jobs, errs := make(chan int), make([]error, 4)
+	var group sync.WaitGroup
+	for w := range errs {
+		group.Go(func() {
+			t := &translator{dir: e.dir, tool: e.p.tool, first: e.lessons[0].versions}
+			defer t.stop()
+			for i := range jobs {
+				if errs[w] != nil {
+					continue
+				}
+				n := i * nth
+				q, on := question{Mistake: n}, e.asked[n]
+				if n >= inGo {
+					q, on = question{Mistake: -1, Piece: list[n].Place, Code: list[n].Piece}, e.uses[list[n].Place]
+				}
+				o, after, err := e.ask(t, q, on, filepath.Join(dir, fmt.Sprint("out", w)))
+				if err != nil {
+					err = fmt.Errorf("%s: %w", list[n], err)
+				}
+				findings[i], errs[w] = finding{list[n], o, after}, err
+			}
+		})
+	}
+	for i := range findings {
+		if jobs <- i; i%200 == 0 {
+			fmt.Fprintln(os.Stderr, i, "of", len(findings))
+		}
+	}
+	close(jobs)
+	group.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+
+	fmt.Printf("\n%-68s%10s%12s\n", "", "in Go", "JavaScript")
+	inPieces := func(f finding) bool { return f.Piece != "" }
+	for o := answered; o >= never; o-- {
+		var n [2]int
+		for _, f := range findings {
+			if f.outcome == o {
+				if inPieces(f) {
+					n[1]++
+				} else {
+					n[0]++
+				}
+			}
+		}
+		fmt.Printf("%-68s%10d%12d\n", o, n[0], n[1])
+	}
+	fmt.Println("\nNoticed after so many random pages, of those that any page came to:")
+	for _, n := range []int{10, 30, 100, 300, 1000, 3000, 10000} {
+		var some, noticed int
+		for _, f := range findings {
+			if f.outcome != never {
+				some++
+				if f.outcome >= broken && f.after <= n {
+					noticed++
+				}
+			}
+		}
+		if fmt.Printf("%6d  %5.1f%%\n", n, 100*float64(noticed)/float64(max(some, 1))); n >= pages {
+			break
+		}
+	}
+	for _, o := range []outcome{counted, harmless, nothing, never} {
+		fmt.Printf("\n%s\n", o)
+		for _, f := range findings {
+			if f.outcome == o {
+				fmt.Printf("  %s (%s)\n", f.mistake, f.Kind)
+			}
+		}
+	}
+	return nil
+}
+
+// learn finds the versions of all pages, and what the last ones do in Go.
+func (e *exam) learn(t *translator, right platform, samples []sample) error {
+	for name, text := range map[string]string{"go.mod": e.p.goMod("example.test"), "note/note.go": notePackage, "run.mjs": script} {
+		if err := e.p.write(filepath.Join(e.dir, name), text); err != nil {
+			return err
+		}
+	}
+	type page struct {
+		lesson
+		now  string // the code of the last version
+		done bool
+	}
+	pages := make([]page, len(samples))
+	for i, s := range samples {
+		pages[i] = page{lesson: lesson{code: s.code}, now: s.code}
+	}
+	asked, uses := map[string][]int{}, map[string][]string{}
+	last := 0
+	for round := 0; ; round++ {
+		var names []string
+		at := map[string]int{}
+		for i := range pages {
+			if p := &pages[i]; !p.done {
+				last++
+				name := "p" + strconv.FormatInt(int64(36*36+last), 36) // as long as the word page
+				p.versions = append(p.versions, name)
+				at[name] = i
+				names = append(names, name)
+				body := strings.Replace(p.now, "package page", "package "+name, 1)
+				table := strings.Replace(tablePage, "package page", "package "+name, 1)
+				if err := errors.Join(writeFile(filepath.Join(e.dir, name, "body.go"), body), e.p.write(filepath.Join(e.dir, name, "page.go"), table)); err != nil {
+					return err
+				}
+			}
+		}
+		if len(names) == 0 {
+			break
+		}
+		fmt.Fprintln(os.Stderr, "round", round, "with", len(names), "pages")
+		r, err := t.ask(question{Learn: true, Names: names}, 10*time.Minute)
+		if err != nil || r.Crashed != "" {
+			return fmt.Errorf("without a mistake: %s, %w", r.Crashed, err)
+		}
+		for name, list := range r.Asked {
+			asked[name] = append(asked[name], list...)
+		}
+		for name, list := range r.Pieces {
+			uses[name] = list
+		}
+		for _, name := range names {
+			p := &pages[at[name]]
+			refused, is := r.Refusals[name]
+			if !is {
+				p.done = true
+				continue
+			}
+			next := ""
+			if len(refused.At) > 0 && round < 8 {
+				next = e.c.without(p.now, refused.At...)
+			}
+			if p.now, p.done = next, next == ""; next == "" {
+				p.versions = nil
+			}
+		}
+	}
+	pages = slices.DeleteFunc(pages, func(p page) bool { return p.versions == nil })
+
+	var finals []sample
+	for _, p := range pages {
+		finals = append(finals, sample{code: p.now})
+	}
+	answers, err := right.compareAll(finals, nil)
+	if err != nil {
+		return err
+	}
+	for i, p := range pages {
+		if answers[i].verdict != same && answers[i].verdict != limit {
+			continue
+		}
+		p.real, p.limited = answers[i].real, answers[i].verdict == limit
+		n := len(e.lessons)
+		e.lessons = append(e.lessons, p.lesson)
+		of, needs := map[int]bool{}, map[string]bool{}
+		for _, name := range p.versions {
+			e.names[name] = n
+			for _, m := range asked[name] {
+				of[m] = true
+			}
+			for _, piece := range uses[name] {
+				needs[piece] = true
+			}
+		}
+		for _, m := range asked[""] {
+			of[m] = true
+		}
+		for m := range of {
+			e.asked[m] = append(e.asked[m], n)
+		}
+		for piece := range needs {
+			e.uses[piece] = append(e.uses[piece], n)
+		}
+	}
+	return nil
+}
+
+// ask says what the lessons in list notice of a mistake, and how many random pages that needs.
+func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, int, error) {
+	best := never
+	var accepted []int
+	for size := 10; len(list) > 0; size *= 4 {
+		some := list[:min(size, len(list))]
+		list = list[len(some):]
+		q.Names, q.Out = nil, out
+		for _, n := range some {
+			names := e.lessons[n].versions
+			if q.Piece != "" {
+				names = names[len(names)-1:] // the others have no JavaScript
+			}
+			q.Names = append(q.Names, names...)
+		}
+		best = max(best, nothing)
+		if err := os.RemoveAll(out); err != nil {
+			return best, 0, err
+		}
+		r, err := t.ask(q, 20*time.Second+time.Duration(len(q.Names))*50*time.Millisecond)
+		if err != nil {
+			return best, 0, err
+		}
+		if r.Crashed != "" {
+			return broken, some[0] + 1, nil
+		}
+		other := map[int]bool{} // lessons whose last version is another one now
+		for _, name := range slices.Concat(r.Refused, r.Accepted) {
+			other[e.names[name]] = true
+		}
+		if len(r.Refused) > 0 {
+			best = max(best, counted)
+		}
+		for _, name := range r.Accepted {
+			if n := e.names[name]; !slices.Contains(accepted, n) {
+				accepted = append(accepted, n)
+			}
+		}
+		var changed []string
+		for _, name := range r.Changed {
+			if n := e.names[name]; !other[n] && name == e.lessons[n].versions[len(e.lessons[n].versions)-1] {
+				changed = append(changed, name)
+			}
+		}
+		if len(changed) == 0 {
+			continue
+		}
+		best = max(best, harmless)
+		answers, err := runChanged(out, changed)
+		if err != nil {
+			return broken, e.names[changed[0]] + 1, nil // it never ends, or it fills the memory
+		}
+		after := 1 << 30
+		for i, name := range changed {
+			n := e.names[name]
+			v, _ := judge(e.lessons[n].real, answers[i])
+			if v == limit && !e.lessons[n].limited {
+				best = max(best, counted)
+			}
+			if v > itself {
+				best = max(best, map[bool]outcome{true: answered, false: broken}[v == wrong])
+				after = min(after, n+1)
+			}
+		}
+		if best >= broken {
+			return best, after, nil
+		}
+	}
+	// What Go Web accepts by mistake can only be compared with Go anew.
+	if len(accepted) > 0 {
+		accepted = accepted[:min(len(accepted), 30)]
+		p := e.p
+		p.args = []string{"-mistake", fmt.Sprint(q.Mistake)}
+		var codes []string
+		for _, n := range accepted {
+			codes = append(codes, e.lessons[n].code)
+		}
+		answers, err := p.compare(codes, e.c.without)
+		if err != nil {
+			return best, 0, err
+		}
+		after := 1 << 30
+		for i, a := range answers {
+			if a.verdict > itself {
+				best = max(best, map[bool]outcome{true: answered, false: broken}[a.verdict == wrong])
+				after = min(after, accepted[i]+1)
+			}
+		}
+		if best >= broken {
+			return best, after, nil
+		}
+		best = max(best, harmless)
+	}
+	return best, 0, nil
+}
+
+// runChanged runs the JavaScript of some pages in dir.
+func runChanged(dir string, names []string) ([]result, error) {
+	if err := writeFile(filepath.Join(dir, "run.mjs"), script); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	return parseResults(string(out), len(names))
+}
+
+// pieceMistakes lists small mistakes in the JavaScript that translated pages need.
+func pieceMistakes(dir string, pieces map[string]string) ([]mistake, error) {
+	text, err := json.Marshal(pieces)
+	if err != nil {
+		return nil, err
+	}
+	if err := errors.Join(writeFile(filepath.Join(dir, "mistakes.mjs"), listMistakes), writeFile(filepath.Join(dir, "pieces.json"), string(text))); err != nil {
+		return nil, err
+	}
+	out, err := command(dir, "node", "--expose-internals", "mistakes.mjs", "pieces.json")
+	if err != nil {
+		return nil, err
+	}
+	var list []mistake
+	err = json.Unmarshal([]byte(out), &list)
+	slices.SortStableFunc(list, func(a, b mistake) int { return cmp.Compare(a.Place, b.Place) })
+	return list, err
+}

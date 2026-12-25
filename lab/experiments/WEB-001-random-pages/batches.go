@@ -74,13 +74,20 @@ func newPlatform(dir, goweb string) (platform, error) {
 	}
 	_, module, _ := strings.Cut(string(text), "module ")
 	module, _, _ = strings.Cut(module, "\n")
-	dir = filepath.Join(dir, "translate")
-	p := platform{dir: path, module: strings.TrimSpace(module), tool: filepath.Join(dir, "translate.exe")}
-	if err := errors.Join(p.write(filepath.Join(dir, "main.go"), translate), p.write(filepath.Join(dir, "go.mod"), p.goMod("example.test/translate"))); err != nil {
-		return p, err
+	p := platform{dir: path, module: strings.TrimSpace(module)}
+	return p, p.build(filepath.Join(dir, "translate"), translateAll)
+}
+
+// build builds a program that translates pages.
+func (p *platform) build(dir, main string) error {
+	p.tool = filepath.Join(dir, "translate.exe")
+	for name, text := range map[string]string{"translate.go": translate, "main.go": main, "go.mod": p.goMod("example.test/translate")} {
+		if err := p.write(filepath.Join(dir, name), text); err != nil {
+			return err
+		}
 	}
-	_, err = command(dir, "go", "build", "-o", p.tool, ".")
-	return p, err
+	_, err := command(dir, "go", "build", "-o", p.tool, ".")
+	return err
 }
 
 // compareAll compares any number of pages, see compare.

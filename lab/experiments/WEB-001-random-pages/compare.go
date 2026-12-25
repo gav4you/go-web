@@ -21,6 +21,7 @@ type platform struct {
 	dir    string // where its Go module is
 	module string // the name of this module, which stands for PLATFORM in the files below
 	tool   string // the program that translates pages with it
+	args   []string
 }
 
 func (p platform) write(name, text string) error {
@@ -131,61 +132,91 @@ func main() {
 }
 `
 
-// translate turns every page into JavaScript, or says why and where it was refused.
+// translate turns a page into JavaScript, or says why and where it was refused.
 const translate = `package main
 
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 
 	"PLATFORM/emit"
 )
 
-func main() {
-	debug.SetMaxStack(64 << 20) // an old version can call itself for ever
+type refusal struct {
+	Refused string
+	At      []int
+}
+
+func load(names ...string) (*emit.Program, error) {
 	var packages []string
-	for _, name := range os.Args[1:] {
+	for _, name := range names {
 		packages = append(packages, "./"+name)
 	}
-	prog, err := emit.Load(".", packages...)
+	return emit.Load(".", packages...)
+}
+
+func translate(prog *emit.Program, name string) (code string, r refusal) {
+	page, _ := os.ReadFile(filepath.Join(name, "body.go"))
+	readable := strings.HasPrefix(string(page), "// Readable")
+	out, err := prog.Page("example.test/"+name, "Page", emit.Options{Readable: readable, Browser: "export default (page) => globalThis['a page'](page)"})
+	if err == nil {
+		return out.Modules[0].Code, r
+	}
+	r.Refused = err.Error()
+	if _, why, failed := strings.Cut(r.Refused, "the translator itself failed near this place. Please report it: "); failed {
+		// Without a place nobody takes it out of the page.
+		why, _, _ = strings.Cut(why, "\n")
+		return "", refusal{Refused: "crash: " + why}
+	}
+	var list emit.Errors
+	var one *emit.Error
+	if errors.As(err, &one) {
+		list = emit.Errors{one}
+	}
+	errors.As(err, &list)
+	for _, e := range list {
+		r.At = append(r.At, e.Pos.Offset)
+	}
+	return "", r
+}
+
+// write leaves the page, or why it was refused, for the program that runs it.
+func write(name, code string, r refusal) error {
+	if r.Refused == "" {
+		return os.WriteFile(filepath.Join(name, "page.mjs"), []byte(code), 0o644)
+	}
+	text, _ := json.Marshal(r)
+	return os.WriteFile(filepath.Join(name, "refused.json"), text, 0o644)
+}
+`
+
+const translateAll = `package main
+
+import (
+	"fmt"
+	"os"
+	"runtime/debug"
+)
+
+func main() {
+	debug.SetMaxStack(64 << 20) // an old version can call itself for ever
+	names := os.Args[1:]
+	prog, err := load(names...)
+	for i := 0; err == nil && i < len(names); i++ {
+		code, r := translate(prog, names[i])
+		err = write(names[i], code, r)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	for _, name := range os.Args[1:] {
-		code, _ := os.ReadFile(filepath.Join(name, "body.go"))
-		readable := strings.HasPrefix(string(code), "// Readable")
-		out, err := prog.Page("example.test/"+name, "Page", emit.Options{Readable: readable, Browser: "export default (page) => globalThis['a page'](page)"})
-		if err == nil {
-			os.WriteFile(filepath.Join(name, "page.mjs"), []byte(out.Modules[0].Code), 0o644)
-			continue
-		}
-		var refused struct {
-			Refused string
-			At      []int
-		}
-		refused.Refused = err.Error()
-		var list emit.Errors
-		var one *emit.Error
-		if errors.As(err, &one) {
-			list = emit.Errors{one}
-		}
-		errors.As(err, &list)
-		for _, e := range list {
-			refused.At = append(refused.At, e.Pos.Offset)
-		}
-		text, _ := json.Marshal(refused)
-		os.WriteFile(filepath.Join(name, "refused.json"), text, 0o644)
-	}
 }
 `
 
-// script runs all pages in Node.js.
+// script runs pages in Node.js, by the names of their directories.
 const script = `import fs from "node:fs";
 import url from "node:url";
 const bits = new DataView(new ArrayBuffer(8));
@@ -199,8 +230,8 @@ const say = ({ Kind, Int, Float, Text, Bool }) => {
 	bits.setFloat64(0, Float);
 	return "float " + (Number.isNaN(Float) ? "NaN" : bits.getBigUint64(0).toString(16).padStart(16, "0"));
 };
-for (let i = 0; i < process.argv[2]; i++) {
-	const dir = process.cwd() + "/p" + String(i).padStart(3, "0");
+for (const name of process.argv.slice(2)) {
+	const dir = process.cwd() + "/" + name;
 	const result = { Notes: [], Stopped: "", Refused: "" };
 	const stop = (e) => { result.Stopped = e?.constructor == Error ? e.message || "stopped" : "JavaScript: " + e; };
 	if (fs.existsSync(dir + "/refused.json")) {
@@ -325,6 +356,7 @@ type answer struct {
 	verdict verdict
 	why     string
 	code    string // of the page, after the repair
+	real    result // what it does in Go
 }
 
 // like says whether two pages seem to fail for the same reason: with the same messages, if any.
@@ -375,7 +407,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 		for _, i := range list {
 			args = append(args, name(i))
 		}
-		if _, err := command(dir, p.tool, args...); err != nil {
+		if _, err := command(dir, p.tool, append(p.args[:len(p.args):len(p.args)], args...)...); err != nil {
 			if n := len(list) / 2; n > 0 { // one of them does it
 				a, err1 := translate(list[:n], repair)
 				b, err2 := translate(list[n:], repair)
@@ -408,9 +440,9 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 		}
 		return again, nil
 	}
-	list := make([]int, len(pages))
+	list, names := make([]int, len(pages)), make([]string, len(pages))
 	for i := range list {
-		list[i] = i
+		list[i], names[i] = i, name(i)
 	}
 	for round := 0; repair != nil && round < 8 && len(list) > 0; round++ {
 		if list, err = translate(list, repair); err != nil {
@@ -463,7 +495,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 			_, errs[1] = translate(list, nil)
 		}
 		if errs[1] == nil {
-			web, errs[1] = results(dir, len(pages), "node", "run.mjs", fmt.Sprint(len(pages)))
+			web, errs[1] = results(dir, len(pages), "node", append([]string{"run.mjs"}, names...)...)
 		}
 	})
 	group.Wait()
@@ -475,7 +507,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 	for i := range pages {
 		a := &answers[i]
 		a.verdict, a.why = judge(real[i], web[i])
-		a.code = pages[i]
+		a.code, a.real = pages[i], real[i]
 		differ = differ || a.verdict > itself
 	}
 	if differ {
@@ -500,6 +532,10 @@ func results(dir string, count int, name string, args ...string) ([]result, erro
 	if err != nil {
 		return nil, err
 	}
+	return parseResults(out, count)
+}
+
+func parseResults(out string, count int) ([]result, error) {
 	var all []result
 	for line := range strings.Lines(out) {
 		var r result
@@ -509,7 +545,7 @@ func results(dir string, count int, name string, args ...string) ([]result, erro
 		all = append(all, r)
 	}
 	if len(all) != count {
-		return nil, fmt.Errorf("%s gave %d results for %d pages", name, len(all), count)
+		return nil, fmt.Errorf("%d results for %d pages", len(all), count)
 	}
 	return all, nil
 }
