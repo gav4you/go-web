@@ -48,7 +48,7 @@ type source struct {
 }
 
 func (c *checker) check(code string) source {
-	s := source{code: code, info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}}
+	s := source{code: code, info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}}
 	files := token.NewFileSet()
 	f, err := parser.ParseFile(files, "page.go", code, parser.SkipObjectResolution)
 	if err != nil {

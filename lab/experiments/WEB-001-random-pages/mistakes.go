@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 )
@@ -152,9 +151,15 @@ func answer(q question) (r reply) {
 	}()
 	wanted := map[string]bool{}
 	for _, name := range q.Names {
-		wanted["example.test/"+name] = true
+		wanted[name] = true
 	}
-	emit.Want(func(path string) bool { return wanted[path] || !strings.HasPrefix(path, "example.test/p") })
+	emit.Want(func(path string) bool {
+		if !strings.HasPrefix(path, "example.test/p") {
+			return true
+		}
+		page, _, _ := strings.Cut(path[len("example.test/"):], "/")
+		return wanted[page]
+	})
 	prog, err := load("...")
 	if err != nil {
 		r.Crashed = err.Error()
@@ -217,9 +222,11 @@ func learn(names []string) (r reply) {
 		}
 		out, err := prog.Page("example.test/"+name, "Page", emit.Options{})
 		check(err)
-		for _, p := range out.Modules[0].Parts {
-			if p.Kind == "runtime" {
-				r.Pieces[name] = append(r.Pieces[name], p.Name)
+		for _, m := range out.Modules {
+			for _, p := range m.Parts {
+				if p.Kind == "runtime" {
+					r.Pieces[name] = append(r.Pieces[name], p.Name)
+				}
 			}
 		}
 	}
@@ -362,13 +369,13 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 		return err
 	}
 	e := &exam{c: c, dir: filepath.Join(dir, "pages"), names: map[string]int{}, asked: map[int][]int{}, uses: map[string][]int{}}
-	if e.p, err = newPlatform(filepath.Join(dir, "new"), filepath.Join(dir, "spoiled")); err != nil {
+	if e.p, err = newPlatform(c, filepath.Join(dir, "new"), filepath.Join(dir, "spoiled")); err != nil {
 		return err
 	}
 	if err := e.p.build(filepath.Join(dir, "asked"), translateAsked); err != nil {
 		return err
 	}
-	right, err := newPlatform(filepath.Join(dir, "right"), goweb)
+	right, err := newPlatform(c, filepath.Join(dir, "right"), goweb)
 	if err != nil {
 		return err
 	}
@@ -485,8 +492,9 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 	}
 	type page struct {
 		lesson
-		now  string // the code of the last version
-		done bool
+		now      string // the code of the last version
+		accepted bool   // but not divided yet
+		done     bool
 	}
 	pages := make([]page, len(samples))
 	for i, s := range samples {
@@ -504,10 +512,14 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 				p.versions = append(p.versions, name)
 				at[name] = i
 				names = append(names, name)
-				body := strings.Replace(p.now, "package page", "package "+name, 1)
-				table := strings.Replace(tablePage, "package page", "package "+name, 1)
-				if err := errors.Join(writeFile(filepath.Join(e.dir, name, "body.go"), body), e.p.write(filepath.Join(e.dir, name, "page.go"), table)); err != nil {
-					return err
+				code := p.now
+				if !p.accepted {
+					code = undivided(code)
+				}
+				for file, text := range files(name, e.c.parts(name, code)) {
+					if err := e.p.write(filepath.Join(e.dir, file), text); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -528,8 +540,16 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 		for _, name := range names {
 			p := &pages[at[name]]
 			refused, is := r.Refusals[name]
+			if p.accepted {
+				if p.done = true; is {
+					// Only the whole page was accepted, and that has to stay the last version.
+					slices.Reverse(p.versions[len(p.versions)-2:])
+					p.now = undivided(p.now)
+				}
+				continue
+			}
 			if !is {
-				p.done = true
+				p.accepted, p.done = true, !divided.MatchString(p.now)
 				continue
 			}
 			next := ""

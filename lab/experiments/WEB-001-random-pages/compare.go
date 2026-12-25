@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 // A platform is one version of the Go Web Platform.
 type platform struct {
+	c      *checker
 	dir    string // where its Go module is
 	module string // the name of this module, which stands for PLATFORM in the files below
 	tool   string // the program that translates pages with it
@@ -62,15 +64,37 @@ func Text(s string)   { add(Note{Kind: 2, Text: s}) }
 func Bool(b bool)     { add(Note{Kind: 3, Bool: b}) }
 `
 
-// tablePage connects a random page with the platform.
-const tablePage = `package page
+// files returns the Go files of a page, with those that connect it with the platform.
+func files(page string, parts []part) map[string]string {
+	all := map[string]string{}
+	imports, table, starts := "", "", ""
+	for i, p := range parts {
+		dir := strings.TrimPrefix(p.path, "example.test/")
+		all[dir+"/body.go"] = p.code
+		text := ""
+		for _, name := range slices.Sorted(maps.Keys(p.acts)) {
+			start := "Start" + name
+			text += fmt.Sprintf("\nfunc %s(s *note.State, b *web.Browser, e web.Event) {\n\tnote.To = s\n\t%s()\n}\n", start, p.acts[name])
+			if i < len(parts)-1 {
+				// It can load later.
+				imports += fmt.Sprintf("\t%s %q\n", name, p.path)
+				start = name + "." + start
+			}
+			table += fmt.Sprintf("\t{Name: %q, Do: %s},\n", name, start)
+		}
+		if i == len(parts)-1 {
+			starts = text
+			break
+		}
+		if imports += fmt.Sprintf("\t_ %q\n", p.path); text != "" {
+			all[dir+"/table.go"] = "package " + p.name + "\n\nimport (\n\t\"example.test/note\"\n\t\"PLATFORM/web\"\n)\n" + text
+		}
+	}
+	all[page+"/page.go"] = "package " + page + "\n\nimport (\n\t\"example.test/note\"\n\t\"PLATFORM/web\"\n" + imports + `)
 
-import (
-	"example.test/note"
-	"PLATFORM/web"
-)
-
-var Page = web.Page[note.State]{Open: open, Actions: []web.Action[note.State]{{Name: "run", Do: run}}}
+var Page = web.Page[note.State]{Open: open, Actions: []web.Action[note.State]{
+	{Name: "run", Do: run},
+` + table + `}}
 
 func open(s *note.State, b *web.Browser, start web.Start) {}
 
@@ -78,7 +102,9 @@ func run(s *note.State, b *web.Browser, e web.Event) {
 	note.To = s
 	body()
 }
-`
+` + starts
+	return all
+}
 
 // native runs all pages as ordinary Go.
 const native = `package main
@@ -109,7 +135,9 @@ func main() {
 					r.Stopped = fmt.Sprint(why)
 				}
 			}()
-			page.Actions[0].Do(&s, &web.Browser{}, web.Event{})
+			for _, a := range page.Actions {
+				a.Do(&s, &web.Browser{}, web.Event{})
+			}
 		}()
 		for _, n := range s.Notes {
 			text := ""
@@ -138,6 +166,7 @@ const translate = `package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -163,7 +192,12 @@ func translate(prog *emit.Program, name string) (code string, r refusal) {
 	readable := strings.HasPrefix(string(page), "// Readable")
 	out, err := prog.Page("example.test/"+name, "Page", emit.Options{Readable: readable, Browser: "export default (page) => globalThis['a page'](page)"})
 	if err == nil {
-		return out.Modules[0].Code, r
+		// The modules that load later come first, because the page starts at once.
+		for _, m := range out.Modules[1:] {
+			late, _ := strings.CutPrefix(strings.TrimSpace(m.Code), "export default ")
+			code += fmt.Sprintf("globalThis['a module'](%q, (%s));\n", m.Name, late)
+		}
+		return code + out.Modules[0].Code, r
 	}
 	r.Refused = err.Error()
 	if _, why, failed := strings.Cut(r.Refused, "the translator itself failed near this place. Please report it: "); failed {
@@ -238,11 +272,16 @@ for (const name of process.argv.slice(2)) {
 		Object.assign(result, JSON.parse(fs.readFileSync(dir + "/refused.json", "utf8")));
 	} else {
 		let state;
+		const later = {}; // the modules that load later, by the names of their packages
+		globalThis["a module"] = (name, module) => (later[name] = { module });
 		globalThis["a page"] = (page) => { // no page can change something with this name
 			state = page.state;
 			try {
 				page.start?.();
-				for (const [name, run] of page.actions) run(state, page.browser, page.event());
+				for (const [name, run] of page.actions) {
+					if (typeof run == "string") (later[run].actions ??= later[run].module(page.shared).actions)[name](state, page.browser, page.event());
+					else run(state, page.browser, page.event());
+				}
 			} catch (e) {
 				stop(e);
 			}
@@ -332,7 +371,7 @@ func (p platform) goMod(name string) string {
 }
 
 // startup finds the page that stopped a Go program while it started, and the reason.
-var startup = regexp.MustCompile(`(?s)\npanic: (.*?)\n.*?\nexample\.test/p(\d+)\.init\b`)
+var startup = regexp.MustCompile(`(?s)\npanic: (.*?)\n.*?\nexample\.test/p(\d+)(?:/\w+)*\.init\b`)
 
 // command runs a program in dir and returns what it prints.
 func command(dir, name string, args ...string) (string, error) {
@@ -385,18 +424,28 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 	}
 	defer os.RemoveAll(dir)
 	name := func(i int) string { return fmt.Sprintf("p%03d", i) }
-	put := func(i int, code string) error {
-		return writeFile(filepath.Join(dir, name(i), "body.go"), strings.Replace(code, "package page", "package "+name(i), 1))
-	}
-	files := map[string]string{"go.mod": p.goMod("example.test"), "note/note.go": notePackage, "main.go": native, "run.mjs": script}
-	for i, code := range pages {
-		files[name(i)+"/page.go"] = strings.Replace(tablePage, "package page", "package "+name(i), 1)
-		if err := put(i, code); err != nil {
-			return nil, err
+	writeAll := func(files map[string]string) error {
+		for file, text := range files {
+			if err := p.write(filepath.Join(dir, file), text); err != nil {
+				return err
+			}
 		}
+		return nil
 	}
-	for file, text := range files {
-		if err := p.write(filepath.Join(dir, file), text); err != nil {
+	// A page is only divided when the platform accepts it, because the places of what was refused belong to
+	// the whole one.
+	put := func(i int, whole bool) error {
+		code := pages[i]
+		if whole {
+			code = undivided(code)
+		}
+		return writeAll(files(name(i), p.c.parts(name(i), code)))
+	}
+	if err := writeAll(map[string]string{"go.mod": p.goMod("example.test"), "note/note.go": notePackage, "main.go": native, "run.mjs": script}); err != nil {
+		return nil, err
+	}
+	for i := range pages {
+		if err := put(i, repair != nil); err != nil {
 			return nil, err
 		}
 	}
@@ -432,7 +481,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 			}
 			if next := repair(pages[i], r.At...); len(r.At) > 0 && next != "" {
 				pages[i] = next
-				if err := errors.Join(put(i, next), os.Remove(file)); err != nil {
+				if err := errors.Join(put(i, true), os.Remove(file)); err != nil {
 					return nil, err
 				}
 				again = append(again, i)
@@ -447,6 +496,14 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 	for round := 0; repair != nil && round < 8 && len(list) > 0; round++ {
 		if list, err = translate(list, repair); err != nil {
 			return nil, err
+		}
+	}
+	for i, code := range pages {
+		if repair != nil && divided.MatchString(code) && !slices.Contains(list, i) {
+			if err := errors.Join(put(i, false), os.RemoveAll(filepath.Join(dir, name(i), "page.mjs")), os.RemoveAll(filepath.Join(dir, name(i), "refused.json"))); err != nil {
+				return nil, err
+			}
+			list = append(list, i)
 		}
 	}
 

@@ -63,7 +63,7 @@ func each(count, limit int, f func(int) error) error {
 }
 
 // newPlatform builds the translator of the Go Web in the directory goweb.
-func newPlatform(dir, goweb string) (platform, error) {
+func newPlatform(c *checker, dir, goweb string) (platform, error) {
 	path, err := filepath.Abs(filepath.Join(goweb, "platform"))
 	if err != nil {
 		return platform{}, err
@@ -74,7 +74,7 @@ func newPlatform(dir, goweb string) (platform, error) {
 	}
 	_, module, _ := strings.Cut(string(text), "module ")
 	module, _, _ = strings.Cut(module, "\n")
-	p := platform{dir: path, module: strings.TrimSpace(module)}
+	p := platform{c: c, dir: path, module: strings.TrimSpace(module)}
 	return p, p.build(filepath.Join(dir, "translate"), translateAll)
 }
 

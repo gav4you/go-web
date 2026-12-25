@@ -50,7 +50,7 @@ func run(goweb string, seed uint64, pages int, page string, small bool, nth int)
 	if nth > 0 {
 		return true, mistakes(c, dir, goweb, seed, pages, nth)
 	}
-	p, err := newPlatform(filepath.Join(dir, "new"), goweb)
+	p, err := newPlatform(c, filepath.Join(dir, "new"), goweb)
 	if err != nil {
 		return false, err
 	}
@@ -67,7 +67,7 @@ func run(goweb string, seed uint64, pages int, page string, small bool, nth int)
 	if err != nil {
 		return false, err
 	}
-	if err := notices(filepath.Join(dir, "old"), samples); err != nil {
+	if err := notices(c, filepath.Join(dir, "old"), samples); err != nil {
 		return false, err
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, small)
@@ -83,11 +83,11 @@ func run(goweb string, seed uint64, pages int, page string, small bool, nth int)
 
 // notices returns an error if an old version with two of the mistakes seems to be right, because then this
 // program wouldn't notice a mistake.
-func notices(dir string, samples []sample) error {
+func notices(c *checker, dir string, samples []sample) error {
 	if err := getOld(dir); err != nil {
 		return err
 	}
-	p, err := newPlatform(dir, dir)
+	p, err := newPlatform(c, dir, dir)
 	if err != nil {
 		return err
 	}

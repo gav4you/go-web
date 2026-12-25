@@ -109,10 +109,16 @@ func generate(seed uint64) string {
 	for _, v := range g.scope {
 		body += g.show(v.t, v.name, "0") + "\n"
 	}
+	for i := range g.n(4) {
+		g.action(fmt.Sprint("act", i))
+	}
 	code := g.top.String() + "func body() {\n\tfuel, room = 300, 3000\n" + body + "}\n"
 	head := ""
 	if g.chance(50) {
 		head = "// Readable: the JavaScript keeps the names.\n\n"
+	}
+	if g.chance(60) {
+		head += fmt.Sprintf("// Divided %d: some of it is in other packages.\n\n", g.n(1000))
 	}
 
 	return imports(head + "package page\n\nimport (\n\t\"" + strings.Join(append(packages, notePath), "\"\n\t\"") + `"
@@ -138,6 +144,43 @@ func bytes(s string) []uint8 { b := make([]uint8, len(s)); copy(b, []uint8(s)); 
 func runes(s string) []int32 { b := make([]int32, len([]int32(s))); copy(b, []int32(s)); return b }
 
 ` + code)
+}
+
+// action writes a function that is an action of its own. It has a few things that nothing else needs, and sees
+// only some of the others, so that it can be in another package.
+func (g *gen) action(name string) {
+	scope, funcs, global := g.scope, g.funcs, g.global
+	g.scope, g.funcs = scope[:1:1], nil // start is always there
+	for _, v := range scope[1:global] {
+		if g.chance(30) {
+			g.scope = append(g.scope, v)
+		}
+	}
+	for _, f := range funcs {
+		if g.chance(30) {
+			g.funcs = append(g.funcs, f)
+		}
+	}
+	g.global = len(g.scope)
+	g.safe = true
+	for range g.n(3) {
+		g.last++
+		v := variable{name: fmt.Sprint("own", g.last), t: g.anyType()}
+		fmt.Fprintf(&g.top, "var %s %s = %s\n\n", v.name, v.t.name, g.sure(v.t, 2))
+		g.scope = append(g.scope, v)
+		g.global++
+	}
+	g.safe = false
+	for range g.n(3) {
+		g.last++
+		g.function(fmt.Sprint("m", g.last))
+	}
+	body := g.block(4 + g.n(8))
+	for _, v := range g.scope {
+		body += g.show(v.t, v.name, "0") + "\n"
+	}
+	g.top.WriteString("func " + name + "() {\n\tfuel, room = 300, 3000\n" + body + "}\n\n")
+	g.scope, g.funcs, g.global = scope, funcs, global
 }
 
 // pair declares two variables that get their values from one map, or from one function.
