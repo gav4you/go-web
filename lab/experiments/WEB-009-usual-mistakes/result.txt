@@ -16,7 +16,7 @@ In the server
 
 In the HTML
   .Head is forgotten                                        NOBODY, and the page says that something is missing
-  .Body is forgotten                                        the console, but not what it is
+  .Body is forgotten                                        the console
   both are forgotten                                        NOBODY, and the page says that something is missing
   .Body stands in the head                                  it makes no difference
   .Head stands at the end of the body                       it makes no difference
@@ -91,6 +91,6 @@ In Go
   any in the state                                          goweb build
   the Browser is kept for later                             it makes no difference
 
-Of 82 mistakes, the maker hears of 44. Of 5 they hear something, but not what it is. 5 make no difference, and nobody tells them of 28.
+Of 82 mistakes, the maker hears of 45. Of 4 they hear something, but not what it is. 5 make no difference, and nobody tells them of 28.
 
 ~ Chrome 159.0.8154.112

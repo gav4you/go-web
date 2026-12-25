@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | When somebody who starts with Go Web makes a usual mistake, does anybody tell them what it is? |
-| **Answer** | For 44 of 82 mistakes, yes. 5 are told, but not what they are. Nobody tells 28, and most of those would be easy to notice |
+| **Answer** | For 45 of 82 mistakes, yes. 4 are told, but not what they are. Nobody tells 28, and most of those would be easy to notice |
 | **Evidence** | Level 2: a small project with one mistake at a time, in Chrome 159 on Linux. Without a mistake it has to work, and does |
 | **Decision** | Tell what `goweb build` or the page can know. That is gap 14 of the [coverage page](../../COVERAGE.md#what-to-close-first). This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -36,7 +36,7 @@ It needs Go 1.26 or newer, Node.js 24 and Chrome, and takes 45 seconds.
 | | Mistakes | Told | Told, but not what it is | Nobody | No difference |
 |---|---|---|---|---|---|
 | In the server | 13 | 8 | 1 | 2 | 2 |
-| In the HTML | 11 | 2 | 1 | 6 | 2 |
+| In the HTML | 11 | 3 | | 6 | 2 |
 | In the list of actions | 20 | 12 | | 8 | |
 | In what page code asks for | 22 | 11 | | 11 | |
 | In Go | 16 | 11 | 3 | 1 | 1 |
@@ -58,9 +58,8 @@ browser by itself tells none of the 28 others, so a page made by hand isn't bett
 - **`go generate` was forgotten.** The page goes on with the old code, and nobody says so. `goweb build --check` does,
   if somebody runs it.
 
-Five messages don't help the reader:
+Four messages don't help the reader:
 
-- Without `.Body`, the console says `Cannot read properties of null (reading 'textContent')`.
 - For `fmt.Println`, `goweb build` advises to join strings with `+`, and for `println` and `time.Now` it advises
   nothing. Printing something is how most people look for their first mistake, and page code has no way to do it.
 - When the page's code stands in the server's own package, `goweb build` only complains about the missing folder

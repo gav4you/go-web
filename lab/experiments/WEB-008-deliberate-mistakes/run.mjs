@@ -34,8 +34,8 @@ const groups = {
 	"WEB-003": lab("WEB-003"),
 };
 
-// noticed runs a group, and returns the name of the test that failed first, or nothing.
-const noticed = (name, [folder, command, args, failed]) =>
+// fails runs a group, and returns the name of the test that failed first, or nothing.
+const fails = (name, [folder, command, args, failed]) =>
 	new Promise((yes) => {
 		const child = spawn(command, args, { cwd: join(copy, folder), detached: true, stdio: ["ignore", "pipe", "pipe"] });
 		const stop = () => {
@@ -59,6 +59,14 @@ const noticed = (name, [folder, command, args, failed]) =>
 		});
 	});
 
+// A test can fail for a reason of its own. So it has only noticed a mistake when it fails twice.
+const noticed = async (name, group) => {
+	for (;;) {
+		const what = await fails(name, group);
+		if (!what || (await fails(what, checks.includes(what) ? own([what]) : group))) return what;
+	}
+};
+
 const all = async (first) => {
 	if (checks.includes(first)) {
 		if (await noticed(first, own([first]))) return first;
@@ -72,8 +80,8 @@ const all = async (first) => {
 
 const short = (text, n) => text.replace(/\s+/g, " ").replace(RegExp(`^(.{${n}}).{2,}$`), "$1…");
 const jobs = [];
-for (const [name, file] of Object.entries({ "web.js": join(copy, "platform", "web", "web.js"), "first.js": join(copy, "platform", "pages", "first.js") })) {
-	const code = readFileSync(file, "utf8");
+for (const [name, folder] of [["web.js", "web"], ["first.js", "pages"], ["start.js", "emit"]]) {
+	const file = join(copy, "platform", folder, name), code = readFileSync(file, "utf8");
 	const times = {};
 	for (const [from, to, now] of mistakes(code)) {
 		const before = code.slice(code.lastIndexOf("\n", from - 1) + 1, from).trimStart(), after = code.slice(to).split("\n", 1)[0];

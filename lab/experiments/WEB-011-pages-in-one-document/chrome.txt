@@ -1,0 +1,97 @@
+Does a visitor see the same as when the browser loads each page?
+
+  same    yes
+  told    no, and the page says that it stopped
+  SILENT  no, and nobody is told
+
+                                                                      Turbo   HTMX,   HTMX,   HTMX,
+                                                                              head    body    part
+every page once, and all the way back                                 same    told    told    told
+back and forward                                                      same    told    told    told
+things from the shop are in the basket, also on the second visit      same    same    same    same
+back and forward, when the first page has code                        same    same    same    same
+an address that is new, for code that was there before the last page  SILENT  same    same    same
+the same page for somebody else                                       same    told    told    told
+a note is stored a moment after the last letter                       same    same    same    same
+a note is stored when somebody leaves at once                         SILENT  SILENT  SILENT  SILENT
+an answer comes when somebody is somewhere else                       same    same    same    same
+an answer comes after the same page has opened again                  same    same    same    same
+a clock stops when somebody leaves                                    same    same    same    same
+a clock goes on while the page before it is on its way                SILENT  same    same    same
+code that comes when it is needed, on the second visit                same    same    same    same
+a form that the server answers                                        same    same    same    same
+a page that is gone hears no keys                                     same    same    same    same
+a page that has stopped, and the next one                             same    same    same    same
+the page before its code is there: a button                           same    same    same    same
+the page before its code is there: a form                             same    same    same    same
+the page before its code is there: a text                             same    same    same    same
+somebody goes on before the code is there                             same    told    told    told
+somebody goes on before the code is there, to a page without any      same    same    same    same
+somebody goes back before the code is there                           same    same    same    same
+somebody presses something, and goes on before the code is there      same    told    told    told
+what was typed is there after Back                                    SILENT  told    told    told
+random way 1                                                          same    told    told    told
+random way 2                                                          same    told    told    told
+random way 3                                                          SILENT  told    told    told
+random way 4                                                          same    told    told    told
+random way 5                                                          same    told    told    told
+random way 6                                                          same    told    told    told
+random way 7                                                          SILENT  SILENT  SILENT  SILENT
+random way 8                                                          same    told    told    told
+random way 9                                                          same    same    same    same
+random way 10                                                         same    told    told    told
+random way 11                                                         SILENT  told    told    told
+random way 12                                                         SILENT  SILENT  SILENT  SILENT
+random way 13                                                         same    told    told    told
+random way 14                                                         same    told    told    told
+random way 15                                                         same    told    told    told
+random way 16                                                         SILENT  SILENT  SILENT  SILENT
+random way 17                                                         same    told    told    told
+random way 18                                                         same    told    told    told
+random way 19                                                         same    told    told    told
+random way 20                                                         same    same    same    same
+random way 21                                                         SILENT  told    told    told
+random way 22                                                         SILENT  told    told    told
+random way 23                                                         same    same    same    same
+random way 24                                                         SILENT  SILENT  SILENT  SILENT
+random way 25                                                         same    told    told    told
+
+25 random ways, of them the same                                     17      3       3       3
+
+~ The steps up to the first look that is different, and what is different there
+~   every page once, and all the way back: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go shop, go basket, go notes, go search, go clock, go help, go plain, back
+~     told: true instead of false
+~   back and forward: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go shop, go basket, back
+~     told: true instead of false
+~   an address that is new, for code that was there before the last page: Turbo
+~     open plain, go shop, press apple, go basket, press remove, go shop2
+~     text: "1 things in the basket of Bob" instead of "0 things in the basket of Bob"
+~   the same page for somebody else: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go shop, press apple, go shop2, press pear, go shop, back
+~     told: true instead of false
+~   a note is stored when somebody leaves at once: Turbo; HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go notes, type note tea, go plain
+~     server: "plain left with tea" instead of "notes left with tea"
+~   a clock goes on while the page before it is on its way: Turbo
+~     open plain, go search, go clock, reload, slow, back
+~     clock: "clock tick, search tick" instead of "clock tick"
+~   somebody goes on before the code is there: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go plain, hold, go shop, there, go basket, there, release
+~     told: true instead of false
+~     text: "" instead of "0"
+~   somebody presses something, and goes on before the code is there: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, hold, go shop, there, press apple, go basket, there, press remove, release
+~     told: true instead of false
+~     text: "" instead of "0"
+~   what was typed is there after Back: Turbo
+~     open plain, go search, type q milk, go shop, back
+~     text: "Nothing yet" instead of "milk | Nothing yet"
+~     fields: "" instead of "milk"
+~   what was typed is there after Back: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go search, type q milk, go shop, back
+~     told: true instead of false
+~     fields: "" instead of "milk"
+
+~ Chrome 159.0.8154.112

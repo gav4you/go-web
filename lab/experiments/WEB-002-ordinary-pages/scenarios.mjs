@@ -43,15 +43,17 @@ const counted = async (t) => { await t.click("count"); return pressed(t); };
 // The scripts in the new body run, and what is in the head stays.
 const turbo = async (t, body) => {
 	await t.run(`(async () => {
-		const body = ${body};
-		document.body.replaceWith(body);
-		for (const old of body.querySelectorAll("script")) {
-			const script = document.createElement("script");
-			for (const a of old.attributes) script.setAttribute(a.name, a.value);
-			script.textContent = old.textContent;
-			old.replaceWith(script);
-		}
-		out.textContent = "";
+		window.put = (body) => {
+			document.body.replaceWith(body);
+			for (const old of body.querySelectorAll("script")) {
+				const script = document.createElement("script");
+				for (const a of old.attributes) script.setAttribute(a.name, a.value);
+				script.textContent = old.textContent;
+				old.replaceWith(script);
+			}
+			out.textContent = "";
+		};
+		put(${body});
 		window.opened = true;
 	})()`);
 	await t.until("window.opened");
@@ -654,7 +656,15 @@ export const scenarios = [
 		area: "What happens to a page", name: "Turbo shows its copy of the page after Back", page: "Counter", want: "1",
 		html: button("count", "Count") + out,
 		plain: `var n = 0; count.onclick = () => { out.textContent = ++n; };`,
-		check: async (t) => { await t.click("count"); await turbo(t, "document.body.cloneNode(true)"); return counted(t); },
+		check: async (t) => {
+			await t.click("count");
+			await t.run(`window.copy = document.body.cloneNode(true), history.pushState(0, "", "?other"), addEventListener("popstate", () => put(copy)), 0`);
+			await turbo(t, `new DOMParser().parseFromString('<p id="out"></p>', "text/html").body`);
+			await away(t, "history.back()");
+			await t.until("location.search != '?other' && document.readyState == 'complete' && !!document.getElementById('count')");
+			await sleep(500);
+			return counted(t);
+		},
 	},
 	{
 		area: "What happens to a page", name: "prepared by the browser before somebody opens it", page: "Seen", want: "it says so when somebody opens it",

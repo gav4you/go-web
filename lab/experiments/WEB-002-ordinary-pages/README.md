@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | Can a page made with Go Web do what ordinary websites do, in Chrome, Firefox and Safari, and what happens to it where people really open it? |
-| **Answer** | In part. Of 78 small things that looked doubtful, 47 work, 28 fail, and 3 are refused when the page is built. Nearly all that fail are things that page code can't do yet. One is a mistake that nobody is told about. Known test apps nearly all work. The three browsers agree in all but one of the things that their tools can test |
+| **Answer** | In part. Of 78 small things that looked doubtful, 49 work, 26 fail, and 3 are refused when the page is built. All that fail are things that page code can't do yet. Known test apps nearly all work. The three browsers agree in all but one of the things that their tools can test |
 | **Evidence** | Level 3: every page ran in Chrome 159 and Firefox 162 on Linux and in Safari 27.2 on a Mac, and the same page made by hand in JavaScript passed the same check |
 | **Decision** | Next come the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -59,7 +59,7 @@ three to four minutes. Firefox needs geckodriver. Safari has to allow its driver
 | What a visitor does | 18 | 10 | |
 | What a page shows | 4 | 6 | 3 |
 | What a page sends and gets | 8 | 6 | |
-| What happens to a page | 17 | 6 | |
+| What happens to a page | 19 | 4 | |
 
 | Test app | Checks that pass |
 |---|---|
@@ -70,18 +70,13 @@ three to four minutes. Firefox needs geckodriver. Safari has to allow its driver
 [chrome.txt](chrome.txt), [firefox.txt](firefox.txt) and [safari.txt](safari.txt) have all of them. Of the
 42 things that EXP-054 had asked, too, 9 worked with that morning's version, and 23 do now.
 
-### What goes wrong
-
-| What | What happens |
-|---|---|
-| **Turbo shows its copy of a page** after Back | The buttons do nothing, and nobody is told, because the message that something is missing has gone before |
-| **Turbo opens a page again** without loading it | Its code doesn't start again. After four seconds, the page says so |
-| **Two parts of a page have code of their own**, such as a shop and its cart | The page stops when it starts, and says so |
+### What went wrong
 
 The first run of the second round was with [d8710c3](https://github.com/gav4you/go-web/commit/d8710c3), and found
-seven more. They are repaired since, in [9e96325](https://github.com/gav4you/go-web/commit/9e96325),
-[5c6e7d6](https://github.com/gav4you/go-web/commit/5c6e7d6) and
-[71cd616](https://github.com/gav4you/go-web/commit/71cd616):
+these. They are repaired since, in [9e96325](https://github.com/gav4you/go-web/commit/9e96325),
+[5c6e7d6](https://github.com/gav4you/go-web/commit/5c6e7d6),
+[71cd616](https://github.com/gav4you/go-web/commit/71cd616) and
+[097766d](https://github.com/gav4you/go-web/commit/097766d):
 
 | What | What happened |
 |---|---|
@@ -91,9 +86,11 @@ seven more. They are repaired since, in [9e96325](https://github.com/gav4you/go-
 | **A button stands in a row with a number**, `<li value="7">` | The event's ID was the row's, not the button's |
 | **Another script puts a button there anew**, as HTMX does | The new one did nothing |
 | **Chrome prepares a page** before somebody opens it, because the website asks for that with speculation rules | The page started at once, and told the server that somebody sees it |
+| **Turbo shows its copy of a page** after Back | Its buttons did nothing |
 | **An element isn't there**, such as a button that only some visitors get | The page stopped when it started. Now its action can say that it's `Optional` |
+| **Turbo opens a page again** without loading it | Its code didn't start again. After four seconds, the page said so |
 
-Nobody was told about the first six.
+Nobody was told about the first seven. [WEB-011](../WEB-011-pages-in-one-document) asks more about Turbo and HTMX.
 
 ### What is missing
 
@@ -105,6 +102,7 @@ Nobody was told about the first six.
 | **No numbers or chance** in the library | A price, today's date, a dice |
 | **The page's code can't run there** | Opened from the disk. In a frame with `sandbox`. The page says so in both |
 | **One thing at a time** | A long calculation stops everything else |
+| **One page in one document** | Two parts of a page with code of their own, such as a shop and its cart. The page stops when it starts, and says so |
 
 Whatever is missing can be added today with an adapter, which is JavaScript written by hand. The scenario with the
 copied text shows it: one line of JavaScript, and it works. But that is what Go Web is meant to spare people.
@@ -113,8 +111,8 @@ copied text shows it: one line of JavaScript, and it works. But that is what Go 
 
 | | Works | Fails | Refused | Its driver can't test |
 |---|---|---|---|---|
-| Chrome 159 | 47 | 28 | 3 | |
-| Firefox 162 | 44 | 28 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
+| Chrome 159 | 49 | 26 | 3 | |
+| Firefox 162 | 46 | 26 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
 | Safari 27.2 | 42 | 27 | 3 | 6: an address that the browser fills in, a field that it fills in again after Back, a page from the disk, a clock that isn't UTC, how much memory a page uses, and a page that the browser prepares |
 
 One scenario differs, and it isn't one that the prediction had named. In Chrome and Firefox, a chat can show its newest
@@ -139,7 +137,7 @@ browsers at first came from the drivers:
 - The other 23 patterns of the W3C. From reading them, two can't be made for the reasons above: a splitter
   that is moved with the mouse, and an endless feed.
 - How often websites need each of these. The 78 things are there because they looked as if they might fail, so
-  "47 of 78" says nothing about websites in general. The coverage page uses Chrome's own statistics for that.
+  "49 of 78" says nothing about websites in general. The coverage page uses Chrome's own statistics for that.
 
 ## What follows
 

@@ -190,7 +190,7 @@ const (
 // section says what goes wrong next to a library.
 func section(library string, found map[string][]string) string {
 	if len(found["wrong"])+len(found["told"]) == 0 {
-		return fmt.Sprintf("  %-34snothing goes wrong\n", library)
+		return fmt.Sprintf("  %-36snothing goes wrong\n", library)
 	}
 	text := "  " + library + "\n"
 	for _, r := range []struct{ result, text string }{{"wrong", nobody}, {"told", told}} {

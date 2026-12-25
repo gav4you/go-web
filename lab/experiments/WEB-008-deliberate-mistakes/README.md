@@ -11,8 +11,9 @@
 | **Next** | Q-19 |
 
 Go Web translates page code, but a part of what a page gets is JavaScript that people write:
-[`web.js`](../../../platform/web/web.js) carries out what page code asks for, and
-[`first.js`](../../../platform/pages/first.js) waits for the code. No comparison with Go covers them. Only tests
+[`web.js`](../../../platform/web/web.js) carries out what page code asks for,
+[`first.js`](../../../platform/pages/first.js) waits for the code, and
+[`start.js`](../../../platform/emit/start.js) starts it. No comparison with Go covers them. Only tests
 in browsers do, and a test that never fails says little about them.
 
 ## Prediction

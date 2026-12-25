@@ -69,8 +69,10 @@ const makes = async (browser, { changes, later = [], before, presses = "document
 		const fine = "document.getElementById('list')?.textContent.endsWith('milk') && document.getElementById('thing')?.value == '' && document.getElementById('cost')?.textContent.includes('1.50')";
 		let works = await t.until(fine, 1000);
 		works &&= !does || (await does(t)) === true;
-		// The message about code that is missing comes after a second here.
-		if (!works) await sleep(Math.max(0, 2000 - (Date.now() - start)));
+		// The message about code that is missing comes after a second here, and the one about two pages in one
+		// document after two.
+		const wait = () => Date.now() - start < (said().length || err ? 2000 : 3500);
+		while (!works && wait()) await sleep(50);
 		const stopped = await t.run("!!document.getElementById('goweb-stopped')?.offsetHeight");
 		const missing = await t.run("(() => { const e = document.getElementById('goweb-waiting'); return !!e && getComputedStyle(e).visibility == 'visible'; })()");
 		await t.close();

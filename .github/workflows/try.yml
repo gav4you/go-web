@@ -21,9 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { experiment: WEB-002, machine: ubuntu-latest, runs: 5 }
-          - { experiment: WEB-009, machine: ubuntu-latest, runs: 10 }
-          - { experiment: WEB-010, machine: ubuntu-latest, runs: 5 }
+          - { experiment: WEB-002, machine: ubuntu-latest, runs: 3 }
+          - { experiment: WEB-011, machine: ubuntu-latest, runs: 8 }
+          - { experiment: WEB-002, machine: macos-15-intel, runs: 2, flags: -browser safari }
+          - { experiment: WEB-011, machine: macos-15-intel, runs: 1, flags: -browser safari -random 0 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

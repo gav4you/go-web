@@ -108,15 +108,13 @@ What happens to a page
   fails    two parts with code of their own
              both stay empty, and the page says so
   works    another script brings a button that wasn't there
-  fails    Turbo opens the page again without loading it
-             the button does nothing, and the page says so
-  fails    Turbo shows its copy of the page after Back
-             the button does nothing, without a message
+  works    Turbo opens the page again without loading it
+  works    Turbo shows its copy of the page after Back
   works    prepared by the browser before somebody opens it
   works    it asks the server again and again, but not in a hidden tab
   works    the connection goes away and comes back
 
-47 work, 28 fail, 3 are refused when they are built. All of them work when they are made by hand.
+49 work, 26 fail, 3 are refused when they are built. All of them work when they are made by hand.
 
 Well-known test apps, made with Go Web
   7GUIs, temperature converter: 3 of 3 right

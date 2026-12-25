@@ -1,7 +1,7 @@
-# Repeats seven experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
-# ordinary Go, random forms, large websites, the usual mistakes of somebody who starts, and old libraries on the same
-# page. They fail if anything does less than before. When the experiments themselves change, lab.yml repeats them, and
-# also every week on Linux.
+# Repeats eight experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
+# ordinary Go, random forms, large websites, the usual mistakes of somebody who starts, old libraries on the same page,
+# and websites that put their pages into one document. They fail if anything does less than before. When the
+# experiments themselves change, lab.yml repeats them, and also every week on Linux.
 name: Ordinary pages and code
 
 on:
@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       max-parallel: 3 # the platform's own tests need computers, too
       matrix:
-        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010]
+        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010, WEB-011]
     steps: &steps
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

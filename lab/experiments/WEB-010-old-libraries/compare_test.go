@@ -9,13 +9,13 @@ import (
 
 func TestCompare(t *testing.T) {
 	const recorded = `2 small programs and a page with a form, next to each library
-  jQuery 3.7.1                      nothing goes wrong
+  jQuery 3.7.1                        nothing goes wrong
   MooTools 1.4.5, with its old names
     nobody is told: a new list; a table
     the visitor is told: counting
 
 3 ordinary pages and test apps that work alone, next to each library
-  jQuery 3.7.1                      nothing goes wrong
+  jQuery 3.7.1                        nothing goes wrong
   MooTools 1.4.5, with its old names
     nobody is told: after Back
     the same page made by hand fails, too: a clock
@@ -34,7 +34,7 @@ These pages call 2 of the browser's functions. When another script has replaced 
 	}{
 		{"\n", "\r\n", nil, nil},
 		{"Chrome 159", "Chrome 160", nil, nil},
-		{"  jQuery 3.7.1                      nothing goes wrong\n  MooTools 1.4.5, with its old names\n    nobody is told: after", "  jQuery 3.7.1\n    the visitor is told: a list; a form\n  MooTools 1.4.5, with its old names\n    nobody is told: after", []string{jquery + pages + "a list", jquery + pages + "a form"}, nil},
+		{"  jQuery 3.7.1                        nothing goes wrong\n  MooTools 1.4.5, with its old names\n    nobody is told: after", "  jQuery 3.7.1\n    the visitor is told: a list; a form\n  MooTools 1.4.5, with its old names\n    nobody is told: after", []string{jquery + pages + "a list", jquery + pages + "a form"}, nil},
 		{"    nobody is told: a new list; a table\n    the visitor is told: counting\n", "    nobody is told: a new list; counting\n    the visitor is told: a table\n", []string{mootools + small + "counting"}, []string{mootools + small + "a table"}},
 		{"    nobody is told: after Back\n", "", nil, []string{mootools + pages + "after Back"}},
 		{"fails, too: a clock", "fails, too: a clock; a menu", nil, nil},
