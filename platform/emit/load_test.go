@@ -93,6 +93,8 @@ func TestBadPages(t *testing.T) {
 		{"Do closure", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: func(s *S, b *web.Browser, e web.Event) {}}}}`, "name a function here"},
 		{"action elsewhere", `var a web.Action[S]
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{a}}`, "an action has to be written as a literal"},
+		{"no such action", `func Ask(s *S, b *web.Browser, e web.Event) { b.Fetch("b", "x", 1) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Ask}}}`, `page.go:10:55: the page has no action "b"`},
 		{"state", `type T struct{ C chan int }
 			func OpenT(t *T, b *web.Browser, start web.Start) {}
 			var Page = web.Page[T]{Open: OpenT}`, "page code can't use chan int"},
@@ -361,18 +363,19 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"stored":    "localStorage.getItem(config.key",
 		"elements":  "document.createElement(e.Name)",
 		"focus":     ".focus()",
-		"values":    ".value = e.Text",
+		"values":    "setSelectionRange",
 		"form":      "new FormData",
-		"clicks":    `t.closest("[value]")`,
-		"keys":      "e.preventDefault();\n}\n} else",
+		"clicks":    `t.closest?.("[value]")`,
+		"keys":      "keyCode == 229",
+		"filled":    `addEventListener("pageshow"`,
 		"storage":   "e.newValue",
 		"sight":     "document.visibilityState",
 		"modules":   "import(url)",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
-		{"text", `b.SetText("x", start.Data+start.Visit)`, ``, ``},
-		{"events", ``, action(`, On: "input", ID: "x"`), ``},
+		{"text", `b.SetText("x", start.Data+start.Visit); s.N = start.Time`, ``, ``},
+		{"events", ``, action(`, On: "focusin", ID: "x"`), ``},
 		{"value", `b.SetValue("x", "y")`, ``, `values`},
 		{"focus", `b.Focus("x")`, ``, `focus`},
 		{"add", `b.Add("x", "li", "y")`, ``, `elements`},
@@ -396,6 +399,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests JSON fields timers canceling storing elements focus values`},
 		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests JSON fields timers canceling storing elements focus values`},
 		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
+		{"input", ``, action(`, On: "input", ID: "x"`), `filled`},
+		{"change", ``, action(`, On: "change", Form: "x"`), `form filled`},
 		{"click", ``, action(`, On: "click", ID: "x"`), `clicks`},
 		{"keydown", ``, action(`, On: "keydown", ID: "x", Keys: "Enter"`), `keys`},
 		{"storage", ``, action(`, On: "storage"`), `storage`},

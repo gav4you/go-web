@@ -15,7 +15,7 @@ import (
 const Panics = 29
 
 // Cases counts all cases.
-const Cases = 38
+const Cases = 39
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -124,6 +124,8 @@ func run(s *conform.State, n int) {
 		s.Int(int(uint64(float64(zero) - 1)))
 	case 38:
 		s.Int(depth(1_000_000))
+	case 39:
+		s.Int(int(-3.1e18 * float64(three)))
 	}
 }
 

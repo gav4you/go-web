@@ -21,6 +21,7 @@ export default async (page) => {
 	try {
 		const { cases } = await (await fetch("go.json")).json();
 		const { state, browser, actions, event } = page;
+		page.start();
 		const none = state.Notes;
 		let rest = performance.now();
 		for (const [name, run] of actions) {

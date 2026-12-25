@@ -55,10 +55,11 @@ type builder struct {
 	types    map[string][]types.Type // see typeKey
 	looks    int                     // see look
 	ops      map[string]bool         // what page code can ask the browser for, "" if that only shows when it runs
+	actions  map[string]bool         // the names of the page's actions
 }
 
 func newBuilder(prog *Program) *builder {
-	return &builder{prog: prog, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}}
+	return &builder{prog: prog, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}}
 }
 
 // typeKey returns a text for t that no other type has. The name alone is not

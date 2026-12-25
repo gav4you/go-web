@@ -13,7 +13,7 @@ import { sites, sleep } from "./server.mjs";
 /** Says why a check can't run in this browser. */
 export class NotHere extends Error {}
 
-const keys = { Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
+const keys = { Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
 const element = "element-6066-11e4-a52e-4f735466cecf";
 
 const freePort = () =>
@@ -185,6 +185,9 @@ class Page {
 		const list = key.split("+").map((k) => keys[k] ?? k);
 		const actions = [...list.map((value) => ({ type: "keyDown", value })), ...list.reverse().map((value) => ({ type: "keyUp", value }))];
 		return this.call("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
+	}
+	focus(selector) {
+		return this.evaluate((selector) => document.querySelector(selector).focus(), selector);
 	}
 	set(selector, value, events) {
 		return this.evaluate(

@@ -105,6 +105,9 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 		}
 	}()
 	b.readable = opts.Readable
+	for _, a := range t.actions {
+		b.actions[a.name] = true
+	}
 	l := &layout{b: b, t: t, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
 	l.collect()
 	if len(b.errs) > 0 {
@@ -785,8 +788,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			shared = append(shared, key(d)+":"+s.name(d))
 		}
 	}
+	starts := ""
 	for _, d := range l.starts {
-		code += s.name(d) + "();"
+		starts += s.name(d) + "();"
 	}
 	loading := ""
 	if l.t.loading != nil {
@@ -795,7 +799,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	adapter := l.adapterCode(l.web, len(owner) > 0)
 	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(adapter), Why: []string{"the page opens"}})
 	b := s.text(l.zeros[1])
-	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"
+	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"
 	m.Code = code + "\n"
 	return m
 }
@@ -808,7 +812,7 @@ func or(a, b string) string {
 }
 
 // saved reports whether Open may look at what the browser stored before: it
-// reads more of its web.Start than Data and Visit, or passes it on.
+// reads more of its web.Start than Data, Visit and Time, or passes it on.
 func (l *layout) saved() bool {
 	open := l.b.byObj[l.t.open]
 	start := l.t.open.Signature().Params().At(2)
@@ -818,7 +822,7 @@ func (l *layout) saved() bool {
 	}
 	found := false
 	ast.Inspect(open.src.Body, func(n ast.Node) bool {
-		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && (x.Sel.Name == "Data" || x.Sel.Name == "Visit") {
+		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && x.Sel.Name != "Saved" && x.Sel.Name != "Blocked" {
 			return false
 		}
 		found = found || n != nil && is(n)
