@@ -21,7 +21,7 @@ export default [
 				const site = await t.site(`${mode}-${courses}`);
 				const context = await t.profile({ keeps: true });
 				const page = await t.page(context, site.url + "course/1/");
-				const n = (t.notes = {});
+				const n = (t.notes = { log: site.log });
 				await sleep(500);
 				const cold = requests(site);
 				is(cold.names, opening, "requests on opening");
