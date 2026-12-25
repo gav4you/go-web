@@ -32,16 +32,22 @@ gives the zero value, and an index out of range is an error: what you know from 
   assertions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps
   with other keys, and types from the standard library, except plain numbers such as
   `time.Duration`.
-* **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs, `range`
-  over functions or into existing variables, and expressions where Go leaves open which part runs
-  first.
+* **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs and arrays,
+  and `range` over functions or into existing variables.
+* **Order:** expressions where Go leaves open which part runs first, `>` and `<=` between two strings
+  if both sides call something, and an assignment to several places if one of them decides where
+  another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the
   start that the other can get to. Go doesn't say which of them starts first. An import does.
 * **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices, `clear` on a slice.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
-  `float32`, and names with characters other than letters, digits, `_` and `-`.
+  `float32`, functions, errors, maps with boolean keys, two fields with the same name, the name
+  `__proto__`, and names with characters other than letters, digits, `_` and `-`.
+* **Constants:** a string that isn't valid UTF-8, and lists that leave out more than 65,536 elements
+  (`[]int{1 << 17: 1}`). A field called `_` can only get a constant, and none can be called
+  `__proto__`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
   standard library, cgo and assembly.
 * **Values from outside of the source:** `embed.FS`, `//go:embed` with several files, with `*`, `?` or
@@ -87,6 +93,8 @@ These differences remain:
   character of a newer Unicode version than the browser's may show its number instead. Whether there
   is an error is the same.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
+* When a mistake such as a nil pointer stops the page in the middle of a line, Go may have made a
+  call further right in this line already, and a browser not yet. Go allows both.
 
 Two tests look for more of these. `../internal/grid` tries every operation that page code can use,
 with every type, at every place and with the values that are most likely to go wrong. `../internal/conform`
@@ -100,8 +108,9 @@ that it uses:
 
 | File | What it does |
 |---|---|
-| `../web/web.js` | Starts the page, once somebody opens it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
-| `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
+| `start.js` | Starts the page's code, and starts it anew with new variables when another script, such as Turbo, puts the same page into the document again. Tells the code before that its page is gone. Stops when there are two pages at once, or an old copy of one. |
+| `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
+| `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there, also for a page that another script puts into the document. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |

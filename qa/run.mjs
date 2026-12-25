@@ -24,6 +24,7 @@ import native from "./checks/native.mjs";
 import parts from "./checks/parts.mjs";
 import release from "./checks/release.mjs";
 import same from "./checks/same.mjs";
+import swaps from "./checks/swaps.mjs";
 import timing from "./checks/timing.mjs";
 import use from "./checks/use.mjs";
 
@@ -44,7 +45,7 @@ const world = { name: flags.browser, program: flags.program, out, goweb: join(ou
 
 const only = flags.only.split(",").filter(Boolean);
 const [part, of] = flags.part.split("/").map(Number);
-const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...edges, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
+const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
 if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.

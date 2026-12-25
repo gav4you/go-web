@@ -20,6 +20,7 @@
 package pages
 
 import (
+	"bytes"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
@@ -35,6 +36,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/sourcemap"
@@ -89,8 +91,9 @@ type Page struct {
 	// See webtest.Recorder.
 	Trace bool
 
-	code  string               // the element for the code, up to its last attribute
-	later map[string][2]string // the address and the digest of each file
+	address string               // of the code
+	code    string               // the element for it, up to its last attribute
+	later   map[string][2]string // the address and the digest of each file
 }
 
 // A File is a file with page code.
@@ -105,7 +108,7 @@ type File struct {
 // later, by the name of their Go package. forms has the ids of the forms that only
 // page code can send. Servers get their pages from Read.
 func New(opening File, later map[string]File, forms ...string) Page {
-	p := Page{later: map[string][2]string{}}
+	p := Page{address: opening.Address, later: map[string][2]string{}}
 	for name, f := range later {
 		p.later[name] = [2]string{f.Address, asset.Integrity(f.Code)}
 	}
@@ -152,15 +155,18 @@ func (p Page) Body(key string, data any) (template.HTML, error) {
 	}{key, p.later, p.Trace}
 	var b strings.Builder
 	for _, e := range []struct {
-		id    string
-		value any
-	}{{"goweb", config}, {"goweb-data", data}} {
+		attributes string
+		value      any
+	}{
+		{`data-code="` + html.EscapeString(p.address) + `" id="goweb"`, config},
+		{`id="goweb-data"`, data},
+	} {
 		// Marshal writes < as \u003c, so that no text can end the element.
 		text, err := json.Marshal(e.value)
 		if err != nil {
 			return "", err
 		}
-		b.WriteString(`<script type="application/json" id="` + e.id + `">` + string(text) + "</script>\n")
+		b.WriteString(`<script type="application/json" ` + e.attributes + `>` + string(text) + "</script>\n")
 	}
 	return template.HTML(strings.TrimSuffix(b.String(), "\n")), nil
 }
@@ -199,6 +205,7 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 		f.Fixed = true
 		s.files[name] = f
 		if source, err := fs.ReadFile(files, name+".map"); err == nil { // the page works without it
+			source = bytes.ReplaceAll(source, []byte("\r\n"), []byte("\n")) // see asset.Read
 			s.files[name+".map"] = asset.New(name+".map", "application/json", source, "")
 		}
 		return File{Address: prefix + name, Code: code}, nil
@@ -235,8 +242,20 @@ func (s *Set) Page(name string) (Page, error) {
 }
 
 // stackLine finds a place in a file with page code, and the function around it,
-// as Chrome (at f (address:1:2)) and other browsers (f@address:1:2) write it.
-var stackLine = regexp.MustCompile(`^.*?([^/\s(@]+-[0-9a-f]{16}\.js)(?:\?[^\s:]*)?:(\d+):(\d+)\)?\s*$`)
+// as Chrome (at f (address:1:2)) and other browsers (f@address:1:2) write it. The
+// name of the function is only taken from Chrome.
+var stackLine = regexp.MustCompile(`^(?:\s*at (\S+) \()?.*?([^/\s(@]+-[0-9a-f]{16}\.js)(?:\?[^\s:]*)?:(\d+):(\d+)\)?\s*$`)
+
+// starts returns the place of a function in JavaScript, both numbers from 1, or 0
+// for both if it isn't there.
+func starts(code, name string) (row, column int) {
+	before, _, ok := strings.Cut(code, "function "+name+"(")
+	if !ok {
+		return 0, 0
+	}
+	line := before[strings.LastIndexByte(before, '\n')+1:]
+	return strings.Count(before, "\n") + 1, len(utf16.Encode([]rune(line))) + 1
+}
 
 // Where translates what a browser says about a mistake: the stack of a JavaScript
 // error, or a text with one in it. Each place in the code of a page becomes the
@@ -247,21 +266,27 @@ func (s *Set) Where(stack string) string {
 	maps := map[string]*sourcemap.Map{}
 	for line := range strings.Lines(stack) {
 		m := stackLine.FindStringSubmatch(line)
-		if m == nil || s.files[m[1]+".map"] == nil {
+		if m == nil || s.files[m[2]+".map"] == nil {
 			out.WriteString(line)
 			continue
 		}
-		if maps[m[1]] == nil {
-			lines, err := sourcemap.Decode(s.files[m[1]+".map"].Data)
+		function, file := m[1], m[2]
+		if maps[file] == nil {
+			lines, err := sourcemap.Decode(s.files[file+".map"].Data)
 			if err != nil {
 				out.WriteString(line)
 				continue
 			}
-			maps[m[1]] = lines
+			maps[file] = lines
 		}
-		row, _ := strconv.Atoi(m[2])
-		column, _ := strconv.Atoi(m[3])
-		at := maps[m[1]].Find(row-1, column-1)
+		row, _ := strconv.Atoi(m[3])
+		column, _ := strconv.Atoi(m[4])
+		if code := s.files[file]; row == 1 && column == 1 && function != "" && code != nil {
+			// Calls without an end can leave Chrome no room to look where they were.
+			// It names the beginning of the file then, but still the right function.
+			row, column = starts(string(code.Data), function)
+		}
+		at := maps[file].Find(row-1, column-1)
 		if at.File == "" {
 			continue
 		}

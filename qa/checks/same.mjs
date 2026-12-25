@@ -2,13 +2,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
+import { library } from "../library.mjs";
 
 const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed files echo both late again both started".split(" ");
 const stops = 44;
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
-		while (times--) dispatchEvent(new Event(name));
+		while (times--) dispatchEvent(new CustomEvent(name));
 	}, [name, times]);
 const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
 const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
@@ -35,12 +36,17 @@ const conform = async (t, build, ...scripts) => {
 };
 
 export default [
-	...["auto", "bundle", "readable"].map((build) => ({
-		id: "same-" + build,
+	...[
+		["auto", "auto", "divided into modules"],
+		["bundle", "bundle", "in one module"],
+		["readable", "readable", "with readable names"],
+		["library", "auto", "beside an old library that changes the browser's own functions", library],
+	].map(([id, build, how, ...scripts]) => ({
+		id: "same-" + id,
 		area: "Correctness",
-		name: `Translated code gives the same results as native Go, ${{ auto: "divided into modules", bundle: "in one module", readable: "with readable names" }[build]}`,
+		name: "Translated code gives the same results as native Go, " + how,
 		run: async (t) => {
-			const page = await conform(t, build);
+			const page = await conform(t, build, ...scripts);
 			for (const name of checks) {
 				const before = await count(page);
 				await fire(page, name);
@@ -51,7 +57,7 @@ export default [
 			is(page.problems, [], "problems in the console");
 			t.notes.steps = await count(page);
 			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.slice(-1)[0][3]).split(",").length);
-			await t.replay(await t.record(page, "conform-" + build, "conform"));
+			await t.replay(await t.record(page, "conform-" + id, "conform"));
 		},
 	})),
 	{

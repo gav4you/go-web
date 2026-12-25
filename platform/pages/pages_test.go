@@ -75,7 +75,7 @@ func TestBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := `{"a":["/x/second.js","` + asset.Integrity(second.Code) + `"],"b":["/x/third.js","` + asset.Integrity(third.Code) + `"]}`
-	if want := `<script type="application/json" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
+	if want := `<script type="application/json" data-code="/x/first.js" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
 		t.Errorf("body: %s", body)
 	}
 	if n := strings.Count(string(body), "</script>"); n != 2 {

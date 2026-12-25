@@ -1108,7 +1108,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 	if x.Tag != nil {
 		t = types.Default(f.typeOf(x.Tag))
 		switch classOf(t) {
-		case boolean, integer, floating, text:
+		case boolean, integer, floating, text, pointer, failure:
 		default:
 			f.unsupported(x.Tag, "a switch on %s", typeName(t))
 			return
@@ -1121,6 +1121,10 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 		f.at = c.Pos()
 		var head strings.Builder
 		for _, e := range c.List {
+			if f.p.info.Types[e].IsNil() {
+				head.WriteString("case " + f.b.zero(f.d, t) + ":")
+				continue
+			}
 			head.WriteString("case " + f.operand(e, t).s + ":")
 		}
 		if c.List == nil {

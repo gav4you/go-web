@@ -890,6 +890,10 @@ func TestLoading(t *testing.T) {
 	check(t, "status of the model", x.text["scene-status"], "Getting the lesson ready. This takes longer than usual.")
 	step(web.Load{Feature: "scene", Failed: true, Reason: "offline"})
 	check(t, "status of the model", x.text["scene-status"], "The lesson did not load: offline")
+	step(web.Load{Feature: "sync", Failed: true, Reason: "offline"}) // nothing to send yet
+	check(t, "server", x.text["server"], "")
+	check(t, "send again is hidden", x.hidden["send"], true)
+	x.press("play").answer(t, "lesson").press("playing").at("time", 2000)
 	step(web.Load{Feature: "sync"})
 	check(t, "server", x.text["server"], "")
 	step(web.Load{Feature: "sync", Slow: true})

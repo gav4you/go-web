@@ -44,7 +44,7 @@ const byHand = () => {
 	let field; // that someone writes into
 	let before; // what was in it
 	const changed = () => {
-		if (field && field.value != before) field.dispatchEvent(new Event("change", { bubbles: true }));
+		if (field && field.value != before) field.dispatchEvent(new CustomEvent("change", { bubbles: true }));
 	};
 	// Only some browsers know that someone wrote into a field, and tell so themselves.
 	addEventListener("change", (e) => e.isTrusted && e.target == field && e.stopImmediatePropagation(), true);
@@ -186,8 +186,11 @@ const serveDesks = () =>
 		server.unref();
 	}));
 
+// Otherwise an old Firefox turns into the newest one within minutes.
 const firefoxSettings = {
-	"app.update.enabled": false,
+	"app.update.auto": false,
+	"app.update.lastUpdateTime.background-update-timer": Math.floor(Date.now() / 1000),
+	"app.update.staging.enabled": false,
 	"browser.shell.checkDefaultBrowser": false,
 	"datareporting.policy.dataSubmissionEnabled": false,
 	"dom.disable_open_during_load": false, // lets the desk open windows
@@ -255,6 +258,10 @@ export async function launchAlone(program, name, options) {
 			if (!javaScriptEnabled) throw new NotHere("without JavaScript, nobody can tell this browser what to do");
 			const context = new Context(viewport);
 			await context.start(program, options);
+			if (browser.agent && context.agent != browser.agent) {
+				await context.close();
+				throw Error(`the browser is another one now: ${context.agent} instead of ${browser.agent}`);
+			}
 			return context;
 		},
 		async close() {},

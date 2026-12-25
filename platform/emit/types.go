@@ -343,7 +343,7 @@ func (b *builder) zero(d *decl, t types.Type) string {
 	case array:
 		a := types.Unalias(t).Underlying().(*types.Array)
 		if owned(a.Elem()) {
-			return fmt.Sprintf("Array.from({length:%d},()=>%s)", a.Len(), b.zero(d, a.Elem()))
+			return fmt.Sprintf("%s(%d,()=>%s)", b.use(d, "$fill"), a.Len(), b.zero(d, a.Elem()))
 		}
 		return fmt.Sprintf("Array(%d).fill(%s)", a.Len(), b.zero(d, a.Elem()))
 	}

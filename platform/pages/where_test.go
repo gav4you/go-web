@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -20,11 +21,23 @@ func TestWhere(t *testing.T) {
 	}))
 	files[name("shop", "old")+".map"] = file(sourcemap.Encode([]sourcemap.Piece{{File: cart, Line: 3, Name: "cart.Add"}}))
 	files[name("news", "open")+".map"] = file([]byte("damaged"))
+	const code = "x;\nf(\"é😀\");function $a(){}"
+	var list asset.List
+	if err := json.Unmarshal(files[asset.ListName].Data, &list); err != nil {
+		t.Fatal(err)
+	}
+	list.Earlier[name("shop-cart", code)] = "2026-12-01"
+	files[asset.ListName].Data, _ = json.Marshal(list)
+	files[name("shop-cart", code)] = file([]byte(code))
+	files[name("shop-cart", code)+".map"] = file(sourcemap.Encode([]sourcemap.Piece{
+		{Row: 1, Column: 0, File: cart, Line: 5, Name: "cart.Open"},
+		{Row: 1, Column: 9, File: cart, Line: 7, Name: "cart.Count"},
+	}))
 	s, err := Read(files, "/static/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	shopJS, oldJS, newsJS := name("shop", "open"), name("shop", "old"), name("news", "open")
+	shopJS, oldJS, newsJS, cartJS := name("shop", "open"), name("shop", "old"), name("news", "open"), name("shop-cart", code)
 	for _, c := range []struct{ stack, want string }{
 		{ // Chrome and Edge
 			"Error: index out of range [5] with length 3\n" +
@@ -50,6 +63,15 @@ func TestWhere(t *testing.T) {
 				"    at cart.Add (" + cart + ":3)\n" +
 				"    at shop.Open (" + shop + ":12)\n" +
 				"dispatchEvent@[native code]\n",
+		},
+		{ // Chrome after calls without an end
+			"RangeError: Maximum call stack size exceeded\n" +
+				"    at $a (https://example.org/static/" + cartJS + ":1:1)\n" +
+				"    at $b (https://example.org/static/" + cartJS + ":1:1)\n" +
+				"    at $a (https://example.org/static/" + cartJS + ":2:3)\n",
+			"RangeError: Maximum call stack size exceeded\n" +
+				"    at cart.Count (" + cart + ":7)\n" +
+				"    at cart.Open (" + cart + ":5)\n",
 		},
 		{"", ""},
 		{"nothing went wrong", "nothing went wrong"},

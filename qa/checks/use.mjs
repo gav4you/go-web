@@ -1,7 +1,7 @@
 // How the site works for the person who uses it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beganAt, healthy, is, launch, match, ok, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, healthy, is, launch, lesson, match, ok, opening, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
 const journey = async (t, context, site) => {
@@ -362,8 +362,7 @@ export default [
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({ viewport: { width: 640, height: 800 } }, site.url + "course/1/");
-			await sleep(300);
-			requests(site);
+			await opening(site, lesson);
 			const { renderer, why } = await page.evaluate(() => {
 				let why = "";
 				const canvas = document.createElement("canvas");
@@ -442,8 +441,7 @@ export default [
 				}] });
 			}
 			const page = await t.page(context, site.url + "course/1/");
-			await sleep(300);
-			requests(site);
+			await opening(site, lesson);
 			await model(page);
 			match(await text(page, "scene-status"), /^Your browser can't draw the 3D model/, "the message");
 			await until(page, "the picture", () => document.getElementById("picture").naturalWidth > 0);

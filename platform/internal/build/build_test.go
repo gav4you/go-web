@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -160,7 +161,7 @@ func TestWrite(t *testing.T) {
 	} else {
 		for name, data := range files {
 			w := httptest.NewRecorder()
-			if set.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+name, nil)); asset.IsCode(name) && !bytes.Equal(w.Body.Bytes(), data) {
+			if set.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+name, nil)); !bytes.Equal(w.Body.Bytes(), data) {
 				t.Errorf("%s has other bytes", name)
 			}
 		}
@@ -327,7 +328,7 @@ func TestFilesSameName(t *testing.T) {
 // Whatever the smallest page downloads, all pages do. This grows a little with
 // many repairs, so somebody has to look at it and raise the limit.
 func TestSmallestPage(t *testing.T) {
-	const most = 4200
+	const most = 4300
 	const parts = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	prog, err := emit.Load(".", parts)
 	if err != nil {
@@ -344,6 +345,21 @@ func TestSmallestPage(t *testing.T) {
 		t.Errorf("a page with a single action needs %d bytes after compression, and %d were enough", size, most)
 	}
 	t.Logf("%d bytes after compression", size)
+}
+
+// The translator only takes out comments that have a line of their own. Others
+// would go to every visitor.
+func TestComments(t *testing.T) {
+	behind := regexp.MustCompile(`(?m)^\s*[^\s/].*[;,(){}] // .*$`)
+	for _, file := range []string{"emit/start.js", "pages/first.js", "web/web.js", "web/gl/gl.js", "web/media/media.js"} {
+		js, err := os.ReadFile(filepath.Join("../..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range behind.FindAllString(string(js), -1) {
+			t.Errorf("%s has a comment behind code: %s", file, strings.TrimSpace(line))
+		}
+	}
 }
 
 func TestPagesRefuses(t *testing.T) {

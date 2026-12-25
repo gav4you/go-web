@@ -48,8 +48,9 @@ export async function launchAndroid(android, args = []) {
 					// There is no mouse. Chrome ignores taps for a moment after it has drawn the
 					// page. And while the keyboard is open, only a part of the page can be seen,
 					// and Playwright would tap beside the element. That also happens on a page that
-					// is wider than the screen, where Chrome forgets a tap when the next one comes
-					// soon, because two of them could mean zooming.
+					// is wider than the screen. For quick taps, a page needs touch-action:
+					// manipulation. Without it, Chrome waits for a second tap that could mean
+					// zooming, and forgets the first one if the second lands elsewhere.
 					page.click = async (selector) => {
 						await page.evaluate((selector) => document.querySelector(selector)?.contains(document.activeElement) || document.activeElement?.blur(), selector);
 						const shown = () => {

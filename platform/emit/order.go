@@ -85,6 +85,18 @@ func (b *builder) checkOrder(parts []*decl) {
 	for _, x := range all {
 		o.functions(x)
 	}
+	// A function that calls one it was given changes what any of those can change.
+	clear(o.all)
+	for _, d := range b.decls {
+		for _, x := range d.bodies() {
+			ast.Inspect(x.node, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && o.value(x.p, call) {
+					o.direct[d].add(o.values)
+				}
+				return true
+			})
+		}
+	}
 	for _, x := range all {
 		o.check(x.p, x.node)
 	}
@@ -555,6 +567,8 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 			if !o.pointed(v) {
 				return
 			}
+		} else if given(p, e) {
+			return
 		}
 		if s, ok := e.(*ast.SelectorExpr); ok && p.info.Selections[s] != nil {
 			if p.info.Selections[s].Kind() != types.FieldVal {
@@ -611,6 +625,22 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 			}
 		}
 	}
+}
+
+// given reports whether e belongs to a struct or array that a call has just
+// given back. Nobody else can change it then.
+func given(p *pkg, e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CallExpr:
+		return !p.info.Types[x.Fun].IsType()
+	case *ast.SelectorExpr:
+		s := p.info.Selections[x]
+		return s != nil && s.Kind() == types.FieldVal && !s.Indirect() && given(p, x.X)
+	case *ast.IndexExpr:
+		_, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Array)
+		return ok && given(p, x.X)
+	}
+	return false
 }
 
 // way adds what is read to find the place of e: pointers, slices, maps and
@@ -797,6 +827,7 @@ func (o *order) functionsUse(set places) {
 	for d := range reach(o.named) {
 		list = append(list, d.bodies()...)
 	}
+	seen := map[types.Type]bool{}
 	for _, x := range list {
 		ast.Inspect(x.node, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok {
@@ -806,7 +837,7 @@ func (o *order) functionsUse(set places) {
 			}
 			if e, ok := n.(ast.Expr); ok {
 				if t := x.p.info.TypeOf(e); t != nil {
-					inside(set, t, map[types.Type]bool{})
+					inside(set, t, seen)
 				}
 			}
 			return true

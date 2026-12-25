@@ -216,7 +216,10 @@ export class Test {
 	 * seconds to take many of them apart, and the servers of all other checks would
 	 * stand still for that time. */
 	async record(page, name, what) {
-		return this.save(name, await page.evaluate((page) => JSON.stringify({ page, steps: globalThis.gowebSteps }), what));
+		return this.save(name, await page.evaluate((page) => {
+			delete Array.prototype.toJSON; // see library.mjs
+			return JSON.stringify({ page, steps: globalThis.gowebSteps });
+		}, what));
 	}
 
 	/** Runs recorded steps again in Go. */
@@ -257,6 +260,27 @@ export async function eventually(what, f, timeout = 60000) {
 	for (const end = performance.now() + timeout; !(await f()); await sleep(50)) {
 		if (performance.now() > end) throw Error(`${typeof what == "function" ? what() : what} did not happen in ${timeout / 1000} s`);
 	}
+}
+
+/** The requests that open a lesson. */
+export const lesson = ["assets/lesson.js", "assets/style.css", "course/1/", "media/moon.webp"];
+
+/** Waits for the requests that open a page, and then for a moment longer, for others
+ * that shouldn't be there. Returns all of them. */
+export async function opening(site, names) {
+	const { read } = site;
+	let came;
+	await eventually(
+		() => `the requests ${names} on opening, after ${came}`,
+		() => {
+			site.read = read;
+			came = requests(site).names;
+			return names.every((name) => came.includes(name));
+		},
+	);
+	await sleep(500);
+	site.read = read;
+	return requests(site);
 }
 
 /** Waits until the opening code of a page has run. */
