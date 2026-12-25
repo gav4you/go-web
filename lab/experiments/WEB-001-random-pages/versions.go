@@ -13,7 +13,12 @@ import (
 // oldVersion has some of the mistakes in testdata, and none of the others.
 const oldVersion = "3d8921d33a9092921db25d825173ee9cae125cb5"
 
-var oldMistakes = []string{"json-cycle-grows.go", "left-replaced.go", "method-value.go", "package-counter.go", "value-next-to-call.go"}
+var oldMistakes = []string{
+	"compare-after-call.go", "converted-next-to-call.go", "copy-behind-pointer.go", "deleted-next-to-call.go",
+	"embedded-next-to-call.go", "embedded-replaced.go", "json-cycle-grows.go", "json-into-own-element.go",
+	"left-replaced.go", "list-with-keys.go", "method-behind-pointer.go", "method-value.go", "package-counter.go",
+	"text-next-to-call.go", "value-next-to-call.go",
+}
 
 // getOld writes the platform of the old version into dir, without touching the files here.
 func getOld(dir string) error {
