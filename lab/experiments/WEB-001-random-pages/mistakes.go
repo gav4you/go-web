@@ -397,7 +397,8 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	type finding struct {
 		mistake
 		outcome
-		after int // so many pages
+		pages int // that came to its place
+		after int // so many random pages it was noticed
 	}
 	findings := make([]finding, (len(list)+nth-1)/nth)
 	jobs, errs := make(chan int), make([]error, 4)
@@ -419,7 +420,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 				if err != nil {
 					err = fmt.Errorf("%s: %w", list[n], err)
 				}
-				findings[i], errs[w] = finding{list[n], o, after}, err
+				findings[i], errs[w] = finding{list[n], o, len(on), after}, err
 			}
 		})
 	}
@@ -468,7 +469,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 		fmt.Printf("\n%s\n", o)
 		for _, f := range findings {
 			if f.outcome == o {
-				fmt.Printf("  %s (%s)\n", f.mistake, f.Kind)
+				fmt.Printf("  %s (%s, %d pages)\n", f.mistake, f.Kind, f.pages)
 			}
 		}
 	}
@@ -599,7 +600,7 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 		if err := os.RemoveAll(out); err != nil {
 			return best, 0, err
 		}
-		r, err := t.ask(q, 20*time.Second+time.Duration(len(q.Names))*50*time.Millisecond)
+		r, err := t.ask(q, patience(len(q.Names)))
 		if err != nil {
 			return best, 0, err
 		}
@@ -676,12 +677,15 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 	return best, 0, nil
 }
 
+// patience is how long a mistake may take with n pages. Without one it's at least ten times faster.
+func patience(n int) time.Duration { return 10*time.Second + time.Duration(n)*100*time.Millisecond }
+
 // runChanged runs the JavaScript of some pages in dir.
 func runChanged(dir string, names []string) ([]result, error) {
 	if err := writeFile(filepath.Join(dir, "run.mjs"), script); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), patience(len(names)))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
 	cmd.Dir = dir
