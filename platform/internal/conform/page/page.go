@@ -53,6 +53,8 @@ var Page = web.Page[conform.State]{
 		{Name: "older", On: "older", Do: older},
 		{Name: "counters", On: "counters", Do: counters},
 		{Name: "places", On: "places", Do: places},
+		{Name: "renewed", On: "renewed", Do: renewed},
+		{Name: "files", On: "files", Do: files},
 
 		{Name: "late", On: "late", Do: late.Late},
 		{Name: "again", On: "again", Do: late.Again},
@@ -64,6 +66,7 @@ var Page = web.Page[conform.State]{
 		{Name: "month", On: "month", Do: month},
 		{Name: "count", On: "count", Do: count},
 		{Name: "stop", On: "stop", Do: stops.Stop},
+		{Name: "fail", On: "fail", Do: late.Fail},
 	},
 }
 

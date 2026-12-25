@@ -48,13 +48,13 @@ func init() {
 		"$rkey":  `const $rkey=(a,b)=>(n,f)=>{const x=(a?/^[-+]?[0-9]+$/:/^[0-9]+$/).test(n)&&BigInt(n);return x!==false&&x>=a&&x<=b?$wrap(x,!a):f("an integer key",n)}`,
 		"$name":  `const $name=(n,f)=>f.k?n.slice(n.indexOf(":")+1):n`,
 		"$rptr":  `const $rptr=(r,z)=>(v,o,f)=>v===null?null:r(v,o||z(),f)`,
-		// Names of fields may differ in case. Later ones win.
-		"$robj": `const $robj=g=>{let t;return(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);t||=g();const l=Object.keys(v);f.each(l.length,i=>{const k=$name(l[i],f),e=t[Object.hasOwn(t,k)?k:Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))];if(e)o[e[0]]=e[1](v[l[i]],o[e[0]],f)});return o}}`,
+		// Names of fields may differ in case. Later ones win. No field is called "".
+		"$robj": `const $robj=g=>{let t;return(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);t||=g();const l=Object.keys(v);f.each(l.length,i=>{const k=$name(l[i],f),e=t[k]||t[Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))??""];if(e)o[e[0]]=e[1](v[l[i]],o[e[0]],f)});return o}}`,
 		"$fold": `const $fold=s=>s.replace(/\u0131/g,"?").toUpperCase().toLowerCase()`,
 		// $read puts what the text says into the struct o and returns an error or
 		// null. Go doesn't read more than 10,000 levels.
-		"$read": `const $read=(s,o,r)=>{if(!o)return $error("json: Unmarshal(nil)");try{JSON.parse(s)}catch{return $error("invalid JSON")}let e=null,most=0,x;const open=[],f=(t,x,k)=>(e||=$error("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);f.each=(n,g)=>{open.push([0,n,g])};let v=$scan(s,f,x=>most=Math.max(most,x));if(most>1e4)return $error("exceeded max depth");if(f.k)v=$scan(s,f);r(v,o,f);while(x=open.at(-1))x[0]<x[1]?x[2](x[0]++):open.pop();return e}`,
-		"$scan": `const $scan=(s,f,deep)=>{const token=/["{}[\]]|-?\d[-+.\w]*/g,colon=/\s*:/y,open=[];let out="",at=0,n=0,m,k=false;const put=(i,j,x)=>{out+=s.slice(at,i)+x;at=j};f.n=[];while(m=token.exec(s)){const c=m[0],i=m.index;let j=token.lastIndex;if(c=='"'){for(let odd=1;odd;){j=s.indexOf('"',j)+1;let b=j-2;while(s[b]=="\\")b--;odd=(j-b)%2}token.lastIndex=colon.lastIndex=j;if(colon.test(s))if(f.k)put(i,i+1,'"'+n+++":");else{const x=JSON.parse(s.slice(i,j)),l=open.at(-1);k||=l.has(x)||/^([-+]|0\d)/.test(x);l.add(x)}}else if(c=="{"||c=="[")deep?.(open.push(new Set));else if(c=="}"||c=="]")open.pop();else if(/[.eE]/.test(c))put(i,j,f.n.push(c)-.5);else if(c.length>15)put(i,j,f.n.push(BigInt(c))-.5)}f.k||=k;return JSON.parse(out+s.slice(at))}`,
+		"$read": `const $read=(s,o,r)=>{if(!o)return $error("json: Unmarshal(nil)");try{JSON.parse(s)}catch{return $error("invalid JSON")}let e=null,most=0,x;const open=[],f=(t,x,k)=>(e||=$error("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);f.each=(n,g)=>{open.push([0,n,g])};let v=$scan(s,f,x=>most=Math.max(most,x));if(most>1e4)return $error("exceeded max depth");if(f.k)v=$scan(s,f);r(v,o,f);while(x=open[open.length-1])x[0]<x[1]?x[2](x[0]++):open.pop();return e}`,
+		"$scan": `const $scan=(s,f,deep)=>{const token=/["{}[\]]|-?\d[-+.\w]*/g,colon=/\s*:/y,open=[];let out="",at=0,n=0,m,k=false;const put=(i,j,x)=>{out+=s.slice(at,i)+x;at=j};f.n=[];while(m=token.exec(s)){const c=m[0],i=m.index;let j=token.lastIndex;if(c=='"'){for(let odd=1;odd;){j=s.indexOf('"',j)+1;let b=j-2;while(s[b]=="\\")b--;odd=(j-b)%2}token.lastIndex=colon.lastIndex=j;if(colon.test(s))if(f.k)put(i,i+1,'"'+n+++":");else{const x=JSON.parse(s.slice(i,j)),l=open[open.length-1];k||=l.has(x)||/^([-+]|0\d)/.test(x);l.add(x)}}else if(c=="{"||c=="[")deep?.(open.push(new Set));else if(c=="}"||c=="]")open.pop();else if(/[.eE]/.test(c))put(i,j,f.n.push(c)-.5);else if(c.length>15)put(i,j,f.n.push(BigInt(c))-.5)}f.k||=k;return JSON.parse(out+s.slice(at))}`,
 
 		"$wbool":  `const $wbool=(v,f)=>{f.s+=v}`,
 		"$wtext":  `const $wtext=(v,f)=>{f.s+=$print(v)}`,
@@ -66,7 +66,7 @@ func init() {
 		"$wobj":   `const $wobj=g=>{let t;return(v,f)=>{const l=(t||=g()).filter(([,n,,z])=>!z||!z(v[n]));f.each("{}",v,l.length,i=>{const[k,n,w]=l[i];f.s+=k;w(v[n],f)})}}`,
 		// $write returns the bytes and an error or null. A value that contains
 		// itself has more levels than Go allows, too.
-		"$write": `const $write=(w,v)=>{const open=[],f={s:"",e:null,each(b,v,n,g){if(open.length>9999)f.e=$error(new Set(open.map(x=>x[4])).size<1e4?"json: unsupported value: encountered a cycle":"exceeded max depth");f.s+=b[0];open.push([0,n,g,b[1],v])}};w(v,f);let x;while(!f.e&&(x=open.at(-1)))if(x[0]<x[1]){if(x[0])f.s+=",";x[2](x[0]++)}else{f.s+=x[3];open.pop()}return f.e?[$nil,f.e]:[$wide($bytes(f.s),1),null]}`,
+		"$write": `const $write=(w,v)=>{const open=[],f={s:"",e:null,each(b,v,n,g){if(open.length>9999)f.e=$error(new Set(open.map(x=>x[4])).size<1e4?"json: unsupported value: encountered a cycle":"exceeded max depth");f.s+=b[0];open.push([0,n,g,b[1],v])}};w(v,f);let x;while(!f.e&&(x=open[open.length-1]))if(x[0]<x[1]){if(x[0])f.s+=",";x[2](x[0]++)}else{f.s+=x[3];open.pop()}return f.e?[$nil,f.e]:[$wide($bytes(f.s),1),null]}`,
 	} {
 		runtime[name] = code
 	}
@@ -289,7 +289,7 @@ func (f *fn) jsonHelper(n ast.Node, user *decl, t types.Type, what string) strin
 		for _, field := range f.jsonFields(n, t) {
 			parts = append(parts, quoteKey(field.name)+":["+quote(field.v.Name())+","+f.reader(n, d, field.v.Type(), true)+"]")
 		}
-		code = f.b.use(d, "$robj") + "(()=>({" + strings.Join(parts, ",") + "}))"
+		code = f.b.use(d, "$robj") + "(()=>({" + strings.Join(append([]string{"__proto__:null"}, parts...), ",") + "}))"
 	case what == "read":
 		code = f.reader(n, d, t, false)
 	case object:

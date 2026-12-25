@@ -42,8 +42,23 @@ func nested(s *State, b *web.Browser, start web.Start) {
 // Inner listens for keys around elements that use keys themselves.
 var Inner = page{Open: quiet, Actions: []action{{Name: "key", On: "keydown", ID: "region", Keys: "Space Enter ArrowLeft Home a ?", Do: event}}}
 
+// Swapped listens on elements that another script replaces, or adds later, and in
+// a form with fields that stand elsewhere.
+var Swapped = page{Open: quiet, Actions: []action{
+	{Name: "press", On: "click", ID: "button", Do: event},
+	{Name: "late", On: "click", ID: "later", Do: event, Optional: true},
+	{Name: "typed", On: "input", Form: "form", Do: where},
+	{Name: "other", On: "change", Form: "extra", Do: where, Optional: true},
+}}
+
+// where says which field of a form it was, without the others.
+func where(s *State, b *web.Browser, e web.Event) { say(s, b, e.Name+" "+e.ID) }
+
 // Upper writes what people type back in capital letters.
-var Upper = page{Open: quiet, Actions: []action{{Name: "typed", On: "input", ID: "field", Do: upper}}}
+var Upper = page{Open: quiet, Actions: []action{
+	{Name: "typed", On: "input", ID: "field", Do: upper},
+	{Name: "left", On: "change", ID: "field", Do: event},
+}}
 
 func upper(s *State, b *web.Browser, e web.Event) { b.SetValue("field", strings.ToUpper(e.Value)) }
 
@@ -94,6 +109,14 @@ var Early = page{Open: quiet, Actions: []action{
 	{Name: "inner", On: "click", ID: "button", Do: event},
 }}
 
+// Once switches its button off, so that it can only be pressed once.
+var Once = page{Open: quiet, Actions: []action{{Name: "press", On: "click", ID: "button", Do: once}}}
+
+func once(s *State, b *web.Browser, e web.Event) {
+	event(s, b, e)
+	b.Enable("button", false)
+}
+
 // Written writes into a field when it opens. That is no news for it, whatever
 // was there before.
 var Written = page{Open: written, Actions: []action{{Name: "typed", On: "input", ID: "field", Do: event}, {Name: "ticked", On: "input", ID: "box", Do: event}}}
@@ -112,6 +135,22 @@ func typed(s *State, b *web.Browser, e web.Event) {
 }
 
 func changed(s *State, b *web.Browser, e web.Event) { s.Fields = e.Value }
+
+// Odd hears of every field that people change, or that a browser fills in again.
+var Odd = page{Open: quiet, Actions: []action{{Name: "any", On: "input", Do: event}}}
+
+// Vote sends each choice once, although a browser may make the last one again.
+var Vote = page{Open: quiet, Actions: []action{
+	{Name: "vote", On: "change", ID: "single", Do: vote},
+	{Name: "reply", Do: event},
+}}
+
+func vote(s *State, b *web.Browser, e web.Event) {
+	event(s, b, e)
+	if !e.Restored {
+		b.Post("reply", "reply.json", `"`+e.Value+`"`, 5000)
+	}
+}
 
 // Pressed says which button sent a form.
 var Pressed = page{Open: quiet, Actions: []action{{Name: "send", On: "submit", Form: "form", Do: pressed}}}
@@ -236,7 +275,8 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 	b.SetAttr("out", "title", "went on")
 }
 
-// Careful makes a mistake while it saves something.
+// Careful makes a mistake while it saves something. That is more than browsers go
+// on sending by themselves.
 var Careful = page{Open: quiet, Actions: []action{
 	{Name: "save", On: "click", ID: "button", Do: careful},
 	{Name: "slip", Do: slip},
@@ -244,11 +284,24 @@ var Careful = page{Open: quiet, Actions: []action{
 }}
 
 func careful(s *State, b *web.Browser, e web.Event) {
-	b.Put("reply", "reply.json", `"work"`, 5000)
+	b.Put("reply", "reply.json", `"`+strings.Repeat("a", 70000)+`"`, 5000)
 	b.Fire("slip")
 }
 
 func slip(s *State, b *web.Browser, e web.Event) { panic("on purpose") }
+
+// Halted has a form that the browser can send itself, and makes a mistake.
+var Halted = page{Open: quiet, Actions: []action{
+	{Name: "slip", On: "click", ID: "button", Do: slip},
+	{Name: "key", On: "keydown", ID: "field", Keys: "Space", Do: event},
+	{Name: "send", On: "submit", Form: "form", Native: true, Do: pressed},
+}}
+
+// Stuck is the same with a form that only page code can send.
+var Stuck = page{Open: quiet, Actions: []action{
+	{Name: "slip", On: "click", ID: "button", Do: slip},
+	{Name: "send", On: "submit", Form: "form", Do: pressed},
+}}
 
 // Missing waits for clicks on something that isn't in the page.
 var Missing = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID: "nobody", Do: event}}}

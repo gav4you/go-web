@@ -43,7 +43,7 @@ func (s *Site) Report(w io.Writer, parts bool) error {
 			switch {
 			case strings.HasPrefix(name, "assets/style-"), strings.HasPrefix(name, "assets/icon-"):
 				row("opening", f)
-			case strings.HasPrefix(name, "assets/"+p.code+"-"):
+			case strings.HasPrefix(name, "assets/"+p.code+"-") && strings.HasSuffix(name, ".js"):
 				when := "opening"
 				if strings.Contains(f.Trigger, "first") {
 					when = f.Trigger

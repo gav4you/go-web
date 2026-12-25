@@ -87,11 +87,11 @@ const search = async () => {
 		await page.fill("#query", query);
 		await page.selectOption("#lang", lang);
 	}
-	const steps = await page.evaluate(() => globalThis.gowebSteps);
-	await t.replay(t.save("search", { page: "home", steps }));
+	await t.replay(await t.record(page, "search", "home"));
+	const steps = await page.evaluate(() => globalThis.gowebSteps.length);
 	await page.click("#link-0");
 	await until(page, "opening the course", () => document.getElementById("play"));
-	return { steps: steps.length, first: first.map((x) => x.slice(4 + base.length)), asked };
+	return { steps, first: first.map((x) => x.slice(4 + base.length)), asked };
 };
 
 const lesson = async () => {
@@ -100,12 +100,12 @@ const lesson = async () => {
 	await page.click("#play");
 	await plays(page, 2.2);
 	await pause(page);
-	const one = t.save("first-visit", { page: "lesson", steps: await page.evaluate(() => globalThis.gowebSteps) });
+	const one = await t.record(page, "first-visit", "lesson");
 	await page.reload();
 	await says(page, "play", /^Continue from 0:0[2-9]$/);
 	await page.click("#play");
 	await plays(page, 2.5);
-	const two = t.save("second-visit", { page: "lesson", steps: await page.evaluate(() => globalThis.gowebSteps) });
+	const two = await t.record(page, "second-visit", "lesson");
 	await t.replay(one, two);
 	page = await t.page(context, base + "course/2/");
 	return { title: await page.title(), asked };

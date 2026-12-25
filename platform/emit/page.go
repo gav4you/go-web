@@ -8,11 +8,15 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"path"
 	"regexp"
 	"runtime/debug"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
 )
 
 // Mode says how the code of a page is divided.
@@ -24,6 +28,9 @@ const (
 	Auto Mode = iota
 	// Bundle puts everything into the opening module.
 	Bundle
+	// Divided downloads the functions of every other package when they are first
+	// used, also where that makes the page larger. It is for tests.
+	Divided
 )
 
 // Options change how a page is built, never what it does.
@@ -43,17 +50,23 @@ type Output struct {
 	// Adapters lists the hand-written JavaScript that is part of the modules, by
 	// the import path of its Go package.
 	Adapters []string
+	// Forms has the ids of the forms that only page code can send, because their
+	// action isn't Native.
+	Forms []string
 }
 
 // Module is one JavaScript file.
 type Module struct {
-	Name    string   // the name of a Go package, or "" for the opening module
+	Name    string   // that of its feature, or "" for the opening module
 	Path    string   // its import path
 	Code    string   // JavaScript
 	Actions []string // the actions that need it
 	Events  []string // what starts those actions in a browser, such as "click on play"
 	Why     string   // why it is downloaded when it is
 	Parts   []Part   // what it is made of
+	Map     []byte   // a source map, which leads from Code to the lines of Go
+
+	pieces []sourcemap.Piece
 }
 
 // Part is a function, variable or helper in a module.
@@ -79,6 +92,8 @@ func (m *Module) need(a action) {
 type action struct {
 	name, on, id, keys string
 	form               bool // id is that of a form, and its fields come along
+	native             bool // the browser may send the form itself
+	optional           bool // the page may lack the element
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -123,20 +138,36 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 	return l.build(opts.Mode)
 }
 
-// readTable reads a web.Page from the source.
-func (prog *Program) readTable(path, name string) (*pageTable, error) {
+// HasPage reports whether a package has a variable with this name that is a
+// web.Page.
+func (prog *Program) HasPage(path, name string) bool {
+	_, _, err := prog.page(path, name)
+	return err == nil
+}
+
+func (prog *Program) page(path, name string) (*types.Var, *types.Named, error) {
 	p := prog.pkgs[path]
 	if p == nil {
-		return nil, fmt.Errorf("package %s was not loaded", path)
+		return nil, nil, fmt.Errorf("package %s was not loaded", path)
 	}
 	v, _ := p.types.Scope().Lookup(name).(*types.Var)
 	if v == nil {
-		return nil, fmt.Errorf("%s has no variable %s", path, name)
+		return nil, nil, fmt.Errorf("%s has no variable %s", path, name)
 	}
 	n, ok := types.Unalias(v.Type()).(*types.Named)
 	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != WebPath || n.Obj().Name() != "Page" {
-		return nil, prog.errorf(v.Pos(), "%s has to be a web.Page", name)
+		return nil, nil, prog.errorf(v.Pos(), "%s has to be a web.Page", name)
 	}
+	return v, n, nil
+}
+
+// readTable reads a web.Page from the source.
+func (prog *Program) readTable(path, name string) (*pageTable, error) {
+	v, n, err := prog.page(path, name)
+	if err != nil {
+		return nil, err
+	}
+	p := prog.pkgs[path]
 	lit, ok := ast.Unparen(p.initializer(v)).(*ast.CompositeLit)
 	if !ok {
 		return nil, prog.errorf(v.Pos(), "%s has to be written as a web.Page literal", name)
@@ -183,6 +214,15 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 				*to = constant.StringVal(value)
 			}
 		}
+		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional} {
+			if e := fields[field]; e != nil {
+				value := p.info.Types[e].Value
+				if value == nil {
+					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
+				}
+				*to = constant.BoolVal(value)
+			}
+		}
 		if a.fn, err = prog.named(p, entry, fields["Do"]); err != nil {
 			return nil, err
 		}
@@ -201,6 +241,10 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q has both ID and Form", a.name)
 		case a.on == "submit" && form == "":
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
+		case a.on != "submit" && a.native:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
+		case a.id == "" && form == "" && a.optional:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Optional, but no element that could be missing", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
 		}
@@ -261,8 +305,11 @@ type layout struct {
 	web      string    // the adapter that connects the page to the browser
 }
 
-// feature is a Go package whose functions are only needed for some actions.
+// A feature is a Go package whose functions are only needed for some actions. It
+// goes by the package's name, or by its import path if the page has another one
+// with that name.
 type feature struct {
+	name    string
 	pkg     *pkg
 	actions []action
 	roots   []*decl
@@ -322,9 +369,54 @@ func (l *layout) collect() {
 		g.actions = append(g.actions, a)
 		g.roots = append(g.roots, d)
 	}
+	for _, f := range l.features {
+		same := func(g *feature) bool { return g != f && g.pkg.types.Name() == f.pkg.types.Name() }
+		f.name = f.pkg.types.Name()
+		if slices.ContainsFunc(l.features, same) {
+			f.name = f.pkg.path
+		}
+	}
 	l.startup()
 	b.drain()
 	b.checkOrder(l.starts)
+	for _, a := range t.actions {
+		if (a.on == "input" || a.on == "change") && l.repeats(l.fns[a.name]) {
+			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
+		}
+	}
+}
+
+// repeats reports whether a function, or an action that it starts, changes
+// something on the server and nothing on the way looks at Event.Restored.
+func (l *layout) repeats(d *decl) bool {
+	sends := false
+	seen := map[*decl]bool{}
+	for next := []*decl{d}; len(next) > 0; {
+		d, next = next[0], next[1:]
+		if d == nil || seen[d] {
+			continue
+		}
+		seen[d] = true
+		looks := false
+		if d.src != nil {
+			ast.Inspect(d.src, func(n ast.Node) bool {
+				if x, ok := n.(*ast.SelectorExpr); ok && x.Sel.Name == "Restored" {
+					o := d.pkg.info.Uses[x.Sel]
+					looks = looks || o != nil && o.Pkg() != nil && o.Pkg().Path() == WebPath
+				}
+				return true
+			})
+		}
+		if looks {
+			return false
+		}
+		sends = sends || d.sends
+		next = append(next, d.refs...)
+		for _, name := range d.fires {
+			next = append(next, l.fns[name])
+		}
+	}
+	return sends
 }
 
 // startup collects the code that Go runs before main: the values of package
@@ -361,7 +453,7 @@ func (l *layout) startup() {
 		}
 		for _, i := range p.computed() {
 			step()
-			b.now = i.Rhs.Pos()
+			b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
 			if len(i.Lhs) == 1 {
 				v := i.Lhs[0]
 				if v.Name() == "_" {
@@ -402,11 +494,12 @@ func (l *layout) startup() {
 				f.block(src.Body.List)
 				continue
 			}
-			f.line("(()=>{")
+			f.at = src.Pos()
+			f.line(f.own("(()=>{"))
 			f.enter(p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
 			f.block(src.Body.List)
 			f.leave()
-			f.line("})();")
+			f.line(f.own("})();"))
 		}
 		if d != nil {
 			d.code = "function " + b.ref(d, d) + "(){" + f.out.String() + "\n}"
@@ -447,7 +540,12 @@ func imports(prog *Program, p, q *pkg) bool {
 func (l *layout) build(mode Mode) (*Output, error) {
 	late := map[*feature]bool{}
 	reasons := map[*feature]string{}
-	if mode == Auto {
+	switch mode {
+	case Divided:
+		for _, f := range l.features {
+			late[f], reasons[f] = true, "first use"
+		}
+	case Auto:
 		for _, f := range l.features {
 			late[f] = true
 		}
@@ -473,6 +571,7 @@ func (l *layout) build(mode Mode) (*Output, error) {
 				m.Why = reasons[f]
 			}
 		}
+		m.Map = sourcemap.Encode(m.pieces)
 		out.Modules = append(out.Modules, m)
 	}
 	out.Modules[0].Why = "the page opens"
@@ -483,6 +582,11 @@ func (l *layout) build(mode Mode) (*Output, error) {
 		}
 	}
 	sort.Strings(out.Adapters)
+	for _, a := range l.t.actions {
+		if a.on == "submit" && !a.native {
+			out.Forms = append(out.Forms, a.id)
+		}
+	}
 	return out, nil
 }
 
@@ -666,7 +770,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 			s.name(d)
 		}
 	}
-	from := routes(roots)
+	why := l.chains(roots)
 	for _, d := range list {
 		if d.kind == adapterDecl || d == l.entry {
 			continue
@@ -679,13 +783,13 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 		if !strings.HasSuffix(code, "}") || !strings.HasPrefix(code, "function") && !strings.HasPrefix(code, "class") {
 			code += ";"
 		}
-		out.WriteString(code)
+		out.WriteString(l.b.mark(l.b.origin(d)) + code)
 		if l.b.readable {
 			out.WriteByte('\n')
 		}
-		m.Parts = append(m.Parts, l.part(d, len(code), from))
+		m.Parts = append(m.Parts, l.part(d, code, why(d)))
 	}
-	return out.String()
+	return out.String() + l.b.mark(srcLine{})
 }
 
 var breaksRE = regexp.MustCompile(`\n\t*`)
@@ -698,9 +802,10 @@ func (l *layout) tidy(code string) string {
 	return breaksRE.ReplaceAllString(code, "")
 }
 
-// part describes d, and why it is needed. from comes from routes.
-func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
-	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size}
+// part describes d with its code, and why it is needed.
+func (l *layout) part(d *decl, code string, why []string) Part {
+	code, _ = l.b.finish(code)
+	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: len(code), Why: why}
 	switch d.kind {
 	case funcDecl:
 		p.Kind = "Go function"
@@ -715,25 +820,34 @@ func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
 	case startDecl:
 		p.Kind = "start-up code"
 	}
-	var chain []*decl
-	for x := d; from[x] != nil; x = from[x] {
-		chain = append(chain, x)
-		if from[x] == x {
-			break
-		}
-	}
-	slices.Reverse(chain)
-	for i, x := range chain {
-		switch {
-		case i == 0 && l.why[x] != "":
-			p.Why = append(p.Why, l.why[x])
-		case i > 0 && chain[i-1] != l.entry:
-			p.Why = append(p.Why, l.b.prog.where(chain[i-1].where[x])+" uses "+strings.TrimPrefix(strings.ReplaceAll(x.name, "$", "."), "."))
-		case i > 0:
-			p.Why = append(p.Why, "the browser adapter")
-		}
-	}
 	return p
+}
+
+// chains returns a function that gives the uses which bring a part in, starting
+// at one of the roots. Many chains begin alike, so it works out each use once.
+func (l *layout) chains(roots []*decl) func(*decl) []string {
+	from, known := routes(roots), map[*decl][]string{}
+	var chain func(d *decl) []string
+	chain = func(d *decl) []string {
+		by := from[d]
+		if known[d] != nil || by == nil {
+			return known[d]
+		}
+		var why []string
+		switch {
+		case by != d:
+			use := "the browser adapter"
+			if by != l.entry {
+				use = l.b.prog.where(by.where[d]) + " uses " + strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
+			}
+			why = append(slices.Clip(chain(by)), use)
+		case l.why[d] != "":
+			why = []string{l.why[d]}
+		}
+		known[d] = why
+		return why
+	}
+	return chain
 }
 
 // key is the name under which the opening module hands out a part. It doesn't
@@ -755,7 +869,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, f := range l.features {
 		if late[f] {
 			for _, a := range f.actions {
-				owner[a.name] = f.pkg.types.Name()
+				owner[a.name] = f.name
 			}
 		}
 	}
@@ -766,8 +880,14 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			m.need(a)
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
-		if a.form {
-			row = append(row, "1")
+		is := 0
+		for bit, set := range []bool{a.form, a.native, a.optional} {
+			if set {
+				is |= 1 << bit
+			}
+		}
+		if is > 0 {
+			row = append(row, strconv.Itoa(is))
 		}
 		for len(row) > 2 && row[len(row)-1] == `""` {
 			row = row[:len(row)-1]
@@ -777,9 +897,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, d := range ordered(set) {
 		switch {
 		case d.kind == adapterDecl:
-			js := l.adapterCode(d.code, len(owner) > 0)
+			js := l.adapterCode(d.pkg, d.code, len(owner) > 0)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), routes(roots)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots)(d)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -796,11 +916,12 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	if l.t.loading != nil {
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
-	adapter := l.adapterCode(l.web, len(owner) > 0)
-	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(adapter), Why: []string{"the page opens"}})
+	adapter := l.adapterCode(l.b.prog.pkgs[WebPath], l.web, len(owner) > 0)
+	size, _ := l.b.finish(adapter)
+	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(size), Why: []string{"the page opens"}})
 	b := s.text(l.zeros[1])
 	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"
-	m.Code = code + "\n"
+	m.Code, m.pieces = l.b.finish(code + "\n")
 	return m
 }
 
@@ -835,7 +956,7 @@ func (l *layout) saved() bool {
 // gets the shared parts, so that a second attempt under another address can't
 // run anything twice.
 func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module {
-	m := &Module{Name: f.pkg.types.Name(), Path: f.pkg.path}
+	m := &Module{Name: f.name, Path: f.pkg.path}
 	s := &scope{b: l.b, names: map[*decl]string{}}
 	var taken []string
 	for _, d := range ordered(imports) {
@@ -865,27 +986,29 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	}
 	for _, d := range ordered(own) {
 		if d.kind == adapterDecl {
-			js := l.adapterCode(d.code, true)
+			js := l.adapterCode(d.pkg, d.code, true)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), routes(f.roots)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots)(d)))
 		}
 	}
-	m.Code = code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n"
+	m.Code, m.pieces = l.b.finish(code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n")
 	return m
 }
 
-// adapterCode takes an adapter out of its file. Adapters are written as
+// adapterCode takes the adapter of a package out of its file. Adapters are
+// written as
 //
 //	export default <expression>;
 //
 // with comments on lines of their own, so that this needs no JavaScript parser.
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
-func (l *layout) adapterCode(js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "saved": l.saved()}
+func (l *layout) adapterCode(p *pkg, js string, late bool) string {
+	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved()}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
 		uses["form"] = uses["form"] || a.form
+		uses["native"] = uses["native"] || a.native
 	}
 	use := func(name string) bool {
 		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") {
@@ -894,8 +1017,10 @@ func (l *layout) adapterCode(js string, late bool) string {
 		return l.b.ops[name] || l.b.ops[""]
 	}
 	needed := []bool{true}
-	var out strings.Builder
+	var out []string
+	at := srcLine{file: path.Join(p.path, p.script)}
 	for line := range strings.Lines(js) {
+		at.line++
 		line = strings.TrimRight(line, " \t\r\n")
 		trimmed := strings.TrimLeft(line, " \t")
 		if names, ok := strings.CutPrefix(trimmed, "//goweb:if "); ok {
@@ -912,9 +1037,13 @@ func (l *layout) adapterCode(js string, late bool) string {
 		if !l.b.readable {
 			line = trimmed
 		}
-		out.WriteString(line + "\n")
+		if len(out) == 0 {
+			line = strings.TrimPrefix(trimmed, "export default ")
+		}
+		if js == p.adapter { // and not one from a test
+			line = l.b.mark(at) + line
+		}
+		out = append(out, line)
 	}
-	code := strings.TrimSpace(out.String())
-	code = strings.TrimPrefix(code, "export default ")
-	return strings.TrimSuffix(code, ";")
+	return strings.TrimSuffix(strings.Join(out, "\n"), ";") + l.b.mark(srcLine{})
 }

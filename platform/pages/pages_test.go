@@ -25,31 +25,39 @@ var (
 
 func TestHead(t *testing.T) {
 	p := New(first, map[string]File{"a": second, "b": third})
-	head := regexp.MustCompile(`^<script type="importmap">(.*)</script>\n<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
+	head := regexp.MustCompile(`^<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
 	if head == nil {
 		t.Fatalf("head: %s", p.Head())
 	}
-	var list struct{ Integrity map[string]string }
-	if err := json.Unmarshal([]byte(head[1]), &list); err != nil {
-		t.Fatal(err)
-	}
-	if len(list.Integrity) != 2 || list.Integrity["/x/second.js"] != asset.Integrity(second.Code) || list.Integrity["/x/third.js"] != asset.Integrity(third.Code) {
-		t.Errorf("import map: %s", head[1])
-	}
-	digest := func(text string) string {
-		sum := sha256.Sum256([]byte(text))
-		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-	}
-	if p.Policy() != digest(head[1])+" "+digest(head[2]) {
-		t.Errorf("the policy %s is not about the import map and the script", p.Policy())
-	}
-	if head[3] != "/x/first.js" || head[4] != asset.Integrity(first.Code) {
+	if head[2] != "/x/first.js" || head[3] != asset.Integrity(first.Code) {
 		t.Errorf("opening module: %s", p.Head())
 	}
 
-	// One file needs no list.
-	if p := New(first, nil); p.Policy() != digest(head[2]) || strings.Contains(string(p.Head()), "importmap") {
-		t.Errorf("one file: %q and %s", p.Policy(), p.Head())
+	// The script is the same with every form.
+	forms := New(first, nil, "order", "search")
+	if want := strings.TrimSuffix(head[0], "></script>") + ` data-forms="order search"></script>`; string(forms.Head()) != want {
+		t.Errorf("forms: %s", forms.Head())
+	}
+
+	// A page that tells the server what goes wrong has another script.
+	forms.Report = `/mistakes?a=1&b="2"`
+	told, _ := strings.CutPrefix(string(forms.Head()), "<script>")
+	reports, element, _ := strings.Cut(told, "</script>\n")
+	if !strings.Contains(reports, "sendBeacon") || strings.Contains(head[1], "sendBeacon") {
+		t.Errorf("only a page with an address reports what goes wrong: %s", told)
+	}
+	if want := ` data-forms="order search" data-report="/mistakes?a=1&amp;b=&#34;2&#34;"></script>`; !strings.HasSuffix(element, want) {
+		t.Errorf("report: %s", element)
+	}
+	for _, script := range []string{head[1], reports} {
+		sum := sha256.Sum256([]byte(script))
+		if digest := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(p.Policy(), digest) || !strings.Contains(forms.Policy(), digest) {
+			t.Errorf("the policy %s doesn't allow the script %s", p.Policy(), script)
+		}
+		// All lines of the script become one.
+		if strings.Contains(script, "//") {
+			t.Errorf("a comment behind code hides everything after it: %s", script)
+		}
 	}
 }
 
@@ -60,7 +68,8 @@ func TestBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `<script type="application/json" id="goweb">{"key":"k","modules":{"a":"/x/second.js","b":"/x/third.js"},"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
+	list := `{"a":["/x/second.js","` + asset.Integrity(second.Code) + `"],"b":["/x/third.js","` + asset.Integrity(third.Code) + `"]}`
+	if want := `<script type="application/json" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
 		t.Errorf("body: %s", body)
 	}
 	if n := strings.Count(string(body), "</script>"); n != 2 {
@@ -86,19 +95,25 @@ func name(stem, code string) string {
 	return stem + "-" + hex.EncodeToString(sum[:])[:16] + ".js"
 }
 
+func file(data []byte) *fstest.MapFile { return &fstest.MapFile{Data: data} }
+
 func built() fstest.MapFS {
-	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
 	long := strings.Repeat("later;", 100)
 	list, _ := json.Marshal(asset.List{
-		"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}},
-		"news": {Opening: name("news", "open")},
+		Version: asset.Version,
+		Pages: map[string]asset.Names{
+			"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}, Forms: []string{"order"}},
+			"news": {Opening: name("news", "open")},
+		},
+		Earlier: map[string]string{name("shop", "old"): "2026-12-01"},
 	})
 	return fstest.MapFS{
-		asset.ListName:          file(string(list)),
-		name("shop", "open"):    file("open"),
-		name("news", "open"):    file("open"),
-		name("shop-cart", long): file(long),
-		"secret.txt":            file("nothing to see here"),
+		asset.ListName:          file(list),
+		name("shop", "open"):    file([]byte("open")),
+		name("news", "open"):    file([]byte("open")),
+		name("shop", "old"):     file([]byte("old")),
+		name("shop-cart", long): file([]byte(long)),
+		"secret.txt":            file([]byte("nothing to see here")),
 	}
 }
 
@@ -112,8 +127,8 @@ func TestSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(p.Head()), `src="/static/`+name("shop", "open")+`"`) {
-		t.Errorf("head: %s", p.Head())
+	if head := string(p.Head()); !strings.Contains(head, `src="/static/`+name("shop", "open")+`"`) || !strings.Contains(head, `data-forms="order"`) {
+		t.Errorf("head: %s", head)
 	}
 	if _, err := s.Page("shp"); err == nil || !strings.Contains(err.Error(), `"news" "shop"`) {
 		t.Errorf("a page that isn't there: %v", err)
@@ -139,6 +154,7 @@ func TestSet(t *testing.T) {
 		status       int
 	}{
 		{"HEAD", "/static/" + cart, 200},
+		{"GET", "/static/" + name("shop", "old"), 200},
 		{"POST", "/static/" + cart, 405},
 		{"GET", "/static/goweb.json", 404},
 		{"GET", "/static/secret.txt", 404},
@@ -163,8 +179,10 @@ func TestReadRefuses(t *testing.T) {
 	}{
 		{"no list", "/s/", func(f fstest.MapFS) { delete(f, asset.ListName) }, "goweb build writes this file"},
 		{"a broken list", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte("{") }, "goweb.json: "},
+		{"another version", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte(`{"pages":{}}`) }, "run goweb build again"},
 		{"a changed file", "/s/", func(f fstest.MapFS) { f[cart].Data = []byte("other") }, "page shop: " + cart + " was changed"},
 		{"a missing file", "/s/", func(f fstest.MapFS) { delete(f, cart) }, "page shop: "},
+		{"a missing file of an earlier version", "/s/", func(f fstest.MapFS) { delete(f, name("shop", "old")) }, "an earlier version: "},
 		{"a prefix without its slash", "/s", func(fstest.MapFS) {}, "start and end with a slash"},
 		{"a relative prefix", "s/", func(fstest.MapFS) {}, "start and end with a slash"},
 	} {

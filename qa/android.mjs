@@ -3,7 +3,8 @@
 // need two at once are left out.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { NotHere } from "./safari.mjs";
+import { NotHere } from "./page.mjs";
+import { sleep } from "./server.mjs";
 
 const chrome = "com.android.chrome";
 const adb = async (...args) => (await promisify(execFile)("adb", args)).stdout.trim();
@@ -37,12 +38,25 @@ export async function launchAndroid(android, args = []) {
 			};
 			try {
 				await adb("shell", "pm", "clear", chrome); // forgets everything
+				// Otherwise, Chrome asks for this in a window that takes all taps.
+				await adb("shell", "pm", "grant", chrome, "android.permission.POST_NOTIFICATIONS").catch(() => {}); // new in Android 13
 				const context = await device.launchBrowser({ ...options, hasTouch: true, args });
 				context.on("close", free);
 				const open = context.newPage.bind(context);
 				context.newPage = async () => {
 					const page = await open();
-					page.click = page.tap; // there is no mouse
+					// There is no mouse. Chrome ignores taps for a moment after it has drawn the
+					// page. And while the keyboard is open, only a part of the page can be seen,
+					// and Playwright would tap beside the element.
+					page.click = async (selector) => {
+						await page.evaluate((selector) => document.querySelector(selector)?.contains(document.activeElement) || document.activeElement?.blur(), selector);
+						const shown = () => {
+							const times = [...performance.getEntriesByType("paint").map((e) => e.startTime), performance.getEntriesByType("navigation")[0].loadEventEnd || Infinity];
+							return times.length > 1 && performance.now() - Math.max(...times) > 1000 && visualViewport.height * visualViewport.scale > innerHeight - 1;
+						};
+						for (const end = performance.now() + 20000; performance.now() < end && !(await page.evaluate(shown)); ) await sleep(50);
+						return page.tap(selector);
+					};
 					return page;
 				};
 				return context;

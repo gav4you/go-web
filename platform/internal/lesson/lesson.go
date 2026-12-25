@@ -41,6 +41,7 @@ type Words struct {
 	Ended     string `json:"ended"`
 	Canceled  string `json:"canceled"`
 	Failed    string `json:"failed"` // followed by a reason
+	Newer     string `json:"newer"`
 	NoVideo   string `json:"novideo"`
 	Cut       string `json:"cut"`
 	Again     string `json:"again"`

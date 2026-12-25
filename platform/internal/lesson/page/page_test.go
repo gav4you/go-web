@@ -897,4 +897,12 @@ func TestLoading(t *testing.T) {
 	step(web.Load{Feature: "sync", Failed: true, Reason: "offline"})
 	check(t, "server", x.text["server"], "Your place is saved in this browser, but not on the server yet. offline")
 	check(t, "send again is hidden", x.hidden["send"], false)
+
+	newer := "There is a newer version of this page. Please load it again."
+	for _, feature := range []string{"player", "scene", "sync"} {
+		step(web.Load{Feature: feature, Failed: true, Gone: true, Reason: "the download failed"})
+	}
+	check(t, "status", x.text["status"], newer)
+	check(t, "status of the model", x.text["scene-status"], newer)
+	check(t, "server", x.text["server"], "Your place is saved in this browser, but not on the server yet. "+newer)
 }

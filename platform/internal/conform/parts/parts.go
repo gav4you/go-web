@@ -34,6 +34,9 @@ func event(s *State, b *web.Browser, e web.Event) {
 	if e.OK {
 		ok = "ok"
 	}
+	if e.Restored {
+		ok += " again"
+	}
 	say(s, b, e.Name, e.ID, e.Value, ok, strconv.Itoa(e.Status), e.Body)
 }
 
@@ -134,7 +137,10 @@ func unknown(s *State, b *web.Browser, start web.Start) {
 	b.Do(web.Effect{Op: op, ID: "reply", Name: "reply.json", Num: 5000})
 }
 
-var Click = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID: "buttons", Do: event}}}
+var Click = page{Open: quiet, Actions: []action{
+	{Name: "click", On: "click", ID: "buttons", Do: event},
+	{Name: "counted", On: "click", ID: "counted", Do: event}, // inside of an element with a value
+}}
 
 var Keys = page{Open: quiet, Actions: []action{{Name: "key", On: "keydown", ID: "field", Keys: "Space Enter", Do: event}}}
 

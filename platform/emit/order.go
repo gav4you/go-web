@@ -96,7 +96,9 @@ func (d *decl) bodies() []body {
 	var list []body
 	switch {
 	case d.src != nil:
-		list = append(list, body{d.pkg, d.src.Body})
+		if d.src.Body != nil { // it was refused otherwise
+			list = append(list, body{d.pkg, d.src.Body})
+		}
 	case d.init != nil:
 		list = append(list, body{d.pkg, d.init})
 	case d.kind == startDecl && d.pkg != nil:
@@ -643,18 +645,60 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 // embedded returns the embedded pointers that a selection goes through.
 func embedded(s *types.Selection) places {
 	set := places{}
+	for _, f := range between(s) {
+		if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
+			set[f] = true
+		}
+	}
+	return set
+}
+
+// between returns the embedded fields that a selection goes through.
+func between(s *types.Selection) []*types.Var {
+	var list []*types.Var
 	t := s.Recv()
 	for _, i := range s.Index()[:len(s.Index())-1] {
 		if ptr, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
 			t = ptr.Elem()
 		}
 		f := types.Unalias(t).Underlying().(*types.Struct).Field(i)
-		if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
-			set[f] = true
-		}
+		list = append(list, f)
 		t = f.Type()
 	}
-	return set
+	return list
+}
+
+// around returns the structs and arrays that the place e is a part of. In Go,
+// nothing is read to find it there. But JavaScript has to read them, and a value
+// that replaces one of them is another object.
+func around(p *pkg, e ast.Expr) places {
+	set := places{}
+	for {
+		var in ast.Expr
+		switch x := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			if s := p.info.Selections[x]; s != nil {
+				for _, f := range between(s) {
+					set[f] = true
+				}
+				in = x.X
+			}
+		case *ast.IndexExpr:
+			in = x.X
+		}
+		if in == nil || !owned(p.info.TypeOf(in)) {
+			return set
+		}
+		switch x := ast.Unparen(in).(type) {
+		case *ast.Ident:
+			set[p.info.ObjectOf(x)] = true
+		case *ast.SelectorExpr:
+			set[p.info.ObjectOf(x.Sel)] = true
+		case *ast.IndexExpr:
+			set[elements(p.info.TypeOf(x.X))] = true
+		}
+		e = in
+	}
 }
 
 // starts looks for two packages of which neither imports the other, and whose

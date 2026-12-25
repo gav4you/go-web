@@ -1,10 +1,12 @@
 // A page only gets the parts of the browser adapter that it uses. Each of these
 // small pages uses one, and it has to work without the others.
-import { eventually, is, ok, sleep, until } from "../lib.mjs";
+import { eventually, is, NotHere, ok, sleep, until } from "../lib.mjs";
 
 const out = (page) => page.evaluate(() => document.getElementById("out").textContent);
 /** The name under which these pages save. */
 export const key = "conform";
+
+const later = "github.com/gav4you/go-web/platform/internal/conform/later";
 
 // What to do in each page before it opens and after, and the text it shows then.
 const pages = {
@@ -25,6 +27,16 @@ const pages = {
 	Put: { shows: "reply reply.json  ok 200 hello", sends: ["PUT", "application/json", '{"a":1}'] },
 	Post: { shows: "reply reply.json  ok 200 hello", sends: ["POST", "application/json", '{"a":1}'] },
 	PostForm: { shows: "reply reply.json  ok 200 hello", sends: ["POST", "application/x-www-form-urlencoded;charset=UTF-8", "many=a&many=%C3%A4%0D%0A%2B&name=Ann+%26+Bob"] },
+	Later: {
+		act: async (page) => {
+			const done = (n) => until(page, `the action of ${n} packages`, (n) => document.getElementById("out").textContent.split(": ").length == n + 1, n);
+			for (const [i, id] of ["button", "press", "none", "press"].entries()) {
+				await page.click("#" + id);
+				await done(i + 1);
+			}
+		},
+		shows: `loading ${later}/one/twin|one: the first twin|loading ${later}/two/twin|two: the second twin|loading constructor|three: constructor|two: the second twin|`,
+	},
 	After: { shows: "later   ok 0 " },
 	Cancel: { shows: "later   ok 0 " },
 	Fire: { shows: "next   ok 0 " },
@@ -34,8 +46,9 @@ const pages = {
 			await page.click("#inner");
 			await page.click("#none");
 			await page.click("#bar"); // its value is a number
+			await page.click("#counted");
 		},
-		shows: "click button seven ok 0 |click buttons  ok 0 |click bar 3 ok 0 ",
+		shows: "click button seven ok 0 |click buttons  ok 0 |click bar 3 ok 0 |counted counted  ok 0 ",
 	},
 	Keys: {
 		act: async (page) => {
@@ -87,15 +100,15 @@ const pages = {
 			await page.click("#second");
 		},
 		shows: [
-			"typed text 10 é & b one\r\ntwo a,c ",
-			"changed text 10 é & b one\r\ntwo a,c ",
-			...["typed one", "changed one", "send form"].map((name, i) => `${name} ${i == 2 ? 12 : 11} é & b one\r\ntwo a,c |one on`),
+			"typed text 12 é & b one\r\ntwo a,c ",
+			"changed text 12 é & b one\r\ntwo a,c ",
+			...["typed one", "changed one", "send form"].map((name) => `${name} 13 é & b one\r\ntwo a,c |one on`),
 		].join("|"),
 		check: async (page, open, site) => {
 			await sleep(300);
 			ok((await page.url()).endsWith("/Form/") && !site.log.some((e) => e.path.endsWith("/never")), "the browser sent the form itself");
-			const [, event] = await page.evaluate(() => gowebSteps.at(-1));
-			const read = Object.entries(JSON.parse(event.Value).Fields).flatMap(([name, list]) => list.map((value) => [name, value]));
+			const [, event] = await page.evaluate(() => gowebSteps.slice(-1)[0]);
+			const read = Object.entries(JSON.parse(event.Value).Fields);
 			// The same form in a page whose code has nothing to do with it.
 			const plain = await open("Elements");
 			await plain.fill("#text", "é & b");
@@ -103,9 +116,9 @@ const pages = {
 			await plain.click("#second");
 			const sent = () => site.log.find((e) => e.path.endsWith("/never"))?.sent;
 			await eventually("the browser sending the form", sent);
-			const native = [...new URLSearchParams(sent())].filter(([name]) => name != "file");
-			const sort = (list) => list.map((x) => x.join("=")).sort();
-			is(sort(read), sort(native), "the fields, and what the browser sends without page code");
+			const native = new URLSearchParams(sent());
+			native.delete("file");
+			is(read.sort(), [...new Set(native.keys())].map((name) => [name, native.getAll(name)]).sort(), "the fields, and what the browser sends without page code");
 		},
 	},
 };
@@ -123,9 +136,14 @@ export const opens = async (context, site, name) => {
  * Go. */
 export const compare = async (t, pages) => {
 	const files = [];
-	for (const [name, { stored, scripts, act, shows = "", sends, check }] of Object.entries(pages)) {
+	const one = async (name, { stored, scripts, act, shows = "", sends, check }) => {
 		const site = await t.site("conform", { base: "/" });
-		const context = await t.profile({ record: true, scripts });
+		// How old the time of each event is when its action runs.
+		const age = () => {
+			globalThis.ages = [];
+			addEventListener("goweb", ({ detail: [name, { Time }] }) => name != "loading" && ages.push(Date.now() - Time));
+		};
+		const context = await t.profile({ record: true, scripts: [age, ...(scripts ?? [])] });
 		const open = async (name) => {
 			const page = await opens(context, site, name);
 			await until(page, "opening the page " + name, () => globalThis.gowebSteps.length > 0);
@@ -142,12 +160,17 @@ export const compare = async (t, pages) => {
 			const { method, sentType, sent } = site.log.find((e) => e.path.endsWith("/reply.json"));
 			is([method, sentType, sent].filter((x) => x), sends, "the request of the page " + name);
 		}
-		const steps = await page.evaluate(() => gowebSteps);
-		const ages = await page.evaluate(() => gowebSteps.map(([, { Time }]) => Date.now() - Time));
-		ok(ages.every((ms) => ms >= 0 && ms < 60000), `the times of the events in ${name}, in milliseconds before now: ${ages}`);
-		files.push(t.save("parts-" + name, { page: name, steps }));
+		const ages = await page.evaluate(() => ages);
+		ok(ages.every((ms) => ms >= 0 && ms < 5000), `the times of the events in ${name}, in milliseconds before their actions ran: ${ages}`);
+		files.push(await t.record(page, "parts-" + name, name));
 		await check?.(page, open, site);
 		await context.close();
+	};
+	for (const [name, how] of Object.entries(pages)) {
+		await one(name, how).catch((e) => {
+			if (!(e instanceof NotHere)) throw e;
+			t.leaves(`the page ${name}: ${e.message}`);
+		});
 	}
 	await t.replay(...files);
 };

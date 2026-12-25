@@ -63,7 +63,9 @@ type pkg struct {
 	info    *types.Info
 	funcs   map[*types.Func]*ast.FuncDecl
 	inits   []*ast.FuncDecl
-	adapter string // JavaScript that goes with the package, or ""
+	adapter string            // JavaScript that goes with the package, or ""
+	script  string            // the name of its file
+	unset   map[string]string // variables that get their value outside of the source, and how
 	// old holds the files for Go 1.21 or older, where all rounds of a loop share
 	// its variables.
 	old map[*token.File]bool
@@ -119,6 +121,46 @@ func (l Errors) Error() string {
 	return b.String()
 }
 
+// Find returns the import paths of the packages that match the patterns and import
+// package web, as each page has to do. Other packages may not even be made for a
+// browser.
+func Find(dir string, patterns ...string) ([]string, error) {
+	list, err := goList(dir, append([]string{"-json=ImportPath,Imports", "--"}, patterns...)...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range list {
+		if slices.Contains(p.Imports, WebPath) {
+			paths = append(paths, p.ImportPath)
+		}
+	}
+	return paths, nil
+}
+
+// goList runs go list for the system for which page code is built, see Load.
+func goList(dir string, args ...string) ([]*listed, error) {
+	cmd := exec.Command("go", append([]string{"list"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	var list []*listed
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		p := new(listed)
+		if err := dec.Decode(p); errors.Is(err, io.EOF) {
+			return list, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("go list: %w", err)
+		}
+		list = append(list, p)
+	}
+}
+
 // Load reads and type-checks the packages that match the patterns, and
 // everything they import. The patterns are those of the go command, relative to
 // dir. Load runs the go command, and nothing else.
@@ -132,25 +174,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)
-	cmd := exec.Command("go", args...)
-	cmd.Dir = root
-	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	list, err := goList(root, append([]string{"-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)...)
 	if err != nil {
-		return nil, fmt.Errorf("go list: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
-	}
-	var list []*listed
-	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
-		p := new(listed)
-		if err := dec.Decode(p); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return nil, fmt.Errorf("go list: %w", err)
-		}
-		list = append(list, p)
+		return nil, err
 	}
 
 	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}
@@ -189,7 +215,7 @@ type importFunc func(path string) (*types.Package, error)
 func (f importFunc) Import(path string) (*types.Package, error) { return f(path) }
 
 func (prog *Program) check(l *listed, std types.Importer) error {
-	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, old: map[*token.File]bool{}}
+	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, unset: map[string]string{}, old: map[*token.File]bool{}}
 	if len(l.SFiles) > 0 {
 		return fmt.Errorf("%s contains assembly, which can't run in a browser", l.ImportPath)
 	}
@@ -208,6 +234,9 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			return err
 		}
 		p.files = append(p.files, f)
+		if err := prog.embed(p, f); err != nil {
+			return err
+		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
 				name, ok := strings.CutPrefix(c.Text, "//goweb:adapter ")
@@ -222,7 +251,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 				if err != nil {
 					return prog.errorf(c.Pos(), "%v", err)
 				}
-				p.adapter = string(js)
+				p.adapter, p.script = string(js), name
 				open := 0
 				for line := range strings.Lines(p.adapter) {
 					if line = strings.TrimSpace(line); strings.HasPrefix(line, "//goweb:if ") {

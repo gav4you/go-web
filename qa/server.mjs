@@ -27,16 +27,17 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /**
  * Starts a server on a free port.
  *
- * fault(entry) may return {wait, status, lose, change, stop, cut, hold} for a
- * request: wait is a promise or a number of milliseconds, status replaces the
+ * fault(entry) may return {wait, status, lose, change, page, stop, cut, hold} for
+ * a request: wait is a promise or a number of milliseconds, status replaces the
  * answer by an error, lose is "request" or "answer" and closes the connection
- * before or after the request is handled, and change is a function that alters
- * the body. Bytes of the file from number stop on are sent when the promise hold
+ * before or after the request is handled, change is a function that alters the
+ * body, and page is the HTML of a page that comes instead. Bytes of the file from number stop on are sent when the promise hold
  * is kept. At byte number cut the connection closes then.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
- * bytes per second that all answers share. extra holds pages by their path.
- * inject lists scripts that go into every page, before anything else in it.
+ * bytes per second that all answers share. extra holds pages and other files by
+ * their path. inject lists scripts that go into every page, before anything else
+ * in it, and evaluates allows them to run text as code there.
  */
 export async function serve({ dir, base = "/", to }) {
 	const site = { dir, base, log: [], fault: undefined, delay: 0, rate: 0, maxAge: 600, extra: {} };
@@ -44,7 +45,10 @@ export async function serve({ dir, base = "/", to }) {
 	let free = 0; // when the connection can carry more
 
 	const file = (path, accepts) => {
-		if (site.extra[path]) return { status: 200, type: types[".html"], body: Buffer.from(add(site.inject, site.extra[path])) };
+		if (site.extra[path]) {
+			const type = types[extname(path) || ".html"];
+			return { status: 200, type, body: Buffer.from(add(type == types[".html"] && site.inject, site.extra[path])) };
+		}
 		if (!path.startsWith(base)) return { status: 404, type: "text/plain", body: Buffer.from("no site here") };
 		let name = join(site.dir, path.slice(base.length));
 		let status = 200;
@@ -71,7 +75,8 @@ export async function serve({ dir, base = "/", to }) {
 		return zipped && accepts ? { status, type, body: zipped, tag: `"${tag}-gzip"`, encoding: "gzip" } : { status, type, body, tag: `"${tag}"` };
 	};
 
-	const add = (scripts, page) => (scripts?.length ? page.toString().replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
+	const allow = (policy) => (site.evaluates ? policy.replace("script-src", "script-src 'unsafe-eval'") : policy);
+	const add = (scripts, page) => (scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
 
 	const forward = (request, body) =>
 		new Promise((done, fail) => {
@@ -88,7 +93,7 @@ export async function serve({ dir, base = "/", to }) {
 						body = Buffer.from(add(site.inject, body));
 						const allowed = site.inject.map((s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`);
 						const policy = "content-security-policy";
-						if (headers[policy]) headers[policy] = headers[policy].replace("script-src", ["script-src", ...allowed].join(" "));
+						if (headers[policy]) headers[policy] = allow(headers[policy]).replace("script-src", ["script-src", ...allowed].join(" "));
 					}
 					done({ status, headers, type: headers["content-type"], body });
 				});
@@ -178,7 +183,11 @@ export async function serve({ dir, base = "/", to }) {
 			let answer = to ? await forward(request, body) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]));
 			if (fault.lose == "answer") return response.destroy();
 			if (fault.status) answer = { status: fault.status, type: "text/plain", body: Buffer.from("made to fail") };
-			if (fault.change) answer = { ...answer, tag: undefined, body: fault.change(answer.body) };
+			if (fault.page) answer = { status: 200, type: types[".html"], body: Buffer.from(fault.page) };
+			if (fault.change) {
+				const { "content-encoding": zipped, ...headers } = answer.headers ?? {};
+				answer = { ...answer, headers: answer.headers && headers, tag: undefined, body: fault.change(zipped ? gunzipSync(answer.body) : answer.body) };
+			}
 			await send(request, response, entry, answer, fault);
 		} catch (e) {
 			entry.error = e.message;

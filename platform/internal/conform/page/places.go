@@ -66,6 +66,16 @@ func places(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(short...)
 	s.Int(space(to.L))
 
+	// Names that every object has in JavaScript, or that stand for nothing there.
+	var odd struct {
+		A int `json:"undefined"`
+		B int `json:"constructor"`
+	}
+	for _, text := range []string{`{"x":1}`, `{"toString":2,"__proto__":3,"hasOwnProperty":4}`, `{"constructor":5}`, `{"UNDEFINED":6}`, `{"undefined":7,"null":8}`} {
+		s.Bool(json.Unmarshal([]byte(text), &odd) == nil)
+		s.Int(odd.A, odd.B)
+	}
+
 	// The bytes of a text are counted in steps of 64.
 	for _, n := range []int{31, 32, 33, 63, 64, 65, 96, 128} {
 		t, u := strings.Repeat("é", n), strings.Repeat("a", n)+"é"

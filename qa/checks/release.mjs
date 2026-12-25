@@ -45,13 +45,13 @@ export default [
 	{
 		id: "release-gone",
 		area: "Release",
-		name: "A page that stayed open longer than its files are kept says that it can't load, and loading it again helps",
+		name: "A page that stayed open longer than its files are kept says that there is a newer version, and loading it again helps",
 		run: async (t) => {
 			const { site, write } = await releases(t, "gone");
 			const page = await t.page({}, site.url + "course/1/");
 			for (const args of [["--readable"], ["--delivery", "bundle"], ["--readable", "--delivery", "bundle"]]) await write(...args);
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: ./);
+			await says(page, "status", /^There is a newer version of this page\./);
 			is(await shown(page, "goweb-stopped"), false, "the page stopped");
 			site.maxAge = 0;
 			await page.goto(site.url + "?again");

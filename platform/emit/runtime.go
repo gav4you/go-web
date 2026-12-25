@@ -139,7 +139,7 @@ var runtime = map[string]string{
 	"$quote": `const $quote=s=>'"'+s.replace(/[^ !#-\[\]-~\p{L}\p{M}\p{N}\p{P}\p{S}]|["\\]/gu,c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return p==34||p==92?"\\"+c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")})+'"'`,
 
 	// Package encoding/json.
-	"$str":   `const $str=s=>s.toWellFormed?s.toWellFormed():s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,"\ufffd")`,
+	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd")`,
 	"$print": `const $print=v=>JSON.stringify(v).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"))`,
 }
 

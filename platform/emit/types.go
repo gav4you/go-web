@@ -478,6 +478,10 @@ func quote(s string) string {
 			fmt.Fprintf(&b, `\x%02x`, r)
 		case r == '\u2028' || r == '\u2029' || r == '\ufeff':
 			fmt.Fprintf(&b, `\u%04x`, r)
+		case r > 0xffff:
+			// Old versions of Firefox count it as one character and other browsers as two.
+			// Then the columns after it would lead to the wrong line of Go.
+			fmt.Fprintf(&b, `\u{%x}`, r)
 		default:
 			b.WriteRune(r)
 		}

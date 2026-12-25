@@ -4,15 +4,20 @@ package build
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gav4you/go-web/platform/emit"
 	"github.com/gav4you/go-web/platform/internal/asset"
@@ -26,136 +31,258 @@ type Page struct {
 
 // Pages translates the pages of the packages that match the patterns. These are
 // the patterns of the go command, relative to dir. Each package holds one page
-// in its variable Page.
+// in its variable Page. A pattern with "..." can also match packages without one,
+// such as a server or the parts of a page.
 func Pages(dir string, opts emit.Options, patterns ...string) ([]Page, error) {
-	prog, err := emit.Load(dir, patterns...)
-	if err != nil {
-		return nil, err
+	asked := strings.Join(patterns, " ")
+	all := !strings.Contains(asked, "...")
+	if !all {
+		var err error
+		if patterns, err = emit.Find(dir, patterns...); err != nil {
+			return nil, err
+		}
 	}
 	var list []Page
-	paths := map[string]string{}
-	for _, p := range prog.Packages() {
-		if other, twice := paths[p.Name]; twice {
-			return nil, fmt.Errorf("the packages %s and %s have the same name, and pages go by that name", other, p.Path)
-		}
-		paths[p.Name] = p.Path
-		out, err := prog.Page(p.Path, "Page", opts)
+	if len(patterns) > 0 {
+		prog, err := emit.Load(dir, patterns...)
 		if err != nil {
 			return nil, err
 		}
-		list = append(list, Page{p.Name, out})
+		paths := map[string]string{}
+		for _, p := range prog.Packages() {
+			if !all && !prog.HasPage(p.Path, "Page") {
+				continue
+			}
+			if other, twice := paths[p.Name]; twice {
+				return nil, fmt.Errorf("the packages %s and %s have the same name, and pages go by that name", other, p.Path)
+			}
+			paths[p.Name] = p.Path
+			out, err := prog.Page(p.Path, "Page", opts)
+			if err != nil {
+				return nil, err
+			}
+			list = append(list, Page{p.Name, out})
+		}
+	}
+	if len(list) == 0 {
+		return nil, fmt.Errorf("no package in %s has a page: a variable Page of the type web.Page", asked)
 	}
 	return list, nil
 }
 
-// Files returns what has to be in the directory, by file name.
-func Files(pages []Page) map[string][]byte {
+// Files returns the files with the code of the pages and their source maps by
+// name, and the list of those with code.
+func Files(pages []Page) (map[string][]byte, *asset.List) {
 	files := map[string][]byte{}
-	list := asset.List{}
+	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}}
 	for _, p := range pages {
-		add := func(name, code string) string {
-			f := asset.New(name+".js", "", []byte(code), "").Fix()
-			files[f.Path] = f.Data
+		add := func(name string, m *emit.Module) string {
+			f, source := asset.Code(name+".js", m.Code, m.Map, "")
+			files[f.Path], files[source.Path] = f.Data, source.Data
 			return f.Path
 		}
-		c := asset.Code{Opening: add(p.Name, p.Code.Modules[0].Code)}
+		c := asset.Names{Opening: add(p.Name, p.Code.Modules[0]), Forms: p.Code.Forms}
 		for _, m := range p.Code.Modules[1:] {
 			if c.Later == nil {
 				c.Later = map[string]string{}
 			}
-			c.Later[m.Name] = add(p.Name+"-"+m.Name, m.Code)
+			c.Later[m.Name] = add(p.Name+"-"+path.Base(m.Name), m)
 		}
-		list[p.Name] = c
+		list.Pages[p.Name] = c
 	}
-	text, _ := json.MarshalIndent(list, "", "\t") // strings can always be written
-	files[asset.ListName] = append(text, '\n')
-	return files
+	return files, list
 }
 
-// Write puts the files into a directory. It removes those of the last build that
-// are not needed any more, and leaves everything else in the directory alone.
-func Write(dir string, files map[string][]byte) error {
+// Write puts the code of the pages into a directory, and returns the list that is
+// there then.
+//
+// The files of the last release stay for some days after new ones took their
+// place, because a page that is open can still ask for them. The last release is
+// what the last commit in git has. Where git doesn't know the directory, it is
+// what was there before. The files of builds in between go away. Everything else
+// in the directory stays as it is.
+func Write(dir string, pages []Page, days int) (*asset.List, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return nil, err
 	}
-	old, err := last(dir)
+	here, err := last(dir)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	files, list := Files(pages)
+	released := committed(dir)
+	if len(released) == 0 {
+		released = []*asset.List{here}
+	}
+	now := time.Now().UTC()
+	today, limit := now.Format(time.DateOnly), now.AddDate(0, 0, -days).Format(time.DateOnly)
+	list.Earlier = map[string]string{}
+	for _, old := range released {
+		if days > 0 && len(released) == 1 && reflect.DeepEqual(old.Pages, list.Pages) {
+			// No code has changed, so nothing does. A build server that looks for changes
+			// after go generate would otherwise find some when the days are over.
+			limit = ""
+		}
+		for name, since := range replaced(old) {
+			since = cmp.Or(since, here.Earlier[name], today)
+			if files[name] == nil && since > limit {
+				list.Earlier[name] = max(since, list.Earlier[name])
+			}
+		}
+	}
+	for name := range list.Earlier {
+		if _, err := asset.Read(os.DirFS(dir), name); err == nil {
+			continue
+		}
+		// Someone emptied the directory before this build.
+		for _, commit := range commits {
+			if data, err := show(dir, commit, name); err == nil && asset.Fits(name, data) {
+				files[name] = data
+				if lines, err := show(dir, commit, name+".map"); err == nil {
+					files[name+".map"] = lines
+				}
+			}
+		}
+		if files[name] == nil {
+			delete(list.Earlier, name)
+		}
+	}
+
+	for name, data := range files {
+		if err := put(dir, name, data); err != nil {
+			return nil, err
+		}
 	}
 	// The list comes last, so that it only ever names files that are there.
-	for name, data := range files {
-		if name != asset.ListName {
-			if err := put(dir, name, data); err != nil {
-				return err
+	text, err := json.MarshalIndent(list, "", "\t")
+	if err != nil {
+		return nil, err
+	}
+	if err := put(dir, asset.ListName, append(text, '\n')); err != nil {
+		return nil, err
+	}
+	for _, old := range append(released, here) {
+		for name := range replaced(old) {
+			if files[name] != nil || list.Earlier[name] != "" {
+				continue
+			}
+			for _, name := range []string{name, name + ".map"} {
+				if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return nil, err
+				}
 			}
 		}
 	}
-	if err := put(dir, asset.ListName, files[asset.ListName]); err != nil {
-		return err
-	}
-	for _, name := range old {
-		if files[name] == nil {
-			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-		}
-	}
-	return nil
+	return list, nil
 }
 
-// Check returns an error if Write would change something in the directory.
-func Check(dir string, files map[string][]byte) error {
-	old, err := last(dir)
+// Check returns an error if the directory doesn't have the code of the pages, or
+// not all the files of earlier versions that it lists.
+func Check(dir string, pages []Page) error {
+	here, err := last(dir)
 	if err != nil {
 		return err
 	}
+	files, list := Files(pages)
 	var wrong []string
+	if here.Version != list.Version || !reflect.DeepEqual(here.Pages, list.Pages) {
+		wrong = append(wrong, asset.ListName)
+	}
 	for name, data := range files {
-		if now, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !bytes.Equal(now, data) {
+		now, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || !bytes.Equal(now, data) && !bytes.Equal(bytes.ReplaceAll(now, []byte("\r\n"), []byte("\n")), data) { // see asset.Read
 			wrong = append(wrong, name)
 		}
 	}
-	for _, name := range old {
-		if _, err := os.Stat(filepath.Join(dir, name)); files[name] == nil && err == nil {
+	for name := range here.Earlier {
+		if _, err := asset.Read(os.DirFS(dir), name); err != nil && files[name] == nil {
 			wrong = append(wrong, name)
 		}
 	}
 	if len(wrong) > 0 {
 		slices.Sort(wrong)
-		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(slices.Compact(wrong), ", "))
+		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(wrong, ", "))
 	}
 	return nil
 }
 
-// ours is what the names of files look like that Files makes.
-var ours = regexp.MustCompile(`^[^/\\]+-[0-9a-f]{16}\.js$`)
+// replaced returns all files of a list, and since when each is an earlier one if
+// it is.
+func replaced(list *asset.List) map[string]string {
+	all := map[string]string{}
+	add := func(name, since string) {
+		if asset.IsCode(name) { // whatever else the list says is not ours
+			all[name] = since
+		}
+	}
+	for name, since := range list.Earlier {
+		add(name, since)
+	}
+	for _, c := range list.Pages {
+		for _, name := range c.Files() {
+			add(name, "")
+		}
+	}
+	return all
+}
 
-// last returns the files with page code that the last build put into a directory.
-func last(dir string) ([]string, error) {
+// conflict is what git writes into a file that two people have changed. entry is
+// a file in such a list, with its day if it is an earlier one.
+var (
+	conflict = regexp.MustCompile(`(?m)^<<<<<<< `)
+	entry    = regexp.MustCompile(`"([^"]+)"(?:: "(\d{4}-\d\d-\d\d)")?`)
+)
+
+// last returns the list in a directory. It is empty if there is none.
+func last(dir string) (*asset.List, error) {
 	path := filepath.Join(dir, asset.ListName)
+	list := new(asset.List)
 	text, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	} else if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
 		return nil, err
-	}
-	var list asset.List
-	if err := json.Unmarshal(text, &list); err != nil {
-		return nil, fmt.Errorf("%s is not from goweb build: %w", path, err)
-	}
-	var names []string
-	add := func(name string) {
-		if ours.MatchString(name) {
-			names = append(names, name)
+	case conflict.Match(text):
+		list.Earlier = map[string]string{}
+		for _, m := range entry.FindAllStringSubmatch(string(text), -1) {
+			if asset.IsCode(m[1]) {
+				list.Earlier[m[1]] = m[2]
+			}
+		}
+	default:
+		if err := json.Unmarshal(text, list); err != nil || list.Pages == nil {
+			return nil, fmt.Errorf("%s is not from goweb build, or from an older one. Remove it to go on", path)
 		}
 	}
-	for _, c := range list {
-		add(c.Opening)
-		for _, name := range c.Later {
-			add(name)
+	return list, nil
+}
+
+// commits names what counts as released: the last commit, and during a merge that
+// of the other side.
+var commits = []string{"HEAD", "MERGE_HEAD"}
+
+// committed returns the lists that git has.
+func committed(dir string) []*asset.List {
+	var all []*asset.List
+	for _, commit := range commits {
+		list := new(asset.List)
+		if text, err := show(dir, commit, asset.ListName); err == nil && json.Unmarshal(text, list) == nil && list.Pages != nil {
+			all = append(all, list)
 		}
 	}
-	return names, nil
+	return all
+}
+
+// show returns a file of the directory as it is in a commit.
+func show(dir, commit, name string) ([]byte, error) {
+	cmd := exec.Command("git", "show", commit+":./"+name)
+	cmd.Dir = dir
+	// Git sets these for its hooks, and then it doesn't look where dir belongs to.
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		return slices.Contains([]string{"GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_INDEX_FILE"}, name)
+	})
+	return cmd.Output()
 }
 
 // put writes a file at once, unless it is there already.

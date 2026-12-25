@@ -17,9 +17,9 @@ var Page = web.Page[form.State]{
 	Open:    Open,
 	Loading: Loading,
 	Actions: []web.Action[form.State]{
-		{Name: "example", On: "submit", Form: "examples", Do: Example},
+		{Name: "example", On: "submit", Form: "examples", Native: true, Do: Example},
 		{Name: "typed", On: "input", Form: "order", Do: form.Typed},
-		{Name: "send", On: "submit", Form: "order", Do: form.Send},
+		{Name: "send", On: "submit", Form: "order", Native: true, Do: form.Send},
 		{Name: "answer", Do: form.Answer},
 		{Name: "slow", Do: form.Slow},
 	},
@@ -45,11 +45,16 @@ func Example(s *form.State, b *web.Browser, e web.Event) {
 	}
 }
 
-// Loading runs when the code for the form is on its way.
+// Loading runs when the code for the form is on its way. If the server has no
+// code for this page any more, the form still works, because the browser sends it
+// itself.
 func Loading(s *form.State, b *web.Browser, load web.Load) {
-	if load.Failed {
-		b.SetText("status", "Something did not load: "+load.Reason+". Your answers are still here. Please press Send again.")
-	} else if load.Slow {
+	switch {
+	case load.Gone:
+		b.SetText("status", "There is a newer version of this page, but you can still send your answers.")
+	case load.Failed:
+		b.SetText("status", "Something did not load: "+load.Reason+". Your answers are still here, and nothing was sent. Please press Send to try again.")
+	case load.Slow:
 		b.SetText("status", "This page takes longer than usual to load. Your answers are still here.")
 	}
 }

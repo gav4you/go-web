@@ -2,14 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"example.org/landing/landing"
 	"example.org/landing/landing/form"
@@ -146,6 +150,54 @@ func TestServer(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("from another website: %d", w.Code)
+	}
+}
+
+// When page code goes wrong, the server's log names the line of Go.
+func TestMistakes(t *testing.T) {
+	var out strings.Builder
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	h := open(t)
+	send := func(text string) int {
+		r := httptest.NewRequest("POST", "/mistakes", strings.NewReader(text))
+		r.Header.Set("Referer", "http://example.org/?example=story")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+
+	// The place of a text in the JavaScript, and in the Go code that it comes from.
+	place := func(file string) (line, column int) {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, _, found := strings.Cut(string(data), "Please tell us what kind of book it is.")
+		if !found {
+			t.Fatalf("%s doesn't have the text", file)
+		}
+		start := strings.LastIndex(before, "\n") + 1
+		return strings.Count(before, "\n") + 1, len(utf16.Encode([]rune(before[start:]))) + 1
+	}
+	var list struct {
+		Pages map[string]struct{ Later map[string]string }
+	}
+	data, err := os.ReadFile("static/goweb.json")
+	if err != nil || json.Unmarshal(data, &list) != nil {
+		t.Fatal("static/goweb.json can't be read")
+	}
+	script := list.Pages["landing"].Later["form"]
+	line, column := place("static/" + script)
+	if status := send(fmt.Sprintf("Error: index out of range [5] with length 3\n    at a (http://example.org/static/%s:%d:%d)\n", script, line, column)); status != http.StatusNoContent {
+		t.Errorf("status %d", status)
+	}
+	line, _ = place("order/order.go")
+	if want := fmt.Sprintf(`at "http://example.org/?example=story" in "": "Error: index out of range [5] with length 3\n    at order.Check (example.org/landing/order/order.go:%d)\n"`+"\n", line); !strings.HasSuffix(out.String(), want) {
+		t.Errorf("got %s want %s", out.String(), want)
+	}
+	if status := send(strings.Repeat("x", 1<<16+1)); status != http.StatusBadRequest {
+		t.Errorf("a very long text: %d", status)
 	}
 }
 

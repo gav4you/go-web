@@ -4,22 +4,33 @@
 //	                      three versions: auto, bundle and readable, and the
 //	                      small pages of package parts
 //	replay check FILE...  run what a browser recorded again in Go and compare
+//	replay lines          where Go's own program stops, for each of the cases
+//	                      that have to stop a page
 //
 // A recorded file is {"page": "lesson", "steps": [...]}, see package webtest.
 package main
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
+	"github.com/gav4you/go-web/platform/internal/build"
+	checks "github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/late"
+	"github.com/gav4you/go-web/platform/internal/conform/later"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
 	"github.com/gav4you/go-web/platform/internal/conform/parts"
+	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
 	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
 	"github.com/gav4you/go-web/platform/pages"
@@ -31,6 +42,7 @@ const (
 	conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
 	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
+	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
 )
 
 // small lists the pages of package parts by the names of their variables.
@@ -41,17 +53,21 @@ var small = map[string]web.Page[parts.State]{
 	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Unknown": parts.Unknown,
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
 	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
-	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
-	"Early": parts.Early, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
+	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
+	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck,
 }
 
 func main() {
-	err := errors.New("run replay build DIR or replay check FILE...")
-	if len(os.Args) == 3 && os.Args[1] == "build" {
-		err = build(os.Args[2])
-	} else if len(os.Args) > 2 && os.Args[1] == "check" {
-		err = check(os.Args[2:])
+	err := errors.New("run replay build DIR, replay check FILE... or replay lines")
+	switch args := os.Args[1:]; {
+	case len(args) == 2 && args[0] == "build":
+		err = write(args[1])
+	case len(args) > 1 && args[0] == "check":
+		err = check(args[1:])
+	case len(args) == 1 && args[0] == "lines":
+		err = lines()
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "replay:", err)
@@ -102,6 +118,8 @@ func checkOne(name string) error {
 		err = webtest.Replay(lesson.Page, trace.Steps)
 	case "home":
 		err = webtest.Replay(home.Page, trace.Steps)
+	case "Later":
+		err = webtest.Replay(later.Page, trace.Steps)
 	default:
 		page, ok := small[trace.Page]
 		if !ok {
@@ -116,9 +134,47 @@ func checkOne(name string) error {
 	return nil
 }
 
-// build writes the pages that check the translation.
-func build(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, brokenPage)
+// lines writes the calls that lead to each mistake, as the method Where of package
+// pages does.
+func lines() error {
+	var out struct{ Stops, Late [][]string }
+	for n := range stops.Panics {
+		s := &checks.State{Count: n + 1}
+		out.Stops = append(out.Stops, calls(func() { stops.Stop(s, new(web.Browser), web.Event{}) }))
+	}
+	out.Late = append(out.Late, calls(func() { late.Fail(new(checks.State), new(web.Browser), web.Event{}) }))
+	return json.NewEncoder(os.Stdout).Encode(out)
+}
+
+// inner is what Go adds to the name of a function for one that stands in it.
+var inner = regexp.MustCompile(`(\.func\d+)(\.\d+)*$`)
+
+// calls runs f, which panics, and returns the calls in the packages of the test
+// page that led there.
+func calls(f func()) (list []string) {
+	defer func() {
+		if recover() == nil {
+			return
+		}
+		pcs := make([]uintptr, 50)
+		frames := runtime.CallersFrames(pcs[:runtime.Callers(0, pcs)])
+		for more := true; more; {
+			var at runtime.Frame
+			at, more = frames.Next()
+			dir, name := path.Split(at.Function)
+			if strings.Contains(dir, "/internal/conform/") {
+				pkg, _, _ := strings.Cut(name, ".")
+				list = append(list, fmt.Sprintf("%s (%s%s/%s:%d)", inner.ReplaceAllString(name, ""), dir, pkg, path.Base(at.File), at.Line))
+			}
+		}
+	}()
+	f()
+	return nil
+}
+
+// write writes the pages that check the translation.
+func write(dir string) error {
+	prog, err := emit.Load(".", conformPage, partsPages, brokenPage, laterPage)
 	if err != nil {
 		return err
 	}
@@ -127,42 +183,54 @@ func build(dir string) error {
 		if err != nil {
 			return err
 		}
-		if err := write(filepath.Join(dir, name), out, nil, ""); err != nil {
+		if err := writePage(dir, name, out, nil, ""); err != nil {
 			return err
 		}
 	}
-	part := func(path, name, dir string) error {
-		out, err := prog.Page(path, name, emit.Options{})
+	part := func(path, name, to string, mode emit.Mode) error {
+		out, err := prog.Page(path, name, emit.Options{Mode: mode})
 		if err != nil {
 			return err
 		}
-		return write(dir, out, "fetch", fields)
+		return writePage(dir, "parts/"+to, out, "fetch", fields)
 	}
 	for name := range small {
-		if err := part(partsPages, name, filepath.Join(dir, "parts", name)); err != nil {
+		if err := part(partsPages, name, name, emit.Auto); err != nil {
 			return err
 		}
 	}
-	return part(brokenPage, "Page", filepath.Join(dir, "parts", "Broken"))
+	return errors.Join(
+		part(brokenPage, "Page", "Broken", emit.Auto),
+		part(laterPage, "Page", "Later", emit.Divided),
+	)
 }
 
-// write writes a page with its modules.
-func write(dir string, out *emit.Output, data any, content string) error {
+// writePage writes a page for the address /name/, with the files that goweb build
+// makes.
+func writePage(dir, name string, out *emit.Output, data any, content string) error {
+	dir = filepath.Join(dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	files := map[string]pages.File{}
-	for _, m := range out.Modules {
-		name := cmp.Or(m.Name, "page") + ".js"
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(m.Code), 0o644); err != nil {
+	files, list := build.Files([]build.Page{{Name: "page", Code: out}})
+	var err error
+	if files[asset.ListName], err = json.Marshal(list); err != nil {
+		return err
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			return err
 		}
-		files[m.Name] = pages.File{Address: "./" + name, Code: []byte(m.Code)}
 	}
-	opening := files[""]
-	delete(files, "")
-	page := pages.New(opening, files)
-	page.Trace = true
+	set, err := pages.Read(os.DirFS(dir), "/"+name+"/")
+	if err != nil {
+		return err
+	}
+	page, err := set.Page("page")
+	if err != nil {
+		return err
+	}
+	page.Report, page.Trace = "/mistakes", true
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -187,6 +255,7 @@ const html = `<!doctype html>
 const fields = `
 <p id="buttons"><button id="button" value="seven">A <b id="inner">button</b></button> <i id="none">none</i> <progress id="bar" value="3" max="7"></progress></p>
 <ul id="list"><li id="old">old</li></ul>
+<ol><li id="numbered" value="7"><button id="counted">counted</button></li></ol>
 <input id="field" value="old">
 <input id="box" type="checkbox" value="tick">
 <form id="form" method="post" action="never">
@@ -209,9 +278,12 @@ two</textarea>
 <input value="without a name">
 <input type="file" name="file">
 <input name="__proto__" value="p">
+<input type="hidden" name="id" value="i">
 <button id="first" name="button" value="first">First</button>
 <button id="second" name="button" value="second">Second</button>
+<input type="hidden" name="button" value="after">
 </form>
+<button id="third" name="button" value="third" form="form">Third</button>
 <h2 id="title">Title</h2>
 <p><a id="link" href="#link">link</a> <input id="number" type="number"></p>
 <iframe id="frame" title="frame" hidden></iframe>
@@ -219,5 +291,19 @@ two</textarea>
 <video id="video" width="100" height="50"></video>
 <div id="region" tabindex="0"><p>region <input id="inside"> <textarea id="lines"></textarea></p>
 <p><button id="press">press</button> <a id="there" href="#there">there</a>
-<input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p></div>
+<input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p>
+<form id="ask"><input id="asked"></form></div>
+` + odd
+
+// odd has fields that browsers don't show as the page says, in all possible ways.
+const odd = `<div id="odd">
+<input type="number" value="abc"> <input type="range"> <input type="range" min="0" max="10" step="4" value="50">
+<input type="color"> <input type="color" value="red"> <input type="date" value="soon"> <input type="time" value="10:00:00.000">
+<input type="datetime-local" value="2026-01-01 10:00:00"> <input type="email" value=" a@b.example "> <input type="nonsense" value="x">
+<input value="two&#10;lines"> <input type="checkbox"> <input type="radio" name="odd" checked> <input type="radio" name="odd" checked>
+<select><option>a<option>b</select> <select><option disabled>a<option>b</select> <select><optgroup disabled><option>a</optgroup><option>b</select>
+<select><option selected>a<option selected>b<option>c</select> <select size="3"><option>a<option>b</select> <select></select>
+<textarea>
+&#13;
+b</textarea></div>
 `
