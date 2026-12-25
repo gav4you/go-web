@@ -35,7 +35,7 @@ export default ({ find, fire }) => {
 			find(e.ID).append(canvas);
 			canvas.addEventListener("webglcontextlost", () => fail("the graphics card stopped"));
 			const p = (s.program = gl.createProgram());
-			const corner = "#version 300 es\nvoid main(){gl_Position=vec4(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1,0,1);}";
+			const corner = "#version 300 es\nlayout(location=0)in vec2 at;void main(){gl_Position=vec4(at,0,1);}";
 			for (const [kind, code] of [[gl.VERTEX_SHADER, corner], [gl.FRAGMENT_SHADER, e.Text]]) {
 				const part = gl.createShader(kind);
 				gl.shaderSource(part, code);
@@ -46,6 +46,11 @@ export default ({ find, fire }) => {
 			gl.linkProgram(p);
 			if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return fail(gl.getProgramInfoLog(p) || "the graphics card stopped");
 			gl.useProgram(p);
+			// Chromium of 2020 draws nothing without a buffer when it has no graphics card.
+			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+			gl.bufferData(gl.ARRAY_BUFFER, Float32Array.of(-1, -1, 3, -1, -1, 3), gl.STATIC_DRAW);
+			gl.enableVertexAttribArray(0);
+			gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 			s.sizes.observe(canvas);
 			tell(true, "");
 		},

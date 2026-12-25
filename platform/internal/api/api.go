@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/client"
 	"github.com/gav4you/go-web/platform/internal/course"
 )
@@ -214,38 +215,12 @@ func missing(w http.ResponseWriter, r *http.Request, site *client.Site) {
 	}
 }
 
-func serve(w http.ResponseWriter, r *http.Request, f *client.File, err error) {
+func serve(w http.ResponseWriter, r *http.Request, f *asset.File, err error) {
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h := w.Header()
-	h.Set("Content-Type", f.Type)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "no-cache")
-	if f.Fixed {
-		h.Set("Cache-Control", "public, max-age=31536000, immutable")
-	}
-	data, tag := f.Data, f.Digest[:32]
-	if f.Zipped != nil {
-		h.Set("Vary", "Accept-Encoding")
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
-			h.Set("Content-Encoding", "gzip")
-			data, tag = f.Zipped, tag+"-gzip"
-		}
-	}
-	h.Set("ETag", `"`+tag+`"`)
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
-}
-
-func acceptsGzip(header string) bool {
-	for part := range strings.SplitSeq(header, ",") {
-		name, q, _ := strings.Cut(part, ";")
-		if strings.TrimSpace(name) == "gzip" {
-			return strings.ReplaceAll(q, " ", "") != "q=0"
-		}
-	}
-	return false
+	f.ServeHTTP(w, r)
 }
 
 // local only answers requests that name this computer. It keeps a web page that

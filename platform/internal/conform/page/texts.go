@@ -32,6 +32,20 @@ func texts(s *conform.State, b *web.Browser, e web.Event) {
 		t += "!"
 		s.Text(t)
 	}
+	// What stands to the right of a call is read after it.
+	word := ""
+	set := func(to string) string { word = to; return "b" }
+	for _, to := range []string{"a", "b", "c"} {
+		s.Bool(set(to) < word)
+		s.Bool(set(to) <= word)
+		s.Bool(set(to) > word)
+		s.Bool(set(to) >= word)
+	}
+	order := ""
+	say := func(name string) string { order += name; return name }
+	s.Bool(say("a") > say("b"), say("d") <= say("c"), say("e") < say("f"), say("h") >= say("g"))
+	s.Text(order)
+
 	bytes := []byte("abc")
 	bytes[1] = 'X'
 	bytes = append(bytes, "déf"...)

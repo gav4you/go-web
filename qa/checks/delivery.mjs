@@ -1,10 +1,9 @@
 // What a page downloads, and when.
 import { cpSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { healthy, is, ok, pause, plays, requests, run, says, sleep, until } from "../lib.mjs";
+import { healthy, is, lesson, ok, opening, pause, plays, requests, run, says, sleep, until } from "../lib.mjs";
 
 const modules = { auto: ["assets/lesson-player.js"], bundle: [] };
-const opening = ["assets/lesson.js", "assets/style.css", "course/1/", "media/moon.webp"];
 
 // The browser asks for a video in parts, and its size is up to the browser. So
 // the video is counted on its own.
@@ -22,9 +21,8 @@ export default [
 				const context = await t.profile({ keeps: true });
 				const page = await t.page(context, site.url + "course/1/");
 				const n = (t.notes = { log: site.log });
-				await sleep(500);
-				const cold = requests(site);
-				is(cold.names, opening, "requests on opening");
+				const cold = await opening(site, lesson);
+				is(cold.names, lesson, "requests on opening");
 				is(cold.video, [], "video before Play");
 				n.opening = { requests: cold.names.length, bytes: cold.bytes, script: cold.script };
 
@@ -43,7 +41,7 @@ export default [
 				await page.click("#play");
 				await plays(page, 1.5);
 				await page.evaluate(() => (document.getElementById("video").currentTime = 23.6));
-				await says(page, "status", /finished/, 20000);
+				await says(page, "status", /finished/);
 				await page.click("#play");
 				await plays(page, 0.5);
 				const second = requests(site);
@@ -69,9 +67,9 @@ export default [
 		run: async (t) => {
 			const site = await t.site("auto-10000");
 			const page = await t.page({}, site.url);
-			await sleep(500);
-			const cold = requests(site);
-			is(cold.names, ["assets/home.js", "assets/style.css", "home page", "media/bridge.webp", "media/moon.webp", "media/sound.webp"], "requests on opening");
+			const home = ["assets/home.js", "assets/style.css", "home page", "media/bridge.webp", "media/moon.webp", "media/sound.webp"];
+			const cold = await opening(site, home);
+			is(cold.names, home, "requests on opening");
 			await page.locator("#query").pressSequentially("practice 999", { delay: 40 });
 			await says(page, "count", /^13 courses$/);
 			const search = requests(site);

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"sort"
 	"strconv"
@@ -26,6 +27,7 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "statements", Do: statements},
 	{Name: "library", Do: library},
 	{Name: "order", Do: order},
+	{Name: "requests", Do: requests},
 	{Name: "constants", Do: constants},
 	{Name: "jsons", Do: jsons},
 	{Name: "functions", Do: functions},
@@ -47,6 +49,8 @@ type Point struct{ X, Y int }
 
 func (p *Point) Move() int { p.X++; return p.X }
 func (p Point) Sum() int   { return p.X + p.Y }
+
+func (p Point) Plus(n int) int { return p.X + n }
 
 type shape interface{ Area() int }
 
@@ -116,7 +120,9 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	f := generic[int]         // refused: generic
 	_ = f
 	s.Count = many(two()) // refused: several results as the arguments
-	println("x")          // refused: println here
+	print("x")            // refused: print here: println writes a line
+	println(1, s.List)    // refused: println for []int
+	println(float32(1))   // refused: println for float32
 	h := fmt.Sprint       // refused: fmt.Sprint: join strings
 	_ = h
 	clear(s.List)           // refused: clear
@@ -152,9 +158,10 @@ again: // refused: a label here
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Println("x")                   // refused: fmt.Println
+	fmt.Println("x")                   // refused: fmt.Println: println writes to the browser's console
+	log.Printf("x")                    // refused: log.Printf: println writes
 	_ = fmt.Sprintf("%d", 1)           // refused: fmt.Sprintf: join strings
-	_ = time.Now()                     // refused: time.Now
+	_ = time.Now()                     // refused: time.Now: the time is in Event.Time and Start.Time
 	_ = math.Sin(1)                    // refused: math.Sin: its result can differ
 	sort.Ints(s.List)                  // refused: sort.Ints
 	_, _ = strconv.ParseFloat("1", 64) // refused: strconv.ParseFloat
@@ -162,6 +169,21 @@ func library(s *State, b *web.Browser, e web.Event) {
 	sb.WriteString("x")                // refused: strings.Builder
 	_ = strings.Title("x")             // refused: strings.Title
 	_ = errors.Is(nil, nil)            // refused: errors.Is
+}
+
+func requests(s *State, b *web.Browser, e web.Event) {
+	b.Fetch("requests", "/x", 5)                // refused: no answer comes from a server within 5. 5 seconds are 5000
+	b.Refetch("requests", "/x", 0)              // refused: no answer comes from a server within 0. 5 seconds are 5000
+	b.PostForm("requests", "/x", nil, 10)       // refused: no answer comes from a server within 10. 5 seconds are 5000
+	b.Post("requests", "/x", "kind=milk", 5000) // refused: Post sends JSON
+	b.Put("requests", "/x", "{", 5000)          // refused: Put sends JSON
+	b.Put("requests", "/x", "", 5000)
+	b.Post("requests", "/x", `{"kind": "milk"}`, s.Count)
+	b.Fetch("request", "/x", 5000)      // refused: the page has no action "request"
+	b.SetAttr("x", "className", "big")  // refused: the attribute is called "class", and not "className"
+	b.RemoveAttr("x", "htmlFor")        // refused: the attribute is called "for"
+	b.SetAttr("x", "disabled", "false") // refused: "disabled" is on as soon as it is there
+	b.SetAttr("x", "aria-hidden", "false")
 }
 
 func constants(s *State, b *web.Browser, e web.Event) {
@@ -181,6 +203,15 @@ type tagged struct {
 type twice struct {
 	A int `json:"a"`
 	B int `json:"A"`
+}
+
+type small struct {
+	price string
+}
+
+type mixed struct {
+	Price string
+	count int `json:"count"`
 }
 
 type spaced struct {
@@ -213,6 +244,10 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	_ = json.Unmarshal(data, &w) // refused: where two fields are called
 	var p spaced
 	_ = json.Unmarshal(data, &p) // refused: the JSON name
+	var l small
+	_ = json.Unmarshal(data, &l) // refused: begin with a small letter, such as price
+	var x mixed
+	_ = json.Unmarshal(data, &x) // refused: the JSON name of refused.mixed.count
 	var q proto
 	_ = json.Unmarshal(data, &q) // refused: which every JavaScript object has already
 	var m embeds
@@ -283,7 +318,6 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = strings.Repeat(words()) // refused: several results as the arguments
 	valid := json.Valid         // refused: json.Valid as a value
 	_ = valid
-	_ = word() > word()              // refused: between two calls
 	_ = [2]int(s.List)               // refused: a conversion from
 	_ = hole{1, next(s)}             // refused: for a field called _
 	for n, _ := 0, next(s); n < 0; { // refused: this start of a for statement
@@ -327,21 +361,60 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	take(i.X, set(1)) // refused: next to the call on line
 	w := &wrap{&s.Point}
 	take(w.X, rewrap(w)) // refused: next to the call on line
+	// A function that is handed on.
+	first := 1
+	take(first, call(func() int { first = 5; return 0 })) // refused: next to the call on line
+	take(bumps, call(bump))                               // refused: next to the call on line
+	take(bumps, handed(bump))                             // refused: next to the call on line
+	take(at(s).X, s.Point.Move())                         // refused: next to the call on line
+	take(all(s)[0], more(s))                              // refused: next to the call on line
+	// All bytes, all that a pointer leads to, and what is in a map.
+	letters := []byte("ab")
+	take(len(string(letters)+"c"), poke(letters)) // refused: next to the call on line
+	q := &s.Point
+	give(q.Sum, q.Move())  // refused: next to the call on line
+	take(q.Plus(q.Move())) // refused: next to the call on line
+	table := map[string]Point{"a": {}}
+	take(table["a"].X, remove(table)) // refused: next to the call on line
+	take(table["a"].X, wipe(table))   // refused: next to the call on line
+	// The pointer that is embedded in v is replaced.
+	v := wrap{&s.Point}
+	swap := func() int { v.Point = &Point{}; return 1 }
+	take(v.X, swap())    // refused: next to the call on line
+	take(v.Plus(swap())) // refused: next to the call on line
 	// These are fine.
+	take(made(s).X, next(s), pairs(s)[1], next(s))
 	take(i.Set(5), i.X)
 	take(cap1(s), next(s), i.X)
 	take(len("abc"), next(s))
 	hold(&s.Point, next(s))
 	give(i.Get, next(s))
+	give(q.Sum, next(s))
+	take(q.Plus(next(s)))
+	mine := Point{X: 1}
+	take(mine.Plus(q.Move()), mine.X, q.Move())
+	take(len(table), next(s))
 	s.List = append(s.List)
 }
 
-func rewrap(w *wrap) int       { w.Point = &Point{}; return 1 }
-func cap1(s *State) int        { return len(s.List) }
-func more(s *State) int        { s.List = append(s.List, 1); s.Map["a"]++; return 1 }
-func give(f func() int, n int) {}
-func hold(p *Point, n int)     {}
-func copied(p Point, n int)    {}
+var bumps int
+
+func at(s *State) *Point            { return &s.Point }
+func all(s *State) []int            { return s.List }
+func made(s *State) Point           { return s.Point }
+func pairs(s *State) [2]int         { return [2]int{s.Count, s.Point.X} }
+func bump() int                     { bumps++; return bumps }
+func call(f func() int) int         { return f() }
+func handed(f func() int) int       { return call(func() int { return call(f) }) }
+func rewrap(w *wrap) int            { w.Point = &Point{}; return 1 }
+func cap1(s *State) int             { return len(s.List) }
+func more(s *State) int             { s.List = append(s.List, 1); s.Map["a"]++; return 1 }
+func poke(b []byte) int             { b[0]++; return 1 }
+func remove(m map[string]Point) int { delete(m, "a"); return 1 }
+func wipe(m map[string]Point) int   { clear(m); return 1 }
+func give(f func() int, n int)      {}
+func hold(p *Point, n int)          {}
+func copied(p Point, n int)         {}
 
 type endless *endless
 

@@ -8,12 +8,10 @@
 import { spawn } from "node:child_process";
 import http from "node:http";
 import { createServer } from "node:net";
+import { NotHere, Page } from "./page.mjs";
 import { sites, sleep } from "./server.mjs";
 
-/** Says why a check can't run in this browser. */
-export class NotHere extends Error {}
-
-const keys = { Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
+const keys = { Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
 const element = "element-6066-11e4-a52e-4f735466cecf";
 
 const freePort = () =>
@@ -113,7 +111,7 @@ class Context {
 	async newPage() {
 		await this.browser.use(this.browser.first);
 		const { handle } = await this.browser.call("POST", "/window/new", { type: "window" });
-		const page = new Page(this, handle);
+		const page = new Window(this, handle);
 		this.pages.push(page);
 		const { width = 1100, height = 900 } = this.viewport;
 		await page.call("POST", "/window/rect", { x: 0, y: 0, width, height: height + 90 }); // with the address bar
@@ -124,18 +122,26 @@ class Context {
 	}
 }
 
-class Page {
+class Window extends Page {
 	constructor(context, handle) {
+		super(context);
 		this.handle = handle;
-		this.context = () => context;
-		this.on = () => {};
-		this.keyboard = { press: (key) => this.press(key) };
 	}
 	/** Sends a command to this window. */
 	async call(method, path, body) {
 		const { browser } = this.context();
-		await browser.use(this.handle);
-		return browser.call(method, path, body);
+		for (let i = 0; ; i++) {
+			try {
+				await browser.use(this.handle);
+				return await browser.call(method, path, body);
+			} catch (e) {
+				// While a link leads to another page, Safari can lose its window for a moment.
+				// It doesn't carry out a command then.
+				if (i == 20 || !/no such window/.test(e.message)) throw e;
+				browser.current = undefined;
+				await sleep(100);
+			}
+		}
 	}
 	async goto(url) {
 		const { origin, pathname } = new URL(url);
@@ -158,20 +164,19 @@ class Page {
 	}
 	async evaluate(f, arg) {
 		// JSON inside of JSON, because a driver doesn't have to accept half characters.
+		// And an old library can change how lists are written, see library.mjs.
 		const script = `const [arg, done] = arguments;
-			(async () => (${f})(JSON.parse(arg)))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
+			const write = (value) => {
+				const { toJSON } = Array.prototype;
+				delete Array.prototype.toJSON;
+				const text = JSON.stringify(value);
+				if (toJSON) Array.prototype.toJSON = toJSON;
+				return text;
+			};
+			(async () => write(await (${f})(JSON.parse(arg))))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
 		const { value, error } = await this.call("POST", "/execute/async", { script, args: [JSON.stringify(arg ?? null)] });
 		if (error) throw Error(error);
-		return value;
-	}
-	async waitForFunction(f, arg, { timeout = 15000 } = {}) {
-		for (const end = performance.now() + timeout; ; await sleep(40)) {
-			const value = await this.evaluate(f, arg).catch((e) => {
-				if (!/null is not|undefined is not/.test(e.message)) throw e; // the page is still loading
-			});
-			if (value) return value;
-			if (performance.now() > end) throw Error("Timeout");
-		}
+		return value && JSON.parse(value);
 	}
 	async find(selector) {
 		const found = await this.call("POST", "/element", { using: "css selector", value: selector });
@@ -186,38 +191,10 @@ class Page {
 		const actions = [...list.map((value) => ({ type: "keyDown", value })), ...list.reverse().map((value) => ({ type: "keyUp", value }))];
 		return this.call("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
 	}
-	set(selector, value, events) {
-		return this.evaluate(
-			([selector, value, events]) => {
-				const e = document.querySelector(selector);
-				e.focus();
-				e.value = value;
-				for (const name of events) e.dispatchEvent(new Event(name, { bubbles: true }));
-			},
-			[selector, value, events],
-		);
-	}
-	fill(selector, value) {
-		return this.set(selector, value, ["input"]);
-	}
-	selectOption(selector, value) {
-		return this.set(selector, value, ["input", "change"]);
-	}
-	isDisabled(selector) {
-		return this.evaluate((selector) => document.querySelector(selector).disabled, selector);
-	}
-	getAttribute(selector, name) {
-		return this.evaluate(([selector, name]) => document.querySelector(selector).getAttribute(name), [selector, name]);
-	}
-	locator(selector) {
-		return {
-			textContent: () => this.evaluate((selector) => document.querySelector(selector).textContent, selector),
-			getAttribute: (name) => this.getAttribute(selector, name),
-			pressSequentially: async (text) => {
-				const at = await this.find(selector);
-				for (const letter of text) await this.call("POST", at + "/value", { text: letter });
-			},
-		};
+	/** Types into a field. */
+	async type(selector, text) {
+		const at = await this.find(selector);
+		for (const letter of text) await this.call("POST", at + "/value", { text: letter });
 	}
 	bringToFront() {
 		return this.context().browser.use(this.handle);

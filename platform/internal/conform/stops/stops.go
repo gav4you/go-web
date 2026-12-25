@@ -12,10 +12,10 @@ import (
 )
 
 // Panics counts the cases in which Go panics, too. They come first.
-const Panics = 29
+const Panics = 34
 
 // Cases counts all cases.
-const Cases = 38
+const Cases = 44
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -107,23 +107,58 @@ func run(s *conform.State, n int) {
 			s.Int(i, x)
 		}
 	case 30:
-		s.Text("é"[:1])
+		s.Int(at(list, three))
 	case 31:
-		s.Text(string([]byte{0xff}))
+		s.Int(half(list, zero))
 	case 32:
-		s.Int(list[:1][:3]...)
+		s.Int(origin(nil).X)
 	case 33:
-		s.Int(int(1e300 * float64(three)))
+		s.Int(
+			three,
+			list[three],
+		)
 	case 34:
-		s.Int(int(int8(127.5 + float64(three))))
+		each(list, func(x int) {
+			s.Int(6 / (x - 2))
+		})
+
 	case 35:
-		s.Int(int(uint32(float64(zero) - 1)))
+		s.Text("é"[:1])
 	case 36:
-		s.Int(int(int16(float64(zero) / float64(zero))))
+		s.Text(string([]byte{0xff}))
 	case 37:
-		s.Int(int(uint64(float64(zero) - 1)))
+		s.Int(list[:1][:3]...)
 	case 38:
+		s.Int(int(1e300 * float64(three)))
+	case 39:
+		s.Int(int(int8(127.5 + float64(three))))
+	case 40:
+		s.Int(int(uint32(float64(zero) - 1)))
+	case 41:
+		s.Int(int(int16(float64(zero) / float64(zero))))
+	case 42:
+		s.Int(int(uint64(float64(zero) - 1)))
+	case 43:
+		s.Int(int(-3.1e18 * float64(three)))
+	case 44:
 		s.Int(depth(1_000_000))
+	}
+}
+
+// Safari forgets a function whose last step is a call. The next three show that
+// the message names them all the same.
+
+func at(list []int, i int) int { return list[i] }
+
+func half(list []int, n int) int {
+	return at(list, n) / n
+}
+
+func origin(p *conform.Point) conform.Point { return *p }
+
+func each(list []int, f func(int)) {
+	for _, x := range list {
+		f(x)
 	}
 }
 

@@ -1,5 +1,8 @@
 // Things that go wrong between the browser and the server, and in the browser.
-import { beganAt, clock, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { beganAt, clock, eventually, healthy, is, match, ok, pause, plays, requests, saidAt, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 const player = /lesson-player-/;
 const data = /\/data\/course-1-/;
@@ -17,6 +20,25 @@ const recovers = async (page) => {
 	await page.click("#play");
 	await plays(page, 0.3);
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+};
+
+/** Notes in the page how many seconds after its first picture the message about
+ * missing code can be seen. */
+const message = () => {
+	const timer = setInterval(() => {
+		const e = document.getElementById("goweb-waiting");
+		if (!e || getComputedStyle(e).visibility != "visible" || e.offsetHeight < 10) return;
+		clearInterval(timer);
+		qa.open = performance.now() / 1000;
+		// Until the page shows something, the message can't show, either.
+		qa.told = qa.open - (performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0) / 1000;
+	}, 50);
+};
+const missing = async (page) => {
+	await until(page, "the message", () => qa.told);
+	const { open, told } = await page.evaluate(() => qa);
+	ok(open > 3 && told < 5, `the page said ${told} s after its first picture, and ${open} s after it was opened, that its code is late`);
+	return +told.toFixed(1);
 };
 
 /** A promise that someone else keeps. */
@@ -52,7 +74,15 @@ const stands = (page) =>
 		const now = performance.now();
 		if (v.currentTime != qa.at) Object.assign(qa, { at: v.currentTime, since: now });
 		return v.hidden || now - qa.since > 1500;
-	}, undefined, 40000);
+	});
+
+/** While the video stands still, the page says within five seconds that it waits. */
+const waits = async (t, page) => {
+	const told = await saidAt(page, "status", /^The video is waiting for data$/);
+	const seconds = told - (await page.evaluate(() => qa.since / 1000));
+	t.notes.toldAfter = +seconds.toFixed(1);
+	ok(seconds < 5, `the page said after ${seconds} s that the video waits`);
+};
 
 /** The data was asked for at most once. A browser may finish a canceled request
  * for its cache, and then it doesn't ask again. */
@@ -63,10 +93,11 @@ const once = (t, names) => {
 
 const broken = [
 	["module-500", "The player's code gets an error 500", player, { status: 500 }],
-	["module-404", "The player's code is gone", player, { status: 404 }],
+	["module-404", "The player's code is gone, because there is a new version of the website", player, { status: 404 }, /^There is a newer version of this page\. Please load it again\.$/],
+	["module-page", "The player's code is gone, and the server sends its first page instead", player, { page: "<!doctype html><title>Home</title>" }, /^There is a newer version of this page\. Please load it again\.$/],
 	["module-lost", "The connection breaks before the player's code arrives", player, { lose: "request" }],
 	["module-cut", "The connection breaks in the middle of the player's code", player, { cut: 700 }],
-	["module-changed", "The player's code was changed on the way", player, { change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }],
+	["module-changed", "The player's code was changed on the way, twice", player, { change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }, undefined, 2],
 	["data-500", "The lesson's data gets an error 500", data, { status: 500 }],
 	["data-lost", "The connection breaks before the lesson's data arrives", data, { lose: "request" }],
 	["data-changed", "The lesson's data is not what it should be", data, { change: () => Buffer.from("<!doctype html><title>Sign in</title>") }],
@@ -75,7 +106,7 @@ const broken = [
 ];
 
 export default [
-	...broken.map(([id, name, pattern, fault]) => ({
+	...broken.map(([id, name, pattern, fault, message = /^The lesson did not load: ./, times = 1]) => ({
 		id: "fail-" + id,
 		area: "Delivery",
 		name: `${name}: the page says so, and pressing again works`,
@@ -84,16 +115,20 @@ export default [
 			// Some browsers ask again by themselves when a connection breaks.
 			let first = 0;
 			site.fault = (entry) => {
-				if (!pattern.test(entry.path) || /retry/.test(entry.path)) return;
+				if (!pattern.test(entry.path) || (times == 1 && /retry/.test(entry.path))) return;
 				first ||= performance.now();
 				return !page || entry.at < (page.pressed ?? Infinity) ? fault : undefined;
 			};
 			const page = await t.page({}, site.url + "course/1/");
-			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: ./, 30000);
-			t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
-			t.notes.says = await text(page, "status");
-			ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
+			for (let n = 0; n < times; n++) {
+				first = 0;
+				await page.click("#play");
+				await says(page, "status", message);
+				ok(first, "the page asked for nothing");
+				t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
+				t.notes.says = await text(page, "status");
+				ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
+			}
 			const before = site.log.length;
 			await sleep(1500);
 			is(site.log.length, before, "requests without a press");
@@ -164,7 +199,7 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			fail(site, film, { status: 404 }, Infinity);
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: /, 30000);
+			await says(page, "status", /^The lesson did not load: /);
 			is([await shown(page, "video"), await shown(page, "poster")], [false, true], "video and picture are shown");
 			site.fault = undefined;
 			await recovers(page);
@@ -219,7 +254,8 @@ export default [
 			}
 			await plays(page, 2.5);
 			await stands(page);
-			await sleep(3500);
+			await waits(t, page);
+			await sleep(500);
 			const at = await time(page);
 			t.notes.waitedAt = +at.toFixed(1);
 			ok(at < 8, "the video went on without its data to " + at);
@@ -244,7 +280,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.5);
 			await page.click("#line-3 button");
-			await sleep(4000);
+			await says(page, "status", /^The video is waiting for data$/);
 			rest.done();
 			await plays(page, 17);
 			is(await text(page, "status"), "Playing", "the text");
@@ -262,7 +298,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.5);
 			// Nothing arrives for 15 seconds after the last picture.
-			await says(page, "status", /^The video stopped loading\. Your place is kept\.$/, 45000);
+			await says(page, "status", /^The video stopped loading\. Your place is kept\.$/);
 			const { position, done } = (await stored(page)).progress;
 			t.notes.stoppedAt = position / 1000;
 			ok(!done && position >= 2000 && position < 15000, "the place is kept: " + position);
@@ -283,7 +319,7 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			fail(site, film, { wait: new Promise(() => {}) }, Infinity);
 			await page.click("#play");
-			await says(page, "status", "The lesson did not load: the video can't be played", 30000);
+			await says(page, "status", "The lesson did not load: the video can't be played");
 			site.fault = undefined;
 			await recovers(page);
 		},
@@ -303,7 +339,7 @@ export default [
 			await until(page, "a message, or the other format", (stopped) => {
 				const v = document.getElementById("video");
 				return RegExp(stopped).test(document.getElementById("status").textContent) || (/mp4/.test(v?.currentSrc) && !v.paused && v.currentTime > 0.1);
-			}, stopped.source, 45000);
+			}, stopped.source);
 			// A browser that notices the damage before the first picture takes the other
 			// file by itself, and the page has nothing to say.
 			if (!stopped.test(await text(page, "status"))) {
@@ -323,7 +359,7 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			site.fault = damaged(200000);
 			await page.click("#play");
-			await until(page, "the video", () => document.getElementById("video")?.currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent), undefined, 30000);
+			await until(page, "the video", () => document.getElementById("video")?.currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent));
 			if (!(await shown(page, "video"))) return "this browser doesn't start a file that is damaged later on";
 			await page.click("#line-4 button");
 			await says(page, "status", /^The video stopped loading/);
@@ -333,10 +369,30 @@ export default [
 	{
 		id: "fail-video-again",
 		area: "Experience",
-		name: "The lesson plays again after its end: with the page's button, with the browser's controls, from a line of the transcript, and when the browser says at once that it is over again",
+		name: "The lesson plays again after its end: with the page's button, with the browser's controls, from a line of the transcript, and when the browser says wrong things about the end, or nothing",
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
+			await page.evaluate(() => {
+				// The browser's clock says that the video is at its end, until it is moved.
+				globalThis.atEnd = (v) => {
+					const back = () => delete v.ended && delete v.currentTime;
+					Object.defineProperty(v, "ended", { get: () => true, configurable: true });
+					Object.defineProperty(v, "currentTime", { get: () => v.duration, set: (at) => back() && (v.currentTime = at), configurable: true });
+					return back;
+				};
+				// The browser stops the video and says that it is over.
+				globalThis.stops = (v) => {
+					v.addEventListener("pause", () => v.dispatchEvent(new Event("ended")), { once: true });
+					v.pause();
+				};
+				// The browser's own controls start the video, and then something happens.
+				globalThis.play = (then) => {
+					const v = document.getElementById("video");
+					v.addEventListener("playing", () => then(v), { once: true });
+					v.play();
+				};
+			});
 			await page.click("#play");
 			await plays(page, 0.5);
 			const ways = {
@@ -344,31 +400,67 @@ export default [
 				controls: () => page.evaluate(() => void document.getElementById("video").play()),
 				line: () => page.click("#line-2 button"),
 				// What Safari does: it starts, and says at once that it is at the end.
-				over: () => page.evaluate(() => {
-					const v = document.getElementById("video");
-					const back = () => {
-						Object.defineProperty(v, "ended", { get: () => true, configurable: true });
-						v.addEventListener("ended", () => delete v.ended, { once: true });
-						v.currentTime = v.duration;
-					};
-					v.addEventListener("playing", back, { once: true });
-					v.play();
-				}),
+				over: () => page.evaluate(() => play((v) => atEnd(v) && stops(v))),
+				// What WebKit does on Linux: for a moment after it went back, its clock still
+				// says that it is at the end. Or it stops at the beginning, and says that it is
+				// over.
+				late: () =>
+					page.evaluate(() => {
+						const again = ({ target: v }) => {
+							setTimeout(atEnd(v), 100);
+							v.dispatchEvent(new Event("timeupdate"));
+						};
+						document.getElementById("video").addEventListener("seeked", again, { once: true });
+						document.getElementById("play").click();
+					}),
+				stops: () => page.evaluate(() => play(stops)),
 			};
 			t.notes.seconds = {};
-			for (const [way, again] of Object.entries(ways)) {
+			const finish = async () => {
 				await page.evaluate(() => (document.getElementById("video").currentTime = 23.6));
-				await says(page, "status", /finished/, 20000);
+				await says(page, "status", /finished/);
+			};
+			for (const [way, again] of Object.entries(ways)) {
+				await finish();
 				const start = performance.now();
 				await again();
 				const from = way == "line" ? await page.evaluate(() => document.querySelector("#line-2 button").value / 1000) : 0;
 				await until(page, "playing again with " + way, (from) => {
 					const v = document.getElementById("video");
 					return !v.paused && v.currentTime > from + 0.5 && v.currentTime < 20 && document.getElementById("status").textContent == "Playing";
-				}, from, 25000);
+				}, from);
 				t.notes.seconds[way] = +((performance.now() - start) / 1000).toFixed(1);
 				ok((await stored(page)).progress.done, "the lesson no longer counts as finished");
 			}
+			// Safari may also stand still at the end, and say nothing.
+			await page.evaluate(() => {
+				const v = document.getElementById("video");
+				const events = ["pause", "ended"];
+				const stop = (e) => e.stopImmediatePropagation();
+				for (const type of events) document.addEventListener(type, stop, true);
+				Object.defineProperty(v, "paused", { get: () => false, configurable: true });
+				v.pause = () => {
+					for (const type of events) document.removeEventListener(type, stop, true);
+					delete v.paused;
+					delete v.pause;
+					if (v.paused) v.dispatchEvent(new Event("pause"));
+					else v.pause(); // this browser really does it
+				};
+			});
+			await finish();
+			// Someone who pauses it right after it started wants just that, also when the
+			// browser is still on its way back to the beginning.
+			await page.evaluate(() =>
+				play((v) => {
+					v.pause();
+					setTimeout(() => v.dispatchEvent(new Event("seeked")), 30);
+				}),
+			);
+			await says(page, "status", /^Paused$/);
+			await sleep(1500);
+			ok(await page.evaluate(() => document.getElementById("video").paused), "it went on after a pause");
+			await page.click("#play");
+			await plays(page, 1.5);
 			await healthy(page);
 		},
 	},
@@ -382,7 +474,7 @@ export default [
 			const page = await t.page(context, site.url + "course/1/");
 			await context.setOffline(true);
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: ./, 30000);
+			await says(page, "status", /^The lesson did not load: ./);
 			t.notes.says = await text(page, "status");
 			await context.setOffline(false);
 			await recovers(page);
@@ -391,16 +483,39 @@ export default [
 	{
 		id: "fail-opening",
 		area: "Delivery",
-		name: "The page's own code doesn't load, or JavaScript is off: the text can be read, and without JavaScript there is a link to the video",
+		name: "The page's own code doesn't load: the page asks for it again by itself, and says that something is missing if that doesn't help. Without JavaScript the text can be read, and there is a link to the video",
 		run: async (t) => {
 			const site = await t.site("repo");
-			fail(site, /assets\/lesson-[0-9a-f]{16}\.js/, { change: (body) => Buffer.concat([Buffer.from("globalThis.changed = 1;"), body]) }, Infinity);
+			const code = /assets\/lesson-[0-9a-f]{16}\.js/;
+			const changed = { change: (body) => Buffer.concat([Buffer.from("globalThis.changed = 1;"), body]) };
 			const context = await t.profile();
-			const page = await context.newPage();
+			for (const fault of [changed, { status: 503 }, { lose: "request" }]) {
+				fail(site, code, fault);
+				const page = await t.page(context, site.url + "course/1/");
+				// When a connection breaks, some browsers ask again before the page does.
+				ok(site.log.filter((e) => code.test(e.path)).length > 1, "the page didn't ask again");
+				await page.click("#play");
+				await plays(page, 0.1);
+				is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("goweb-waiting")]), [0, null], "changed code, and the message");
+				await page.close();
+				site.log.length = 0;
+			}
+			fail(site, code, changed, Infinity);
+			const page = await (await t.profile({ scripts: [message] })).newPage();
 			await page.goto(site.url + "course/1/");
-			await sleep(500);
+			t.notes.toldAfter = await missing(page);
 			is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [0, true, 5], "changed code, Play is off, lines of the transcript");
 			site.fault = undefined;
+			await page.click("#goweb-waiting a");
+			await until(page, "opening the page again", () => document.getElementById("play")?.disabled == false);
+			ok(!(await page.evaluate(() => document.getElementById("goweb-waiting"))), "the message is still there");
+			// The server hears of it, once.
+			const conform = await t.site("conform", { base: "/" });
+			fail(conform, /\/page-/, { status: 404 }, Infinity);
+			const other = await (await t.profile()).newPage();
+			await other.goto(conform.url + "auto/");
+			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes"));
+			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+\n$/, "what the server heard");
 			const plain = await (await t.profile({ javaScriptEnabled: false })).newPage();
 			await plain.goto(site.url + "course/1/");
 			match(await plain.locator("noscript a").getAttribute("href"), /^\/repo\/media\/moon-[0-9a-f]{16}\.mp4$/, "the link to the video");
@@ -408,21 +523,288 @@ export default [
 		},
 	},
 	{
+		id: "fail-hanging",
+		area: "Delivery",
+		name: "The server takes the request for the page's code and never answers: it hears of that after 20 seconds, once, also for a page that another script puts into the document. The page still opens when the code comes",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			let go;
+			const hold = (name) => {
+				const wait = new Promise((done) => (go = done));
+				site.fault = ({ path }) => path.startsWith(`/parts/${name}/page-`) && { wait };
+			};
+			const told = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+			const hears = async (page, name, times) => {
+				await eventually("the server hearing of it", () => told().length >= times);
+				match(told().at(-1), new RegExp(`^The code of the page didn't come within 20 seconds: /parts/${name}/page-[0-9a-f]{16}\\.js\n$`), "what the server heard");
+				go();
+				await until(page, "the page's start", () => document.getElementById("goweb").dataset.run);
+				await page.click("#button");
+				await until(page, "what page code writes", () => document.getElementById("out").textContent);
+				await sleep(1000);
+				is(told().length, times, "how often the server heard of it");
+			};
+			// The 20 seconds are half a second here.
+			const quick = () => {
+				const real = setTimeout;
+				globalThis.setTimeout = (f, ms, ...more) => real(f, ms == 20000 ? 500 : ms, ...more);
+			};
+			const page = await (await t.profile({ scripts: [quick] })).newPage();
+			hold("Click");
+			await page.goto(site.url + "parts/Click/", { waitUntil: "commit" });
+			await hears(page, "Click", 1);
+			hold("Early");
+			await page.evaluate(async () => {
+				const next = new DOMParser().parseFromString(await (await fetch("/parts/Early/")).text(), "text/html");
+				const code = document.createElement("script"); // one that comes from a text doesn't run
+				for (const { name, value } of next.getElementById("goweb-code").attributes) code.setAttribute(name, value);
+				history.pushState("", "", "/parts/Early/");
+				document.body.innerHTML = "";
+				document.body.append(...next.body.childNodes);
+				document.head.append(code);
+			});
+			await hears(page, "Early", 2);
+		},
+	},
+	{
+		id: "fail-old",
+		area: "Experience",
+		name: "A browser that is too old for the page's code: the page says so within five seconds, the server still gets the form that it understands, and what only page code understands isn't sent",
+		run: async (t) => {
+			const version = parseInt(t.world.browser.version());
+			const old = version < { chromium: 85, firefox: 79 }[t.world.browser.browserType().name()];
+			// Newer browsers get a word that none of them knows, and pages without digests,
+			// because those would find first that the code is another one.
+			const spoil = (site) => {
+				site.fault = ({ path }) => {
+					if (/\.js/.test(path)) return { change: (body) => Buffer.concat([Buffer.from("let a = #b;"), body]) };
+					if (/\/$/.test(path)) return { change: (body) => Buffer.from(body.toString().replace(/ integrity="[^"]*"/, "")) };
+				};
+				if (old) site.fault = undefined;
+			};
+			const context = await t.profile({ scripts: [message] });
+			const page = await context.newPage();
+			const site = await t.site("repo");
+			spoil(site);
+			await page.goto(site.url + "course/1/");
+			t.notes.toldAfter = await missing(page);
+			is(await page.evaluate(() => [document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [true, 5], "Play is off, lines of the transcript");
+			ok(!(await shown(page, "goweb-stopped")), "the page says that it stopped");
+
+			const landing = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
+			spoil(landing);
+			await page.goto(landing.url);
+			await missing(page);
+			// Without page code, the browser itself asks for what is missing.
+			for (const [id, value] of Object.entries({ name: "A reader", mail: "reader@example.org", pages: "48", copies: "20" })) await page.fill("#" + id, value);
+			await page.click("input[value=other]");
+			await page.click("#send");
+			await page.waitForURL(/\/orders/);
+			match(await text(page, "wish-wrong"), /what kind of book it is/, "what the server says");
+
+			const conform = await t.site("conform", { base: "/" });
+			spoil(conform);
+			await page.goto(conform.url + "parts/Pressed/");
+			await page.fill("#text", "typed");
+			await page.click("#second");
+			const mistake = () => conform.log.find((e) => e.path == "/mistakes")?.sent;
+			await eventually("the server hearing of it", mistake);
+			match(mistake(), /SyntaxError/, "what the server heard");
+			await sleep(500);
+			is(await page.evaluate(() => [location.pathname, document.getElementById("text").value]), ["/parts/Pressed/", "typed"], "the address and the field");
+		},
+	},
+	{
+		id: "fail-disk",
+		area: "Experience",
+		name: "A page that is opened from the disk, where most browsers don't run its code: it says so within five seconds, and the console says what it needs",
+		run: async (t) => {
+			const { program, out, browser } = t.world;
+			// Safari shows its driver "outside the sandbox" in place of the file.
+			if (program || browser.phone || browser.browserType().name() == "safari") return "only a person can open a file of the disk in this browser";
+			const note = `<script>globalThis.qa = {}; console.error = (x) => (qa.console = x); (${message})();</script>`;
+			const folder = mkdtempSync(join(out, "disk-"));
+			cpSync(join(out, "sites", "repo", "assets"), join(folder, "assets"), { recursive: true });
+			const context = await t.profile();
+			const page = await context.newPage();
+			// The addresses of an export start with its base, and its style sheet has a
+			// digest, so there isn't even a style sheet then. Other pages can have one.
+			for (const [name, base] of [["page.html", "/repo/"], ["beside.html", "./"]]) {
+				let html = readFileSync(join(out, "sites", "repo", "course", "1", "index.html"), "utf8").replace("<head>", "<head>" + note);
+				if (base == "./") html = html.replaceAll('"/repo/', '"./').replace(/(<link rel="stylesheet" [^>]*) integrity="[^"]*"/, "$1");
+				writeFileSync(join(folder, name), html);
+				await page.goto(pathToFileURL(join(folder, name)).href);
+				await until(page, "the message or the code", () => qa.told || !document.getElementById("goweb-waiting"));
+				const runs = await page.evaluate(() => !document.getElementById("goweb-waiting"));
+				is(await page.evaluate(() => document.getElementById("play").disabled), !runs, "Play is off");
+				if (runs) {
+					is(base, "./", "the addresses of a page that finds its code");
+					t.notes.beside = "this browser runs code that lies beside the page";
+					continue;
+				}
+				if (base == "./") t.notes.toldAfter = await missing(page);
+				else await until(page, "the message", () => qa.told < 5);
+				match(await page.evaluate(() => qa.console), /only when it comes from a web server/, "what the console says");
+			}
+		},
+	},
+	{
+		id: "trusted",
+		area: "Delivery",
+		name: "A page that only takes the addresses of scripts from policies with a name (Trusted Types) opens at the second attempt, and gets the code that comes later",
+		run: async (t) => {
+			if (t.world.program) return "such a page also refuses the scripts that lead a browser without a driver";
+			const site = await t.site("repo");
+			const demand = `<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; trusted-types goweb goweb-first">`;
+			let first = true;
+			site.fault = ({ path }) => {
+				if (/\/$/.test(path)) return { change: (body) => Buffer.from(body.toString().replace("<head>", "<head>" + demand)) };
+				if (!/assets\/lesson-[0-9a-f]{16}\.js/.test(path) || !first) return;
+				first = false;
+				return { status: 503 };
+			};
+			const page = await t.page({}, site.url + "course/1/");
+			await page.click("#play");
+			await plays(page, 0.1);
+			t.notes.demands = await page.evaluate(() => {
+				if (!globalThis.trustedTypes) return "this browser doesn't know Trusted Types";
+				try {
+					document.createElement("script").src = "x";
+				} catch {
+					return "policies";
+				}
+				return "nothing";
+			});
+			ok(t.notes.demands != "nothing", "the browser didn't demand a policy");
+		},
+	},
+	{
+		id: "nonce",
+		area: "Delivery",
+		name: "A page whose server only trusts scripts with a nonce opens at the second attempt, and gets the code that comes later",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			site.nonce = "b25jZQ==";
+			let first = true;
+			site.fault = ({ path }) => {
+				if (!/\/page-[0-9a-f]{16}\.js/.test(path) || !first) return;
+				first = false;
+				return { status: 503 };
+			};
+			const page = await t.page({}, site.url + "parts/Nonce/");
+			await until(page, "the page's start", () => document.getElementById("goweb-code").src.includes("retry="));
+			await page.click("#button");
+			await until(page, "the code that comes later", () => /one: the first twin/.test(document.getElementById("out").textContent));
+			ok(!first, "the first attempt has to fail");
+			const ran = await page.evaluate(() => {
+				document.head.append(Object.assign(document.createElement("script"), { textContent: "globalThis.ran = true" }));
+				return Boolean(globalThis.ran);
+			});
+			ok(!ran, "a script without the nonce ran");
+		},
+	},
+	{
+		id: "told",
+		area: "Experience",
+		name: "Whatever is late, the page says so within five seconds, and works when it comes: its own code, the code of the player, the search and the 3D model, the lesson's data, the list of courses, and the video",
+		run: async (t) => {
+			const play = [(page) => page.click("#play"), "status", (page) => plays(page, 0.3)];
+			const search = [(page) => page.locator("#query").pressSequentially("moon"), "count", (page) => says(page, "count", /^1 course$/)];
+			const cases = {
+				"the player's code": ["course/1/", player, ...play],
+				"the lesson's data": ["course/1/", data, ...play],
+				"the video": ["course/1/", film, ...play],
+				"the 3D model": ["course/1/", /lesson-scene-/, (page) => page.click("#open-scene"), "scene-status", (page) => until(page, "the model or its picture", () => document.getElementById("phase").textContent)],
+				"the search": ["", /home-search-/, ...search],
+				"the list of courses": ["", /catalog-/, ...search],
+				// The time counts from the click or the letter, and not from one file to the next.
+				"the player's code and then the video": ["course/1/", film, ...play, player],
+				"the search and then the list of courses": ["", /catalog-/, ...search, /home-search-/],
+			};
+			t.notes.seconds = {};
+			for (const [what, [path, pattern, act, id, works, before]] of Object.entries(cases)) {
+				// In Safari, all profiles have the same files, except from another address.
+				const site = await t.site("repo");
+				const context = await t.profile();
+				const page = await t.page(context, site.url + path);
+				const arrive = later();
+				// What is late comes as soon as the page has said so. The page tells the
+				// server that, because it soon gives up, and this program can look too late.
+				site.fault = (entry) => {
+					if (/\?told$/.test(entry.path)) arrive.done();
+					if (before?.test(entry.path)) return { wait: sleep(3000) };
+					return pattern.test(entry.path) ? { wait: arrive.promise } : undefined;
+				};
+				await page.evaluate((id) => {
+					for (const on of ["click", "input"]) addEventListener(on, () => (qa.asked ??= performance.now()), true);
+					const e = document.getElementById(id);
+					new MutationObserver(() => {
+						if (qa.told || !/longer than usual/.test(e.textContent)) return;
+						qa.told = (performance.now() - qa.asked) / 1000;
+						fetch("?told");
+					}).observe(e, { childList: true, characterData: true, subtree: true });
+				}, id);
+				await act(page);
+				await until(page, "saying that something is late: " + what, () => qa.told);
+				const seconds = await page.evaluate(() => qa.told);
+				t.notes.seconds[what] = +seconds.toFixed(1);
+				ok(seconds < 5, `the page said after ${seconds} s that ${what} is late`);
+				await works(page);
+				site.fault = undefined;
+				ok(!/longer than usual/.test(await text(page, id)), `the page still says that ${what} is late`);
+				await healthy(page);
+				await context.close();
+			}
+			// After a failure the five seconds begin again.
+			const other = await t.site("conform", { base: "/" });
+			const late = [{ status: 503 }, { wait: new Promise(() => {}) }];
+			other.fault = (entry) => (/\/page-late-/.test(entry.path) && entry.method != "HEAD" ? late.shift() : undefined);
+			const again = await (await t.profile({ record: true })).newPage();
+			await again.goto(other.url + "auto/");
+			const news = (what) =>
+				again.evaluate(async (what) => {
+					const from = performance.now();
+					dispatchEvent(new Event("both"));
+					while (!gowebSteps.some(([name, load]) => name == "loading" && load[what])) await new Promise((done) => setTimeout(done, 20));
+					return (performance.now() - from) / 1000;
+				}, what);
+			await until(again, "opening the page", () => globalThis.gowebSteps?.length > 0);
+			await news("Failed");
+			await sleep(2000);
+			t.notes.seconds["the second attempt"] = +(await news("Slow")).toFixed(1);
+			ok(Math.abs(t.notes.seconds["the second attempt"] - 4.3) < 0.7, `the page said after ${t.notes.seconds["the second attempt"]} s that the second attempt is late`);
+
+			// Safari's driver waits for the page's code before it does anything.
+			if (t.world.name == "safari") return;
+			const arrive = later();
+			const site = await t.site("repo");
+			site.fault = (entry) => (/assets\/lesson-[0-9a-f]{16}\.js/.test(entry.path) ? { wait: arrive.promise } : undefined);
+			const page = await (await t.profile({ scripts: [message] })).newPage();
+			await page.goto(site.url + "course/1/", { waitUntil: "commit" });
+			t.notes.seconds["the page's code"] = await missing(page);
+			arrive.done();
+			await until(page, "opening the page", () => document.getElementById("play").disabled == false);
+			ok(!(await page.evaluate(() => document.getElementById("goweb-waiting"))), "the message is still there");
+		},
+	},
+	{
 		id: "fail-search",
 		area: "Delivery",
 		name: "The search or the list of courses doesn't load: the page says so, and typing again works",
 		run: async (t) => {
-			const site = await t.site("repo");
-			const page = await t.page({}, site.url);
-			fail(site, /home-search-/, { status: 500 });
-			await page.locator("#query").pressSequentially("m");
-			await says(page, "count", /^The search did not load: /);
-			fail(site, /catalog-/, { status: 503 });
-			await page.locator("#query").pressSequentially("o");
-			await says(page, "count", /^The list of courses did not load: HTTP 503/);
-			await page.locator("#query").pressSequentially("on");
-			await says(page, "count", /^1 course$/);
-			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+			for (const [pattern, status, message] of [
+				[/home-search-/, 500, /^The search did not load: /],
+				[/catalog-/, 503, /^The list of courses did not load: HTTP 503/],
+			]) {
+				const site = await t.site("repo");
+				const page = await t.page({}, site.url);
+				fail(site, pattern, { status });
+				await page.locator("#query").pressSequentially("m");
+				await says(page, "count", message);
+				await page.locator("#query").pressSequentially("oon");
+				await says(page, "count", /^1 course$/);
+				ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+			}
 		},
 	},
 	{

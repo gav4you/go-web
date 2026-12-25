@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/client"
 	"github.com/gav4you/go-web/platform/internal/content"
 )
@@ -99,7 +100,7 @@ func TestSite(t *testing.T) {
 		// Nothing but the public files.
 		for name := range files {
 			switch filepath.Ext(name) {
-			case ".html", ".js", ".css", ".svg", ".json", ".webm", ".mp4", ".webp", ".vtt":
+			case ".html", ".js", ".map", ".css", ".svg", ".json", ".webm", ".mp4", ".webp", ".vtt":
 			default:
 				t.Errorf("unexpected file %s", name)
 			}
@@ -208,7 +209,7 @@ func TestFailureKeepsOldRelease(t *testing.T) {
 			}
 		},
 		"unsafe name": func(s *client.Site) {
-			s.Files["x"] = client.NewFile("../x", "text/plain", []byte("x"), "x")
+			s.Files["x"] = asset.New("../x", "text/plain", []byte("x"), "x")
 		},
 	} {
 		s := release(t, "/", " 2")

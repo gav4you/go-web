@@ -1,0 +1,372 @@
+// Package pages connects the HTML pages of a Go server to their page code.
+//
+// The command goweb build translates page code and writes it to a directory. A
+// server takes the directory in and gives the files out:
+//
+//	//go:generate go tool goweb build --out static ./landing
+//
+//	//go:embed static
+//	var static embed.FS
+//
+//	files, _ := fs.Sub(static, "static")
+//	code, err := pages.Read(files, "/static/")
+//	// ...
+//	mux.Handle("GET /static/", code)
+//
+// Each HTML page then gets two pieces from its Page, which are safe to put into
+// a template: Head for the end of the head, and Body for the end of the body.
+//
+// The package doesn't contain the translator, so a server stays small.
+package pages
+
+import (
+	"bytes"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"html/template"
+	"io/fs"
+	"log"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf16"
+
+	"github.com/gav4you/go-web/platform/internal/asset"
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
+)
+
+//go:embed first.js
+var source string
+
+// early is the small script of a page, and reports the one of a page that also
+// tells the server what goes wrong.
+var early, reports = script(false), script(true)
+
+// script returns source without its comments and tabs.
+func script(report bool) string {
+	var b strings.Builder
+	left := false
+	for line := range strings.Lines(source) {
+		switch line = strings.TrimSpace(line); {
+		case line == "//goweb:if report":
+			left = !report
+		case line == "//goweb:end":
+			left = false
+		case !left && !strings.HasPrefix(line, "//"):
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}
+
+// policy lets both scripts run, although they stand in the page itself.
+var policy = digest(early) + " " + digest(reports)
+
+func digest(script string) string {
+	sum := sha256.Sum256([]byte(script))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
+// A Page is the page code of one HTML page.
+type Page struct {
+	// Report is an address of the server, such as "/mistakes". The browser sends a
+	// POST request there when the page's code stops, when it can't read the code, or
+	// when the code doesn't come within 20 seconds. The body is a text for Set.Where.
+	// What page code says to panic is part of it. Anyone can send such a request, so
+	// the text may be anything.
+	Report string
+
+	// Nonce is for servers whose Content-Security-Policy only trusts scripts with a
+	// nonce. Each answer needs a new one, so set it in a copy of the page.
+	Nonce string
+
+	// Trace makes the page report each step, so that a test can repeat it in Go.
+	// See webtest.Recorder.
+	Trace bool
+
+	// NoHints is for a page that others use at the address localhost, or that you
+	// measure there. The browser's console names usual mistakes in such a page
+	// otherwise, such as a text for something that is a field. Visitors of a website
+	// never download what that needs. A page with a Nonce goes without it, too.
+	NoHints bool
+
+	address string               // of the code
+	hints   string               // the address of the file for that
+	code    string               // the element for it, up to its last attribute
+	later   map[string][2]string // the address and the digest of each file
+}
+
+// A File is a file with page code.
+type File struct {
+	// Address is where the browser finds it: a path that starts with /, ./ or
+	// ../, or an address with its scheme.
+	Address string
+	Code    []byte
+}
+
+// New returns a page from the file that opens with it and the files that come
+// later, by the name of their Go package. forms has the ids of the forms that only
+// page code can send. Servers get their pages from Read.
+func New(opening File, later map[string]File, forms ...string) Page {
+	p := Page{address: opening.Address, later: map[string][2]string{}}
+	for name, f := range later {
+		p.later[name] = [2]string{f.Address, asset.Integrity(f.Code)}
+	}
+	p.code = `<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"`
+	if len(forms) > 0 {
+		p.code += ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
+	}
+	return p
+}
+
+// Head returns the elements for the head of the page.
+//
+// The browser gets the digests of all files with page code, so it doesn't run
+// one that was changed. A small script keeps what people click, type, choose and
+// send before the code is there, and asks for the code twice more when it doesn't
+// arrive. If the page has an element with the id "goweb-waiting", it goes away as
+// soon as the code runs. A style sheet can show it after some seconds, to say that
+// something is missing, or that the browser is too old for the code.
+func (p Page) Head() template.HTML {
+	script, code, nonce := early, p.code, ""
+	if p.Report != "" {
+		script, code = reports, p.code+` data-report="`+html.EscapeString(p.Report)+`"`
+	}
+	if p.Nonce != "" {
+		nonce = ` nonce="` + html.EscapeString(p.Nonce) + `"`
+	}
+	return template.HTML("<script" + nonce + ">" + script + "</script>\n" + code + nonce + "></script>")
+}
+
+// Policy returns what script-src of a Content-Security-Policy needs besides
+// 'self'. It allows the small script in Head, with and without a Report, and
+// nothing else. So it is the same for all pages. A page with a Nonce doesn't
+// need it.
+func (p Page) Policy() string { return policy }
+
+// Body returns the elements for the end of the body. key is the name under which
+// the browser stores what the page saves. data is written as JSON and reaches
+// the page's Open function in Start.Data. JSON leaves out fields that begin with a
+// small letter, so data with a struct that has no others is an error.
+func (p Page) Body(key string, data any) (template.HTML, error) {
+	config := struct {
+		Key     string               `json:"key"`
+		Modules map[string][2]string `json:"modules"`
+		Hints   string               `json:"hints,omitempty"`
+		Trace   bool                 `json:"trace,omitempty"`
+	}{key, p.later, p.hints, p.Trace}
+	if p.NoHints || p.Nonce != "" {
+		config.Hints = ""
+	}
+	var b strings.Builder
+	for _, e := range []struct {
+		attributes string
+		value      any
+	}{
+		{`data-code="` + html.EscapeString(p.address) + `" id="goweb"`, config},
+		{`id="goweb-data"`, data},
+	} {
+		// Marshal writes < as \u003c, so that no text can end the element.
+		text, err := json.Marshal(e.value)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(`<script type="application/json" ` + e.attributes + `>` + string(text) + "</script>\n")
+	}
+	if err := unseen(reflect.ValueOf(data)); err != nil {
+		return "", err
+	}
+	return template.HTML(strings.TrimSuffix(b.String(), "\n")), nil
+}
+
+// A Set holds the pages of a site and serves their files.
+type Set struct {
+	prefix string
+	files  map[string]*asset.File
+	pages  map[string]Page
+}
+
+// Read reads a directory that goweb build wrote. prefix is the path under which
+// the server gives the files out, such as "/static/". Where the server runs beside
+// its source, Read logs which files have changed since goweb build read them.
+func Read(files fs.FS, prefix string) (*Set, error) {
+	if !strings.HasPrefix(prefix, "/") || !strings.HasSuffix(prefix, "/") {
+		return nil, fmt.Errorf("the prefix %q has to start and end with a slash", prefix)
+	}
+	text, err := fs.ReadFile(files, asset.ListName)
+	if err != nil {
+		return nil, fmt.Errorf("%w (goweb build writes this file)", err)
+	}
+	var list asset.List
+	if err := json.Unmarshal(text, &list); err != nil {
+		return nil, fmt.Errorf("%s: %w", asset.ListName, err)
+	}
+	if list.Version != asset.Version {
+		return nil, fmt.Errorf("the page code is from another version of goweb than this server: please run goweb build again")
+	}
+	if dir, err := os.Getwd(); err == nil {
+		if changed := behind(list, dir); len(changed) > 0 {
+			log.Printf("the pages don't have the last changes of %s yet. Run go generate, or goweb build", strings.Join(changed, ", "))
+		}
+	}
+	s := &Set{prefix: prefix, files: map[string]*asset.File{}, pages: map[string]Page{}}
+	file := func(name string) (File, error) {
+		code, err := asset.Read(files, name)
+		if err != nil {
+			return File{}, err
+		}
+		f := asset.New(name, "text/javascript; charset=utf-8", code, "")
+		f.Fixed = true
+		s.files[name] = f
+		if source, err := fs.ReadFile(files, name+".map"); err == nil { // the page works without it
+			source = bytes.ReplaceAll(source, []byte("\r\n"), []byte("\n")) // see asset.Read
+			s.files[name+".map"] = asset.New(name+".map", "application/json", source, "")
+		}
+		return File{Address: prefix + name, Code: code}, nil
+	}
+	// Pages that were open when a new version came can still ask for these.
+	for name := range list.Earlier {
+		if _, err := file(name); err != nil {
+			return nil, fmt.Errorf("an earlier version: %w", err)
+		}
+	}
+	hints := ""
+	if f, err := file(list.Hints); err == nil { // the pages work without it
+		hints = f.Address
+	}
+	for name, p := range list.Pages {
+		opening, err := file(p.Opening)
+		later := map[string]File{}
+		for feature, name := range p.Later {
+			f, wrong := file(name)
+			later[feature] = f
+			err = errors.Join(err, wrong)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("page %s: %w", name, err)
+		}
+		page := New(opening, later, p.Forms...)
+		page.hints = hints
+		s.pages[name] = page
+	}
+	return s, nil
+}
+
+var module = regexp.MustCompile(`(?m)^module\s+"?([^\s"]+)`)
+
+// behind returns the source files that are not as they were when goweb build read
+// them. It looks for the module in a directory and in those around it.
+func behind(list asset.List, dir string) (changed []string) {
+	for {
+		text, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if m := module.FindSubmatch(text); err == nil && m != nil && string(m[1]) == list.Module {
+			break
+		}
+		next := filepath.Dir(dir)
+		if next == dir {
+			return nil
+		}
+		dir = next
+	}
+	for _, name := range slices.Sorted(maps.Keys(list.Sources)) {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil || asset.Source(data) != list.Sources[name] {
+			changed = append(changed, name)
+		}
+	}
+	return changed
+}
+
+// Page returns the page with this name, which is that of its Go package.
+func (s *Set) Page(name string) (Page, error) {
+	p, ok := s.pages[name]
+	if !ok {
+		return p, fmt.Errorf("there is no page %q, only %q", name, slices.Sorted(maps.Keys(s.pages)))
+	}
+	return p, nil
+}
+
+// stackLine finds a place in a file with page code, and the function around it,
+// as Chrome (at f (address:1:2)) and other browsers (f@address:1:2) write it. The
+// name of the function is only taken from Chrome.
+var stackLine = regexp.MustCompile(`^(?:\s*at (\S+) \()?.*?([^/\s(@]+-[0-9a-f]{16}\.js)(?:\?[^\s:]*)?:(\d+):(\d+)\)?\s*$`)
+
+// starts returns the place of a function in JavaScript, both numbers from 1, or 0
+// for both if it isn't there.
+func starts(code, name string) (row, column int) {
+	before, _, ok := strings.Cut(code, "function "+name+"(")
+	if !ok {
+		return 0, 0
+	}
+	line := before[strings.LastIndexByte(before, '\n')+1:]
+	return strings.Count(before, "\n") + 1, len(utf16.Encode([]rune(line))) + 1
+}
+
+// Where translates what a browser says about a mistake: the stack of a JavaScript
+// error, or a text with one in it. Each place in the code of a page becomes the
+// line of Go that it comes from. Places in code that no line of Go stands for are
+// left out, and everything else stays as it is.
+func (s *Set) Where(stack string) string {
+	var out strings.Builder
+	maps := map[string]*sourcemap.Map{}
+	for line := range strings.Lines(stack) {
+		m := stackLine.FindStringSubmatch(line)
+		if m == nil || s.files[m[2]+".map"] == nil {
+			out.WriteString(line)
+			continue
+		}
+		function, file := m[1], m[2]
+		if maps[file] == nil {
+			lines, err := sourcemap.Decode(s.files[file+".map"].Data)
+			if err != nil {
+				out.WriteString(line)
+				continue
+			}
+			maps[file] = lines
+		}
+		row, _ := strconv.Atoi(m[3])
+		column, _ := strconv.Atoi(m[4])
+		if code := s.files[file]; row == 1 && column == 1 && function != "" && code != nil {
+			// Calls without an end can leave Chrome no room to look where they were.
+			// It names the beginning of the file then, but still the right function.
+			row, column = starts(string(code.Data), function)
+		}
+		at := maps[file].Find(row-1, column-1)
+		if at.File == "" {
+			continue
+		}
+		place := fmt.Sprintf("%s:%d", at.File, at.Line)
+		if at.Name != "" {
+			place = at.Name + " (" + place + ")"
+		}
+		out.WriteString("    at " + place + "\n")
+	}
+	return out.String()
+}
+
+// ServeHTTP gives out the files of all pages. Their names change with what is in
+// them, so browsers keep them.
+func (s *Set) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	name, _ := strings.CutPrefix(r.URL.Path, s.prefix)
+	f := s.files[name]
+	switch {
+	case f == nil:
+		http.NotFound(w, r)
+	case r.Method != http.MethodGet && r.Method != http.MethodHead:
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "this address only has a file", http.StatusMethodNotAllowed)
+	default:
+		f.ServeHTTP(w, r)
+	}
+}

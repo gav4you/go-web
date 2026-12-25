@@ -203,6 +203,14 @@ func (prog *Program) findShared(p *pkg) {
 			}
 		}
 	}
+	// x.f can be in a struct that is embedded in x, and then that one counts, too.
+	embedded := func(s *types.Selection) {
+		for _, f := range between(s) {
+			if n, ok := types.Unalias(f.Type()).(*types.Named); ok && classOf(n) == object {
+				prog.shared[n] = true
+			}
+		}
+	}
 	mark := func(e ast.Expr) {
 		for {
 			e = ast.Unparen(e)
@@ -211,7 +219,12 @@ func (prog *Program) findShared(p *pkg) {
 			}
 			switch x := e.(type) {
 			case *ast.SelectorExpr:
-				if p.info.Selections[x] == nil || classOf(p.info.TypeOf(x.X)) == pointer {
+				s := p.info.Selections[x]
+				if s == nil {
+					return
+				}
+				embedded(s)
+				if classOf(p.info.TypeOf(x.X)) == pointer {
 					return
 				}
 				e = x.X
@@ -258,8 +271,11 @@ func (prog *Program) findShared(p *pkg) {
 				// x.M() with a pointer receiver takes the address of x.
 				if s := p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal {
 					recv := s.Obj().(*types.Func).Signature().Recv().Type()
-					if classOf(recv) == pointer && classOf(p.info.TypeOf(x.X)) == object {
-						mark(x.X)
+					if classOf(recv) == pointer {
+						embedded(s)
+						if classOf(p.info.TypeOf(x.X)) == object {
+							mark(x.X)
+						}
 					}
 				}
 			case *ast.CallExpr:
@@ -343,7 +359,7 @@ func (b *builder) zero(d *decl, t types.Type) string {
 	case array:
 		a := types.Unalias(t).Underlying().(*types.Array)
 		if owned(a.Elem()) {
-			return fmt.Sprintf("Array.from({length:%d},()=>%s)", a.Len(), b.zero(d, a.Elem()))
+			return fmt.Sprintf("%s(%d,()=>%s)", b.use(d, "$fill"), a.Len(), b.zero(d, a.Elem()))
 		}
 		return fmt.Sprintf("Array(%d).fill(%s)", a.Len(), b.zero(d, a.Elem()))
 	}
@@ -478,6 +494,10 @@ func quote(s string) string {
 			fmt.Fprintf(&b, `\x%02x`, r)
 		case r == '\u2028' || r == '\u2029' || r == '\ufeff':
 			fmt.Fprintf(&b, `\u%04x`, r)
+		case r > 0xffff:
+			// Old versions of Firefox count it as one character and other browsers as two.
+			// Then the columns after it would lead to the wrong line of Go.
+			fmt.Fprintf(&b, `\u{%x}`, r)
 		default:
 			b.WriteRune(r)
 		}

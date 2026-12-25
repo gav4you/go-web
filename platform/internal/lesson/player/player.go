@@ -24,11 +24,7 @@ func Play(s *lesson.State, b *web.Browser, e web.Event) {
 		start(s, b)
 		return
 	}
-	s.Phase = lesson.Loading
-	lesson.Say(b, s.Setup.Words.Loading)
-	b.Enable("play", false)
-	b.Show("cancel", true)
-	lesson.Ask(s, b)
+	lesson.Load(s, b)
 }
 
 func start(s *lesson.State, b *web.Browser) {
@@ -126,6 +122,14 @@ func Playing(s *lesson.State, b *web.Browser, e web.Event) {
 	// Safari needs a tenth of a second for its controls. Before this, that would
 	// delay the answer to the press on Play.
 	b.SetAttr("video", "controls", "")
+}
+
+// Waiting runs when the video has stood still for some seconds. It says "playing"
+// when it goes on.
+func Waiting(s *lesson.State, b *web.Browser, e web.Event) {
+	if s.Ready && s.Phase != lesson.Loading {
+		lesson.Say(b, s.Setup.Words.Waiting)
+	}
 }
 
 // Refused runs when the browser wants another press before it plays.

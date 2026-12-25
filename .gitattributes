@@ -3,3 +3,4 @@
 *.mp4 binary
 *.webm binary
 *.webp binary
+platform/internal/conform/page/files.txt -text

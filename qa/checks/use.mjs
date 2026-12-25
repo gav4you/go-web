@@ -1,7 +1,7 @@
 // How the site works for the person who uses it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beganAt, healthy, is, launch, match, ok, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, healthy, is, launch, lesson, match, ok, opening, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
 const journey = async (t, context, site) => {
@@ -96,10 +96,10 @@ export default [
 				const key = await page.evaluate(() => JSON.parse(document.getElementById("goweb").textContent).key);
 				await page.click("#play");
 				await plays(page, place + 0.6);
+				await page.evaluate(() => (sessionStorage.left = ""));
 				await leave();
 				await until(page, "the next page", () => sessionStorage.left);
 				const [left, kept] = await page.evaluate((key) => [+sessionStorage.left, JSON.parse(localStorage[key]).progress.position / 1000], key);
-				await page.evaluate(() => (sessionStorage.left = ""));
 				ok(left >= place + 0.6 && Math.abs(kept - left) < 0.05, `left at ${left} s, and ${kept} s are kept`);
 				place = kept;
 			}
@@ -111,7 +111,7 @@ export default [
 		area: "Native and static",
 		name: "Everything works in a browser whose WebAssembly is switched off, and a page that needs it does not (control)",
 		run: async (t) => {
-			const browser = await launch(t.world.name, { wasm: false });
+			const browser = await launch(t.world.name, { ...t.world, wasm: false });
 			t.open.push(browser);
 			const site = await t.site("repo");
 			// Where the browser has no switch, WebAssembly is taken away before the
@@ -135,11 +135,59 @@ export default [
 			await says(home, "count", /^1 course$/);
 			await healthy(home);
 
-			site.extra["/repo/control.html"] = '<script type="module">const x = await WebAssembly.instantiate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)); document.title = "works";</script>';
+			site.extra["/repo/control.html"] = '<script type="module">WebAssembly.instantiate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)).then(() => (document.title = "works"));</script>';
 			const control = await context.newPage();
 			await control.goto(site.url + "control.html");
 			await sleep(300);
 			is(await control.title(), "", "the control page without WebAssembly");
+		},
+	},
+	{
+		id: "look",
+		area: "Experience",
+		name: "Each page has its colours, its columns and its pictures in the right shape, and nothing lies on top of a link",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const look = (page, ...selectors) =>
+				page.evaluate((selectors) => {
+					const { backgroundColor, color } = getComputedStyle(document.body);
+					const boxes = selectors.map((selector) => {
+						const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
+						return { left, top, width, height, right: document.documentElement.clientWidth - left - width };
+					});
+					return { backgroundColor, color, boxes };
+				}, selectors);
+			const even = (a, b, by, what) => ok(Math.abs(a - b) <= by, `${what}: ${a} and ${b}`);
+			const page = await t.page({}, site.url + "course/1/");
+			const lesson = await look(page, "main", ".screen", ".skip", "header a[href]:not(.skip)");
+			const [main, screen, skip, back] = lesson.boxes;
+			ok(!/, 0\)$|transparent/.test(lesson.backgroundColor) && lesson.color != "rgb(0, 0, 0)", `the colours: ${lesson.backgroundColor} and ${lesson.color}`);
+			even(main.left, main.right, 1, "the space on both sides");
+			even(screen.width / screen.height, 16 / 9, 0.01, "the shape of the video");
+			ok(skip.top + skip.height < 0, `the link that is only for the keyboard: ${skip.top}`);
+			await page.focus(".skip");
+			const [{ top, left, right }] = (await look(page, ".skip")).boxes;
+			if (await page.evaluate(() => document.hasFocus())) ok(top > 0 && left > 0 && right > 0, `the same link with the focus: ${top}, ${left}, ${right}`);
+			else t.leaves("the look of a link with the focus, because no window of this browser has it");
+			ok(back.top > 0, "the link to all courses");
+
+			await page.goto(site.url);
+			const [first, second, picture] = (await look(page, ".cards li", ".cards li:nth-child(2)", ".cards img")).boxes;
+			const narrow = t.world.browser.phone; // one column
+			if (narrow) ok(second.top > first.top + first.height, "the second course lies on the first");
+			else even(first.top, second.top, 1, "the first two courses");
+			even(picture.width / picture.height, 16 / 9, 0.01, "the shape of a picture");
+			const on = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).localName, [picture.left + 40, picture.top + 40]);
+			is(on, "a", "what is under the picture of a course");
+
+			const shop = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
+			await page.goto(shop.url);
+			const landing = await look(page, "#order", "#name", "#mail", ".book");
+			const [order, name, mail, book] = landing.boxes;
+			ok(!/, 0\)$|transparent/.test(landing.backgroundColor), "the colour of the landing page: " + landing.backgroundColor);
+			even(order.left, order.right, 1, "the space on both sides of the form");
+			ok(narrow ? mail.top > name.top + name.height : mail.left > name.left + name.width && Math.abs(mail.top - name.top) < 1, `the fields don't stand in ${narrow ? "one column" : "two columns"}`);
+			even(book.width / book.height, 5 / 7, 0.02, "the shape of the book");
 		},
 	},
 	{
@@ -148,7 +196,7 @@ export default [
 		name: "Control: the count of WebAssembly uses notices a page that uses it",
 		run: async (t) => {
 			const site = await t.site("repo");
-			site.extra["/repo/control.html"] = '<script type="module">const x = await WebAssembly.instantiate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)); document.title = "works";</script>';
+			site.extra["/repo/control.html"] = '<script type="module">WebAssembly.instantiate(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)).then(() => (document.title = "works"));</script>';
 			const page = await (await t.profile()).newPage();
 			await page.goto(site.url + "control.html");
 			await until(page, "WebAssembly", () => document.title == "works");
@@ -189,7 +237,7 @@ export default [
 			is(await page.evaluate(() => [document.activeElement.id, Math.round(parseFloat(getComputedStyle(document.activeElement).outlineOffset))]), ["video", -3], "the focus after Play, and its frame inside the picture");
 			for (const [key, way] of [["ArrowRight", 1], ["ArrowLeft", -1]]) {
 				await page.keyboard.press(key);
-				await until(page, "skipping with " + key, (way) => qa.skips.at(-1) * way > 3, way);
+				await until(page, "skipping with " + key, (way) => qa.skips.slice(-1)[0] * way > 3, way);
 				await plays(page, (await page.evaluate(() => qa.began)) + 0.2);
 			}
 			await pause(page);
@@ -314,8 +362,7 @@ export default [
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({ viewport: { width: 640, height: 800 } }, site.url + "course/1/");
-			await sleep(300);
-			requests(site);
+			await opening(site, lesson);
 			const { renderer, why } = await page.evaluate(() => {
 				let why = "";
 				const canvas = document.createElement("canvas");
@@ -378,11 +425,12 @@ export default [
 		area: "Experience",
 		name: "Without WebGL 2 a picture takes the place of the 3D model, and the text still follows the day",
 		run: async (t) => {
-			const browser = await launch(t.world.name, { gpu: false });
+			const browser = await launch(t.world.name, { ...t.world, gpu: false });
 			t.open.push(browser);
 			const site = await t.site("repo");
 			let context = await t.profile({ browser });
 			const probe = await context.newPage();
+			await probe.goto(site.url);
 			const real = await probe.evaluate(() => !document.createElement("canvas").getContext("webgl2"));
 			t.notes.how = real ? "the browser has no WebGL here" : "taken away before the page's code";
 			if (!real) {
@@ -393,8 +441,7 @@ export default [
 				}] });
 			}
 			const page = await t.page(context, site.url + "course/1/");
-			await sleep(300);
-			requests(site);
+			await opening(site, lesson);
 			await model(page);
 			match(await text(page, "scene-status"), /^Your browser can't draw the 3D model/, "the message");
 			await until(page, "the picture", () => document.getElementById("picture").naturalWidth > 0);
@@ -432,23 +479,28 @@ export default [
 		name: "Simulated phones and a tablet, or a phone: nothing is wider than the screen, buttons are large enough, and a tap plays inside the page",
 		run: async (t) => {
 			const site = await t.site("repo");
+			const landing = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
 			const engine = t.world.browser.browserType().name();
 			const device = playwright.devices[engine == "webkit" ? "iPhone 15" : "Pixel 7"];
 			const phone = t.world.browser.phone ? {} : engine == "firefox" ? { viewport: { width: 390, height: 844 }, hasTouch: true } : device;
-			for (const options of t.world.browser.phone ? [phone] : [{ viewport: { width: 320, height: 640 } }, phone, { viewport: { width: 820, height: 1180 } }]) {
+			const alone = t.world.program; // without a driver, it can't act as a phone
+			const small = { viewport: { width: 320, height: 640 } };
+			for (const options of t.world.browser.phone ? [phone] : [small, alone ? { viewport: phone.viewport } : phone, { viewport: { width: 820, height: 1180 } }]) {
 				const context = await t.profile(options);
-				for (const path of ["", "course/1/", "course/2/"]) {
-					const page = await t.page(context, site.url + path);
-					if (path == "course/1/") await model(page);
+				for (const [what, url] of Object.entries({ "home page": site.url, "course 1": site.url + "course/1/", "course 2": site.url + "course/2/", "landing page": landing.url })) {
+					const page = await t.page(context, url);
+					if (what == "course 1") await model(page);
 					const look = await page.evaluate(() => ({
 						wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-						small: [...document.querySelectorAll("button, select, input")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < 43.9).map((e) => e.id),
+						// A tap on the label counts, too.
+						small: [...document.querySelectorAll("button, select, input")].filter((e) => e.offsetHeight && Math.max(...[e, ...(e.labels ?? [])].map((x) => x.getBoundingClientRect().height)) < 43.9).map((e) => e.id || e.name),
 						text: parseFloat(getComputedStyle(document.body).fontSize) >= 16,
 					}));
-					is(look, { wide: 0, small: [], text: true }, `${path || "home page"} at ${await page.evaluate(() => innerWidth)} pixels`);
+					is(look, { wide: 0, small: [], text: true }, `${what} at ${await page.evaluate(() => innerWidth)} pixels`);
 				}
 				await context.close();
 			}
+			if (alone) return t.leaves("a tap that plays the video");
 			const page = await t.page(phone, site.url + "course/1/");
 			await page.tap("#play");
 			await plays(page, 0.5);

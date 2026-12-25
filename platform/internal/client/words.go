@@ -7,7 +7,7 @@ type Text struct {
 	All, Skip, Lesson, Captions, Off, Cancel, Clear, Transcript, From string
 	Send, Theirs, Mine                                                string
 	Model, OpenModel, NoModel, Moon, Earlier, Later, Day, Close, Help string
-	NoScript, Watch, Stopped                                          string
+	NoScript, Watch, Stopped, NotYet, Reload                          string
 }
 
 var texts = map[string]Text{
@@ -20,6 +20,7 @@ var texts = map[string]Text{
 		Help:     "The left and right arrow keys change the day. Up and down walk around the Moon. Escape closes the model.",
 		NoScript: "The player needs JavaScript. You can still read the transcript below.", Watch: "Open the video on its own",
 		Stopped: "This page stopped because of a mistake in its program. Your saved place is safe. Reload the page to continue.",
+		NotYet:  "The buttons don't work yet: a part of this page is missing, or this browser is too old for it.", Reload: "Load the page again",
 	},
 	"he": {
 		All: "כל הקורסים", Skip: "דילוג לשיעור", Lesson: "שיעור", Captions: "כתוביות", Off: "ללא",
@@ -30,6 +31,7 @@ var texts = map[string]Text{
 		Help:     "החיצים ימינה ושמאלה מחליפים את היום. למעלה ולמטה הולכים סביב הירח. Escape סוגר את המודל.",
 		NoScript: "הנגן צריך JavaScript. אפשר לקרוא את התמליל למטה.", Watch: "לפתוח את הסרטון לבד",
 		Stopped: "הדף נעצר בגלל טעות בתוכנה שלו. המקום ששמרנו לא נפגע. אפשר לטעון את הדף מחדש ולהמשיך.",
+		NotYet:  "הכפתורים עוד לא עובדים: חלק מהדף חסר, או שהדפדפן ישן מדי בשבילו.", Reload: "לטעון את הדף מחדש",
 	},
 }
 
@@ -37,8 +39,10 @@ var texts = map[string]Text{
 var words = map[string]lesson.Words{
 	"en": {
 		Play: "Play", Continue: "Continue from", Loading: "Getting the lesson ready", Playing: "Playing",
+		Slow: "This takes longer than usual.", Waiting: "The video is waiting for data",
 		Paused: "Paused", Ended: "You finished this lesson", Canceled: "Canceled",
 		Failed: "The lesson did not load:", NoVideo: "the video can't be played", Again: "Try again",
+		Newer:     "There is a newer version of this page. Please load it again.",
 		Cut:       "The video stopped loading. Your place is kept.",
 		Refused:   "Your browser wants one more press before it plays",
 		Blocked:   "Your browser does not let this page remember your place",
@@ -54,8 +58,10 @@ var words = map[string]lesson.Words{
 	},
 	"he": {
 		Play: "לנגן", Continue: "להמשיך מ-", Loading: "מכינים את השיעור", Playing: "מנגן",
+		Slow: "זה לוקח יותר זמן מהרגיל.", Waiting: "הסרטון מחכה לנתונים",
 		Paused: "בהשהיה", Ended: "סיימת את השיעור", Canceled: "בוטל",
 		Failed: "השיעור לא נטען:", NoVideo: "אי אפשר לנגן את הסרטון", Again: "לנסות שוב",
+		Newer:     "יש גרסה חדשה יותר של הדף. אפשר לטעון אותו מחדש.",
 		Cut:       "הסרטון הפסיק להיטען. המקום שלך נשמר.",
 		Refused:   "הדפדפן מבקש עוד לחיצה אחת לפני שהוא מנגן",
 		Blocked:   "הדפדפן לא מאפשר לדף הזה לזכור את המקום שלך",

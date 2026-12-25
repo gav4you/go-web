@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/web"
@@ -50,8 +51,8 @@ func Open[S any](p web.Page[S], start web.Start) *Session[S] {
 	return s
 }
 
-// Fire runs an action, and then the actions that it asks for with Browser.Fire.
-// It returns what the action itself asked for.
+// Fire runs an action, and then the actions that it asks for with Browser.Fire,
+// in the order of a browser. It returns what the action itself asked for.
 func (s *Session[S]) Fire(name string, e web.Event) []web.Effect {
 	e.Name = name
 	list := s.run(name, e)
@@ -67,11 +68,23 @@ func (s *Session[S]) Loading(l web.Load) []web.Effect {
 }
 
 func (s *Session[S]) follow(list []web.Effect) {
+	for waiting := after(nil, list); len(waiting) > 0; {
+		name := waiting[0]
+		waiting = after(waiting[1:], s.run(name, web.Event{Name: name, OK: true}))
+	}
+}
+
+// after returns the actions that wait for their turn after some requests.
+func after(waiting []string, list []web.Effect) []string {
 	for _, e := range list {
-		if e.Op == "fire" {
-			s.Fire(e.ID, web.Event{OK: true})
+		switch e.Op {
+		case "fire":
+			waiting = append(waiting, e.ID)
+		case "cancel":
+			waiting = slices.DeleteFunc(waiting, func(name string) bool { return name == e.ID })
 		}
 	}
+	return waiting
 }
 
 // run runs one function of the page.
@@ -88,6 +101,12 @@ func (s *Session[S]) run(name string, input any) []web.Effect {
 		s.action(name).Do(s.State, &s.browser, x)
 	}
 	list := s.browser.Take()
+	for _, e := range list {
+		switch e.Op {
+		case "fetch", "put", "post", "postform", "after", "cancel", "fire":
+			s.action(e.ID) // a name that the page doesn't have stops it in a browser, too
+		}
+	}
 	s.Steps = append(s.Steps, Step{name, input, list, Dump(s.State)})
 	return list
 }
@@ -162,18 +181,7 @@ func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 		if at := differ(parts[3], s.Steps[len(s.Steps)-1].State); at != "" {
 			return fmt.Errorf("step %d (%s): the state differs: %s", i, name, at)
 		}
-		for _, e := range list {
-			switch e.Op {
-			case "fire":
-				fired = append(fired, e.ID)
-			case "cancel":
-				for i := len(fired) - 1; i >= 0; i-- {
-					if fired[i] == e.ID {
-						fired = append(fired[:i], fired[i+1:]...)
-					}
-				}
-			}
-		}
+		fired = after(fired, list)
 	}
 	if len(steps) == 0 {
 		return fmt.Errorf("no steps were recorded")

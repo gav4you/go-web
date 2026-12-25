@@ -12,13 +12,14 @@ around it. When anything is refused, no file is written.
 | Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, `error` |
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, `break` and `continue`, with labels where needed, `return` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
-| Built in | `append`, `clear` (maps), `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic` |
+| Built in | `append`, `clear` (maps), `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
 | `strconv` | `Atoi`, `Itoa` |
 | `math` | `Abs`, `Ceil`, `Floor`, `IsNaN`, `Sqrt`, `Trunc`, and all constants |
 | `encoding/json` | `Marshal`, and `Unmarshal` into a struct |
 | `errors`, `unicode/utf8` | `errors.New`, `utf8.RuneCountInString` |
+| `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
 gives the zero value, and an index out of range is an error: what you know from Go stays true.
@@ -31,19 +32,37 @@ gives the zero value, and an index out of range is an error: what you know from 
   assertions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps
   with other keys, and types from the standard library, except plain numbers such as
   `time.Duration`.
-* **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs, `range`
-  over functions or into existing variables, and expressions where Go leaves open which part runs
-  first.
+* **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs and arrays,
+  and `range` over functions or into existing variables.
+* **Order:** expressions where Go leaves open which part runs first, and an assignment to several
+  places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the
   start that the other can get to. Go doesn't say which of them starts first. An import does.
 * **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices, `clear` on a slice.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
-  `float32`, and names with characters other than letters, digits, `_` and `-`.
+  `float32`, functions, errors, maps with boolean keys, two fields with the same name, the name
+  `__proto__`, and names with characters other than letters, digits, `_` and `-`. Also what Go leaves
+  out without a word: a name for a field that begins with a small letter, and structs that have no
+  other fields.
+* **Constants:** a string that isn't valid UTF-8, and lists that leave out more than 65,536 elements
+  (`[]int{1 << 17: 1}`). A field called `_` can only get a constant, and none can be called
+  `__proto__`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
-  standard library, cgo, assembly, and modules or files that ask for Go 1.21 or older, where loops
-  meant something else.
+  standard library, cgo and assembly.
+* **Values from outside of the source:** `embed.FS`, `//go:embed` with several files, with `*`, `?` or
+  `[`, or with a file that isn't text, functions without a body, and variables with `//go:linkname`.
+* **Sending twice:** an action for `input` or `change` that sends something to the server, unless its
+  code looks at `Restored` in the `web.Event`. When someone comes back to a page, the browser fills in
+  the fields again, and page code hears about that without anybody choosing anything.
+* **What can't be meant:** names of events, keys and attributes that no browser knows, such as `clik`,
+  `Esc` or `className`, an attribute like `disabled` with the value `false`, a time limit below 100
+  milliseconds, and text for `Post` and `Put` that isn't JSON, as far as these are constants. An event
+  that another script sends needs `Custom: true` in its action.
+* **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
+  version, all rounds of a loop share its variables. A loop there is refused if a function literal
+  or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).
 
 `testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
 
@@ -79,6 +98,8 @@ These differences remain:
   character of a newer Unicode version than the browser's may show its number instead. Whether there
   is an error is the same.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
+* When a mistake such as a nil pointer stops the page in the middle of a line, Go may have made a
+  call further right in this line already, and a browser not yet. Go allows both.
 
 Two tests look for more of these. `../internal/grid` tries every operation that page code can use,
 with every type, at every place and with the values that are most likely to go wrong. `../internal/conform`
@@ -87,13 +108,16 @@ native Go. A difference that is not in the lists above is a mistake in this pack
 
 ## What is written in JavaScript by hand
 
-Page code is only Go. These pieces connect it to the browser, and each page downloads only those it
-uses:
+Page code is only Go. These pieces connect it to the browser, and each page downloads only the parts
+that it uses:
 
 | File | What it does |
 |---|---|
-| `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Downloads the modules that come later, with their digests and a time limit. |
-| `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Reports a video that waits as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
+| `start.js` | Starts the page's code, and starts it anew with new variables when another script, such as Turbo, puts the same page into the document again. Tells the code before that its page is gone, also when that is in another file. After Back, it loads a page again whose old copy shows, and puts back what people had written into its fields. Stops when there are two pages at once. |
+| `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
+| `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there, also for a page that another script puts into the document. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
+| `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
+| `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
 | `json.go` | Reads and writes JSON with Go's rules. |
@@ -104,6 +128,37 @@ A package can bring its own adapter: a comment `//goweb:adapter file.js` names a
 code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a
 function for each `Effect.Op` that the package sends. `web/media` is an example, and
 `internal/conform/echo` a very short one.
+
+An adapter can have parts that only some pages need:
+
+```js
+//goweb:if fetch put
+const request = (e, init) => { /* ... */ };
+//goweb:end
+```
+
+The lines in between are left out unless the page's code can send one of these operations. For that,
+`Op` has to be written as a constant wherever the page's code makes an `Effect`. If one isn't, every
+part stays. In `web.js`, a few more words stand for what a page can use: `on:click` for an action with
+this event, `form` for one with a form, `native` for one whose form the browser may send itself, `saved` for an
+`Open` that looks at what was stored, and `late` for code that comes after the opening.
+
+## How a mistake leads to its line
+
+Next to each file of code lies a source map. For each piece of the file, it names the line of Go that
+the piece comes from, and the function as Go names it. It leads to the place that Go itself would
+name: the parenthesis of a call, the bracket of an index, the operator of a division. What the
+translator adds of its own has no line. The page doesn't download these maps. Browsers do when
+somebody opens their tools, and `goweb where` and `pages.Set.Where` use them to turn a message from a
+browser into lines of Go.
+
+The code itself has two small changes for this. Safari forgets a function whose last step is a call
+before that call begins, so `return f(x)` becomes `return f(x)??null` there. And characters that take
+two units of UTF-16 are written with their numbers, because not all browsers count the columns behind
+them in the same way.
+
+The test page `../internal/conform/stops` makes every mistake that can stop page code. Each browser
+has to report the same calls with the same lines as native Go.
 
 ## How the code is divided
 

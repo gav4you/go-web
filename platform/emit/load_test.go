@@ -2,12 +2,16 @@ package emit
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
 )
 
 // module writes a module with one page and returns its directory. The files
@@ -82,14 +86,39 @@ func TestBadPages(t *testing.T) {
 		{"no function", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a"}}}`, `the action "a" has no Do function`},
 		{"twice", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}, {Name: "a", Do: Do}}}`, `there are two actions called "a"`},
 		{"keys", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Keys: "a", Do: Do}}}`, "Keys, which only work with keydown"},
-		{"no event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", ID: "x", Do: Do}}}`, "an ID but no event"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", Do}}}`, "written with the names of its fields"},
+		{"no event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", ID: "x", Do: Do}}}`, "an element but no event"},
+		{"form and element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Form: "y", Do: Do}}}`, "both ID and Form"},
+		{"submit without a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Do: Do}}}`, "waits for submit, so it needs a Form"},
+		{"native click", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Native: true, Do: Do}}}`, "Native, which only works with submit"},
+		{"optional without an element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Optional: true, Do: Do}}}`, "Optional, but no element that could be missing"},
+		{"optional by a variable", `var o = true
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Optional: o, Do: Do}}}`, "Optional has to be a constant"},
+		{"native by a variable", `var n = true
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", Form: "x", Native: n, Do: Do}}}`, "Native has to be a constant"},
+		{"sent again after Back", `func Ask(s *S, b *web.Browser, e web.Event) { b.After("b", 1) }
+			func Send(s *S, b *web.Browser, e web.Event) { send(b) }
+			func send(b *web.Browser) { b.Put("c", "x", "", 1) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `page.go:13:64: the action "a" sends something when a field changes`},
+		{"misspelled event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "clik", Do: Do}}}`, `no browser has an event "clik". Is it "click"? If another script sends it, the action needs Custom: true`},
+		{"event as an attribute", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "onKeyDown", Do: Do}}}`, `no browser has an event "onKeyDown". Is it "keydown"?`},
+		{"event with a capital letter", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "Click", Do: Do}}}`, `Is it "click"?`},
+		{"unknown event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "shop:full", Do: Do}}}`, `no browser has an event "shop:full". If another`},
+		{"short name for a key", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Enter Esc", Do: Do}}}`, `no key is called "Esc". Is it "Escape"?`},
+		{"key in small letters", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "arrowleft", Do: Do}}}`, `Is it "ArrowLeft"?`},
+		{"code of a key", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "KeyA", Do: Do}}}`, `no key is called "KeyA". Is it "a"?`},
+		{"comma between keys", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Escape, Tab", Do: Do}}}`, `"Escape" has a comma behind it`},
+		{"two keys at once", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Ctrl+s", Do: Do}}}`, `"Ctrl+s" isn't one key`},
+		{"space for the space bar", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: " ", Do: Do}}}`, `The space bar is called Space`},
+		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
 		{"Do closure", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: func(s *S, b *web.Browser, e web.Event) {}}}}`, "name a function here"},
 		{"action elsewhere", `var a web.Action[S]
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{a}}`, "an action has to be written as a literal"},
+		{"no such action", `func Ask(s *S, b *web.Browser, e web.Event) { b.Fetch("b", "x", 1) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Ask}}}`, `page.go:10:55: the page has no action "b"`},
 		{"state", `type T struct{ C chan int }
 			func OpenT(t *T, b *web.Browser, start web.Start) {}
 			var Page = web.Page[T]{Open: OpenT}`, "page code can't use chan int"},
@@ -110,11 +139,6 @@ func TestBadModules(t *testing.T) {
 		files         []string
 		want          string
 	}{
-		{"old Go", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"old\"\n", "old/go.mod", "module old\n\ngo 1.21\n", "old/old.go", "package old\n"}, "needs go 1.22 or newer"},
-		{"old loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for i := 0; i < 1; i++ { } }\n"}, "old.go:3:1: a //go:build line with go1.18 means that loops share their variable"},
-		{"old range", "1.26", []string{"page.go", start + page, "old.go", "//go:build !go1.99 || go1.21\n\npackage site\n"}, ""},
-		{"old range loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.21\n\npackage site\n\nfunc f() { for i := range []int{1} { _ = i } }\n"}, "means that loops share their variable"},
-		{"old file without a loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for { } }\n"}, ""},
 		{"cgo", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"site/c\"\n", "c/c.go", "package c\n\nimport \"C\"\n"}, "build constraints exclude all Go files"},
 		{"syntax", "1.26", []string{"page.go", start + page + "func {"}, "syntax error"},
 		{"no such package", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"nothere\"\n"}, "nothere"},
@@ -123,6 +147,8 @@ func TestBadModules(t *testing.T) {
 		{"import cycle", "1.26", []string{"page.go", strings.Replace(start, "import (", "", 1) + page, "a/a.go", "package a\nimport _ \"site/b\"", "b/b.go", "package b\nimport _ \"site/a\"", "c.go", "package site\nimport _ \"site/a\""}, "import cycle"},
 		{"adapter path", "1.26", []string{"page.go", start + page + "//goweb:adapter ../x.js\n"}, "one .js file in this directory"},
 		{"adapter missing", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n"}, "x.js"},
+		{"adapter without an end", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n", "x.js", "//goweb:if a\nexport default 0;\n"}, "goweb:if and goweb:end don't match in x.js"},
+		{"adapter without a start", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n", "x.js", "//goweb:end\n//goweb:if a\nexport default 0;\n"}, "goweb:if and goweb:end don't match in x.js"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := build(module(t, c.version, c.files...))
@@ -133,10 +159,64 @@ func TestBadModules(t *testing.T) {
 	}
 }
 
+// Before Go 1.22, all rounds of a loop shared its variables. That is still so in
+// modules and files that ask for an older Go, or for none. Page code can't use a
+// loop there if a function or a pointer keeps such a variable.
+func TestOldLoops(t *testing.T) {
+	const (
+		counter  = "for i := 0; i < 3; i++ { keep(func() int { return i }) }"
+		elements = "for _, v := range []int{1, 2} { keep(func() int { return v }) }"
+		pointer  = "for _, v := range []T{{1}, {2}} { p := &v; keep(func() int { return p.N }) }"
+		part     = "for v := (U{}); v.T.N < 2; v.T.N++ { p := &v.T; keep(func() int { return p.N }) }"
+		method   = "for i, v := range []T{{1}, {2}} { v.Add(i) }"
+		plain    = "for i, j := 0, 1; i < 3; i++ { i := i; keep(func() int { return i }); keep(nil); _ = j }"
+		structs  = "for _, v := range []T{{1}, {2}} { v := v; keep(func() int { return v.N }) }"
+	)
+	for _, c := range []struct{ name, module, file, loop, want string }{
+		{"new", "go 1.22\n", "", counter, ""},
+		{"module", "go 1.21\n", "", counter, "old/old.go:4:12: page code can't use this loop: its file is for Go 1.21 or older, where all rounds share the variable i; give each round a copy (i := i), or ask for go 1.22"},
+		{"module without a version", "", "", counter, "all rounds share the variable i"},
+		{"file", "go 1.26\n", "//go:build go1.18\n", counter, "all rounds share the variable i"},
+		{"new file in an old module", "go 1.18\n", "//go:build go1.22\n", counter, ""},
+		{"any version", "go 1.26\n", "//go:build !go1.99 || go1.21\n", counter, ""},
+		{"range", "go 1.21\n", "", elements, "all rounds share the variable v"},
+		{"pointer", "go 1.21\n", "", pointer, "all rounds share the variable v"},
+		{"pointer to a part", "go 1.21\n", "", part, "all rounds share the variable v"},
+		{"method", "go 1.21\n", "", method, "all rounds share the variable v"},
+		{"copies", "go 1.21\n", "", plain, ""},
+		{"copies of structs", "go 1.21\n", "", structs, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := build(module(t, "1.26", "old/go.mod", "module old\n"+c.module, "old/old.go", c.file+`
+package old
+
+func F() { `+c.loop+` }
+
+func keep(f func() int) { list = append(list, f) }
+
+var list []func() int
+
+type T struct{ N int }
+
+func (t *T) Add(n int) { t.N += n }
+
+type U struct{ T T }
+`, "page.go", strings.Replace(start, "import", "import \"old\"\nimport", 1)+`
+var Page = web.Page[S]{Open: F}
+
+func F(s *S, b *web.Browser, start web.Start) { old.F() }
+`))
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
 // The reasons come in the order of the source, and a long list is cut short.
 func TestErrors(t *testing.T) {
-	many := strings.Repeat("	println()\n", 22)
-	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { println() }\n")
+	many := strings.Repeat("	print()\n", 22)
+	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { print() }\n")
 	_, err := build(dir)
 	lines := strings.Split(err.Error(), "\n")
 	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:16: ") || !strings.HasPrefix(lines[1], "page.go:12:2: ") || lines[20] != "and 3 more" {
@@ -278,5 +358,319 @@ var Page = web.Page[S]{Open: Open}
 				t.Errorf("got %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// Package pages has to know which forms the browser must not send itself.
+func TestForms(t *testing.T) {
+	out, err := build(module(t, "1.26", "page.go", `package site
+
+import "`+WebPath+`"
+
+type S struct{}
+
+func Do(s *S, b *web.Browser, e web.Event)       {}
+func Open(s *S, b *web.Browser, start web.Start) {}
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{
+	{Name: "a", On: "submit", Form: "ours", Do: Do},
+	{Name: "b", On: "submit", Form: "both", Native: true, Do: Do},
+	{Name: "c", On: "input", Form: "ours", Do: Do},
+	{Name: "d", On: "submit", Form: "search", Do: Do},
+}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ours", "search"}; !slices.Equal(out.Forms, want) {
+		t.Errorf("forms: %q, want %q", out.Forms, want)
+	}
+}
+
+// A page only gets the parts of the browser adapter that it uses.
+func TestAdapterParts(t *testing.T) {
+	const page = `package site
+
+import "` + WebPath + `"
+
+type S struct{ N int }
+
+func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
+
+func read(s *S, start web.Start) { s.N = len(start.Saved) }
+
+func Open(s *S, b *web.Browser, start web.Start) { `
+	action := func(fields string) string {
+		return `, Actions: []web.Action[S]{{Name: "a", Do: Do` + fields + `}}`
+	}
+	marks := map[string]string{
+		"requests":  "fetch(",
+		"JSON":      "application/json",
+		"fields":    "URLSearchParams",
+		"timers":    "after: (e)",
+		"canceling": "cancel: (e)",
+		"storing":   "localStorage.setItem(config.key",
+		"stored":    "localStorage.getItem(config.key",
+		"elements":  "document.createElement(e.Name)",
+		"focus":     ".focus()",
+		"values":    "setSelectionRange",
+		"form":      "new FormData",
+		"clicks":    `t.closest?.("[value]")`,
+		"keys":      "keyCode == 229",
+		"filled":    `"pageshow"`,
+		"addresses": "document.baseURI",
+		"storage":   "e.newValue",
+		"sight":     "document.visibilityState",
+		"modules":   "import(url)",
+	}
+	for _, c := range []struct{ name, open, actions, want string }{
+		{"nothing", ``, ``, ``},
+		{"text", `b.SetText("x", start.Data+start.Visit); s.N = start.Time`, ``, ``},
+		{"events", ``, action(`, On: "focusin", ID: "x"`), ``},
+		{"value", `b.SetValue("x", "y")`, ``, `values`},
+		{"focus", `b.Focus("x")`, ``, `focus`},
+		{"add", `b.Add("x", "li", "y")`, ``, `elements`},
+		{"empty", `b.Empty("x")`, ``, `elements`},
+		{"save", `b.Save("x")`, ``, `storing`},
+		{"forget", `b.Forget()`, ``, `storing`},
+		{"saved", `s.N = len(start.Saved)`, ``, `stored`},
+		{"blocked", `if start.Blocked { s.N++ }`, ``, `stored`},
+		{"passed on", `read(s, start)`, ``, `stored`},
+		{"copied", `x := start; s.N = len(x.Saved)`, ``, `stored`},
+		{"fetch", `b.Fetch("a", "x", 1000)`, action(``), `requests addresses`},
+		{"refetch", `b.Refetch("a", "x", 1000)`, action(``), `requests addresses`},
+		{"put", `b.Put("a", "x", "", 1000)`, action(``), `requests addresses JSON`},
+		{"post", `b.Post("a", "x", "", 1000)`, action(``), `requests addresses JSON`},
+		{"post a form", `b.PostForm("a", "x", web.Form{}, 1000)`, action(``), `requests addresses JSON fields`},
+		{"after", `b.After("a", 1000)`, action(``), `timers`},
+		{"cancel", `b.Cancel("a")`, action(``), `canceling`},
+		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
+		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
+		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values`},
+		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
+		{"input", ``, action(`, On: "input", ID: "x"`), `filled`},
+		{"change", ``, action(`, On: "change", Form: "x"`), `form filled`},
+		{"click", ``, action(`, On: "click", ID: "x"`), `clicks`},
+		{"keydown", ``, action(`, On: "keydown", ID: "x", Keys: "Enter"`), `keys`},
+		{"storage", ``, action(`, On: "storage"`), `storage`},
+		{"visibility", ``, action(`, On: "visibilitychange"`), `sight`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := build(module(t, "1.26", "page.go", page+c.open+" }\n\nvar Page = web.Page[S]{Open: Open"+c.actions+"}\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for name, mark := range marks {
+				if strings.Contains(out.Modules[0].Code, mark) {
+					got = append(got, name)
+				}
+			}
+			want := strings.Fields(c.want)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("got the parts %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Each text in the code leads to its line of Go. When only the lines move, the
+// code stays the same, so that browsers don't have to download it again.
+func TestLines(t *testing.T) {
+	const page = `package site
+
+import "` + WebPath + `"
+
+type S struct{ N int }
+
+var first = words("A1")
+
+func init() {
+	if first == "B1" {
+		return
+	}
+	first += words("B2")
+}
+
+func words(s string) string { return s + "C1" }
+
+func (s *S) Say(b *web.Browser) {
+	b.SetText("D1",
+		"D2"+
+			words("D3"))
+	func() {
+		b.SetText("E1", first)
+	}()
+}
+
+func Open(s *S, b *web.Browser, start web.Start) {
+	for i := range 3 {
+		if i > 1 && words("F1") == "" {
+			s.Say(b)
+		} else if words("F2") == "x" {
+			s.N = len("F3"[i:])
+		}
+		switch words("F4") {
+		case words("F5"),
+			words("F6"):
+			s.N++
+		}
+	}
+}
+
+func Do(s *S, b *web.Browser, e web.Event) {}
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
+`
+	names := map[string]string{"A": "site.init", "B": "site.init", "C": "site.words", "D": "site.(*S).Say", "E": "site.(*S).Say", "F": "site.Open"}
+	var before string
+	for _, source := range []string{page, strings.Replace(page, "type S", "// S is\n// moved.\ntype S", 1)} {
+		out, err := build(module(t, "1.26", "page.go", source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		code := out.Modules[0].Code
+		if before != "" && code != before {
+			t.Error("the code changed with its lines")
+		}
+		before = code
+		lines, err := sourcemap.Decode(out.Modules[0].Map)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for i, line := range strings.Split(source, "\n") {
+			for _, m := range regexp.MustCompile(`"([A-F]\d)"`).FindAllStringSubmatch(line, -1) {
+				at := strings.Index(code, m[0])
+				row, start := strings.Count(code[:at], "\n"), strings.LastIndex(code[:at], "\n")+1
+				want := sourcemap.Piece{File: "site/page.go", Line: i + 1, Name: names[m[1][:1]]}
+				got := lines.Find(row, at-start)
+				got.Row, got.Column = 0, 0
+				if got != want {
+					t.Errorf("%s comes from %+v, not %+v", m[1], got, want)
+				}
+				found++
+			}
+		}
+		if found != 14 {
+			t.Errorf("%d texts", found)
+		}
+	}
+}
+
+// The text of an embedded file is part of the page code. What can't be is
+// refused, but only if page code uses it.
+func TestEmbed(t *testing.T) {
+	const page = `package site
+
+import (
+	"embed"
+	_ "unsafe"
+
+	"` + WebPath + `"
+)
+
+type S struct{ N int }
+
+//go:embed terms.txt
+var terms string
+
+var (
+	//go:embed "with space.txt"
+	// The other kind.
+
+	raw []byte
+
+	//go:embed data/*.txt
+	many embed.FS
+
+	//go:embed data/*.txt
+	star string
+
+	//go:embed terms.txt
+	named text
+
+	//go:embed logo.png
+	logo []byte
+
+	//go:linkname linked runtime.ncpu
+	linked int32
+)
+
+type text string
+
+func Do(s *S, b *web.Browser, e web.Event) {}
+
+func Open(s *S, b *web.Browser, start web.Start) { `
+	const end = " }\n\nvar Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: \"a\", Do: Do}}}\n"
+	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1", "logo.png", "\x89PNG"}
+	out, err := build(module(t, "1.26", append(files, "page.go", page+`b.SetText("x", terms); s.N = len(raw)`+end)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := out.Modules[0].Code; !strings.Contains(code, `'Free for "10" days\r\n'`) || !strings.Contains(code, `"a\\é"`) {
+		t.Errorf("the texts of the files are missing: %s", code[:min(len(code), 2000)])
+	}
+	for use, want := range map[string]string{
+		"x := many; _ = x":                "page.go:41:57: page code can't use the standard library type embed.FS",
+		`b.SetText("x", star)`:            "page.go:25:2: page code can't use the variable star: go:embed only works for one file",
+		`b.SetText("x", string(named))`:   "page.go:28:2: page code can't use the variable named: go:embed only works for one file",
+		"s.N = len(logo)":                 "page.go:31:2: page code can't use the variable logo: go:embed only works for text, and logo.png is not",
+		"s.N = int(linked)":               "page.go:34:2: page code can't use the variable linked: go:linkname",
+		`terms = "new"; s.N = len(terms)`: "",
+	} {
+		_, err := build(module(t, "1.26", append(files, "page.go", page+use+end)...))
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: got %v, want %q", use, err, want)
+		}
+	}
+}
+
+// Sources has every file of the module that says what the page does.
+func TestSources(t *testing.T) {
+	files := map[string]string{
+		"page.go":       strings.Replace(start, "import \""+WebPath+"\"", "import (\n\t_ \"old\"\n\t_ \"site/part\"\n\n\t\""+WebPath+"\"\n)", 1) + "var Page = web.Page[S]{Open: Open}\n",
+		"words.go":      "package site\n\nimport _ \"embed\"\n\n//go:embed words.txt\nvar words string\n",
+		"words.txt":     "one\ntwo\n",
+		"part/part.go":  "package part\n\n//goweb:adapter part.js\n",
+		"part/part.js":  "export default () => ({});\n",
+		"page_test.go":  "package site\n",
+		"other/main.go": "package main\n",
+		"old/go.mod":    "module old\n\ngo 1.21\n",
+		"old/old.go":    "package old\n",
+	}
+	var list []string
+	for name, text := range files {
+		list = append(list, name, text)
+	}
+	prog, err := Load(module(t, "1.26", list...), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, sources := prog.Sources()
+	names := slices.Sorted(maps.Keys(sources))
+	if want := []string{"page.go", "part/part.go", "part/part.js", "words.go", "words.txt"}; module != "site" || !slices.Equal(names, want) {
+		t.Errorf("the module %q has the files %q, want %q", module, names, want)
+	}
+	for name, data := range sources {
+		if string(data) != files[name] {
+			t.Errorf("%s has the text %q", name, data)
+		}
+	}
+}
+
+// A function of the browser that Go calls directly has no body.
+func TestWasmImport(t *testing.T) {
+	_, err := build(module(t, "1.26", "page.go", strings.Replace(start, "s.N++", "s.N = int(now())", 1)+`//go:wasmimport env now
+func now() int32
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
+`))
+	if err == nil || !strings.Contains(err.Error(), "page.go:11:6: now has no body in Go") {
+		t.Error(err)
 	}
 }

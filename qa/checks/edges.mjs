@@ -1,0 +1,630 @@
+// What people and browsers do at the edges of package web, and the mistakes that
+// stop a page. The small pages are those of internal/conform/parts/edges.go.
+import { eventually, is, match, ok, sleep, until } from "../lib.mjs";
+import { library } from "../library.mjs";
+import { compare, key, opens } from "./parts.mjs";
+
+const value = (page, id) => page.evaluate((id) => document.getElementById(id).value, id);
+const opened = (page) => until(page, "opening the page", () => globalThis.gowebSteps?.length > 0);
+const presses = async (page, ...names) => {
+	for (const name of names) await page.keyboard.press(name);
+};
+
+// The key Home doesn't move the cursor on a Mac.
+const left = (times) => Array(times).fill("ArrowLeft");
+
+/** What the page knows about its form, and what is in it. */
+const form = (page) =>
+	page.evaluate(() => {
+		const known = gowebSteps.filter(([name]) => name == "typed" || name == "changed").pop()?.[1].Value;
+		const there = Object.create(null); // one field is called __proto__
+		const form = document.getElementById("form");
+		const files = [...form.elements].filter((x) => x.type == "file").map((x) => x.name); // in Firefox before 2021, an empty one is a text
+		for (const [name, value] of new FormData(form)) {
+			if (!files.includes(name)) (there[name] ??= []).push(value.replace(/\r\n?|\n/g, "\r\n"));
+		}
+		const text = (fields) => JSON.stringify(Object.entries(fields).sort());
+		return { known: known && text(JSON.parse(known).Fields), there: text(there) };
+	});
+
+const mistakes = {
+	element: /has no element nobody/,
+	value: /list has no value/,
+	switch: /list can't be switched off/,
+	twice: /already has an element old/,
+	script: /can't add a script/,
+	handler: /can't set onclick/,
+	document: /can't set srcdoc/,
+	name: /attribute|name|character/i, // the browser's own words
+	action: /has no action nobody/,
+	operation: /no adapter for nothing/,
+	code: /on purpose/,
+};
+
+/** Fills in fields before the page's code is there, as the browser does. */
+const early = () =>
+	document.addEventListener("readystatechange", () => {
+		if (document.readyState != "interactive" || top != self) return;
+		field.value = text.value = "early";
+		box.checked = one.checked = s1.selected = x.checked = true;
+	});
+
+/** Page Fields sees the form as the browser sends it. */
+const sameFields = async (page) => {
+	const { known, there } = await form(page);
+	is(known, there, "the fields that the page knows, and those in the form");
+};
+
+export default [
+	{
+		id: "order",
+		area: "Correctness",
+		name: "Actions run one after the other in the order in which they were asked for, also when an event comes in the middle of one, and Cancel drops one that waits for its turn or for its code",
+		run: async (t) => {
+			await compare(t, {
+				Order: { shows: "first   ok 0 |second   ok 0 |third   ok 0 " },
+				Nested: { shows: "open|focused field old ok 0 " },
+			});
+			const site = await t.site("conform", { base: "/" });
+			const page = await (await t.profile({ record: true })).newPage();
+			let send;
+			site.fault = (entry) => /\/page-late-/.test(entry.path) && { wait: new Promise((done) => (send = done)) };
+			await page.goto(site.url + "auto/");
+			await opened(page);
+			await page.evaluate(() => ["late", "both", "late", "drop"].forEach((name) => dispatchEvent(new Event(name))));
+			await eventually("asking for the code of these actions", () => send);
+			send();
+			await until(page, "the action that is left", () => gowebSteps.some(([name]) => name == "both"));
+			await sleep(100);
+			is(await page.evaluate(() => gowebSteps.map(([name]) => name).filter((name) => name != "loading")), ["open", "drop", "both"], "the actions that ran");
+		},
+	},
+	{
+		id: "keys",
+		area: "Experience",
+		name: "Page code that waits for keys takes none away from a field, button, link or choice inside, and none that are pressed together with Shift or Ctrl",
+		run: (t) =>
+			compare(t, {
+				Inner: {
+					act: async (page) => {
+						await page.evaluate(() => {
+							globalThis.clicked = [];
+							addEventListener("click", (e) => clicked.push(e.target.id));
+							addEventListener("submit", (e) => {
+								e.preventDefault();
+								clicked.push(e.target.id);
+							});
+						});
+						await page.focus("#inside");
+						await presses(page, "a", "b", " ", "a", "?", "ArrowLeft", "x", "Home", "y");
+						is(await value(page, "inside"), process.platform == "darwin" ? "ab axy?" : "yab ax?", "the field");
+						await page.focus("#asked");
+						await presses(page, "a", "Enter");
+						await page.focus("#lines");
+						await presses(page, "a", "Enter", " ", "a");
+						is(await value(page, "lines"), "a\n a", "the field with several lines");
+						await page.focus("#press");
+						await presses(page, "Enter", " ");
+						await page.focus("#there");
+						await presses(page, "Enter");
+						is(await page.evaluate(() => [clicked, location.hash]), [["ask", "press", "press", "there"], "#there"], "what was pressed");
+						is(await page.evaluate(() => gowebSteps.length), 1, "steps before the first key that no element needs");
+						// Without a form, Enter means nothing to a field with one line.
+						await page.focus("#inside");
+						await presses(page, "Enter");
+						await page.evaluate(() => (right.checked = true)); // in WebKit, an arrow stops at the first choice
+						await page.focus("#right");
+						await presses(page, "ArrowLeft", "a");
+						is(await page.evaluate(() => left.checked), true, "the choice");
+						await page.focus("#press");
+						await presses(page, "a");
+						await page.focus("#there");
+						await presses(page, "ArrowLeft");
+						await page.focus("#region");
+						await presses(page, "Control+a", "Shift+ArrowLeft", "b", "Shift+?", " ", "Enter", "Home");
+					},
+					shows: ["Enter", "a", "a", "ArrowLeft", "?", "Space", "Enter", "Home"].map((name) => `key region ${name} ok 0 `).join("|"),
+				},
+			}),
+	},
+	{
+		id: "fields",
+		area: "Correctness",
+		name: "Page code can write into a field while someone types there, change what people typed, ticked or chose, and knows which button sent a form, also in older browsers",
+		run: (t) =>
+			compare(t, {
+				Upper: {
+					act: async (page) => {
+						await page.fill("#field", "");
+						await presses(page, "a", "b", "c", "ArrowLeft", "ArrowLeft", "x", "y");
+						await until(page, "the letters in their order", () => field.value == "AXYBC");
+						await page.focus("#text");
+					},
+					shows: "left field AXYBC ok 0 ",
+				},
+				Price: {
+					act: async (page) => {
+						await page.fill("#field", "");
+						await presses(page, "1", "2");
+						await until(page, "the first two digits", () => field.value == "12 €");
+						await presses(page, ...left(4), "3", "4", "5");
+						await until(page, "the other digits in front of them", () => field.value == "34,512 €");
+					},
+				},
+				Short: {
+					act: async (page) => {
+						await page.fill("#field", "abcde");
+						await presses(page, ...left(5), "x", "y");
+						await until(page, "the first five letters", () => field.value == "xyabc");
+					},
+				},
+				Number: {
+					act: async (page) => {
+						await page.focus("#number");
+						await presses(page, "1", "e", "5");
+						is(await value(page, "number"), "1e5", "the number");
+					},
+					shows: "typed number 1 ok 0 |typed number  no 0 |typed number 1e5 ok 0 ",
+					check: async (page) => {
+						await page.focus("#number");
+						await presses(page, "End", "Backspace", "Backspace", "Backspace", "-");
+						is(await page.evaluate(() => number.validity.badInput), true, "half a number");
+						await page.click("#button");
+						await until(page, "emptying the field", () => !number.validity.badInput);
+					},
+				},
+				Pressed: {
+					scripts: [
+						() => {
+							// Browsers before 2023 don't know the second argument.
+							const { FormData } = globalThis;
+							globalThis.FormData = function (form) {
+								return new FormData(form);
+							};
+						},
+					],
+					act: async (page) => {
+						await page.click("#second");
+						await page.click("#third");
+					},
+					shows: "second,after|after,third",
+					check: async (page) => is(await page.evaluate(() => document.getElementsByName("button").length), 4, "fields and buttons with that name"),
+				},
+				Odd: {
+					// The page asks the browser for a copy of a field only when it has to,
+					// because thousands of copies take seconds.
+					scripts: [
+						() => {
+							const { cloneNode } = Node.prototype;
+							globalThis.copies = 0;
+							Node.prototype.cloneNode = function (deep) {
+								globalThis.copies++;
+								return cloneNode.call(this, deep);
+							};
+						},
+					],
+					check: async (page) => {
+						const { copies, all } = await page.evaluate(() => ({ copies, all: document.querySelectorAll("#odd > *").length }));
+						ok(all == 21 && copies < all, `${copies} copies of the ${all} fields that browsers show in their own way`);
+					},
+				},
+				Attr: {
+					act: async (page) => {
+						await page.fill("#field", "typed");
+						await page.click("#box");
+						await page.click("#one");
+						await page.click("#one");
+						await page.selectOption("#single", "s1");
+						await page.selectOption("#single", "s2");
+						await page.click("#button");
+						await until(page, "the page's change", () => field.value == "set");
+						is(
+							await page.evaluate(() => [box.checked, one.checked, single.value, video.muted, link.getAttribute("href"), there.getAttribute("href")]),
+							[false, true, "s1", true, "about:invalid", "/javascript:"],
+							"what the page changed",
+						);
+					},
+				},
+			}),
+	},
+	{
+		id: "early",
+		area: "Correctness",
+		name: "What people type, tick, choose, click and send before the page's code has arrived counts, and typing goes on",
+		run: async (t) => {
+			// The browser fills in fields without an event, and people cause one.
+			const typed = () =>
+				document.addEventListener("readystatechange", () => {
+					if (document.readyState != "interactive" || top != self) return;
+					field.value = "typed";
+					field.dispatchEvent(new Event("input", { bubbles: true }));
+				});
+			await compare(t, { Input: { scripts: [typed], shows: "input field typed ok 0 " } });
+			const does = (what) => `document.addEventListener("readystatechange", () => document.readyState != "interactive" || top != self || ${what});`;
+			const key = (key) => `field.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`;
+			await compare(t, {
+				Pressed: {
+					scripts: [does("second.click()")],
+					shows: "second,after",
+					check: async (page) => ok(/\/Pressed\/$/.test(await page.url()), "the browser sent the form itself"),
+				},
+				Once: { scripts: [does("[button.click(), button.click()]")], shows: "press button seven ok 0 " },
+				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
+			});
+			await compare(t, {
+				Input: { scripts: [early], shows: "input field early ok again 0 " },
+				Box: { scripts: [early], shows: "box box tick ok again 0 " },
+				Written: { scripts: [early], shows: "ticked box tick ok again 0 " },
+				Vote: { scripts: [early], shows: "vote single s1 ok again 0 ", check: (page, open, site) => ok(!site.log.some((e) => e.method == "POST"), "the page sent a choice that nobody made") },
+				Odd: {
+					scripts: [
+						() =>
+							document.addEventListener("readystatechange", () => {
+								if (document.readyState != "interactive" || top != self) return;
+								const set = { range: 0, color: "#00ff00", date: "2026-12-25", time: "11:00", "datetime-local": "2026-12-25T11:00" };
+								for (const e of document.querySelectorAll("#odd > *")) {
+									if (e.type == "checkbox") e.checked = true;
+									else if (e.options) e.selectedIndex = e.options.length - 1;
+									else if (e.type != "radio") e.value = set[e.getAttribute("type")] ?? "7"; // also where a browser shows it as text
+								}
+							}),
+					],
+					// Three of the lists have nothing else to choose.
+					shows: ["7", "0", "0", "#00ff00", "#00ff00", "2026-12-25", "11:00", "2026-12-25T11:00", "7", "7", "7", "on", "b", "c", "b", "7"].map((value) => `any  ${value} ok again 0 `).join("|"),
+				},
+				Early: {
+					scripts: [
+						() =>
+							document.addEventListener("readystatechange", () => {
+								if (document.readyState != "interactive" || top != self) return;
+								field.value = "typed";
+								for (const id of ["inner", "none", "title", "field"]) document.getElementById(id).click();
+							}),
+					],
+					// Later clicks reach the same actions in the same order, from the innermost
+					// element to the window.
+					act: async (page) => {
+						for (const id of ["inner", "none", "title", "field"]) await page.click("#" + id);
+					},
+					shows: Array(2).fill("inner button seven ok 0 |outer button seven ok 0 |anywhere button seven ok 0 |outer buttons  ok 0 |anywhere   ok 0 |anywhere   ok 0 |anywhere field typed ok 0 ").join("|"),
+				},
+				Fields: { scripts: [early], shows: "text|one|x|single", check: sameFields },
+			});
+			if (t.world.name == "safari") return; // its driver waits for all scripts before it does anything
+			const site = await t.site("conform", { base: "/" });
+			const page = await (await t.profile({ record: true })).newPage();
+			let send;
+			site.fault = (entry) => /\/page-/.test(entry.path) && { wait: new Promise((done) => (send = done)) };
+			await page.goto(site.url + "parts/Upper/", { waitUntil: "commit" });
+			await eventually("asking for the page's code", () => send);
+			await page.fill("#field", "");
+			await presses(page, "a", "b", "ArrowLeft");
+			send();
+			await until(page, "what was typed before", () => field.value == "AB");
+			await presses(page, "c");
+			await until(page, "what was typed after", () => field.value == "ACB");
+			await page.focus("#text");
+			is(await page.evaluate(() => out.textContent), "left field ACB ok 0 ", "what the page heard when the field was left");
+		},
+	},
+	{
+		id: "hints",
+		area: "Correctness",
+		name: "On the computer of whoever makes a page, the console names usual mistakes of which browsers tell nobody",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			site.extra["/parts/Usual/reply.json"] = "{}";
+			const page = await (await t.profile({ record: true })).newPage();
+			await page.goto(site.url + "parts/Usual/");
+			const hints = async (name, want) => {
+				await until(page, "the hints", (n) => qa.problems.length >= n, want.length);
+				await sleep(200);
+				is(await page.evaluate(() => qa.problems.splice(0)), want.map((x) => "goweb: " + x), "hints about " + name);
+			};
+			const asked = (name, list) => list.map((x) => `${x}. The action ${name} asked for this`);
+			await hints("how the page starts", [
+				...asked("open", [
+					'Fetch("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					'Post sends JSON, and this isn\'t JSON: "kind=milk". PostForm sends the fields of a form',
+					'SetText("thing") shows nothing in an element <input>. SetValue writes into a field',
+					'SetText("bar") shows nothing in an element <progress>',
+					'Empty("thing") takes away what stands inside of an element, and leaves a field as it is. SetValue("thing", "") empties it',
+					'SetValue("tick", "true") doesn\'t change whether the box is ticked. SetAttr("tick", "checked", "") ticks it, and RemoveAttr takes the tick away',
+					'SetValue("choice", "three"): the list has no such choice, so nothing is chosen now',
+					'SetValue("many", "a lot") leaves the field empty, because its type is number',
+					'SetAttr("tick", "checked", "false") switches it on, because this attribute is on as soon as it is there. RemoveAttr switches it off',
+					'SetAttr("long", "value", "text") changes nothing in an element <textarea>. SetValue does',
+					'Show("styled", true) doesn\'t show it, because a style still says display: none',
+					'Show("flexible", false) doesn\'t hide it, because a style says display: flex. This line in the style sheet helps: [hidden] { display: none !important }',
+					'Show("dialog", true) doesn\'t open an element <dialog>. SetAttr("dialog", "open", "") does',
+					'Focus("styled") did nothing, because the element was hidden or switched off',
+				]),
+				'two elements have the id "double". Page code only finds the first one',
+				'the button "add" also sends the form that it stands in, and the browser loads another page then. If page code should have the form, wait for it with On: "submit" and Form in place of the click. If it shouldn\'t be sent, give the button type="button"',
+				'the button "help" also sends the form that it stands in. If it shouldn\'t, give it type="button"',
+				'a field in the form "other" has no name, so page code doesn\'t get its value: <input class="nameless">',
+			]);
+			await page.click("#help");
+			await hints(
+				"a click",
+				asked("help", [
+					'PostForm("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					'Empty("long") takes away what stands inside of an element, and leaves a field as it is. SetValue("long", "") empties it',
+				]).concat('the element "later" isn\'t a form, and the action write needs one'),
+			);
+			await t.replay(t.save("hints", { page: "Usual", steps: await page.evaluate(() => gowebSteps) }));
+			if (!page.route) return;
+			// Visitors come to another address, and download nothing of this.
+			const visitor = await (await t.profile()).newPage();
+			await visitor.route("http://shop.example/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://shop.example", site.origin) }) }));
+			const before = site.log.length;
+			await visitor.goto("http://shop.example/parts/Usual/");
+			await until(visitor, "the page's code", () => document.getElementById("double").textContent == "A");
+			await sleep(500);
+			ok(!site.log.slice(before).some(({ path }) => path.includes("hints")), "a visitor downloads the hints");
+			is(await visitor.evaluate(() => qa.problems), [], "what a visitor's console says");
+		},
+	},
+	{
+		id: "libraries",
+		area: "Correctness",
+		name: "Forms, and fields that the browser fills in, work beside an old library that changes the browser's own functions",
+		run: (t) =>
+			compare(t, {
+				Pressed: {
+					scripts: [library],
+					act: async (page) => {
+						await page.click("#second");
+						await page.click("#third");
+					},
+					shows: "second,after|after,third",
+				},
+				Fields: { scripts: [library, early], shows: "text|one|x|single", check: sameFields },
+			}),
+	},
+	{
+		id: "others",
+		area: "Correctness",
+		name: "Page code goes on when another script replaces its elements or adds them later, hears fields that stand outside of their form, and starts only when somebody opens a page that the browser has prepared",
+		run: (t) =>
+			compare(t, {
+				Swapped: {
+					act: async (page) => {
+						await page.click("#button");
+						await page.evaluate(() => void (document.getElementById("buttons").innerHTML = '<button id="button" value="new">B</button>'));
+						await page.click("#button");
+						await page.evaluate(() => {
+							document.body.insertAdjacentHTML("beforeend", '<button id="later" value="here">L</button> <input id="outside" form="form"> <form id="extra"><input id="inside-extra"></form>');
+							document.getElementById("form").insertAdjacentHTML("beforeend", '<input id="foreign" form="extra">');
+						});
+						await page.click("#later");
+						for (const id of ["outside", "foreign", "inside-extra", "text"]) await page.fill("#" + id, "x");
+						await page.focus("#text");
+					},
+					shows: "press button seven ok 0 |press button new ok 0 |late later here ok 0 |typed outside|other foreign|other inside-extra|typed text",
+				},
+				After: {
+					scripts: [
+						() => {
+							let prepared = true;
+							Object.defineProperty(document, "prerendering", { get: () => prepared });
+							addEventListener("load", () => {
+								setTimeout(() => {
+									globalThis.before = gowebSteps.length;
+									prepared = false;
+									document.dispatchEvent(new Event("prerenderingchange"));
+								}, 300);
+							});
+						},
+					],
+					shows: "later   ok 0 ",
+					check: async (page) => is(await page.evaluate(() => before), 0, "what the page did before somebody opened it"),
+				},
+			}),
+	},
+	{
+		id: "back",
+		area: "Correctness",
+		name: "When the browser fills in a form again, after Back or after loading the page again, the page knows what is in it",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			const context = await t.profile({ record: true, scripts: [() => addEventListener("pageshow", () => setTimeout(() => (globalThis.there = true)))] });
+			const page = await opens(context, site, "Fields");
+			await opened(page);
+			const { there: came } = await form(page);
+			const ways = {
+				back: async () => {
+					await page.goto(site.url + "parts/Elements/");
+					await opened(page);
+					await page.goBack();
+				},
+				reload: () => page.reload(),
+			};
+			t.notes.filled = {};
+			for (const [way, again] of Object.entries(ways)) {
+				await page.fill("#text", "kept " + way);
+				await page.fill("#long", "two\nlines");
+				await page.click("#many-b");
+				await page.click("#x");
+				await page.selectOption("#single", "s1");
+				const { there: before } = await form(page);
+				ok(before != came, "nothing changed");
+				await again();
+				await until(page, "opening the page after " + way, () => globalThis.gowebSteps?.length > 0 && globalThis.there);
+				const { known, there } = await form(page);
+				is(known ?? came, there, `what the page knows after ${way}, and what is in the form`);
+				t.notes.filled[way] = there == before ? "all" : there == came ? "nothing" : "a part";
+			}
+			is(page.problems, [], "problems in the page");
+
+			// A choice that the browser makes again isn't sent again.
+			site.extra["/parts/Vote/reply.json"] = "hello";
+			const votes = () => site.log.filter((e) => e.method == "POST").map((e) => e.sent);
+			await page.goto(site.url + "parts/Vote/");
+			for (const [way, again] of Object.entries(ways)) {
+				await opened(page);
+				await page.evaluate(() => (globalThis.heard = () => out.textContent.split("200 hello").length - 1));
+				const had = await page.evaluate(() => heard());
+				await page.selectOption("#single", "s2");
+				await page.selectOption("#single", "s1");
+				await until(page, "both answers", (had) => heard() == had + 2, had);
+				const before = votes().length;
+				await again();
+				await until(page, "opening the page after " + way, () => globalThis.gowebSteps?.length > 0 && globalThis.there);
+				await sleep(150);
+				const chosen = await page.evaluate(() => [single.value, out.textContent]);
+				if (chosen[1].includes("200")) continue; // the browser kept the whole page
+				is(chosen[1], chosen[0] == "s1" ? "vote single s1 ok again 0 " : "", "what the page heard after " + way);
+				is(votes().length, before, "choices that were sent");
+				await page.selectOption("#single", "s2");
+				await until(page, "sending the next choice", () => /200 hello/.test(out.textContent));
+			}
+		},
+	},
+	{
+		id: "elements",
+		area: "Correctness",
+		name: "Page code adds parts to a picture, a picture and a formula to a text, moves the focus to a heading, and hears at which place a video is",
+		run: (t) =>
+			compare(t, {
+				Draw: {
+					check: async (page) => {
+						const kinds = await page.evaluate(() => ["dot", "hole", "words", "small", "line", "formula", "letter"].map((id) => document.getElementById(id).namespaceURI.split("/").pop()));
+						is(kinds, ["svg", "svg", "xhtml", "svg", "svg", "MathML", "MathML"], "the kinds of the new elements");
+						is(await page.evaluate(() => [dot.getBBox().width, getComputedStyle(dot).display, getComputedStyle(label).display, list.lastChild.outerHTML]), [10, "inline", "none", "<li></li>"], "the circle, the text that is hidden, and an element without an id");
+					},
+				},
+				Heading: {
+					check: async (page) => is(await page.evaluate(() => [document.activeElement.id, title.tabIndex, button.hasAttribute("tabindex")]), ["title", -1, false], "the focus, and the order of the Tab key"),
+				},
+				Video: {
+					act: (page) =>
+						page.evaluate(() => {
+							const video = document.getElementById("video");
+							video.currentTime = 1.25;
+							video.dispatchEvent(new Event("pause"));
+						}),
+					shows: "paused video 1250",
+				},
+			}),
+	},
+	{
+		id: "saving",
+		area: "Correctness",
+		name: "Three requests of 30 KB at a time arrive, one that is sent when someone leaves the page arrives, and page code hears when the browser has no room to save something",
+		run: (t) =>
+			compare(t, {
+				Big: {
+					scripts: [
+						() => {
+							const real = fetch;
+							globalThis.goesOn = [];
+							globalThis.fetch = (url, init) => {
+								goesOn.push(init.keepalive);
+								return real(url, init);
+							};
+						},
+					],
+					shows: "4",
+					check: async (page) => is(await page.evaluate(() => goesOn), [true, true, false, true], "requests that go on when the page is closed"),
+				},
+				Leave: {
+					check: async (page, open, site) => {
+						await page.goto(site.url + "parts/Elements/");
+						await eventually("sending the last word", () => site.log.some((e) => e.method == "PUT" && e.sent == '"last"'));
+					},
+				},
+				Full: {
+					act: async (page) => {
+						await page.evaluate(() => {
+							for (let n = 2 ** 24, i = 0; n >= 1; ) {
+								try {
+									localStorage["full" + i++] = "x".repeat(n);
+								} catch {
+									n /= 2;
+								}
+							}
+						});
+						await page.click("#button");
+					},
+					shows: "refused",
+				},
+			}),
+	},
+	{
+		id: "mistakes",
+		area: "Correctness",
+		name: `${Object.keys(mistakes).length + 4} mistakes in page code stop the page with a message to the person, one to the server and an error that others can collect, also when the page can't even open. What is being saved goes on`,
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			const context = await t.profile({ record: true });
+			const stops = async (name, pattern, shows, profile = context) => {
+				site.log.length = 0;
+				const page = await opens(profile, site, name);
+				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
+				await until(page, "the error", () => qa.problems.length > 0);
+				match((await page.evaluate(() => qa.problems)).join("; "), pattern, "the error");
+				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes"));
+				await sleep(150);
+				const told = site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+				is(told.length, 1, "how often the server heard of it");
+				match(told[0], pattern, "what the server heard");
+				is(await page.evaluate(() => [document.getElementById("out").textContent, document.getElementById("out").title]), [shows, ""], "what the page did before and after");
+				await page.close();
+				return told[0];
+			};
+			for (const [name, pattern] of Object.entries(mistakes)) {
+				const first = await opens(context, site, "Elements");
+				await first.evaluate(([key, name]) => void (localStorage[key] = name), [key, name]);
+				await first.close();
+				const told = await stops("Wrong", pattern, name == "code" ? "" : "open");
+				is(/The action open asked for this/.test(told), name != "code", `the server hears of the action after the mistake "${name}"`);
+			}
+			await stops("Missing", /has no element nobody/, "");
+			await stops("NoForm", /the element button isn't a form, and the action send needs one/, "");
+			await stops("Broken", /index out of range/, "");
+			// As when a header and the page below it each bring page code along.
+			const twice = () =>
+				document.addEventListener("readystatechange", () => {
+					if (document.readyState == "interactive" && top == self) document.body.append(document.getElementById("goweb").cloneNode(true));
+				});
+			await stops("Elements", /one document can only have one page of Go code/, "", await t.profile({ scripts: [twice] }));
+
+			// What is being saved at that moment still arrives.
+			site.extra["/parts/Careful/reply.json"] = "hello";
+			let send;
+			site.fault = (entry) => entry.method == "PUT" && { wait: new Promise((done) => (send = done)) };
+			const page = await opens(context, site, "Careful");
+			await opened(page);
+			await page.click("#button");
+			await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
+			await eventually("the request", () => send);
+			await sleep(150);
+			send();
+			const request = site.log.find((e) => e.method == "PUT");
+			await eventually("the answer", () => request.status);
+			ok(!request.left, "the page broke off what it was saving");
+			await page.close();
+
+			// The keys work as in any page then, and so does a form that the server
+			// understands. Another one stays where it is.
+			for (const name of ["Stuck", "Halted"]) {
+				const page = await opens(context, site, name);
+				await opened(page);
+				await page.click("#button");
+				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
+				await page.evaluate(() => {
+					field.focus();
+					field.setSelectionRange(3, 3); // End doesn't move the cursor on a Mac
+				});
+				await presses(page, " ", "x");
+				is(await value(page, "field"), "old x", "the field");
+				await page.click("#second");
+				const sent = () => site.log.find((e) => e.path == `/parts/${name}/never`)?.sent;
+				if (name == "Halted") await eventually("the browser sending the form", sent);
+				else await sleep(300);
+				is(new URLSearchParams(sent()).getAll("button"), name == "Halted" ? ["second", "after"] : [], "what the browser sent with the button");
+			}
+		},
+	},
+];

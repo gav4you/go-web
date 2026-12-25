@@ -27,6 +27,7 @@
 <button id="theirs" type="button" hidden>{{.Text.Theirs}}</button>
 <button id="mine" type="button" hidden>{{.Text.Mine}}</button>
 </div>
+<p id="goweb-waiting" role="status">{{.Text.NotYet}} <a href="{{.Base}}course/{{.Course.ID}}/">{{.Text.Reload}}</a></p>
 <p id="goweb-stopped" role="alert" hidden>{{.Text.Stopped}}</p>
 <noscript><p>{{.Text.NoScript}} <a href="{{.Video}}">{{.Text.Watch}}</a></p></noscript>
 </section>

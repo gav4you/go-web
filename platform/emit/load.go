@@ -9,6 +9,7 @@ package emit
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,9 +18,11 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"go/version"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,14 +33,44 @@ const WebPath = "github.com/gav4you/go-web/platform/web"
 
 // A Program is a set of type-checked packages that pages are built from.
 type Program struct {
-	fset *token.FileSet
-	root string // positions in messages are relative to this directory
-	pkgs map[string]*pkg
+	fset  *token.FileSet
+	root  string // positions in messages are relative to this directory
+	pkgs  map[string]*pkg
+	asked []Package
 	// shared holds the struct types whose values may be changed in place
 	// through a pointer, a slice element or a map. See copying. filled holds
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
 	sizes          types.Sizes // of values in native Go on a computer with 64 bits
+	module         string      // the path of the module that the asked packages are in
+	sources        map[string][]byte
+}
+
+// Package names a package.
+type Package struct {
+	Path string // its import path
+	Name string
+}
+
+// Packages returns the packages that matched the patterns given to Load, without
+// those that they import.
+func (prog *Program) Packages() []Package { return prog.asked }
+
+// Sources returns the path of the module that the packages are in, and what Load
+// read of its files, by their names in the module. Files of other modules only
+// change with their versions.
+func (prog *Program) Sources() (module string, files map[string][]byte) {
+	return prog.module, prog.sources
+}
+
+// source notes what was read from a file of a package.
+func (prog *Program) source(l *listed, name string, data []byte) {
+	if l.Module == nil || l.Module.Path != prog.module {
+		return
+	}
+	if name, err := filepath.Rel(l.Module.Dir, filepath.Join(l.Dir, name)); err == nil {
+		prog.sources[filepath.ToSlash(name)] = data
+	}
 }
 
 // pkg is one package that is not part of the standard library.
@@ -50,7 +83,12 @@ type pkg struct {
 	info    *types.Info
 	funcs   map[*types.Func]*ast.FuncDecl
 	inits   []*ast.FuncDecl
-	adapter string // JavaScript that goes with the package, or ""
+	adapter string            // JavaScript that goes with the package, or ""
+	script  string            // its file, as srcLine has it
+	unset   map[string]string // variables that get their value outside of the source, and how
+	// old holds the files for Go 1.21 or older, where all rounds of a loop share
+	// its variables.
+	old map[*token.File]bool
 }
 
 // listed is the part of go list's answer that is used.
@@ -60,11 +98,13 @@ type listed struct {
 	Dir        string
 	Export     string
 	Standard   bool
+	DepOnly    bool
 	GoFiles    []string
 	SFiles     []string
 	Imports    []string
 	Module     *struct {
 		Path      string
+		Dir       string
 		Main      bool
 		GoVersion string
 	}
@@ -102,6 +142,56 @@ func (l Errors) Error() string {
 	return b.String()
 }
 
+// Find returns the import paths of the packages that match the patterns and import
+// package web, as each page has to do. Other packages may not even be made for a
+// browser, and neither may programs.
+func Find(dir string, patterns ...string) ([]string, error) {
+	list, err := goList(dir, append([]string{"-json=ImportPath,Name,Imports", "--"}, patterns...)...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range list {
+		if p.Name != "main" && slices.Contains(p.Imports, WebPath) {
+			paths = append(paths, p.ImportPath)
+		}
+	}
+	return paths, nil
+}
+
+// goList runs go list for the system for which page code is built, see Load.
+func goList(dir string, args ...string) ([]*listed, error) {
+	cmd := exec.Command("go", append([]string{"list"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	var list []*listed
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		p := new(listed)
+		if err := dec.Decode(p); errors.Is(err, io.EOF) {
+			return list, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("go list: %w", err)
+		}
+		list = append(list, p)
+	}
+}
+
+// Names returns the names of the packages that match the patterns, also of those
+// that Load can't read because they embed a file that isn't there.
+func Names(dir string, patterns ...string) (names []string, err error) {
+	list, err := goList(dir, append([]string{"-find", "-json=Name", "--"}, patterns...)...)
+	for _, p := range list {
+		names = append(names, p.Name)
+	}
+	return names, err
+}
+
 // Load reads and type-checks the packages that match the patterns, and
 // everything they import. The patterns are those of the go command, relative to
 // dir. Load runs the go command, and nothing else.
@@ -115,32 +205,19 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,GoFiles,SFiles,Imports,Module", "--"}, patterns...)
-	cmd := exec.Command("go", args...)
-	cmd.Dir = root
-	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	list, err := goList(root, append([]string{"-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)...)
 	if err != nil {
-		return nil, fmt.Errorf("go list: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
-	}
-	var list []*listed
-	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
-		p := new(listed)
-		if err := dec.Decode(p); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return nil, fmt.Errorf("go list: %w", err)
-		}
-		list = append(list, p)
+		return nil, err
 	}
 
-	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}
+	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, sources: map[string][]byte{}}
 	export := map[string]string{}
 	for _, p := range list {
 		if p.Standard {
 			export[p.ImportPath] = p.Export
+		}
+		if !p.DepOnly && p.Module != nil && p.Module.Main {
+			prog.module = p.Module.Path
 		}
 	}
 	std := importer.ForCompiler(prog.fset, "gc", func(path string) (io.ReadCloser, error) {
@@ -157,6 +234,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		if err := prog.check(p, std); err != nil {
 			return nil, err
 		}
+		if !p.DepOnly {
+			prog.asked = append(prog.asked, Package{p.ImportPath, p.Name})
+		}
 	}
 	for _, p := range prog.pkgs {
 		prog.findShared(p)
@@ -169,12 +249,13 @@ type importFunc func(path string) (*types.Package, error)
 func (f importFunc) Import(path string) (*types.Package, error) { return f(path) }
 
 func (prog *Program) check(l *listed, std types.Importer) error {
-	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}}
-	switch {
-	case len(l.SFiles) > 0:
+	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, unset: map[string]string{}, old: map[*token.File]bool{}}
+	if len(l.SFiles) > 0 {
 		return fmt.Errorf("%s contains assembly, which can't run in a browser", l.ImportPath)
-	case l.Module != nil && l.Module.GoVersion != "" && olderThan(l.Module.GoVersion, 1, 22):
-		return fmt.Errorf("%s: module %s says go %s; page code needs go 1.22 or newer, because loops share their variable before that", l.ImportPath, l.Module.Path, l.Module.GoVersion)
+	}
+	lang := ""
+	if l.Module != nil {
+		lang = "go" + cmp.Or(l.Module.GoVersion, "1.16") // what a module without a version gets
 	}
 	for _, name := range l.GoFiles {
 		file := filepath.Join(l.Dir, name)
@@ -187,8 +268,9 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			return err
 		}
 		p.files = append(p.files, f)
-		if f.GoVersion != "" && olderThan(strings.TrimPrefix(f.GoVersion, "go"), 1, 22) && hasLoop(f) {
-			return prog.errorf(f.Pos(), "a //go:build line with %s means that loops share their variable, as they did before Go 1.22; page code can't use that", f.GoVersion)
+		prog.source(l, name, src)
+		if err := prog.embed(l, p, f); err != nil {
+			return err
 		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
@@ -204,7 +286,21 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 				if err != nil {
 					return prog.errorf(c.Pos(), "%v", err)
 				}
-				p.adapter = string(js)
+				prog.source(l, name, js)
+				p.adapter, p.script = string(js), path.Join(p.path, name)
+				open := 0
+				for line := range strings.Lines(p.adapter) {
+					if line = strings.TrimSpace(line); strings.HasPrefix(line, "//goweb:if ") {
+						open++
+					} else if line == "//goweb:end" {
+						if open--; open < 0 {
+							break
+						}
+					}
+				}
+				if open != 0 {
+					return prog.errorf(c.Pos(), "goweb:if and goweb:end don't match in %s", name)
+				}
 			}
 		}
 	}
@@ -216,9 +312,12 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Implicits:  map[ast.Node]types.Object{},
 		Instances:  map[*ast.Ident]types.Instance{},
+		// The version of a file is that of its module, or of its //go:build line.
+		FileVersions: map[*ast.File]string{},
 	}
 	conf := types.Config{
-		Sizes: prog.sizes,
+		GoVersion: lang,
+		Sizes:     prog.sizes,
 		Importer: importFunc(func(path string) (*types.Package, error) {
 			if q := prog.pkgs[path]; q != nil {
 				return q.types, nil
@@ -232,6 +331,9 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 	}
 	p.types = tp
 	for _, f := range p.files {
+		if v := p.info.FileVersions[f]; v != "" && version.Compare(v, "go1.22") < 0 {
+			p.old[prog.fset.File(f.FileStart)] = true
+		}
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok {
@@ -248,31 +350,6 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 	}
 	prog.pkgs[p.path] = p
 	return nil
-}
-
-// hasLoop reports whether f has a loop that declares variables.
-func hasLoop(f *ast.File) bool {
-	found := false
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.ForStmt:
-			found = found || x.Init != nil
-		case *ast.RangeStmt:
-			found = found || x.Tok == token.DEFINE
-		}
-		return !found
-	})
-	return found
-}
-
-// olderThan reports whether a go version such as "1.21.3" is older than
-// major.minor.
-func olderThan(version string, major, minor int) bool {
-	var a, b int
-	if n, _ := fmt.Sscanf(version, "%d.%d", &a, &b); n < 2 {
-		return false
-	}
-	return a < major || a == major && b < minor
 }
 
 func (prog *Program) position(pos token.Pos) token.Position {

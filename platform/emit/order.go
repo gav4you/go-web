@@ -85,6 +85,18 @@ func (b *builder) checkOrder(parts []*decl) {
 	for _, x := range all {
 		o.functions(x)
 	}
+	// A function that calls one it was given changes what any of those can change.
+	clear(o.all)
+	for _, d := range b.decls {
+		for _, x := range d.bodies() {
+			ast.Inspect(x.node, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && o.value(x.p, call) {
+					o.direct[d].add(o.values)
+				}
+				return true
+			})
+		}
+	}
 	for _, x := range all {
 		o.check(x.p, x.node)
 	}
@@ -96,7 +108,9 @@ func (d *decl) bodies() []body {
 	var list []body
 	switch {
 	case d.src != nil:
-		list = append(list, body{d.pkg, d.src.Body})
+		if d.src.Body != nil { // it was refused otherwise
+			list = append(list, body{d.pkg, d.src.Body})
+		}
 	case d.init != nil:
 		list = append(list, body{d.pkg, d.init})
 	case d.kind == startDecl && d.pkg != nil:
@@ -333,8 +347,11 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 			case "append", "copy", "delete", "clear":
 				t := p.info.TypeOf(x.Args[0])
 				set[elements(t)] = true
-				if s, ok := types.Unalias(t).Underlying().(*types.Slice); ok {
-					parts(set, s.Elem())
+				switch u := types.Unalias(t).Underlying().(type) {
+				case *types.Slice:
+					parts(set, u.Elem())
+				case *types.Map:
+					parts(set, u.Elem()) // those of a missing element are zero
 				}
 			}
 		}
@@ -447,7 +464,7 @@ func (o *order) check(p *pkg, n ast.Node) {
 		case *ast.CallExpr:
 			var list []operand
 			if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && p.info.Selections[s] != nil && !o.value(p, x) {
-				list = append(list, operand{s.X, onPointer(p, s)})
+				list = append(list, operand{s, onPointer(p, s)})
 			} else if o.value(p, x) {
 				list = append(list, operand{x.Fun, false})
 			}
@@ -553,11 +570,23 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 			if !o.pointed(v) {
 				return
 			}
+		} else if given(p, e) {
+			return
 		}
 		if s, ok := e.(*ast.SelectorExpr); ok && p.info.Selections[s] != nil {
-			if p.info.Selections[s].Kind() != types.FieldVal {
+			if sel := p.info.Selections[s]; sel.Kind() != types.FieldVal {
 				if !onPointer(p, s) {
-					o.reads(p, s.X, set) // a method value keeps a copy
+					o.reads(p, s.X, set)
+				}
+				// A method of a value gets a copy of all that a pointer leads to.
+				recv := sel.Obj().(*types.Func).Signature().Recv().Type()
+				_, wants := types.Unalias(recv).(*types.Pointer)
+				_, has := types.Unalias(sel.Recv()).Underlying().(*types.Pointer)
+				if !wants && (has || len(embedded(sel)) > 0) {
+					for _, f := range between(sel) {
+						set[f] = true
+					}
+					parts(set, recv)
 				}
 				return
 			}
@@ -600,6 +629,9 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 	case *ast.CallExpr:
 		if p.info.Types[x.Fun].IsType() {
 			o.reads(p, x.Args[0], set)
+			if t := p.info.TypeOf(x.Args[0]); classOf(t) == slice {
+				set[elements(t)] = true // a text gets all of them
+			}
 		} else if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && p.info.Types[x.Fun].IsBuiltin() && (id.Name == "len" || id.Name == "min" || id.Name == "max") {
 			for _, a := range x.Args {
 				o.reads(p, a, set)
@@ -609,6 +641,22 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 			}
 		}
 	}
+}
+
+// given reports whether e belongs to a struct or array that a call has just
+// given back. Nobody else can change it then.
+func given(p *pkg, e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CallExpr:
+		return !p.info.Types[x.Fun].IsType()
+	case *ast.SelectorExpr:
+		s := p.info.Selections[x]
+		return s != nil && s.Kind() == types.FieldVal && !s.Indirect() && given(p, x.X)
+	case *ast.IndexExpr:
+		_, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Array)
+		return ok && given(p, x.X)
+	}
+	return false
 }
 
 // way adds what is read to find the place of e: pointers, slices, maps and
@@ -622,7 +670,12 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 		if s == nil {
 			return
 		}
-		set.add(embedded(s))
+		if ptrs := embedded(s); len(ptrs) > 0 {
+			set.add(ptrs)
+			if v := root(p, x.X); v != nil {
+				set[v] = true // they are parts of it
+			}
+		}
 		if _, ok := types.Unalias(s.Recv()).Underlying().(*types.Pointer); ok {
 			o.reads(p, x.X, set)
 		} else {
@@ -643,18 +696,60 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 // embedded returns the embedded pointers that a selection goes through.
 func embedded(s *types.Selection) places {
 	set := places{}
+	for _, f := range between(s) {
+		if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
+			set[f] = true
+		}
+	}
+	return set
+}
+
+// between returns the embedded fields that a selection goes through.
+func between(s *types.Selection) []*types.Var {
+	var list []*types.Var
 	t := s.Recv()
 	for _, i := range s.Index()[:len(s.Index())-1] {
 		if ptr, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
 			t = ptr.Elem()
 		}
 		f := types.Unalias(t).Underlying().(*types.Struct).Field(i)
-		if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
-			set[f] = true
-		}
+		list = append(list, f)
 		t = f.Type()
 	}
-	return set
+	return list
+}
+
+// around returns the structs and arrays that the place e is a part of. In Go,
+// nothing is read to find it there. But JavaScript has to read them, and a value
+// that replaces one of them is another object.
+func around(p *pkg, e ast.Expr) places {
+	set := places{}
+	for {
+		var in ast.Expr
+		switch x := ast.Unparen(e).(type) {
+		case *ast.SelectorExpr:
+			if s := p.info.Selections[x]; s != nil {
+				for _, f := range between(s) {
+					set[f] = true
+				}
+				in = x.X
+			}
+		case *ast.IndexExpr:
+			in = x.X
+		}
+		if in == nil || !owned(p.info.TypeOf(in)) {
+			return set
+		}
+		switch x := ast.Unparen(in).(type) {
+		case *ast.Ident:
+			set[p.info.ObjectOf(x)] = true
+		case *ast.SelectorExpr:
+			set[p.info.ObjectOf(x.Sel)] = true
+		case *ast.IndexExpr:
+			set[elements(p.info.TypeOf(x.X))] = true
+		}
+		e = in
+	}
 }
 
 // starts looks for two packages of which neither imports the other, and whose
@@ -753,6 +848,7 @@ func (o *order) functionsUse(set places) {
 	for d := range reach(o.named) {
 		list = append(list, d.bodies()...)
 	}
+	seen := map[types.Type]bool{}
 	for _, x := range list {
 		ast.Inspect(x.node, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok {
@@ -762,7 +858,7 @@ func (o *order) functionsUse(set places) {
 			}
 			if e, ok := n.(ast.Expr); ok {
 				if t := x.p.info.TypeOf(e); t != nil {
-					inside(set, t, map[types.Type]bool{})
+					inside(set, t, seen)
 				}
 			}
 			return true

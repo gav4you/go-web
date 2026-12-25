@@ -1,17 +1,27 @@
 // The page code does the same in the browser as in native Go.
-import { readFileSync } from "node:fs";
-import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
+import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long echo both late again both started".split(" ");
-const stops = 38;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed files prints echo both late again both started".split(" ");
+const stops = 44;
 
-const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
-		while (times--) dispatchEvent(new Event(name));
+		while (times--) dispatchEvent(new CustomEvent(name));
 	}, [name, times]);
 const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
 const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
+
+/** Finds the lines of Go in what the server heard about mistakes, as someone does
+ * who looks for one. Returns for each the calls in the test page's own packages. */
+const places = async (t, build, mistakes) => {
+	const file = join(t.world.out, `mistakes-${build}.txt`);
+	writeFileSync(file, mistakes.map((text, i) => `mistake ${i}\n${text}\n`).join(""));
+	const told = await run(t.world.goweb, "where", "--out", join(t.world.out, "sites", "conform", build), file);
+	return told.split(/^mistake \d+\n/m).slice(1).map((text) => [...text.matchAll(/^    at (\S+ \(\S+\/internal\/conform\/\S+\))$/gm)].map(([, place]) => place));
+};
 
 const conform = async (t, build, ...scripts) => {
 	const site = await t.site("conform", { base: "/" });
@@ -19,18 +29,24 @@ const conform = async (t, build, ...scripts) => {
 	page.problems = [];
 	page.on("pageerror", (e) => page.problems.push(e.message));
 	page.on("console", (m) => m.type() == "error" && page.problems.push(m.text()));
+	page.mistakes = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
 	await page.goto(site.url + build + "/");
 	await until(page, "opening the page", () => globalThis.gowebSteps.length > 0);
 	return page;
 };
 
 export default [
-	...["auto", "bundle", "readable"].map((build) => ({
-		id: "same-" + build,
+	...[
+		["auto", "auto", "divided into modules"],
+		["bundle", "bundle", "in one module"],
+		["readable", "readable", "with readable names"],
+		["library", "auto", "beside an old library that changes the browser's own functions", library],
+	].map(([id, build, how, ...scripts]) => ({
+		id: "same-" + id,
 		area: "Correctness",
-		name: `Translated code gives the same results as native Go, ${{ auto: "divided into modules", bundle: "in one module", readable: "with readable names" }[build]}`,
+		name: "Translated code gives the same results as native Go, " + how,
 		run: async (t) => {
-			const page = await conform(t, build);
+			const page = await conform(t, build, ...scripts);
 			for (const name of checks) {
 				const before = await count(page);
 				await fire(page, name);
@@ -39,10 +55,13 @@ export default [
 				ok(!(await stopped(page)), `the page stopped at the check ${name}: ${page.problems}`);
 			}
 			is(page.problems, [], "problems in the console");
-			const all = await steps(page);
-			t.notes.steps = all.length;
-			t.notes.values = JSON.stringify(all.at(-1)[3]).split(",").length;
-			await t.replay(t.save("conform-" + build, { page: "conform", steps: all }));
+			t.notes.steps = await count(page);
+			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.slice(-1)[0][3]).split(",").length);
+			// Each line is one text, because browsers put values in place of %s in the first
+			// one of several.
+			const printed = await t.replay(await t.record(page, "conform-" + id, "conform"));
+			is(await page.evaluate(() => globalThis.qa.lines), printed.map((line) => [line]), "what println writes");
+			is(printed.length, 10, "lines that println wrote");
 		},
 	})),
 	{
@@ -63,7 +82,7 @@ export default [
 	...["auto", "bundle"].map((build) => ({
 		id: "stops-" + build,
 		area: "Correctness",
-		name: `${stops} cases that can't be exact stop the page instead of giving a wrong answer, ${build == "auto" ? "divided into modules" : "in one module"}`,
+		name: `${stops} cases that can't be exact stop the page instead of giving a wrong answer, and the server hears of it, with the same lines as Go's own message, ${build == "auto" ? "divided into modules" : "in one module"}`,
 		run: async (t) => {
 			const page = await conform(t, build);
 			for (let n = 1; n <= stops; n++) {
@@ -71,27 +90,44 @@ export default [
 				await until(page, "counting to " + n, (n) => globalThis.gowebSteps.filter((s) => s[0] == "count").length == n - 1, n);
 				await fire(page, "stop");
 				await until(page, `stopping in case ${n}`, () => !document.getElementById("goweb-stopped").hidden);
-				ok((await page.evaluate(() => globalThis.qa.problems.length)) > 0, `case ${n} says nothing in the console`);
+				await until(page, `case ${n} reporting an error`, () => globalThis.qa.problems.length > 0);
 				const before = await count(page);
 				await fire(page, "integers");
 				await sleep(20);
 				is(await count(page), before, `steps after case ${n}`);
+				await eventually(`the server hearing of case ${n}`, () => page.mistakes().length == n);
 				await page.reload();
 				await until(page, "opening the page again", () => globalThis.gowebSteps.length > 0);
 			}
 			t.notes.cases = stops;
+			await fire(page, "fail"); // its code comes later when the page is divided
+			await eventually("the server hearing of a mistake in later code", () => page.mistakes().length > stops);
+			const found = await places(t, build, page.mistakes());
+			const { Stops, Late } = JSON.parse(await run(t.world.replay, "lines"));
+			is(found.pop(), Late[0], "the calls that lead to the mistake in later code");
+			const source = readFileSync(join(platform, "internal", "conform", "stops", "stops.go"), "utf8").split("\n");
+			for (const [i, calls] of found.entries()) {
+				// Go itself goes on in the last cases, so their lines are looked up.
+				const n = i + 1;
+				const line = source.indexOf(`\tcase ${n}:`) + 2;
+				if (Stops[i]) is(calls, Stops[i], `the calls that lead to the mistake in case ${n}`);
+				else if (n == stops) ok(/^stops\.depth /.test(calls[0]), `case ${n}, calls without an end, leads to ${calls[0]}`);
+				else ok(calls[0]?.endsWith(`/stops.go:${line})`), `case ${n} leads to ${calls[0]} instead of line ${line}`);
+			}
 		},
 	})),
 	{
 		id: "same-long",
 		area: "Correctness",
+		alone: true,
 		name: "Going through texts with 400,000 bytes takes seconds and not minutes, in every way: byte by byte, from both ends, cutting words off, and with two texts in turn",
 		run: async (t) => {
 			const page = await conform(t, "auto");
 			await fire(page, "count", 4); // see long.go
 			// Every way that takes a time with the square of the length would take
-			// more than 25 seconds here. All of them together take about 2.
-			const limit = t.world.name == "android" ? 100 : 8;
+			// more than 25 seconds here. All of them together take about 2, and up to 10
+			// times as long on the slowest computers of GitHub.
+			const limit = t.world.name == "android" ? 100 : 20;
 			const seconds = [];
 			while (seconds.length < 3 && !(seconds.at(-1) < limit)) {
 				seconds.push(await page.evaluate(() => {
@@ -102,7 +138,7 @@ export default [
 			}
 			t.notes.seconds = seconds;
 			ok(seconds.at(-1) < limit, `this took ${seconds.join(", ")} s`);
-			await t.replay(t.save("conform-long", { page: "conform", steps: await steps(page) }));
+			await t.replay(await t.record(page, "conform-long", "conform"));
 		},
 	},
 	{
@@ -119,7 +155,7 @@ export default [
 			await fire(page, "month");
 			const day = 24 * 60 * 60 * 1000;
 			const times = () => page.evaluate(() => globalThis.long.map(([, ms]) => ms));
-			const counts = async () => (await steps(page)).filter(([name]) => name == "count").length;
+			const counts = () => page.evaluate(() => globalThis.gowebSteps.filter(([name]) => name == "count").length);
 			is(await times(), [2 ** 31 - 1, 2 ** 31 - 1], "the timers");
 			is(await counts(), 0, "actions at once");
 			await page.evaluate(() => globalThis.long[0][0]());
@@ -137,7 +173,7 @@ export default [
 			const site = kind == "static" ? await t.site("trace") : await t.native("--trace");
 			const context = await t.profile({ record: true });
 			const files = [];
-			const keep = async (page, name, what) => files.push(t.save(`${kind}-${name}`, { page: what, steps: await steps(page) }));
+			const keep = async (page, name, what) => files.push(await t.record(page, `${kind}-${name}`, what));
 
 			let page = await t.page(context, site.url + "course/1/");
 			await page.click("#play");
@@ -160,7 +196,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 16.5);
 			await page.evaluate(() => (document.getElementById("video").currentTime = 23.5));
-			await says(page, "status", /finished/, 20000);
+			await says(page, "status", /finished/);
 			await page.click("#clear");
 			if (kind == "native") await says(page, "server", /saved on the server/);
 			await keep(page, "second-visit", "lesson");
@@ -186,11 +222,9 @@ export default [
 		run: async (t) => {
 			const page = await conform(t, "auto");
 			await fire(page, "integers");
-			const all = await steps(page);
-			const good = t.save("control-good", { page: "conform", steps: all });
-			await t.replay(good);
-			all.at(-1)[3].Ints[100]++;
-			const bad = t.save("control-bad", { page: "conform", steps: all });
+			await t.replay(await t.record(page, "control-good", "conform"));
+			await page.evaluate(() => globalThis.gowebSteps.slice(-1)[0][3].Ints[100]++);
+			const bad = await t.record(page, "control-bad", "conform");
 			const answer = await t.replay(bad).then(
 				() => "",
 				(e) => e.message,

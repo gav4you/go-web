@@ -15,7 +15,7 @@ import (
 
 func (f *fn) margin() string { return "\n" + strings.Repeat("\t", f.indent) }
 
-func (f *fn) line(s string) { f.out.WriteString(f.margin() + s) }
+func (f *fn) line(s string) { f.out.WriteString(f.margin() + f.here() + s) }
 
 // declaration translates a function or method.
 func (f *fn) declaration(src *ast.FuncDecl) string {
@@ -103,6 +103,8 @@ func (f *fn) braces(head string, list []ast.Stmt) {
 }
 
 func (f *fn) stmt(s ast.Stmt) {
+	defer func(at token.Pos) { f.at = at }(f.at)
+	f.at = s.Pos()
 	switch x := s.(type) {
 	case *ast.EmptyStmt:
 	case *ast.BlockStmt:
@@ -112,10 +114,12 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.ExprStmt:
 		f.line(f.start(f.expr(x.X).s) + ";")
 	case *ast.AssignStmt:
+		f.at = x.TokPos
 		for _, code := range f.assign(x) {
 			f.line(code + ";")
 		}
 	case *ast.IncDecStmt:
+		f.at = x.TokPos
 		for _, code := range f.incDec(x) {
 			f.line(code + ";")
 		}
@@ -125,7 +129,7 @@ func (f *fn) stmt(s ast.Stmt) {
 		if x.Init != nil {
 			f.initStmt(x.Init)
 		}
-		f.out.WriteString(f.margin())
+		f.line("")
 		f.ifStmt(x)
 	case *ast.ForStmt:
 		f.forStmt(x, "")
@@ -134,7 +138,10 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.SwitchStmt:
 		f.switchStmt(x, "")
 	case *ast.LabeledStmt:
-		label := f.local(f.p.info.Defs[x.Label]) + ":"
+		label := ""
+		if o := f.p.info.Defs[x.Label]; o != nil { // nothing can jump to _
+			label = f.local(o) + ":"
+		}
 		switch y := x.Stmt.(type) {
 		case *ast.ForStmt:
 			f.forStmt(y, label)
@@ -163,7 +170,7 @@ func (f *fn) stmt(s ast.Stmt) {
 // start puts brackets around code that would mean something else at the start
 // of a statement.
 func (f *fn) start(code string) string {
-	if strings.HasPrefix(code, "{") || strings.HasPrefix(code, "function") {
+	if c := bare(code); strings.HasPrefix(c, "{") || strings.HasPrefix(c, "function") {
 		return "(" + code + ")"
 	}
 	return code
@@ -314,12 +321,46 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 		}
 		return []string{f.start(f.expr(r).s)}
 	}
-	t := f.typeOf(l)
-	if f.inPlace(l, t) {
-		// The helper copies what has to be copied.
-		return []string{f.store(l, f.expr(r).at(precAssign))}
+	var code []string
+	late := f.replaces(l, r)
+	if late {
+		code = f.hold([]ast.Expr{l}, places{})
 	}
-	return []string{f.store(l, f.value(r, t))}
+	t := f.typeOf(l)
+	var value string
+	if f.inPlace(l, t) {
+		value = f.expr(r).at(precAssign) // the helper copies what has to be copied
+	} else {
+		value = f.value(r, t)
+	}
+	if late {
+		name := f.temp()
+		code = append(code, "let "+name+"="+value)
+		value = name
+	}
+	return append(code, f.store(l, value))
+}
+
+// replaces reports whether a call in r may replace a struct or array that l is a
+// part of. JavaScript must not look for l before that. Any function of a page may
+// do it.
+func (f *fn) replaces(l, r ast.Expr) bool {
+	in := around(f.p, l)
+	if len(in) == 0 {
+		return false
+	}
+	o := &order{b: f.b}
+	found := false
+	ast.Inspect(r, func(n ast.Node) bool {
+		if x, ok := n.(*ast.CallExpr); ok {
+			fun, fn := f.p.info.Types[x.Fun], named(f.p, x.Fun)
+			known := fun.IsType() || fun.IsBuiltin() || fn != nil && f.b.prog.standard(fn.Pkg())
+			found = found || !known || o.builtin(f.p, x).meets(in)
+		}
+		_, literal := n.(*ast.FuncLit)
+		return !found && !literal
+	})
+	return found
 }
 
 // inPlace reports whether assigning to l has to change an existing object,
@@ -564,7 +605,7 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 	if len(x.Results) > 0 {
 		if len(x.Results) == 1 && n > 1 {
 			if !f.outlives(results) {
-				f.line("return " + f.expr(x.Results[0]).s + ";")
+				f.line("return " + stay(f.expr(x.Results[0])) + ";")
 				return
 			}
 			for range n {
@@ -578,9 +619,11 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 				if v := f.target(r); v != nil && !gone[v] && f.dies(v) {
 					gone[v] = true // so nobody needs a copy
 					list = append(list, f.local(v))
-					continue
+				} else if n == 1 && !f.outlives(results) {
+					list = append(list, stay(f.valueJS(r, t)))
+				} else {
+					list = append(list, f.value(r, t))
 				}
-				list = append(list, f.value(r, t))
 			}
 		}
 	}
@@ -616,6 +659,17 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 	}
 }
 
+// stay returns the code of a result. When a function ends with a call, Safari
+// forgets the function before the call begins. A mistake in there would then lead
+// to the wrong line, so the call must not be the last that a function does.
+func stay(x js) string {
+	code := bare(x.s)
+	if !strings.HasSuffix(code, ")") || strings.HasPrefix(code, "new ") || x.prec > precAnd && x.prec < precCall {
+		return x.s
+	}
+	return x.at(precCall) + "??null"
+}
+
 // outlives reports whether something may see the variables of the results after
 // the function returned: a function literal, or a pointer.
 func (f *fn) outlives(results *types.Tuple) bool {
@@ -640,7 +694,8 @@ func (f *fn) ifStmt(x *ast.IfStmt) {
 		f.braces("else", e.List)
 	case *ast.IfStmt:
 		if e.Init == nil {
-			f.out.WriteString("else ")
+			f.at = e.Pos()
+			f.out.WriteString("else " + f.here())
 			f.ifStmt(e)
 			return
 		}
@@ -678,7 +733,7 @@ func (f *fn) clause(s ast.Stmt) string {
 		f.unsupported(s, "channels") // nothing else can be here
 	}
 	if len(code) > 1 {
-		return "(()=>{" + strings.Join(code, ";") + "})()"
+		return f.own("(()=>{") + strings.Join(code, ";") + f.own("})()")
 	}
 	return strings.Join(code, "")
 }
@@ -710,8 +765,10 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 			init = append(init, v)
 		}
 		for _, l := range a.Lhs {
+			v := f.target(l)
+			f.oneForAll(x, v)
 			// Go copies structs and arrays for the next round, too.
-			if v := f.target(l); v != nil && owned(v.Type()) && (f.closures || f.b.pointed(v.Type())) {
+			if v != nil && owned(v.Type()) && (f.closures || f.b.pointed(v.Type())) {
 				post = append(post, f.local(v)+"="+f.b.copying(f.d, v.Type(), f.local(v)))
 			}
 		}
@@ -733,8 +790,33 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 	if len(init) > 0 {
 		head += "let " + strings.Join(init, ",")
 	}
-	f.out.WriteString(f.margin())
+	f.line("")
 	f.braces(head+";"+cond+";"+strings.Join(post, ",")+")", x.Body.List)
+}
+
+// oneForAll refuses the loop n if all rounds share its variable v, as before Go
+// 1.22, and something can tell the difference: a function or a pointer that
+// keeps the variable for longer than a round.
+func (f *fn) oneForAll(n ast.Stmt, v *types.Var) {
+	if v == nil || !f.p.old[f.b.prog.fset.File(n.Pos())] {
+		return
+	}
+	o := &order{b: f.b, open: map[*types.Var]bool{}}
+	o.pointers(body{f.p, n})
+	kept := o.open[v]
+	ast.Inspect(n, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.FuncLit); ok {
+			ast.Inspect(lit, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				kept = kept || ok && f.p.info.Uses[id] == v
+				return !kept
+			})
+		}
+		return !kept
+	})
+	if kept {
+		f.unsupported(n, "this loop: its file is for Go 1.21 or older, where all rounds share the variable %s; give each round a copy (%[1]s := %[1]s), or ask for go 1.22", v.Name())
+	}
 }
 
 // counting returns i++ or i-- for a loop such as
@@ -757,10 +839,25 @@ func (f *fn) counting(x *ast.ForStmt) string {
 	if !ok || len(init.Lhs) != len(init.Rhs) {
 		return ""
 	}
-	for i, l := range init.Lhs {
-		if f.target(l) == v && !f.small(init.Rhs[i]) {
-			return ""
+	switch init.Tok {
+	case token.DEFINE:
+	case token.ASSIGN:
+		if f.closures || v.Parent() == v.Pkg().Scope() {
+			return "" // another function may change it during the loop
 		}
+	default:
+		return ""
+	}
+	small := false
+	for i, l := range init.Lhs {
+		if f.target(l) == v {
+			if small = f.small(init.Rhs[i]); !small {
+				return ""
+			}
+		}
+	}
+	if !small || f.modifies(cond, v) {
+		return ""
 	}
 	up := inc.Tok == token.INC && (cond.Op == token.LSS || cond.Op == token.LEQ)
 	down := inc.Tok == token.DEC && (cond.Op == token.GTR || cond.Op == token.GEQ) && kindOf(v.Type()).signed
@@ -840,6 +937,8 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		return f.p.info.Defs[e.(*ast.Ident)].(*types.Var)
 	}
 	key, value := variable(x.Key), variable(x.Value)
+	f.oneForAll(x, key)
+	f.oneForAll(x, value)
 	t := f.typeOf(x.X)
 	var head string
 	var first []string // the first statements of the body
@@ -935,7 +1034,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		f.unsupported(x, "range over %s", typeName(t))
 		return
 	}
-	f.out.WriteString(f.margin() + label + head + "{")
+	f.line(label + head + "{")
 	f.indent++
 	for _, s := range first {
 		f.line(s + ";")
@@ -981,9 +1080,10 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 		f.initStmt(x.Init)
 	}
 	if x.Tag == nil && label == "" && chain(x) {
-		f.out.WriteString(f.margin())
+		f.line("")
 		for i, c := range x.Body.List {
 			c := c.(*ast.CaseClause)
+			f.at = c.Pos()
 			if c.List == nil {
 				if i == 0 {
 					f.braces("", c.Body)
@@ -999,7 +1099,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 			for _, e := range c.List[1:] {
 				cond = binary(cond, "||", precOr, f.expr(e))
 			}
-			f.braces("if("+cond.s+")", c.Body)
+			f.braces(f.here()+"if("+cond.s+")", c.Body)
 		}
 		return
 	}
@@ -1008,7 +1108,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 	if x.Tag != nil {
 		t = types.Default(f.typeOf(x.Tag))
 		switch classOf(t) {
-		case boolean, integer, floating, text:
+		case boolean, integer, floating, text, pointer, failure:
 		default:
 			f.unsupported(x.Tag, "a switch on %s", typeName(t))
 			return
@@ -1018,8 +1118,13 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 	f.line(label + "switch(" + tag + "){")
 	for i, c := range x.Body.List {
 		c := c.(*ast.CaseClause)
+		f.at = c.Pos()
 		var head strings.Builder
 		for _, e := range c.List {
+			if f.p.info.Types[e].IsNil() {
+				head.WriteString("case " + f.b.zero(f.d, t) + ":")
+				continue
+			}
 			head.WriteString("case " + f.operand(e, t).s + ":")
 		}
 		if c.List == nil {

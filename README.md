@@ -39,6 +39,75 @@ The demo is a small site with three made-up courses, one of them in Hebrew. You 
 a film with captions, jump to a line of its text, turn a 3D model of the Moon, close the page and
 go on later where you stopped. With `serve`, the place is also kept on the server.
 
+## In your own project
+
+A Go server can use the platform for a single page or for all of them. Everything else about the
+server stays as it is. [`examples/landing`](examples/landing) is a small complete project: a landing
+page with a form that the browser and the server check with the same Go code.
+
+1. Add the command and the packages to your module:
+
+   ```sh
+   go get -tool github.com/gav4you/go-web/platform/cmd/goweb@main
+   ```
+
+2. Write the code of a page in a package of its own, here `landing`, in a variable `Page`. The next
+   part shows what that looks like.
+
+3. Write this comment into your server, and run `go generate` after each change of the page code. It
+   puts JavaScript into the directory `static`, which you commit like any other generated code:
+
+   ```go
+   //go:generate go tool goweb build --out static ./landing
+   ```
+
+   The files that a new version replaces stay there for another 30 days, because a page can be open
+   for that long and ask for more of its code. `--keep` changes the number of days.
+
+4. Give the files out, and put two pieces into the template of the page: `.Head` at the end of the
+   head and `.Body` at the end of the body.
+
+   ```go
+   code, err := pages.Read(static, "/static/") // static holds the directory, for example embedded
+   mux.Handle("GET /static/", code)
+
+   page, err := code.Page("landing")
+   head := page.Head()
+   body, err := page.Body("landing", data) // data reaches the page's Open function
+   ```
+
+   If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
+   besides `'self'`. A page also has to reach your server with `connect-src`, for example with
+   `'self'`, to ask again when something didn't arrive. If the policy has `trusted-types`, add
+   `goweb goweb-first` there. If it only trusts scripts with a nonce, set `page.Nonce` for each
+   answer, in a copy of the page.
+
+5. Add two messages for the day when something goes wrong, each with the id that the platform looks
+   for:
+
+   ```html
+   <p id="goweb-waiting">A part of this page is missing, or this browser is too old for it. <a href="/">Load the page again</a></p>
+   <p id="goweb-stopped" role="alert" hidden>This page stopped. Reload the page to continue.</p>
+   ```
+
+   The first one is removed as soon as the page's code runs. A few lines in your style sheet show it
+   when that takes more than four seconds, as in
+   [the example](examples/landing/style.css). It also stays when someone opens a page from the disk,
+   because most browsers run its code only when it comes from a web server. The second one appears if
+   page code makes a mistake, because then nobody can trust what the page would do next.
+
+6. Think of phones. On many of them, Chrome waits after each tap for a second one, which would mean
+   zooming. If someone quickly taps two buttons, it forgets the first. One line in your style sheet
+   prevents that, and two fingers still zoom:
+
+   ```css
+   html { touch-action: manipulation; }
+   ```
+
+When someone forgets step 3, a server that runs beside its source writes into its log which files have
+changed, and `go tool goweb build --check` tells a test or a build server. The translator is not part
+of the finished server.
+
 ## Page code
 
 A page is a Go variable that connects elements to functions. This is most of the
@@ -68,9 +137,93 @@ out what can wait, and lets it wait only if the page starts the same way and get
 A function gets the state of the page and the event, and asks the browser for what should happen.
 Because it is ordinary Go, `go test` can run the whole page without a browser.
 
+What people do before the page's code has arrived waits for it: what they type and choose, clicks,
+keys, and a form that they send. If your server also understands a form without page code, say so with
+`Native: true` in the form's action for `submit`. The browser then sends the form itself as long as
+the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
+landing page's order form works that way.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
+
+### While you make a page
+
+Some mistakes are none for a browser. It does nothing, or something else, and tells nobody. `goweb
+build` refuses those that it can see, such as an event called `clik` or a time limit of 5
+milliseconds. The rest shows when the page runs. So on your own computer, at an address such as
+`http://localhost:8080`, a page loads one more small file, which writes hints into the browser's
+console:
+
+```
+goweb: the button "help" also sends the form that it stands in. If it shouldn't, give it type="button"
+goweb: two elements have the id "price". Page code only finds the first one
+```
+
+Visitors of your website never download that file. A page with a `Nonce` goes without it, and
+`page.NoHints` switches it off. `println` in page code writes to the console, too.
+
+If the message `goweb-waiting` shows and the console says nothing, `.Head` is missing in the page.
+
+### Together with Turbo, HTMX and other scripts
+
+Other scripts can work on the same page. When one of them puts a new element in the place of an old
+one, the actions go on with the new one. If only some visitors get an element, or if it comes later,
+say `Optional: true` in its action. Without that, a missing element stops the page, because it is
+usually a mistake.
+
+Some scripts load the next page themselves and put it into the same document. Its code starts anew
+then, as if the browser had opened the page. The page before gets its event `pagehide`, in which it
+can still save something or send it to the server. One document can have one page of Go code at a time.
+
+* Turbo sends each address to your server as the link has it. When your server sends the browser on
+  to another one, such as from `/shop` to `/shop/`, page code may start before Turbo has corrected the
+  address, and then a request to `price` goes to `/price`. So give links the last address.
+* HTMX only takes the body of the next page, for example with `hx-boost`. So put `.Head` at the
+  beginning of the body instead, or use HTMX's extension `head-support`. If you forget it, the page
+  says that a part of it is missing.
+* With `hx-boost`, HTMX also sends the forms that page code handles. Give those `hx-boost="false"`.
+* Whoever goes back may get an old copy of a page, which these scripts have kept. The page is loaded
+  again then, because its variables are gone. What Turbo has kept in the fields stays there. HTMX
+  doesn't keep that.
+* The pages share the small script of the first one. So if one of them has a `Report`, all of them
+  need it.
+* If your server sends a policy with `trusted-types`, add `'allow-duplicates'` there.
+
+### When something goes wrong
+
+A mistake leads to its line in Go. Beside each file with page code, `goweb build` writes a source map
+(`.js.map`). It has the names of functions and files and the numbers of lines, but no code. Browsers
+ask for it only when someone opens their tools for developers, which then show the lines of Go.
+
+To hear of mistakes that visitors had, name an address of your server in the page:
+
+```go
+page.Report = "/mistakes" // before page.Head()
+
+mux.HandleFunc("POST /mistakes", func(w http.ResponseWriter, r *http.Request) {
+	text, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
+	log.Printf("page code went wrong at %q in %q: %q", r.Referer(), r.UserAgent(), code.Where(string(text)))
+})
+```
+
+The browser sends one request there when page code stops the page, when it can't read the code, or
+when the code hasn't come after 20 seconds. `Where` puts the lines of Go into the text:
+
+```
+Error: index out of range [3] with length 3
+    at form.price (example.org/shop/form/form.go:41)
+    at form.Typed (example.org/shop/form/form.go:27)
+```
+
+For a text from somewhere else, such as an e-mail, there is `go tool goweb where --out static error.txt`.
+If your server doesn't give out the maps, `Where` works all the same.
+
+## Browsers
+
+Page code runs in Chrome and Edge from version 85, in Firefox from 79 and in Safari from 14, all of
+2020. An older browser shows the message `goweb-waiting`, and forms with `Native: true` still work.
+[`evidence/STATUS.md`](evidence/STATUS.md) says which versions have been tested.
 
 ## Folders
 
@@ -78,18 +231,19 @@ browser differs from Go, and all the JavaScript that is written by hand.
 | --- | --- |
 | [`platform/web`](platform/web) | What page code uses: events, requests to the browser, video, 3D |
 | [`platform/emit`](platform/emit) | The translator from Go to JavaScript modules |
-| [`platform/cmd/goweb`](platform/cmd/goweb) | The command that builds and serves the demo |
+| [`platform/pages`](platform/pages) | Connects the pages of a Go server to their code |
+| [`platform/cmd/goweb`](platform/cmd/goweb) | The command that translates page code, and builds and serves the demo |
 | [`platform/internal`](platform/internal) | The demo itself: courses, pages, API, export and rollback |
+| [`examples/landing`](examples/landing) | A project of its own that uses the platform |
 | [`qa`](qa) | Browser tests. Only these need Node |
 | [`evidence`](evidence) | Results, recordings and open questions |
 
 ## State
 
 This is the first version, built after the plan in
-[`research/implementation/CLAUDE-public.md`](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/CLAUDE-public.md). The `goweb`
-command builds the demo. For pages of your own, a Go program can call the package `emit`, as
-[`internal/client`](platform/internal/client/client.go) does. There is no release yet, and names can
-still change.
+[`research/implementation/CLAUDE-public.md`](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/CLAUDE-public.md) and the
+[landing page test](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/landing-page-test-2026-12-24.md) of 24 December 2026.
+There is no release yet, and names can still change.
 
 The project is under the [Mozilla Public License 2.0](LICENSE). It is part of the
 [Golang Development Project](https://github.com/gav4you/Golang-Development-Project), which has a copy of

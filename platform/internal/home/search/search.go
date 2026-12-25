@@ -12,10 +12,7 @@ import (
 	"github.com/gav4you/go-web/platform/web"
 )
 
-const (
-	patience = 15000 // milliseconds to wait for the list
-	most     = 20    // results to show
-)
+const most = 20 // results to show
 
 // Type runs for every change of the search field.
 func Type(s *home.State, b *web.Browser, e web.Event) {
@@ -32,22 +29,14 @@ func Choose(s *home.State, b *web.Browser, e web.Event) {
 func update(s *home.State, b *web.Browser) {
 	if len(s.List) > 0 {
 		show(s, b)
-		return
-	}
-	if s.Asked {
-		return
-	}
-	s.Asked = true
-	b.SetText("count", "Loading the list of courses")
-	if s.Wrong {
-		b.Refetch("catalog", s.Setup.Catalog, patience)
 	} else {
-		b.Fetch("catalog", s.Setup.Catalog, patience)
+		home.Load(s, b)
 	}
 }
 
 // Arrived gets the list of all courses.
 func Arrived(s *home.State, b *web.Browser, e web.Event) {
+	b.Cancel("slow")
 	s.Asked = false
 	var c course.Catalog
 	err := json.Unmarshal([]byte(e.Body), &c)

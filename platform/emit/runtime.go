@@ -44,8 +44,8 @@ var runtime = map[string]string{
 	"$or":    `const $or=(a,b,u)=>$short(a,b)?a|b:$wrap(BigInt(a)|BigInt(b),u)`,
 	"$xor":   `const $xor=(a,b,u)=>$short(a,b)?a^b:$wrap(BigInt(a)^BigInt(b),u)`,
 	"$clr":   `const $clr=(a,b,u)=>$short(a,b)?a&~b:$wrap(BigInt(a)&~BigInt(b),u)`,
-	"$least": `const $least=(...a)=>a.reduce((x,y)=>y<x?y:x)`,
-	"$most":  `const $most=(...a)=>a.reduce((x,y)=>y>x?y:x)`,
+	"$least": `const $least=(...a)=>{let m=a[0];for(const x of a)if(x<m)m=x;return m}`,
+	"$most":  `const $most=(...a)=>{let m=a[0];for(const x of a)if(x>m)m=x;return m}`,
 	// Conversions: to another integer with 64 bits, to one with at most 32 of them,
 	// from a float, and to a float32, which must not be rounded twice.
 	"$as":     `const $as=(n,u)=>typeof n=="bigint"||u&&n<0?$wrap(BigInt(n),u):n`,
@@ -58,12 +58,14 @@ var runtime = map[string]string{
 	"$Slice": `class $Slice{constructor(a,o,n,c){this.a=a;this.o=o;this.n=n;this.c=c}toJSON(){return this===$nil?null:this.a.slice(this.o,this.o+this.n)}}`,
 	"$nil":   `const $nil=new $Slice([],0,0,0)`,
 	"$list":  `const $list=a=>new $Slice(a,0,a.length,a.length)`,
-	"$make":  `const $make=(n,c,z)=>n<0||c<n?$panic("makeslice: len out of range"):new $Slice(Array.from({length:n},z),0,n,c)`,
-	"$at":    `const $at=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:$range(i,s.n)`,
-	"$set":   `const $set=(s,i,v)=>{i>=0&&i<s.n||$range(i,s.n);s.a[s.o+i]=v}`,
-	"$aat":   `const $aat=(a,i)=>i>=0&&i<a.length?a[i]:$range(i,a.length)`,
-	"$aset":  `const $aset=(a,i,v)=>{i>=0&&i<a.length||$range(i,a.length);a[i]=v}`,
-	"$cut":   `const $cut=(s,i,j=s.n)=>j<0||j>s.c?$panic("slice bounds out of range [:"+j+"] with capacity "+s.c):i<0||i>j?$panic("slice bounds out of range ["+i+":"+j+"]"):j>s.n?$panic("slicing past the length of a slice is not supported in a browser"):s===$nil?s:new $Slice(s.a,s.o+i,j-i,s.c-i)`,
+	"$make":  `const $make=(n,c,z)=>n<0||c<n||n>=2**32?$panic("makeslice: len out of range"):new $Slice($fill(n,z),0,n,c)`,
+	// Chrome gives an Array slow elements if it has to have more than 32 million at once.
+	"$fill": `const $fill=(n,z)=>{const a=n<1e7?Array(n):[];for(let i=0;i<n;i++)a[i]=z();return a}`,
+	"$at":   `const $at=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:$range(i,s.n)`,
+	"$set":  `const $set=(s,i,v)=>{i>=0&&i<s.n||$range(i,s.n);s.a[s.o+i]=v}`,
+	"$aat":  `const $aat=(a,i)=>i>=0&&i<a.length?a[i]:$range(i,a.length)`,
+	"$aset": `const $aset=(a,i,v)=>{i>=0&&i<a.length||$range(i,a.length);a[i]=v}`,
+	"$cut":  `const $cut=(s,i,j=s.n)=>j<0||j>s.c?$panic("slice bounds out of range [:"+j+"] with capacity "+s.c):i<0||i>j?$panic("slice bounds out of range ["+i+":"+j+"]"):j>s.n?$panic("slicing past the length of a slice is not supported in a browser"):s===$nil?s:new $Slice(s.a,s.o+i,j-i,s.c-i)`,
 	// $append takes the new elements as an Array, and the size of one, see $room.
 	// dup copies an element when the elements move to a new Array and could be
 	// changed in place. set changes the element that is already in a place, if
@@ -114,8 +116,9 @@ var runtime = map[string]string{
 	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b,n=(b??s).length;j??=n;j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):(i<0||i>j)&&$panic("slice bounds out of range ["+i+":"+j+"]");if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
-	"$min":   `const $min=a=>a.reduce((x,y)=>$less(y,x)?y:x)`,
-	"$max":   `const $max=a=>a.reduce((x,y)=>$less(x,y)?y:x)`,
+	"$more":  `const $more=(a,b)=>$less(b,a)`,
+	"$min":   `const $min=a=>{let m=a[0];for(const x of a)if($less(x,m))m=x;return m}`,
+	"$max":   `const $max=a=>{let m=a[0];for(const x of a)if($less(m,x))m=x;return m}`,
 
 	// Errors.
 	"$error": `const $error=m=>({Error:m})`,
@@ -138,8 +141,12 @@ var runtime = map[string]string{
 	"$atoi":  `const $atoi=s=>{const e=t=>$error("strconv.Atoi: parsing "+$quote(s)+": "+t);if(!/^[+-]?[0-9]+$/.test(s))return[0,e("invalid syntax")];const n=+s;if(Number.isSafeInteger(n))return[n+0,null];const b=BigInt(s),w=$wrap(b);return b==w?[w,null]:[b<0?-(2n**63n):2n**63n-1n,e("value out of range")]}`,
 	"$quote": `const $quote=s=>'"'+s.replace(/[^ !#-\[\]-~\p{L}\p{M}\p{N}\p{P}\p{S}]|["\\]/gu,c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return p==34||p==92?"\\"+c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")})+'"'`,
 
+	// println writes a float64 as in Go 1.27: in its shortest form, and with an
+	// exponent for more than six digits before the point.
+	"$float": `const $float=v=>{const s=v.toExponential(),e=+s.slice(s.indexOf("e")+1);return Object.is(v,-0)?"-0":v-v!==0?v!=v?"NaN":v>0?"+Inf":"-Inf":e<-4||e>5?s.replace(/e.(?=\d$)/,"$&0"):""+v}`,
+
 	// Package encoding/json.
-	"$str":   `const $str=s=>s.toWellFormed?s.toWellFormed():s.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,"\ufffd")`,
+	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd")`,
 	"$print": `const $print=v=>JSON.stringify(v).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"))`,
 }
 

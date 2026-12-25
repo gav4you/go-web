@@ -33,10 +33,10 @@ const [top] = /^\/([^/]+\/)?/.exec(manifest.base);
 const origin = flags.dir ? (await serve({ dir: resolve(flags.dir), base: top })).origin : new URL(flags.url).origin;
 const base = origin + manifest.base;
 
-const kinds = { css: "text/css", html: "text/html", js: "text/javascript", json: "application/json", mp4: "video/mp4", svg: "image/svg+xml", vtt: "text/vtt", webm: "video/webm", webp: "image/webp" };
+const kinds = { css: "text/css", html: "text/html", js: "text/javascript", json: "application/json", map: "application/(json|octet-stream)", mp4: "video/mp4", svg: "image/svg+xml", vtt: "text/vtt", webm: "video/webm", webp: "image/webp" };
 // Keys and tokens of well-known services, private keys, folders of the computer
 // that built the site, and mail addresses.
-const secret = /gh[pousr]_\w{30}|github_pat_\w{20}|AKIA[0-9A-Z]{16}|xox[abpr]-\w{8}|sk-[\w-]{20}|-----BEGIN|\/(home|Users|workspace|root)\/|[A-Z]:\\\\|\w@[\w-]+\.\w/;
+const secret = /gh[pousr]_\w{30}|github_pat_\w{20}|AKIA[0-9A-Z]{16}|xox[abpr]-\w{8}|sk-[\w-]{20}|-----BEGIN|(?<![\w.-])\/(home|Users|workspace|root)\/|[A-Z]:\\\\|\w@[\w-]+\.\w/;
 
 const files = async () => {
 	const headers = new Set();
@@ -87,11 +87,11 @@ const search = async () => {
 		await page.fill("#query", query);
 		await page.selectOption("#lang", lang);
 	}
-	const steps = await page.evaluate(() => globalThis.gowebSteps);
-	await t.replay(t.save("search", { page: "home", steps }));
+	await t.replay(await t.record(page, "search", "home"));
+	const steps = await page.evaluate(() => globalThis.gowebSteps.length);
 	await page.click("#link-0");
 	await until(page, "opening the course", () => document.getElementById("play"));
-	return { steps: steps.length, first: first.map((x) => x.slice(4 + base.length)), asked };
+	return { steps, first: first.map((x) => x.slice(4 + base.length)), asked };
 };
 
 const lesson = async () => {
@@ -100,12 +100,12 @@ const lesson = async () => {
 	await page.click("#play");
 	await plays(page, 2.2);
 	await pause(page);
-	const one = t.save("first-visit", { page: "lesson", steps: await page.evaluate(() => globalThis.gowebSteps) });
+	const one = await t.record(page, "first-visit", "lesson");
 	await page.reload();
 	await says(page, "play", /^Continue from 0:0[2-9]$/);
 	await page.click("#play");
 	await plays(page, 2.5);
-	const two = t.save("second-visit", { page: "lesson", steps: await page.evaluate(() => globalThis.gowebSteps) });
+	const two = await t.record(page, "second-visit", "lesson");
 	await t.replay(one, two);
 	page = await t.page(context, base + "course/2/");
 	return { title: await page.title(), asked };
