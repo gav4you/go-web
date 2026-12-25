@@ -253,7 +253,7 @@ export default [
 								for (const e of document.querySelectorAll("#odd > *")) {
 									if (e.type == "checkbox") e.checked = true;
 									else if (e.options) e.selectedIndex = e.options.length - 1;
-									else if (e.type != "radio") e.value = set[e.type] ?? "7";
+									else if (e.type != "radio") e.value = set[e.getAttribute("type")] ?? "7"; // also where a browser shows it as text
 								}
 							}),
 					],

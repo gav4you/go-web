@@ -762,7 +762,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 			s.name(d)
 		}
 	}
-	from := routes(roots)
+	why := l.chains(roots)
 	for _, d := range list {
 		if d.kind == adapterDecl || d == l.entry {
 			continue
@@ -779,7 +779,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 		if l.b.readable {
 			out.WriteByte('\n')
 		}
-		m.Parts = append(m.Parts, l.part(d, len(code), from))
+		m.Parts = append(m.Parts, l.part(d, len(code), why(d)))
 	}
 	return out.String()
 }
@@ -795,8 +795,8 @@ func (l *layout) tidy(code string) string {
 }
 
 // part describes d, and why it is needed. from comes from routes.
-func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
-	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size}
+func (l *layout) part(d *decl, size int, why []string) Part {
+	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size, Why: why}
 	switch d.kind {
 	case funcDecl:
 		p.Kind = "Go function"
@@ -811,25 +811,34 @@ func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
 	case startDecl:
 		p.Kind = "start-up code"
 	}
-	var chain []*decl
-	for x := d; from[x] != nil; x = from[x] {
-		chain = append(chain, x)
-		if from[x] == x {
-			break
-		}
-	}
-	slices.Reverse(chain)
-	for i, x := range chain {
-		switch {
-		case i == 0 && l.why[x] != "":
-			p.Why = append(p.Why, l.why[x])
-		case i > 0 && chain[i-1] != l.entry:
-			p.Why = append(p.Why, l.b.prog.where(chain[i-1].where[x])+" uses "+strings.TrimPrefix(strings.ReplaceAll(x.name, "$", "."), "."))
-		case i > 0:
-			p.Why = append(p.Why, "the browser adapter")
-		}
-	}
 	return p
+}
+
+// chains returns a function that gives the uses which bring a part in, starting
+// at one of the roots. Many chains begin alike, so it works out each use once.
+func (l *layout) chains(roots []*decl) func(*decl) []string {
+	from, known := routes(roots), map[*decl][]string{}
+	var chain func(d *decl) []string
+	chain = func(d *decl) []string {
+		by := from[d]
+		if known[d] != nil || by == nil {
+			return known[d]
+		}
+		var why []string
+		switch {
+		case by != d:
+			use := "the browser adapter"
+			if by != l.entry {
+				use = l.b.prog.where(by.where[d]) + " uses " + strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
+			}
+			why = append(slices.Clip(chain(by)), use)
+		case l.why[d] != "":
+			why = []string{l.why[d]}
+		}
+		known[d] = why
+		return why
+	}
+	return chain
 }
 
 // key is the name under which the opening module hands out a part. It doesn't
@@ -881,7 +890,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		case d.kind == adapterDecl:
 			js := l.adapterCode(d.code, len(owner) > 0)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), routes(roots)))
+			m.Parts = append(m.Parts, l.part(d, len(js), l.chains(roots)(d)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -969,7 +978,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 		if d.kind == adapterDecl {
 			js := l.adapterCode(d.code, true)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), routes(f.roots)))
+			m.Parts = append(m.Parts, l.part(d, len(js), l.chains(f.roots)(d)))
 		}
 	}
 	m.Code = code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n"
