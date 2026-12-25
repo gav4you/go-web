@@ -1,0 +1,32 @@
+# Only for a trial on this branch: all deliberate mistakes once.
+name: Try mistakes
+
+on:
+  push:
+    branches: [claude/project-thread-1i5e5x]
+    paths: [.github/workflows/try-mistakes.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  mistakes:
+    name: Part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 8 # the platform's own tests need computers, too
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: TIMES=1 go run . -part ${{ matrix.part }}/16
+        working-directory: lab/experiments/WEB-008-deliberate-mistakes

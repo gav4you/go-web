@@ -23,12 +23,8 @@ jobs:
         include:
           - { experiment: WEB-002, machine: ubuntu-latest, runs: 15 }
           - { experiment: WEB-003, machine: ubuntu-latest, runs: 15 }
-          - { experiment: WEB-004, machine: ubuntu-latest, runs: 1 }
-          - { experiment: WEB-005, machine: ubuntu-latest, runs: 10 }
-          - { experiment: WEB-006, machine: ubuntu-latest, runs: 2 }
-          - { experiment: WEB-002, machine: macos-15-intel, runs: 3, flags: "-browser safari" }
-          - { experiment: WEB-003, machine: macos-15-intel, runs: 3, flags: "-browser safari" }
-          - { experiment: WEB-005, machine: macos-15-intel, runs: 3, flags: "-browser safari" }
+          - { experiment: WEB-002, machine: macos-15-intel, runs: 8, flags: "-browser safari" }
+          - { experiment: WEB-003, machine: macos-15-intel, runs: 5, flags: "-browser safari" }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
