@@ -8,12 +8,13 @@ import { NotHere } from "./safari.mjs";
 const chrome = "com.android.chrome";
 const adb = async (...args) => (await promisify(execFile)("adb", args)).stdout.trim();
 let device;
-let busy = false;
+let current; // what holds the browser
 
 /** Connects to the phone. Chrome gets args each time it starts. */
 export async function launchAndroid(android, args = []) {
 	device ??= (await android.devices())[0];
 	if (!device) throw Error("adb finds no phone");
+	device.setDefaultTimeout(60000);
 	const property = (name) => adb("shell", "getprop", name);
 	const emulated = (await property("ro.boot.qemu")) == "1";
 	const [, version] = /versionName=(\S+)/.exec(await adb("shell", "dumpsys", "package", chrome));
@@ -29,12 +30,15 @@ export async function launchAndroid(android, args = []) {
 			return adb("reverse", port, port);
 		},
 		async newContext({ viewport, isMobile, hasTouch, ...options } = {}) {
-			if (busy) throw new NotHere("a phone has one browser");
-			busy = true;
+			if (current) throw new NotHere("a phone has one browser");
+			const mine = (current = {});
+			const free = () => {
+				if (current == mine) current = undefined;
+			};
 			try {
 				await adb("shell", "pm", "clear", chrome); // forgets everything
 				const context = await device.launchBrowser({ ...options, hasTouch: true, args });
-				context.on("close", () => (busy = false));
+				context.on("close", free);
 				const open = context.newPage.bind(context);
 				context.newPage = async () => {
 					const page = await open();
@@ -43,9 +47,15 @@ export async function launchAndroid(android, args = []) {
 				};
 				return context;
 			} catch (e) {
-				busy = false;
+				free();
 				throw e;
 			}
+		},
+		/** Stops a browser that the last check left behind. */
+		async reset() {
+			if (!current) return;
+			await adb("shell", "am", "force-stop", chrome);
+			current = undefined;
 		},
 		async close() {},
 	};

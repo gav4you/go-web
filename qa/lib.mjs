@@ -33,7 +33,7 @@ export function launch(name, { wasm = true, gpu = true } = {}) {
 	if (name != engine) options.channel = name;
 	if (engine == "chromium") {
 		// Without a graphics card, Chromium draws in software only when asked to.
-		options.args = [gpu ? "--enable-unsafe-swiftshader" : "--disable-gpu"];
+		options.args = [gpu ? "--enable-unsafe-swiftshader" : name == "android" ? "--disable-3d-apis" : "--disable-gpu"];
 		if (!wasm) options.args.push("--js-flags=--noexpose-wasm");
 		if (name == "android") return launchAndroid(playwright._android, options.args);
 	} else if (engine == "firefox") {
@@ -174,6 +174,7 @@ export class Test {
 	async end() {
 		// A page that a check closed itself, or a browser that crashed, is no news.
 		for (const x of this.open.reverse()) await Promise.resolve(x.close()).catch(() => {});
+		await this.world.browser.reset?.();
 	}
 }
 
