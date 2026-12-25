@@ -42,8 +42,8 @@ var small = map[string]web.Page[parts.State]{
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
 	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
-	"Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
-	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Missing": parts.Missing,
+	"Early": parts.Early, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
+	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
 }
 
 func main() {
@@ -173,6 +173,7 @@ func write(dir string, out *emit.Output, data any, content string) error {
 const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Translation checks</title>
 <link rel="icon" href="data:,">
 %s%s

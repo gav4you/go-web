@@ -60,10 +60,10 @@ export function match(got, pattern, what) {
 }
 
 // watch runs before the page's own code. It counts every use of WebAssembly and
-// every worker, and notes when a click showed its first result and the first
-// picture of the video.
+// every worker, and notes what the page said when, and when a click showed its
+// first result and the first picture of the video.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => {
@@ -86,6 +86,11 @@ const watch = () => {
 	count(globalThis.ServiceWorkerContainer?.prototype, "register", seen.workers);
 	addEventListener("click", () => (seen.marks = { click: performance.now() }), true);
 	new MutationObserver(() => (seen.ready ??= performance.now())).observe(document, { subtree: true, attributeFilter: ["disabled"] });
+	new MutationObserver((list) => {
+		for (const e of new Set(list.map(({ target: t }) => (t.nodeType == 3 ? t.parentNode : t)))) {
+			if (/^(status|server|count|scene-status)$/.test(e?.id)) seen.said.push([performance.now(), e.id, e.textContent]);
+		}
+	}).observe(document, { subtree: true, childList: true, characterData: true });
 	document.addEventListener("DOMContentLoaded", () => {
 		const screen = document.getElementById("screen");
 		if (!screen) return;
@@ -159,7 +164,7 @@ export class Test {
 		const onDisk = keeps && this.world.name == "webkit";
 		const context = onDisk ? await playwright.webkit.launchPersistentContext("", options) : await browser.newContext(options);
 		this.open.push(context);
-		context.setDefaultTimeout(15000);
+		context.setDefaultTimeout(60000);
 		// The first page of a browser that just started can take long on a busy
 		// computer. The notes say so then.
 		context.setDefaultNavigationTimeout(60000);
@@ -211,8 +216,9 @@ export class Test {
 
 /** Waits for something in the page, and says what was missing if it never comes.
  * It looks by the clock, because a browser on a busy computer may not draw for a
- * while, and Playwright would look only when it does. */
-export async function until(page, what, f, arg, timeout = 15000) {
+ * while, and Playwright would look only when it does. Such a computer can also
+ * take long. What has to be quick is measured in the page. */
+export async function until(page, what, f, arg, timeout = 60000) {
 	if (page.test) page.test.step = what;
 	try {
 		await page.waitForFunction(f, arg, { timeout, polling: 50 });
@@ -230,7 +236,7 @@ export async function until(page, what, f, arg, timeout = 15000) {
 }
 
 /** Waits for something that happens outside of the page. */
-export async function eventually(what, f, timeout = 5000) {
+export async function eventually(what, f, timeout = 60000) {
 	for (const end = performance.now() + timeout; !(await f()); await sleep(50)) {
 		if (performance.now() > end) throw Error(`${typeof what == "function" ? what() : what} did not happen in ${timeout / 1000} s`);
 	}
@@ -245,6 +251,12 @@ export const ready = (page) =>
 
 export const text = (page, id) => page.evaluate((id) => document.getElementById(id).textContent, id);
 export const says = (page, id, pattern, timeout) => until(page, `#${id} saying ${pattern}`, ([id, pattern]) => RegExp(pattern).test(document.getElementById(id).textContent), [id, pattern.source ?? pattern], timeout);
+/** Waits until the page says something, and returns when that was, in seconds on
+ * the page's own clock. */
+export const saidAt = async (page, id, pattern) => {
+	await says(page, id, pattern);
+	return page.evaluate(([id, pattern]) => qa.said.findLast((s) => s[1] == id && RegExp(pattern).test(s[2]))[0] / 1000, [id, pattern.source]);
+};
 export const shown = (page, id) => page.evaluate((id) => !!document.getElementById(id)?.checkVisibility(), id);
 
 /** Waits until the video plays and has reached a time in seconds. */
@@ -257,7 +269,6 @@ export const plays = (page, seconds = 0.1) =>
 			return v && !v.hidden && !v.paused && v.currentTime >= seconds;
 		},
 		seconds,
-		20000 + seconds * 1000,
 	);
 
 export const time = (page) => page.evaluate(() => document.getElementById("video").currentTime);

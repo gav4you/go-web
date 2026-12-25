@@ -79,13 +79,19 @@ const one = async (check, alone) => {
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
 		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
-		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error("took longer than 3 minutes. The last step was " + t.step)), 180000)));
+		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error("took longer than 5 minutes. The last step was " + t.step)), 300000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
 	} catch (e) {
 		if (e instanceof NotHere) Object.assign(result, { result: "not tested", why: e.message });
+<<<<<<< HEAD
 		const why = e.message.split("\nCall log")[0] + (e.cause ? ": " + e.cause.message : "");
 		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 3000) });
+=======
+		const [what, log] = e.message.split("\nCall log:"); // Playwright's, the end says what it waited for
+		const why = what + (log ? " " + log.replace(/\s+/g, " ").slice(-500) : "") + (e.cause ? ": " + e.cause.message : "");
+		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
+>>>>>>> claude/project-thread-p3truf
 	}
 	clearTimeout(timer);
 	await t.end();
@@ -98,10 +104,11 @@ const one = async (check, alone) => {
 	const worst = all.failures.length ? { result: "failed", why: all.failures[0] } : all.result == "not tested" ? {} : result;
 	results.set(check.id, Object.assign(all, worst, Object.keys(t.notes).length && { notes: t.notes }));
 };
-// Playing several videos at a time is work. Checks that measure time run alone,
-// after the others.
+// Playing several videos at a time is work, most of all for the Macs of GitHub,
+// which have no graphics card. Checks that measure time run alone, after the
+// others.
 const cores = os.availableParallelism();
-const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : cores < 4 ? cores - 1 : Math.min(6, 2 * cores - 2));
+const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : cores < 4 || process.platform == "darwin" ? cores - 1 : Math.min(6, 2 * cores - 2));
 const repeat = Array(Number(flags.repeat)).fill(checks).flat();
 const queue = repeat.filter((c) => !c.alone);
 await Promise.all(

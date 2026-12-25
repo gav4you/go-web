@@ -30,7 +30,8 @@
 // handler are carried out in order before the next one runs. When a handler
 // fails, or the start of the page, the page stops, because its state can't be
 // trusted any more: it shows the element "goweb-stopped" and ignores later
-// events. The element "goweb-waiting" is for the time before this code is here,
+// events. A request that is on its way goes on, because it may save someone's
+// work. The element "goweb-waiting" is for the time before this code is here,
 // and goes away when it starts.
 export default (p) => {
 	let config;
@@ -69,9 +70,6 @@ export default (p) => {
 				setTimeout(() => {
 					throw e;
 				});
-				//goweb:if fetch put post postform after cancel
-				for (const name of pending.keys()) drop(name);
-				//goweb:end
 				document.getElementById("goweb-stopped")?.removeAttribute("hidden");
 			}
 		}
@@ -309,7 +307,7 @@ export default (p) => {
 			const x = find(e.ID);
 			x.focus();
 			// Text such as a heading has to be told that it can have the focus.
-			if (x == document.activeElement || x.tabIndex >= 0 || !x.getClientRects().length) return;
+			if (x == document.activeElement || x.tabIndex >= 0) return;
 			x.tabIndex = -1;
 			x.focus();
 		},
@@ -395,17 +393,21 @@ export default (p) => {
 	};
 	//goweb:end
 
+	//goweb:if on:click
+	const clicks = [];
+	//goweb:end
+
 	// listen turns a browser event into a web.Event.
 	const listen = ([name, , on, id, keys, form]) => {
 		if (!on) return;
 		//goweb:if on:storage
 		// WebKit tells nothing to a page that has not used the storage itself.
 		try {
-			if (on == "storage") localStorage.getItem(config.key);
+			if (on == "storage") localStorage.length;
 		} catch {}
 		//goweb:end
 		const here = id ? find(id) : window;
-		here.addEventListener(on, (e) => {
+		const hear = (e) => {
 			const x = { ID: id || "" };
 			const t = e.target;
 			//goweb:if on:storage
@@ -452,7 +454,11 @@ export default (p) => {
 				x.OK = t.type == "checkbox" ? t.checked : !t.validity?.badInput;
 			}
 			fire(name, x);
-		});
+		};
+		here.addEventListener(on, hear);
+		//goweb:if on:click
+		if (on == "click") clicks.push([id ? here : document, hear]);
+		//goweb:end
 	};
 
 	//goweb:if on:input on:change
@@ -507,6 +513,14 @@ export default (p) => {
 		//goweb:if on:input on:change
 		// What Open wrote into a field is no news.
 		for (const [x, value] of written) if (value == now(x)) changed(x);
+		//goweb:end
+		//goweb:if on:click
+		// A script in the page has kept the clicks that came before this code, see
+		// package pages.
+		const detail = (e) => {
+			for (let x = e.target; x; x = x.parentNode) for (const [here, hear] of clicks) if (here == x) hear(e);
+		};
+		dispatchEvent(new CustomEvent("goweb-clicks", { detail }));
 		//goweb:end
 	});
 };

@@ -82,9 +82,10 @@ export default [
 						await presses(page, "Enter");
 						is(await page.evaluate(() => [clicked, location.hash]), [["press", "press", "there"], "#there"], "what was pressed");
 						is(await page.evaluate(() => gowebSteps.length), 1, "steps before the first key that no element needs");
-						await page.focus("#left");
+						await page.evaluate(() => (right.checked = true)); // in WebKit, an arrow stops at the first choice
+						await page.focus("#right");
 						await presses(page, "ArrowLeft", "a");
-						is(await page.evaluate(() => right.checked), true, "the choice");
+						is(await page.evaluate(() => left.checked), true, "the choice");
 						await page.focus("#press");
 						await presses(page, "a");
 						await page.focus("#there");
@@ -175,7 +176,7 @@ export default [
 	{
 		id: "early",
 		area: "Correctness",
-		name: "What people type before the page's code has arrived counts, and typing goes on",
+		name: "What people type, tick, choose and click before the page's code has arrived counts, and typing goes on",
 		run: async (t) => {
 			const early = () =>
 				document.addEventListener("readystatechange", () => {
@@ -186,6 +187,23 @@ export default [
 			await compare(t, {
 				Input: { scripts: [early], shows: "input field early ok 0 " },
 				Box: { scripts: [early], shows: "box box tick ok 0 " },
+				Written: { scripts: [early], shows: "ticked box tick ok 0 " },
+				Early: {
+					scripts: [
+						() =>
+							document.addEventListener("readystatechange", () => {
+								if (document.readyState != "interactive" || top != self) return;
+								field.value = "typed";
+								for (const id of ["inner", "none", "title", "field"]) document.getElementById(id).click();
+							}),
+					],
+					// Later clicks reach the same actions in the same order, from the innermost
+					// element to the window.
+					act: async (page) => {
+						for (const id of ["inner", "none", "title", "field"]) await page.click("#" + id);
+					},
+					shows: Array(2).fill("inner button seven ok 0 |outer button seven ok 0 |anywhere button seven ok 0 |outer buttons  ok 0 |anywhere   ok 0 |anywhere   ok 0 |anywhere field typed ok 0 ").join("|"),
+				},
 				Fields: {
 					scripts: [early],
 					shows: "text|one|x|single",
@@ -319,7 +337,7 @@ export default [
 	{
 		id: "mistakes",
 		area: "Correctness",
-		name: `${Object.keys(mistakes).length + 2} mistakes in page code stop the page with a message to the person and an error that others can collect, also when the page can't even open`,
+		name: `${Object.keys(mistakes).length + 2} mistakes in page code stop the page with a message to the person and an error that others can collect, also when the page can't even open. What is being saved goes on`,
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
 			const context = await t.profile({ record: true });
@@ -340,6 +358,21 @@ export default [
 			}
 			await stops("Missing", /has no element nobody/, "");
 			await stops("Broken", /index out of range/, "");
+
+			// What is being saved at that moment still arrives.
+			site.extra["/parts/Careful/reply.json"] = "hello";
+			let send;
+			site.fault = (entry) => entry.method == "PUT" && { wait: new Promise((done) => (send = done)) };
+			const page = await opens(context, site, "Careful");
+			await opened(page);
+			await page.click("#button");
+			await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
+			await eventually("the request", () => send);
+			await sleep(150);
+			send();
+			const request = site.log.find((e) => e.method == "PUT");
+			await eventually("the answer", () => request.status);
+			ok(!request.left, "the page broke off what it was saving");
 		},
 	},
 ];

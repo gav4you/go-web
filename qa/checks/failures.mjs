@@ -1,5 +1,5 @@
 // Things that go wrong between the browser and the server, and in the browser.
-import { beganAt, clock, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, clock, healthy, is, match, ok, pause, plays, requests, saidAt, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 const player = /lesson-player-/;
 const data = /\/data\/course-1-/;
@@ -19,10 +19,21 @@ const recovers = async (page) => {
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 };
 
-/** An element of the page can be seen. */
-const seen = (id) => {
-	const e = document.getElementById(id);
-	return e && getComputedStyle(e).visibility == "visible" && e.offsetHeight > 10;
+/** Notes in the page how many seconds after its first picture the message about
+ * missing code can be seen. */
+const message = () => {
+	const timer = setInterval(() => {
+		const e = document.getElementById("goweb-waiting");
+		if (!e || getComputedStyle(e).visibility != "visible" || e.offsetHeight < 10) return;
+		clearInterval(timer);
+		qa.told = (performance.now() - (performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0)) / 1000;
+	}, 50);
+};
+const missing = async (page) => {
+	await until(page, "the message", () => qa.told);
+	const seconds = await page.evaluate(() => qa.told);
+	ok(seconds > 3 && seconds < 5, `the page said after ${seconds} s that its code is late`);
+	return +seconds.toFixed(1);
 };
 
 /** A promise that someone else keeps. */
@@ -58,12 +69,12 @@ const stands = (page) =>
 		const now = performance.now();
 		if (v.currentTime != qa.at) Object.assign(qa, { at: v.currentTime, since: now });
 		return v.hidden || now - qa.since > 1500;
-	}, undefined, 40000);
+	});
 
 /** While the video stands still, the page says within five seconds that it waits. */
 const waits = async (t, page) => {
-	await says(page, "status", /^The video is waiting for data$/, 8000);
-	const seconds = await page.evaluate(() => (performance.now() - qa.since) / 1000);
+	const told = await saidAt(page, "status", /^The video is waiting for data$/);
+	const seconds = told - (await page.evaluate(() => qa.since / 1000));
 	t.notes.toldAfter = +seconds.toFixed(1);
 	ok(seconds < 5, `the page said after ${seconds} s that the video waits`);
 };
@@ -104,7 +115,7 @@ export default [
 			};
 			const page = await t.page({}, site.url + "course/1/");
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: ./, 30000);
+			await says(page, "status", /^The lesson did not load: ./);
 			t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
 			t.notes.says = await text(page, "status");
 			ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
@@ -178,7 +189,7 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			fail(site, film, { status: 404 }, Infinity);
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: /, 30000);
+			await says(page, "status", /^The lesson did not load: /);
 			is([await shown(page, "video"), await shown(page, "poster")], [false, true], "video and picture are shown");
 			site.fault = undefined;
 			await recovers(page);
@@ -259,7 +270,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.5);
 			await page.click("#line-3 button");
-			await says(page, "status", /^The video is waiting for data$/, 8000);
+			await says(page, "status", /^The video is waiting for data$/);
 			rest.done();
 			await plays(page, 17);
 			is(await text(page, "status"), "Playing", "the text");
@@ -277,7 +288,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.5);
 			// Nothing arrives for 15 seconds after the last picture.
-			await says(page, "status", /^The video stopped loading\. Your place is kept\.$/, 45000);
+			await says(page, "status", /^The video stopped loading\. Your place is kept\.$/);
 			const { position, done } = (await stored(page)).progress;
 			t.notes.stoppedAt = position / 1000;
 			ok(!done && position >= 2000 && position < 15000, "the place is kept: " + position);
@@ -298,7 +309,7 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			fail(site, film, { wait: new Promise(() => {}) }, Infinity);
 			await page.click("#play");
-			await says(page, "status", "The lesson did not load: the video can't be played", 30000);
+			await says(page, "status", "The lesson did not load: the video can't be played");
 			site.fault = undefined;
 			await recovers(page);
 		},
@@ -318,7 +329,7 @@ export default [
 			await until(page, "a message, or the other format", (stopped) => {
 				const v = document.getElementById("video");
 				return RegExp(stopped).test(document.getElementById("status").textContent) || (/mp4/.test(v?.currentSrc) && !v.paused && v.currentTime > 0.1);
-			}, stopped.source, 45000);
+			}, stopped.source);
 			// A browser that notices the damage before the first picture takes the other
 			// file by itself, and the page has nothing to say.
 			if (!stopped.test(await text(page, "status"))) {
@@ -338,7 +349,7 @@ export default [
 			const page = await t.page({}, site.url + "course/1/");
 			site.fault = damaged(200000);
 			await page.click("#play");
-			await until(page, "the video", () => document.getElementById("video")?.currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent), undefined, 30000);
+			await until(page, "the video", () => document.getElementById("video")?.currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent));
 			if (!(await shown(page, "video"))) return "this browser doesn't start a file that is damaged later on";
 			await page.click("#line-4 button");
 			await says(page, "status", /^The video stopped loading/);
@@ -365,16 +376,21 @@ export default [
 					v.addEventListener("pause", () => v.dispatchEvent(new Event("ended")), { once: true });
 					v.pause();
 				};
+				// The browser's own controls start the video, and then something happens.
+				globalThis.play = (then) => {
+					const v = document.getElementById("video");
+					v.addEventListener("playing", () => then(v), { once: true });
+					v.play();
+				};
 			});
 			await page.click("#play");
 			await plays(page, 0.5);
-			const play = (f) => page.evaluate(`document.getElementById("video").addEventListener("playing", ({ target: v }) => (${f})(v), { once: true }), void document.getElementById("video").play()`);
 			const ways = {
 				button: () => page.click("#play"),
 				controls: () => page.evaluate(() => void document.getElementById("video").play()),
 				line: () => page.click("#line-2 button"),
 				// What Safari does: it starts, and says at once that it is at the end.
-				over: () => play((v) => atEnd(v) && stops(v)),
+				over: () => page.evaluate(() => play((v) => atEnd(v) && stops(v))),
 				// What WebKit does on Linux: for a moment after it went back, its clock still
 				// says that it is at the end. Or it stops at the beginning, and says that it is
 				// over.
@@ -387,12 +403,12 @@ export default [
 						document.getElementById("video").addEventListener("seeked", again, { once: true });
 						document.getElementById("play").click();
 					}),
-				stops: () => play((v) => stops(v)),
+				stops: () => page.evaluate(() => play(stops)),
 			};
 			t.notes.seconds = {};
 			const finish = async () => {
 				await page.evaluate(() => (document.getElementById("video").currentTime = 23.6));
-				await says(page, "status", /finished/, 20000);
+				await says(page, "status", /finished/);
 			};
 			for (const [way, again] of Object.entries(ways)) {
 				await finish();
@@ -402,7 +418,7 @@ export default [
 				await until(page, "playing again with " + way, (from) => {
 					const v = document.getElementById("video");
 					return !v.paused && v.currentTime > from + 0.5 && v.currentTime < 20 && document.getElementById("status").textContent == "Playing";
-				}, from, 25000);
+				}, from);
 				t.notes.seconds[way] = +((performance.now() - start) / 1000).toFixed(1);
 				ok((await stored(page)).progress.done, "the lesson no longer counts as finished");
 			}
@@ -417,17 +433,20 @@ export default [
 					for (const type of events) document.removeEventListener(type, stop, true);
 					delete v.paused;
 					delete v.pause;
-					v.dispatchEvent(new Event("pause"));
+					if (v.paused) v.dispatchEvent(new Event("pause"));
+					else v.pause(); // this browser really does it
 				};
 			});
 			await finish();
 			// Someone who pauses it right after it started wants just that, also when the
 			// browser is still on its way back to the beginning.
-			await play((v) => {
-				v.pause();
-				setTimeout(() => v.dispatchEvent(new Event("seeked")), 30);
-			});
-			await says(page, "status", /^Paused$/, 5000);
+			await page.evaluate(() =>
+				play((v) => {
+					v.pause();
+					setTimeout(() => v.dispatchEvent(new Event("seeked")), 30);
+				}),
+			);
+			await says(page, "status", /^Paused$/);
 			await sleep(1500);
 			ok(await page.evaluate(() => document.getElementById("video").paused), "it went on after a pause");
 			await page.click("#play");
@@ -445,7 +464,7 @@ export default [
 			const page = await t.page(context, site.url + "course/1/");
 			await context.setOffline(true);
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: ./, 30000);
+			await says(page, "status", /^The lesson did not load: ./);
 			t.notes.says = await text(page, "status");
 			await context.setOffline(false);
 			await recovers(page);
@@ -498,13 +517,10 @@ export default [
 				site.log.length = 0;
 			}
 			fail(site, code, changed, Infinity);
-			const page = await context.newPage();
+			const page = await (await t.profile({ scripts: [message] })).newPage();
 			await page.goto(site.url + "course/1/");
-			await sleep(500);
+			t.notes.toldAfter = await missing(page);
 			is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [0, true, 5], "changed code, Play is off, lines of the transcript");
-			ok(!(await page.evaluate(seen, "goweb-waiting")), "the message is there from the start");
-			await until(page, "the message", seen, "goweb-waiting", 6000);
-			t.notes.toldAfter = await page.evaluate(() => +(performance.now() / 1000).toFixed(1));
 			site.fault = undefined;
 			await page.click("#goweb-waiting a");
 			await until(page, "opening the page again", () => document.getElementById("play")?.disabled == false);
@@ -536,33 +552,57 @@ export default [
 				const context = await t.profile();
 				const page = await t.page(context, site.url + path);
 				const arrive = later();
-				site.fault = (entry) => (pattern.test(entry.path) ? { wait: arrive.promise } : undefined);
+				// What is late comes as soon as the page has said so. The page tells the
+				// server that, because it soon gives up, and this program can look too late.
+				site.fault = (entry) => {
+					if (/\?told$/.test(entry.path)) arrive.done();
+					return pattern.test(entry.path) ? { wait: arrive.promise } : undefined;
+				};
 				await page.evaluate((id) => {
-					for (const on of ["click", "input"]) addEventListener(on, () => (globalThis.asked ??= performance.now()), true);
+					for (const on of ["click", "input"]) addEventListener(on, () => (qa.asked ??= performance.now()), true);
 					const e = document.getElementById(id);
-					new MutationObserver(() => /longer than usual/.test(e.textContent) && (globalThis.told ??= performance.now())).observe(e, { childList: true, characterData: true, subtree: true });
+					new MutationObserver(() => {
+						if (qa.told || !/longer than usual/.test(e.textContent)) return;
+						qa.told = (performance.now() - qa.asked) / 1000;
+						fetch("?told");
+					}).observe(e, { childList: true, characterData: true, subtree: true });
 				}, id);
 				await act(page);
-				await says(page, id, /longer than usual/, 10000);
-				const seconds = await page.evaluate(() => (told - asked) / 1000);
+				await until(page, "saying that something is late: " + what, () => qa.told);
+				const seconds = await page.evaluate(() => qa.told);
 				t.notes.seconds[what] = +seconds.toFixed(1);
 				ok(seconds < 5, `the page said after ${seconds} s that ${what} is late`);
-				arrive.done();
 				await works(page);
 				site.fault = undefined;
 				ok(!/longer than usual/.test(await text(page, id)), `the page still says that ${what} is late`);
 				await healthy(page);
 				await context.close();
 			}
+			// After a failure the five seconds begin again.
+			const other = await t.site("conform", { base: "/" });
+			const late = [{ status: 503 }, { wait: new Promise(() => {}) }];
+			other.fault = (entry) => (/late\.js/.test(entry.path) ? late.shift() : undefined);
+			const again = await (await t.profile({ record: true })).newPage();
+			await again.goto(other.url + "auto/");
+			const news = (what) =>
+				again.evaluate(async (what) => {
+					const from = performance.now();
+					dispatchEvent(new Event("both"));
+					while (!gowebSteps.some(([name, load]) => name == "loading" && load[what])) await new Promise((done) => setTimeout(done, 20));
+					return (performance.now() - from) / 1000;
+				}, what);
+			await until(again, "opening the page", () => globalThis.gowebSteps?.length > 0);
+			await news("Failed");
+			t.notes.seconds["the second attempt"] = +(await news("Slow")).toFixed(1);
+			ok(Math.abs(t.notes.seconds["the second attempt"] - 4.3) < 0.7, `the page said after ${t.notes.seconds["the second attempt"]} s that the second attempt is late`);
+
 			// Safari's driver waits for the page's code before it does anything.
 			if (t.world.name == "safari") return;
 			const arrive = later();
 			site.fault = (entry) => (/assets\/lesson-[0-9a-f]{16}\.js/.test(entry.path) ? { wait: arrive.promise } : undefined);
-			const page = await (await t.profile()).newPage();
+			const page = await (await t.profile({ scripts: [message] })).newPage();
 			await page.goto(site.url + "course/1/", { waitUntil: "commit" });
-			await until(page, "the message", seen, "goweb-waiting", 10000);
-			t.notes.seconds["the page's code"] = await page.evaluate(() => +(performance.now() / 1000).toFixed(1));
-			ok(t.notes.seconds["the page's code"] < 5, `the page said after ${t.notes.seconds["the page's code"]} s that its code is late`);
+			t.notes.seconds["the page's code"] = await missing(page);
 			arrive.done();
 			await until(page, "opening the page", () => document.getElementById("play").disabled == false);
 			ok(!(await page.evaluate(() => document.getElementById("goweb-waiting"))), "the message is still there");

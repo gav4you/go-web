@@ -1,5 +1,5 @@
 // The example examples/landing: a Go project of its own that uses the platform.
-import { healthy, is, match, ok, requests, says, shown, sleep, text, until } from "../lib.mjs";
+import { healthy, is, match, ok, requests, saidAt, says, shown, sleep, text, until } from "../lib.mjs";
 
 const open = async (t, options = {}) => {
 	const site = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
@@ -111,7 +111,9 @@ export default [
 			let answer;
 			site.fault = (entry) => entry.method == "POST" && { wait: new Promise((done) => (answer = done)) };
 			await page.click("#send");
-			await says(page, "status", /^Sending takes longer than usual/, 6000);
+			const told = await saidAt(page, "status", /^Sending takes longer than usual/);
+			t.notes.toldAfter = +(told - (await page.evaluate(() => qa.marks.click / 1000))).toFixed(1);
+			ok(t.notes.toldAfter < 5, `the page said after ${t.notes.toldAfter} s that the answer is late`);
 			answer();
 			await until(page, "the thanks", () => document.getElementById("thanks").checkVisibility());
 			is(await text(page, "number"), "B-0001", "the number");
