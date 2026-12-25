@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
 import { basename, delimiter, join } from "node:path";
-import { Missing, NotHere, sleep } from "./chrome.mjs";
+import { Missing, NotHere, sleep, zone } from "./chrome.mjs";
 
 const keys = { Tab: "\uE004", Enter: "\uE007", Escape: "\uE00C", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
 const buttons = { left: 0, middle: 1, right: 2 };
@@ -54,7 +54,7 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 	const { driver, wants } = browsers[name];
 	const [program, ...args] = driver();
 	const port = await freePort();
-	const process_ = spawn(program, [...args, String(port)], { stdio: "ignore" });
+	const process_ = spawn(program, [...args, String(port)], { stdio: "ignore", env: { ...process.env, ...zone } });
 	process.on("exit", () => process_.kill()); // also when this program fails
 	// Every command has a connection of its own, because Safari's driver closes those that wait.
 	const call = (method, path, body) =>
@@ -147,6 +147,10 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 			press: async (key) => {
 				const value = keys[key] || key;
 				await act("key", "keyboard", [{ type: "keyDown", value }, { type: "keyUp", value }]);
+				await sleep(20);
+			},
+			chord: async (key) => {
+				await act("key", "keyboard", [{ type: "keyDown", value: "\uE009" }, { type: "keyDown", value: key }, { type: "keyUp", value: key }, { type: "keyUp", value: "\uE009" }]);
 				await sleep(20);
 			},
 			type: async (text) => { for (const letter of text) await t.press(letter); },

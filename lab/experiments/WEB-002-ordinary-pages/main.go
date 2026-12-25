@@ -26,7 +26,7 @@ import (
 	"strings"
 )
 
-//go:embed _pages/*.go _pages/*/*.go _release/*.go _release/*/*.go _build/*.go
+//go:embed _pages/*.go _pages/*/*.go _pages/*/*.js _release/*.go _release/*/*.go _build/*.go
 var files embed.FS
 
 func main() {

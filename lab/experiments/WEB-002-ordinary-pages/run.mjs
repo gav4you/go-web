@@ -39,17 +39,19 @@ ${end}
 `;
 const everything = [...scenarios, ...apps];
 everything.forEach((s, i) => {
-	s.data ||= '"none"';
+	// A page can have several parts with code and data of their own.
+	const data = [s.data || '"none"'].flat();
 	const put = (kind, name, text) => {
 		mkdirSync(join(folder, kind, String(i)), { recursive: true });
 		writeFileSync(join(folder, kind, String(i), name), text);
 	};
-	if (s.plain) put("js", "index.html", html(s, "", `<p id="goweb-stopped" hidden>This page stopped.</p>\n<script type="application/json" id="goweb-data">${s.data}</script>\n<script>${s.plain}</script>`));
-	const p = pages[s.page];
-	if (!p) throw Error("scenarios.go has no page " + s.page);
-	if (p.refused) return;
-	put("go", "index.html", html(s, p.Head + "\n" + style, messages + "\n" + p.End.replace('"DATA"', () => s.data)));
-	for (const [name, code] of Object.entries(p.Files || {})) put("go", name, code);
+	if (s.plain) put("js", "index.html", html(s, "", `<p id="goweb-stopped" hidden>This page stopped.</p>\n<script type="application/json" id="goweb-data">${data[0]}</script>\n<script>${s.plain}</script>`));
+	const parts = [s.page].flat().map((name) => pages[name] || { refused: "_pages has no page " + name });
+	s.refused = parts.find((p) => p.refused)?.refused;
+	if (s.refused) return;
+	const ends = parts.map((p, i) => p.End.replace('"DATA"', () => data[i]));
+	put("go", "index.html", html(s, [...parts.map((p) => p.Head), style].join("\n"), [messages, ...ends].join("\n")));
+	for (const p of parts) for (const [name, code] of Object.entries(p.Files || {})) put("go", name, code);
 });
 
 const left = []; // what pages sent when somebody left them
@@ -71,6 +73,16 @@ const server = createServer(async (request, response) => {
 		case "cookie": return answer(200, request.headers.cookie || "");
 		case "search": return await sleep(600 / url.searchParams.get("q").length), answer(200, "results for " + url.searchParams.get("q")); // the first is the slowest
 		case "left": return left.push(body), answer(200, "");
+		case "public": return response.setHeader("Access-Control-Allow-Origin", "*"), answer(200, "for everybody");
+		case "row": return answer(200, "<li><b>Milk</b> 2.50</li>", types.html);
+		case "order": return response.writeHead(303, { Location: "/empty/42" }).end();
+		case "signup": return request.method == "POST" ? answer(200, "<!doctype html><title>Welcome</title>", types.html) : answer(405, "only POST");
+		case "upload": return answer(200, /filename="hello\.txt"[^]*\r\n\r\nhello\r\n/.test(body) ? "the photo is there" : "no photo");
+		case "live": return response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" }), setTimeout(() => response.write("data: news\n\n"), 300);
+		case "prepare": {
+			const next = JSON.stringify(url.search.slice(1));
+			return answer(200, `<!doctype html><title>Prepare</title><script type="speculationrules">{"prerender":[{"urls":[${next}],"eagerness":"immediate"}]}</script><script>setTimeout(() => fetch("/left", { method: "POST", body: "opening" }).then(() => { location.href = ${next}; }), 2000)</script>`, types.html);
+		}
 		case "frame": return answer(200, `<!doctype html><title>Frame</title><iframe sandbox="allow-scripts" src="/${rest.join("/")}" width="600" height="300"></iframe>`, types.html);
 	}
 	const code = url.pathname.endsWith(".js");
@@ -79,7 +91,9 @@ const server = createServer(async (request, response) => {
 	const file = first == "slow" || first == "missing" ? rest.join("/") : url.pathname;
 	try {
 		const name = normalize(file.endsWith("/") ? file + "index.html" : file);
-		answer(200, await readFile(join(folder, name)), types[name.split(".").at(-1)]);
+		const type = name.split(".").at(-1);
+		// The same server is another website under its other name.
+		answer(200, type == "html" ? (await readFile(join(folder, name), "utf8")).replaceAll("ELSEWHERE", site.slice(0, -1).replace("127.0.0.1", "localhost")) : await readFile(join(folder, name)), types[type]);
 	} catch {
 		answer(404, "missing");
 	}
@@ -138,7 +152,7 @@ for (const [i, s] of scenarios.entries()) {
 		show(known ? "-" : "?", `\n             ${known ? plain : `made by hand: ${plain}, instead of ${s.want}`}`);
 		continue;
 	}
-	const { refused } = pages[s.page];
+	const { refused } = s;
 	const got = refused ? "" : await use(s, i, "go");
 	const result = refused ? "refused" : got == s.want ? "works" : "fails";
 	count[result]++;

@@ -13,6 +13,9 @@ export class NotHere extends Error {}
 /** Says that this computer doesn't have the browser. */
 export class Missing extends Error {}
 
+/** The browser gets a clock that is 5 hours and 30 minutes before UTC. Safari only takes the computer's. */
+export const zone = { TZ: "Asia/Kolkata" };
+
 const programs = {
 	darwin: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"],
 	win32: ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"],
@@ -29,7 +32,7 @@ export const chrome = async (path, { memory = true } = {}) => {
 	const profile = mkdtempSync(join(tmpdir(), "WEB-002-"));
 	const flags = ["--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check", "--no-proxy-server", "--window-size=1000,800", "--remote-debugging-port=0", "--user-data-dir=" + profile];
 	if (!memory) flags.push("--disable-features=BackForwardCache");
-	const process_ = spawn(path, [...flags, "about:blank"], { stdio: "ignore" });
+	const process_ = spawn(path, [...flags, "about:blank"], { stdio: "ignore", env: { ...process.env, ...zone } });
 	process.on("exit", () => process_.kill()); // also when this program fails
 	const file = join(profile, "DevToolsActivePort");
 	let port, address;
@@ -125,6 +128,12 @@ export const chrome = async (path, { memory = true } = {}) => {
 				await send("Input.dispatchKeyEvent", { type: "keyUp", ...what });
 				await sleep(20);
 			},
+			// chord presses a letter together with Ctrl.
+			chord: async (key) => {
+				const what = { modifiers: 2, key, code: "Key" + key.toUpperCase(), windowsVirtualKeyCode: key.toUpperCase().charCodeAt(0) };
+				for (const type of ["rawKeyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, ...what });
+				await sleep(20);
+			},
 			type: async (text) => { for (const letter of text) await t.press(letter); },
 			// fill replaces the text of a field.
 			fill: async (id, text) => {
@@ -179,6 +188,8 @@ export const chrome = async (path, { memory = true } = {}) => {
 	};
 	return {
 		tab,
+		// open opens an address in a tab that this program doesn't watch, because Chrome prepares pages only there.
+		open: (url) => command(undefined, "Target.createTarget", { url }),
 		name: (await command(undefined, "Browser.getVersion")).product.replace("/", " "),
 		close: async () => {
 			command(undefined, "Browser.close");

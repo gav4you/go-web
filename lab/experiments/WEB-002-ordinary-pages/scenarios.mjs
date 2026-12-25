@@ -1,5 +1,6 @@
 // The scenarios: what a visitor does on a small page, and what has to come out. The page is made twice.
-// "plain" is JavaScript as it is written by hand. "page" names the page code in _pages/scenarios.go.
+// "plain" is JavaScript as it is written by hand. "page" names the page code in _pages/scenarios.go or
+// _pages/second.go.
 import { NotHere, sleep } from "./chrome.mjs";
 
 const out = `<p id="out"></p>`;
@@ -32,6 +33,13 @@ const andBack = async (t, site, id) => {
 const counted = async (t) => {
 	await t.click("count");
 	return (await t.text("out")) || `the button does nothing, ${(await told(t)) ? "and the page says so" : "without a message"}`;
+};
+
+// copied presses the button, and says what the page wants to put into the clipboard.
+const copied = async (t) => {
+	await t.run(`navigator.clipboard.writeText = async (text) => { window.copied = text; }`);
+	await t.click("copy");
+	return (await t.run("window.copied")) || "page code has nothing for the clipboard";
 };
 
 export const scenarios = [
@@ -179,6 +187,89 @@ export const scenarios = [
 			await t.click("send"); return (await t.run("field.value")) + ", " + (await t.text("out"));
 		},
 	},
+	{
+		area: "What a visitor does", name: "a form with a field that is called id", page: "Order", want: "order 42",
+		html: `<form id="order"><input type="hidden" name="id" value="42"><button id="send">Save</button></form>` + out,
+		plain: `const order = document.getElementById("order"); order.onsubmit = (e) => { e.preventDefault(); out.textContent = "order " + new FormData(order).get("id"); };`,
+		check: async (t) => { await t.click("send"); return t.text("out"); },
+	},
+	{
+		area: "What a visitor does", name: "a form with fields that are called submit, elements, reset and so on", page: "Names", want: "abcdefghijk",
+		html: `<form id="form">${["action", "method", "submit", "elements", "reset", "length", "name", "target", "parentNode", "requestSubmit", "hidden"].map((name, i) => `<input name="${name}" value="${String.fromCharCode(97 + i)}">`).join("")}<button id="send">Save</button></form>` + out,
+		plain: `const form = document.getElementById("form"); form.onsubmit = (e) => { e.preventDefault(); out.textContent = [...new FormData(form).values()].join(""); };`,
+		check: async (t) => { await t.click("send"); return t.text("out"); },
+	},
+	{
+		area: "What a visitor does", name: "a field that stands outside of its form", page: "Which", want: "street Haifa",
+		html: `<form id="form"><input name="city" id="city"></form><input name="street" id="street" form="form">` + out,
+		plain: `document.oninput = (e) => { if (e.target.form == form) out.textContent = e.target.name + " " + e.target.value; };`,
+		check: async (t) => { await t.click("street"); await t.type("Haifa"); return (await t.text("out")) || "the page doesn't hear of it"; },
+	},
+	{
+		area: "What a visitor does", name: "a check of two fields, and then the browser sends the form", page: "Same", want: "not the same, then sent",
+		html: `<form id="form" action="/signup" method="post"><input type="password" name="one" id="one"><input type="password" name="two" id="two"><button id="send">Send</button></form>` + out,
+		plain: `form.oninput = () => { send.disabled = one.value != two.value; out.textContent = send.disabled ? "not the same" : ""; };`,
+		check: async (t) => {
+			const there = () => t.run(`location.pathname == "/signup"`);
+			await t.fill("one", "a"); await t.fill("two", "b"); await t.click("send"); await sleep(200);
+			const first = (await there()) ? "sent although it's wrong" : await t.text("out");
+			await t.fill("two", "a"); await t.click("send"); await t.until(`location.pathname == "/signup"`);
+			return first + ", then " + ((await there()) ? "sent" : "not sent");
+		},
+	},
+	{
+		area: "What a visitor does", name: "a field that is somebody else's web component", page: "Component", want: "abc",
+		html: `<x-field id="field"></x-field><script>customElements.define("x-field", class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: "open" }).innerHTML = "<input>"; } get value() { return this.shadowRoot.firstChild.value; } });</script>` + out,
+		plain: `field.oninput = () => { out.textContent = field.value; };`,
+		check: async (t) => { await t.click("field"); await t.type("abc"); return t.text("out"); },
+	},
+	{
+		area: "What a visitor does", name: "a button in a row of a list with numbers", page: "Numbered", want: "remove",
+		html: `<ol><li id="row" value="7">Milk ${button("remove", "Remove")}</ol>` + out,
+		plain: `remove.onclick = (e) => { out.textContent = e.currentTarget.id; };`,
+		check: async (t) => { await t.click("remove"); const said = await t.text("out"); return said == "remove" ? said : `the page only gets "${said}"`; },
+	},
+	{
+		area: "What a visitor does", name: "a link that the page answers itself", page: "More", want: "opened",
+		html: `<a id="more" href="/empty/1">More</a>` + out,
+		plain: `more.onclick = (e) => { e.preventDefault(); out.textContent = "opened"; };`,
+		check: async (t) => { await t.click("more"); await sleep(500); return (await t.text("out")) || "the browser follows the link"; },
+	},
+	{
+		area: "What a visitor does", name: "a section that opens and closes (details)", page: "Details", want: "open, closed",
+		html: `<details id="details"><summary id="summary">More</summary>Text</details>` + out,
+		plain: `details.ontoggle = () => { out.textContent = details.open ? "open" : "closed"; };`,
+		check: async (t) => {
+			const said = [];
+			for (let i = 0; i < 2; i++) { await t.click("summary"); await sleep(100); said.push((await t.text("out")).trim()); }
+			return said.join() == "open,closed" ? "open, closed" : `the page only gets "${said.join('" and "')}"`;
+		},
+	},
+	{
+		area: "What a visitor does", name: "a button that copies a text", page: "Copy", want: "abc",
+		html: button("copy", "Copy") + out,
+		plain: `copy.onclick = () => navigator.clipboard.writeText("abc");`,
+		check: copied,
+	},
+	{
+		area: "What a visitor does", name: "a button that copies a text, with an adapter of one line", page: "Clip", want: "abc",
+		html: button("copy", "Copy") + out,
+		plain: `copy.onclick = () => navigator.clipboard.writeText("abc");`,
+		check: copied,
+	},
+	{
+		area: "What a visitor does", name: "Ctrl and S save, and S alone doesn't", page: "Control", want: "saved, and nothing else opens",
+		html: out,
+		plain: `onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key == "s") { e.preventDefault(); out.textContent = "saved"; } };`,
+		check: async (t) => {
+			await t.press("s");
+			if (await t.text("out")) return "S alone saves";
+			// The test keeps the browser's own window closed, as nothing here could answer it.
+			await t.run(`addEventListener("keydown", (e) => { window.browsers = !e.defaultPrevented; e.preventDefault(); })`);
+			await t.chord("s");
+			return ((await t.text("out")) || "not saved") + ", and " + ((await t.run("window.browsers")) ? "the browser's own window opens" : "nothing else opens");
+		},
+	},
 
 	// What the page shows
 	{
@@ -261,6 +352,32 @@ export const scenarios = [
 		plain: `const show = () => { out.textContent = "page " + (history.state || 1); }; next.onclick = () => { history.pushState(2, "", "?page=2"); show(); }; onpopstate = show;`,
 		check: async (t) => { await t.click("next"); const first = await t.text("out"); await t.run("history.back()"); await sleep(300); return first + ", " + ((await t.text("out")) || "the page is gone"); },
 	},
+	{
+		area: "What a page shows", name: "the newest message at the end of a long chat", page: "Chat", want: "it is seen, and the cursor stays",
+		html: `<ul id="list" style="height:100px;overflow:auto">${"<li>old</li>".repeat(20)}</ul><input id="field">` + out,
+		plain: `field.onkeydown = (e) => { if (e.key == "Enter") { const li = document.createElement("li"); li.textContent = "new"; list.append(li); li.scrollIntoView({ block: "nearest" }); } };`,
+		check: async (t) => {
+			await t.click("field"); await t.press("Enter"); await sleep(200);
+			const seen = await t.run(`(() => { const a = list.getBoundingClientRect(), last = list.lastElementChild; return last.textContent == "new" && last.getBoundingClientRect().bottom <= a.bottom + 1; })()`);
+			return (seen ? "it is seen" : "it stays below the edge") + ", and the cursor " + ((await t.run("document.activeElement.id")) == "field" ? "stays" : "leaves the field");
+		},
+	},
+	{
+		area: "What a page shows", name: "a time as the visitor's clock shows it", page: "Noon", want: "as the visitor's clock",
+		html: out,
+		plain: `const noon = new Date(43200000); out.textContent = noon.getHours() + ":" + String(noon.getMinutes()).padStart(2, "0");`,
+		check: async (t) => {
+			const [clock, away] = await t.run(`[new Date(43200000).getHours() + ":" + String(new Date(43200000).getMinutes()).padStart(2, "0"), new Date(43200000).getTimezoneOffset()]`);
+			if (!away) throw new NotHere("its clock shows UTC");
+			const said = await t.text("out"); return said == clock ? "as the visitor's clock" : `the page shows ${said}, as in UTC, and not ${clock}`;
+		},
+	},
+	{
+		area: "What a page shows", name: "a table that becomes a file", page: "Table", want: "2 rows",
+		html: `<a id="save" download="table.csv">Save</a>`,
+		plain: `save.href = URL.createObjectURL(new Blob(["Milk;2,50\\nTea;#1, 100%\\n"], { type: "text/csv" }));`,
+		check: async (t) => ((await t.run("fetch(save.href).then((r) => r.text())")) == "Milk;2,50\nTea;#1, 100%\n" ? "2 rows" : "another text"),
+	},
 
 	// The server
 	{
@@ -315,6 +432,42 @@ export const scenarios = [
 		html: out,
 		plain: `onpagehide = () => navigator.sendBeacon("/left", JSON.stringify("bye"));`,
 		check: async (t, { site, left }) => { left.length = 0; await t.run(`location.href = ${JSON.stringify(site + "empty")}`); await sleep(500); return left[0]?.replaceAll('"', "") || "nothing"; },
+	},
+	{
+		area: "What a page sends and gets", name: "a visitor who is signed in with a cookie", page: "Visitor", want: "200 visitor=dana",
+		html: button("send", "Send") + out,
+		plain: `send.onclick = async () => { const r = await fetch("/cookie"); out.textContent = r.status + " " + (await r.text()); };`,
+		check: async (t) => { await t.run(`document.cookie = "visitor=dana; path=/"`); await t.click("send"); await t.until("out.textContent != ''"); await t.run(`document.cookie = "visitor=; path=/; max-age=0"`); return t.text("out"); },
+	},
+	{
+		area: "What a page sends and gets", name: "data from another website", page: "Elsewhere", want: "200 for everybody", data: `{"Text":"ELSEWHERE/public"}`,
+		html: out,
+		plain: `fetch(JSON.parse(document.getElementById("goweb-data").textContent).Text).then(async (r) => { out.textContent = r.status + " " + (await r.text()); });`,
+		check: async (t) => { await t.until("out.textContent != ''"); return t.text("out"); },
+	},
+	{
+		area: "What a page sends and gets", name: "a row that the server has made with a template (HTML)", page: "Part", want: "Milk",
+		html: button("ask", "Ask") + `<ul id="list"></ul>`,
+		plain: `ask.onclick = async () => { const r = await fetch("/row"); list.innerHTML = await r.text(); };`,
+		check: async (t) => { await t.click("ask"); await t.until("list.textContent != ''"); return (await t.run("list.querySelector('b')?.textContent")) || `the page shows "${await t.text("list")}"`; },
+	},
+	{
+		area: "What a page sends and gets", name: "an order, and then the page that the server names", page: "Buy", want: "/empty/42",
+		html: button("send", "Buy") + out,
+		plain: `send.onclick = async () => { const r = await fetch("/order", { method: "POST" }); location.href = r.url; };`,
+		check: async (t) => { await t.click("send"); return (await t.until(`location.pathname == "/empty/42"`, 1500)) ? "/empty/42" : "the page stays"; },
+	},
+	{
+		area: "What a page sends and gets", name: "a photo in a form", page: "Photo", want: "200 the photo is there",
+		html: `<form id="form"><input type="file" name="photo" id="photo"><button id="send">Send</button></form>` + out,
+		plain: `form.onsubmit = async (e) => { e.preventDefault(); const r = await fetch("/upload", { method: "POST", body: new FormData(form) }); out.textContent = r.status + " " + (await r.text()); };`,
+		check: async (t, { file }) => { await t.choose("photo", file); await t.click("send"); await t.until("out.textContent != ''"); return t.text("out"); },
+	},
+	{
+		area: "What a page sends and gets", name: "news that the server sends by itself", page: "Live", want: "news",
+		html: out,
+		plain: `new EventSource("/live").onmessage = (e) => { out.textContent = e.data; };`,
+		check: async (t) => { await t.until("out.textContent != ''", 2000); return (await t.text("out")) || "page code has nothing for it"; },
 	},
 
 	// Conditions
@@ -437,5 +590,58 @@ export const scenarios = [
 			await clicks(50000); const before = await t.memory(); await clicks(50000); const grown = (await t.memory()) - before;
 			return (await t.text("out")) + (grown < 100000 ? ", and no memory is lost" : `, and ${Math.round(grown / 50000)} bytes for each click`);
 		},
+	},
+	{
+		area: "What happens to a page", name: "a button that only some visitors get", page: "Admin", want: "1",
+		html: button("count", "Count") + out,
+		plain: `let n = 0; count.onclick = () => { out.textContent = ++n; }; document.getElementById("remove")?.addEventListener("click", () => { out.textContent = "removed"; });`,
+		check: counted,
+	},
+	{
+		area: "What happens to a page", name: "another script puts a button there anew, as HTMX and Turbo do", page: "Counter", want: "2",
+		html: `<div id="part">${button("count", "Count")}</div>` + out,
+		plain: `let n = 0; document.addEventListener("click", (e) => { if (e.target.id == "count") out.textContent = ++n; });`,
+		check: async (t) => { await t.click("count"); await t.run("part.innerHTML = part.innerHTML"); await t.click("count"); const said = await t.text("out"); return said == "2" ? said : "the new button does nothing, without a message"; },
+	},
+	{
+		area: "What happens to a page", name: "two parts with code of their own", page: ["First", "Second"], want: "one, two", data: [`{"Text":"one"}`, `{"Text":"two"}`],
+		html: `<p id="first"></p><p id="second"></p>`,
+		plain: `first.textContent = "one"; second.textContent = "two";`,
+		check: async (t) => (await t.text("first")) + ", " + (await t.text("second")),
+	},
+	{
+		area: "What happens to a page", name: "prepared by the browser before somebody opens it", page: "Seen", want: "it says so when somebody opens it",
+		html: out,
+		plain: `const seen = () => fetch("/left", { method: "POST", body: '"seen"' }); document.prerendering ? document.addEventListener("prerenderingchange", seen, { once: true }) : seen();`,
+		check: async (t, { browser, site, left, address }) => {
+			if (!browser.open) throw new NotHere("this test can't let it prepare a page");
+			await sleep(200);
+			left.length = 0;
+			// Another page asks the browser to prepare this one, says "opening" after two seconds, and opens it.
+			await browser.open(`${site}prepare/?${address}`);
+			for (let i = 0; i < 60 && !(left.includes("opening") && left.includes('"seen"')); i++) await sleep(100);
+			const seen = left.indexOf('"seen"');
+			return seen < 0 ? "it never says that somebody sees it" : seen < left.indexOf("opening") ? "it tells the server that somebody sees it, and nobody does" : "it says so when somebody opens it";
+		},
+	},
+	{
+		area: "What happens to a page", name: "it asks the server again and again, but not in a hidden tab", page: "Asks", want: "it asks, stops and asks",
+		html: out,
+		plain: `setInterval(() => { if (!document.hidden) fetch("/left", { method: "POST", body: '"asked"' }); }, 100);`,
+		check: async (t, { browser, left }) => {
+			const asks = async () => { await sleep(300); left.length = 0; await sleep(1000); return left.length > 0; };
+			await t.run(`document.addEventListener("visibilitychange", () => { window.hidden ||= document.hidden; })`);
+			const said = [await asks()];
+			const other = await browser.tab(); said.push(await asks()); await other.close();
+			await t.front(); said.push(await asks());
+			if (!(await t.run("window.hidden"))) throw new NotHere("this browser goes on showing the tab");
+			return "it " + ["asks", "stops", "asks"].map((right, i) => (said[i] == (right == "asks") ? right : said[i] ? "goes on" : "stands still")).join(", ").replace(/, (?=[^,]*$)/, " and ");
+		},
+	},
+	{
+		area: "What happens to a page", name: "the connection goes away and comes back", page: "Offline", want: "offline, online",
+		html: out,
+		plain: `for (const what of ["offline", "online"]) addEventListener(what, () => { out.textContent = what; });`,
+		check: async (t) => { const said = []; for (const what of ["offline", "online"]) { await t.run(`dispatchEvent(new Event("${what}"))`); said.push(await t.text("out")); } return said.join(", "); },
 	},
 ];

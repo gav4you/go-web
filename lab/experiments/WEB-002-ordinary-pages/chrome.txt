@@ -23,6 +23,24 @@ What a visitor does
   fails    a question before unsaved text is lost
              the text is lost without a question
   works    a field that the browser fills again after Back
+  fails    a form with a field that is called id
+             [object HTMLInputElement] 42
+  works    a form with fields that are called submit, elements, reset and so on
+  fails    a field that stands outside of its form
+             the page doesn't hear of it
+  works    a check of two fields, and then the browser sends the form
+  works    a field that is somebody else's web component
+  fails    a button in a row of a list with numbers
+             the page only gets "row"
+  fails    a link that the page answers itself
+             the browser follows the link
+  fails    a section that opens and closes (details)
+             the page only gets "details  0" and "details  0"
+  fails    a button that copies a text
+             page code has nothing for the clipboard
+  works    a button that copies a text, with an adapter of one line
+  fails    Ctrl and S save, and S alone doesn't
+             S alone saves
 
 What a page shows
   works    a circle in a picture (SVG)
@@ -43,6 +61,10 @@ What a page shows
              the page only gets ""none"" and "0"
   fails    Back returns to page 1 of a list
              page 2, the page is gone
+  works    the newest message at the end of a long chat
+  fails    a time as the visitor's clock shows it
+             the page shows 12:00, as in UTC, and not 17:30
+  works    a table that becomes a file
 
 What a page sends and gets
   works    data in the page (JSON)
@@ -55,6 +77,16 @@ What a page sends and gets
              the server gets no cookie
   works    answers that come in another order than the questions
   works    a last word when somebody leaves
+  works    a visitor who is signed in with a cookie
+  works    data from another website
+  fails    a row that the server has made with a template (HTML)
+             the page shows "<li><b>Milk</b> 2.50</li>"
+  fails    an order, and then the page that the server names
+             the page stays
+  fails    a photo in a form
+             200 no photo
+  fails    news that the server sends by itself
+             page code has nothing for it
 
 What happens to a page
   fails    opened from the disk, without a server
@@ -75,8 +107,18 @@ What happens to a page
   fails    a click during a long calculation
              only after the calculation
   works    used for a long time: 100,000 clicks
+  fails    a button that only some visitors get
+             the button does nothing, and the page says so
+  fails    another script puts a button there anew, as HTMX and Turbo do
+             the new button does nothing, without a message
+  fails    two parts with code of their own
+             one, one
+  fails    prepared by the browser before somebody opens it
+             it tells the server that somebody sees it, and nobody does
+  works    it asks the server again and again, but not in a hidden tab
+  works    the connection goes away and comes back
 
-29 work, 17 fail, 3 are refused when they are built. All of them work when they are made by hand.
+39 work, 33 fail, 3 are refused when they are built. All of them work when they are made by hand.
 
 Well-known test apps, made with Go Web
   7GUIs, temperature converter: 3 of 3 right

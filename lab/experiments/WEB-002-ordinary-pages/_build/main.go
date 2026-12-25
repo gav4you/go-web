@@ -135,11 +135,12 @@ func build() (map[string]page, error) {
 				pages[name] = page{Refused: err.Error()}
 				continue
 			}
+			// Two parts of one page have files of their own.
 			address := func(m *emit.Module) string {
 				if m.Name == "" {
-					return "./open.js"
+					return "./" + name + ".js"
 				}
-				return "./" + strings.ReplaceAll(m.Name, "/", "-") + ".js"
+				return "./" + name + "-" + strings.ReplaceAll(m.Name, "/", "-") + ".js"
 			}
 			p := page{Files: map[string]string{}}
 			var opening code.File

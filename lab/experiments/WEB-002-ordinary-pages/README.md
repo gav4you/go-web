@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Question** | Can a page made with Go Web do what ordinary websites do, in Chrome, Firefox and Safari, and what happens to it where people really open it? |
-| **Answer** | In part. Of 49 small things that looked doubtful, 29 work, 17 fail, and 3 are refused when the page is built. Known test apps nearly all work. The three browsers agree in everything that their tools can test |
+| **Answer** | In part. Of 75 small things that looked doubtful, 39 work, 33 fail, and 3 are refused when the page is built. Seven of those that fail are mistakes that nobody is told about. Known test apps nearly all work. The three browsers agree in everything that their tools can test |
 | **Evidence** | Level 3: every page ran in Chrome 159 and Firefox 162 on Linux and in Safari 27.2 on a Mac, and the same page made by hand in JavaScript passed the same check |
-| **Decision** | First keep a form that somebody sends before the page's code has arrived, because it is lost without a message. Then the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
+| **Decision** | First the mistakes below, because they are wrong or silent. Then the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
 | **Repeat it** | `go run .` on Linux, every week |
 | **Date** | 25 December 2026 |
 | **Next** | Q-14 |
@@ -23,11 +23,19 @@ browsers agree in all scenarios that their drivers can do. Nothing that fails in
 Chrome. In Safari, up to three could differ, most likely those with Back, with a file from the disk, and
 with a tab in the background.
 
+A second round added 26 scenarios. Written at 12:49 and 13:03 UTC, after reading the platform's code and before
+their first run: these seven work: fields with the names of a form's own functions, data from another website, a
+visitor with a cookie, a connection that goes away, a hidden tab, somebody else's web component, and a table that
+becomes a file. The others fail. For one of them, the copied text with an adapter, nobody wrote anything down.
+
 ## Test
 
 `go run .` makes each page twice, with the same HTML: by hand in JavaScript, and with page code in Go, as
 well as package `web` allows. Then it uses both as a visitor does, with real presses of the mouse and of
 keys. The pages are in [scenarios.mjs](scenarios.mjs), [_pages](_pages) and [_release](_release).
+
+The second round came from looking at what stands around page code on real websites: forms that others wrote,
+other scripts, other parts of the same page, a browser that wants to be quick, and servers that answer with HTML.
 
 **The page made by hand has to pass every check.** That shows that a browser can do it, and that the check
 notices when it works.
@@ -43,10 +51,10 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 
 | | Works | Fails | Refused |
 |---|---|---|---|
-| What a visitor does | 11 | 6 | |
-| What a page shows | 2 | 5 | 3 |
-| What a page sends and gets | 6 | 2 | |
-| What happens to a page | 10 | 4 | |
+| What a visitor does | 15 | 13 | |
+| What a page shows | 4 | 6 | 3 |
+| What a page sends and gets | 8 | 6 | |
+| What happens to a page | 12 | 8 | |
 
 | Test app | Checks that pass |
 |---|---|
@@ -57,30 +65,47 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 [chrome.txt](chrome.txt), [firefox.txt](firefox.txt) and [safari.txt](safari.txt) have all of them. Of the
 41 things that EXP-054 had asked, too, 9 worked with that morning's version, and 23 do now.
 
-These are the causes of what doesn't work:
+### The mistakes
+
+Nobody is told about the first seven.
+
+| What | What happens |
+|---|---|
+| **A form is sent before the page's code is there** | The page keeps what somebody clicks, types and chooses until then, but not this. The browser sends the form to the page's own address and loads the page again. What was written is gone, and stands in the address |
+| **A form has a field that is called `id`** | The event's ID is `[object HTMLInputElement]`, because in a browser such a field hides the form's own id |
+| **A field stands outside of its form** and names it in its attribute `form` | The form's actions don't hear that somebody types in it |
+| **A button stands in a row with a number**, `<li value="7">` | The event's ID is the row's, not the button's |
+| **Another script puts a button there anew** | The new one does nothing. With the real [HTMX](https://htmx.org) 2.0.11 and [Turbo](https://turbo.hotwired.dev) 8.0.23 it's the same: parts that HTMX replaces go dead, and so do pages that Turbo shows again with Back |
+| **Two parts of a page have code of their own**, such as the shop and its cart | The second part gets the data of the first |
+| **Chrome prepares a page** before somebody opens it, because the website asks for that with speculation rules | The page starts at once, and tells the server that somebody sees it |
+| **An element isn't there**, such as a button that only some visitors get | The page stops when it starts, and says so |
+
+### What is missing
 
 | Cause | What fails because of it |
 |---|---|
-| **A mistake:** the page keeps what somebody clicks, types and chooses until its code is there, but not a form that is sent | The browser sends the form to the page's own address and loads the page again. What was written is gone and stands in the address, and nobody is told |
-| **An event says too little** | Where somebody clicked. What is in a file. Text written in the page. How wide the window is. The address |
-| **Page code can't say no** to what the browser does by itself | A menu for the right button. Dropping a card. A question before unsaved text is lost |
-| **Nothing for it** in package `web` | Changing the address, so Back leaves the page, and TodoMVC's filter isn't in it. A canvas. A request with a header, so nobody can sign in with a token. Cookies. More rows at the end of a list |
+| **An event says too little** | Where somebody clicked. What is in a file. Text written in the page. How wide the window is. The address. Whether a section is open. Whether Ctrl was pressed |
+| **Page code can't say no** to what the browser does by itself | A menu for the right button. Dropping a card. A question before unsaved text is lost. A link that the page answers itself |
+| **Nothing for it** in package `web` | Changing the address, so Back leaves the page, and TodoMVC's filter isn't in it. Opening another page, such as the order after buying. A canvas. A request with a header, so nobody can sign in with a token. Cookies. Files in a form. News that the server sends by itself. HTML from the server. More rows at the end of a list. The clipboard. The visitor's time zone |
 | **No numbers or chance** in the library | A price, today's date, a dice |
 | **The page's code can't run there** | Opened from the disk. In a frame with `sandbox`. The page says so in both |
 | **One thing at a time** | A long calculation stops everything else |
 
-Whatever is missing can be added today with an adapter, which is JavaScript written by hand. That is what
-Go Web is meant to spare people.
+Whatever is missing can be added today with an adapter, which is JavaScript written by hand. The scenario with the
+copied text shows it: one line of JavaScript, and it works. But that is what Go Web is meant to spare people.
 
 ### The browsers
 
 | | Works | Fails | Refused | Its driver can't test |
 |---|---|---|---|---|
-| Chrome 159 | 29 | 17 | 3 | |
-| Firefox 162 | 27 | 17 | 3 | 2: an address that Chrome fills in, and how much memory a page uses |
-| Safari 27.2 | 26 | 16 | 3 | 4: the same two, a page from the disk, and a field that the browser fills in again after Back |
+| Chrome 159 | 39 | 33 | 3 | |
+| Firefox 162 | 37 | 32 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
+| Safari 27.2 | SAFARI | | 3 | |
 
-The prediction was right: no scenario differs. What looked different at first came from the drivers:
+The prediction was right: no scenario differs. Of the second round, two came out better than predicted: a chat can
+show its newest message by moving the focus there and back, and a page can check two fields and switch the button
+off until they are right, so that the browser sends the form itself. What looked different between the browsers at
+first came from the drivers:
 
 - Safari's driver doesn't let a page read a file that it chose, so the test chooses a copy of it in the page.
   In a frame, it counts from the corner of the window instead of the frame's. It keeps the last two pages in
@@ -96,8 +121,8 @@ The prediction was right: no scenario differs. What looked different at first ca
   page that does its checks by itself.
 - The other 23 patterns of the W3C. From reading them, two can't be made for the reasons above: a splitter
   that is moved with the mouse, and an endless feed.
-- How often websites need each of these. The 49 things are there because they looked as if they might fail, so
-  "29 of 49" says nothing about websites in general. The coverage page uses Chrome's own statistics for that.
+- How often websites need each of these. The 75 things are there because they looked as if they might fail, so
+  "39 of 75" says nothing about websites in general. The coverage page uses Chrome's own statistics for that.
 
 ## What follows
 

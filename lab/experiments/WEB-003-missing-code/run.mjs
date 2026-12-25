@@ -80,8 +80,10 @@ const ready = async (at) => {
 	return t;
 };
 
-// seen is what a visitor sees: one of the two messages, or what the page's code says.
+// seen is what a visitor sees: one of the two messages, or what the page's code says. Before the browser has
+// drawn the page, nobody sees anything. It waits for the style sheet with that, which hides the messages.
 const seen = `(() => {
+	if (!performance.getEntriesByType("paint").length) return "";
 	for (const id of ["goweb-waiting", "goweb-stopped"]) {
 		const e = document.getElementById(id);
 		if (e && e.offsetHeight > 9 && getComputedStyle(e).visibility == "visible") return "Sorry";

@@ -70,7 +70,17 @@ After each of them, the page works when somebody tries it again. [result.txt](re
 ### Safari and a page with few words
 
 In the first version of this shop, the page had only a heading and two buttons before its form. When such a page
-stopped there, Safari said nothing for 25 seconds. SHORT
+stopped there, Safari said nothing for 25 seconds. It wasn't the page's fault: Safari doesn't draw a page with so
+few words before it's complete, and reports no first paint. So the visitor still sees the page before, and that
+the browser is loading, and no page can say anything then. Since the shop has a paragraph of text, Safari shows
+what is there, and with it the message.
+
+### A mistake of this test
+
+On GitHub's Mac, which is slow, one case in Chrome said that something is missing although the page worked. The
+test had looked before the browser had drawn the page. The style sheet that hides the message wasn't there yet,
+and nobody could see any of it. A style sheet that needs half a second does the same on Linux. Now the test waits
+until something is drawn.
 
 ## What this doesn't show
 
