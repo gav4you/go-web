@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -74,19 +75,19 @@ func Pages(dir string, opts emit.Options, patterns ...string) ([]Page, error) {
 // them.
 func Files(pages []Page) (map[string][]byte, *asset.List) {
 	files := map[string][]byte{}
-	list := &asset.List{Pages: map[string]asset.Code{}}
+	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Code{}}
 	for _, p := range pages {
 		add := func(name, code string) string {
 			f := asset.New(name+".js", "", []byte(code), "").Fix()
 			files[f.Path] = f.Data
 			return f.Path
 		}
-		c := asset.Code{Opening: add(p.Name, p.Code.Modules[0].Code)}
+		c := asset.Code{Opening: add(p.Name, p.Code.Modules[0].Code), Forms: p.Code.Forms}
 		for _, m := range p.Code.Modules[1:] {
 			if c.Later == nil {
 				c.Later = map[string]string{}
 			}
-			c.Later[m.Name] = add(p.Name+"-"+m.Name, m.Code)
+			c.Later[m.Name] = add(p.Name+"-"+path.Base(m.Name), m.Code)
 		}
 		list.Pages[p.Name] = c
 	}
@@ -180,7 +181,7 @@ func Check(dir string, pages []Page) error {
 	}
 	files, list := Files(pages)
 	var wrong []string
-	if !reflect.DeepEqual(here.Pages, list.Pages) {
+	if here.Version != list.Version || !reflect.DeepEqual(here.Pages, list.Pages) {
 		wrong = append(wrong, asset.ListName)
 	}
 	for _, name := range slices.Concat(slices.Collect(maps.Keys(files)), slices.Collect(maps.Keys(here.Earlier))) {

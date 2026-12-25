@@ -97,6 +97,14 @@ var Early = page{Open: quiet, Actions: []action{
 	{Name: "inner", On: "click", ID: "button", Do: event},
 }}
 
+// Once switches its button off, so that it can only be pressed once.
+var Once = page{Open: quiet, Actions: []action{{Name: "press", On: "click", ID: "button", Do: once}}}
+
+func once(s *State, b *web.Browser, e web.Event) {
+	event(s, b, e)
+	b.Enable("button", false)
+}
+
 // Written writes into a field when it opens. That is no news for it, whatever
 // was there before.
 var Written = page{Open: written, Actions: []action{{Name: "typed", On: "input", ID: "field", Do: event}, {Name: "ticked", On: "input", ID: "box", Do: event}}}

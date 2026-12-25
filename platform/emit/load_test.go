@@ -344,6 +344,32 @@ var Page = web.Page[S]{Open: Open}
 	}
 }
 
+// Package pages has to know which forms the browser must not send itself.
+func TestForms(t *testing.T) {
+	out, err := build(module(t, "1.26", "page.go", `package site
+
+import "`+WebPath+`"
+
+type S struct{}
+
+func Do(s *S, b *web.Browser, e web.Event)       {}
+func Open(s *S, b *web.Browser, start web.Start) {}
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{
+	{Name: "a", On: "submit", Form: "ours", Do: Do},
+	{Name: "b", On: "submit", Form: "both", Native: true, Do: Do},
+	{Name: "c", On: "input", Form: "ours", Do: Do},
+	{Name: "d", On: "submit", Form: "search", Do: Do},
+}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ours", "search"}; !slices.Equal(out.Forms, want) {
+		t.Errorf("forms: %q, want %q", out.Forms, want)
+	}
+}
+
 // A page only gets the parts of the browser adapter that it uses.
 func TestAdapterParts(t *testing.T) {
 	const page = `package site

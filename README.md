@@ -125,9 +125,11 @@ out what can wait, and lets it wait only if the page starts the same way and get
 A function gets the state of the page and the event, and asks the browser for what should happen.
 Because it is ordinary Go, `go test` can run the whole page without a browser.
 
-If your server also understands a form without page code, say so with `Native: true` in the form's
-action for `submit`. The browser then sends the form itself when its code can't be loaded, or when
-the page has stopped. The landing page's order form works that way.
+What people do before the page's code has arrived waits for it: what they type and choose, clicks,
+keys, and a form that they send. If your server also understands a form without page code, say so with
+`Native: true` in the form's action for `submit`. The browser then sends the form itself as long as
+the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
+landing page's order form works that way.
 
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a

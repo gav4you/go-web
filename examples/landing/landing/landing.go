@@ -17,7 +17,7 @@ var Page = web.Page[form.State]{
 	Open:    Open,
 	Loading: Loading,
 	Actions: []web.Action[form.State]{
-		{Name: "example", On: "submit", Form: "examples", Do: Example},
+		{Name: "example", On: "submit", Form: "examples", Native: true, Do: Example},
 		{Name: "typed", On: "input", Form: "order", Do: form.Typed},
 		{Name: "send", On: "submit", Form: "order", Native: true, Do: form.Send},
 		{Name: "answer", Do: form.Answer},

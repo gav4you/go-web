@@ -102,9 +102,14 @@ func Integrity(data []byte) string {
 // ListName is the file in which goweb build writes a List of what it made.
 const ListName = "goweb.json"
 
+// Version changes with what page code expects of the elements that package pages
+// writes. Code from another version doesn't work with them.
+const Version = 1
+
 // A List names the files that goweb build put into a directory.
 type List struct {
-	Pages map[string]Code `json:"pages"` // the code of each page, by the page's name
+	Version int             `json:"version"`
+	Pages   map[string]Code `json:"pages"` // the code of each page, by the page's name
 	// Earlier has files that newer ones replaced, and since which day. A page that
 	// has been open since then may still ask for them.
 	Earlier map[string]string `json:"earlier,omitempty"`
@@ -113,7 +118,8 @@ type List struct {
 // Code names the files with the code of a page.
 type Code struct {
 	Opening string            `json:"opening"`
-	Later   map[string]string `json:"later,omitempty"` // by the name of the Go package
+	Later   map[string]string `json:"later,omitempty"` // by the names in web.Load.Feature
+	Forms   []string          `json:"forms,omitempty"` // the ids of the forms that only page code can send
 }
 
 // Files returns the names of all files of the page.

@@ -47,9 +47,13 @@ func TestHead(t *testing.T) {
 		t.Errorf("opening module: %s", p.Head())
 	}
 
-	// One file needs no list.
-	if p := New(first, nil); p.Policy() != digest(head[2]) || strings.Contains(string(p.Head()), "importmap") {
+	// One file needs no list. The script is the same with every form.
+	p = New(first, nil, "order", "search")
+	if p.Policy() != digest(head[2]) || strings.Contains(string(p.Head()), "importmap") {
 		t.Errorf("one file: %q and %s", p.Policy(), p.Head())
+	}
+	if !strings.HasSuffix(string(p.Head()), ` data-forms="order search"></script>`) {
+		t.Errorf("forms: %s", p.Head())
 	}
 }
 
@@ -90,8 +94,9 @@ func built() fstest.MapFS {
 	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
 	long := strings.Repeat("later;", 100)
 	list, _ := json.Marshal(asset.List{
+		Version: asset.Version,
 		Pages: map[string]asset.Code{
-			"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}},
+			"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}, Forms: []string{"order"}},
 			"news": {Opening: name("news", "open")},
 		},
 		Earlier: map[string]string{name("shop", "old"): "2026-12-01"},
@@ -116,8 +121,8 @@ func TestSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(p.Head()), `src="/static/`+name("shop", "open")+`"`) {
-		t.Errorf("head: %s", p.Head())
+	if head := string(p.Head()); !strings.Contains(head, `src="/static/`+name("shop", "open")+`"`) || !strings.Contains(head, `data-forms="order"`) {
+		t.Errorf("head: %s", head)
 	}
 	if _, err := s.Page("shp"); err == nil || !strings.Contains(err.Error(), `"news" "shop"`) {
 		t.Errorf("a page that isn't there: %v", err)
@@ -168,6 +173,7 @@ func TestReadRefuses(t *testing.T) {
 	}{
 		{"no list", "/s/", func(f fstest.MapFS) { delete(f, asset.ListName) }, "goweb build writes this file"},
 		{"a broken list", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte("{") }, "goweb.json: "},
+		{"another version", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte(`{"pages":{}}`) }, "run goweb build again"},
 		{"a changed file", "/s/", func(f fstest.MapFS) { f[cart].Data = []byte("other") }, "page shop: " + cart + " was changed"},
 		{"a missing file", "/s/", func(f fstest.MapFS) { delete(f, cart) }, "page shop: "},
 		{"a missing file of an earlier version", "/s/", func(f fstest.MapFS) { delete(f, name("shop", "old")) }, "an earlier version: "},

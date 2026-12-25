@@ -37,7 +37,7 @@ export default (p) => {
 	let config;
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
 	//goweb:if late
-	const features = {};
+	const features = new Map();
 	//goweb:end
 	//goweb:if fetch put post postform after cancel
 	const pending = new Map();
@@ -123,7 +123,7 @@ export default (p) => {
 
 	// wait runs an action of a feature once its code is here.
 	const wait = (name, event) => {
-		const f = (features[name] ||= { name, waiting: [], tries: 0, slow: false });
+		const f = features.get(name) || features.set(name, { name, waiting: [], tries: 0, slow: false }).get(name);
 		if (f.actions) return step(f.actions[event.Name], event.Name, event);
 		f.waiting.push(event);
 		loading(f);
@@ -227,7 +227,7 @@ export default (p) => {
 		}
 		for (let i = queue.length; i--; ) if (queue[i][1] == name) queue.splice(i, 1);
 		//goweb:if late
-		for (const f of Object.values(features)) f.waiting = f.waiting.filter((x) => x.Name != name);
+		for (const f of features.values()) f.waiting = f.waiting.filter((x) => x.Name != name);
 		//goweb:end
 	};
 	//goweb:end
@@ -427,8 +427,8 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if on:click
-	const clicks = [];
+	//goweb:if on:click on:submit on:keydown
+	const heard = [];
 	//goweb:end
 
 	//goweb:if on:input on:change
@@ -468,7 +468,7 @@ export default (p) => {
 				if (!e.key || e.isComposing || e.keyCode == 229) return;
 				x.Value = e.key == " " ? "Space" : text(e.key);
 				if (keys) {
-					const inner = e.composedPath()[0];
+					const inner = e.composedPath()[0] || t; // there is no path when the event is over
 					if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && x.Value.length > 1) || !keys.split(" ").includes(x.Value) || (inner != here && uses(inner, x.Value))) return;
 					e.preventDefault();
 				}
@@ -486,7 +486,7 @@ export default (p) => {
 				//goweb:if native
 				if (plain) forms.set(name, [here, e.submitter]);
 				//goweb:end
-				x.ID = t.id;
+				x.ID = t.getAttribute("id") || ""; // form.id can be a field that is called id
 				x.Value = fields(here, e.submitter);
 			} else
 			//goweb:end
@@ -504,16 +504,14 @@ export default (p) => {
 			fire(name, x);
 		};
 		here.addEventListener(on, hear);
-		//goweb:if on:click
-		if (on == "click") clicks.push([id ? here : document, hear]);
+		//goweb:if on:click on:submit on:keydown
+		if (/^(click|submit|keydown)$/.test(on)) heard.push([on, id ? here : document, hear]);
 		//goweb:end
 	};
 
-	//goweb:if on:click on:input on:change
 	// What people did before this code was here. A script in the page has kept it,
 	// see package pages.
 	const early = [];
-	//goweb:end
 
 	//goweb:if on:input on:change
 	// People can write into a field before this code is here. And after Back, or
@@ -547,11 +545,28 @@ export default (p) => {
 	};
 	//goweb:end
 
+	//goweb:if on:change
+	//goweb:if value
+	// Someone types into a field, page code writes into it, and then it is left:
+	// WebKit doesn't tell that it has changed.
+	let typed = false;
+	let before;
+	const settled = ({ target: t }) => {
+		typed = false;
+		before = t.value;
+	};
+	addEventListener("focusin", settled, true);
+	addEventListener("change", settled, true);
+	addEventListener("input", () => (typed = true), true);
+	addEventListener("focusout", ({ target: t }) => {
+		if (typed && t.value != before) t.dispatchEvent(new Event("change", { bubbles: true }));
+	}, true);
+	//goweb:end
+	//goweb:end
+
 	run(() => {
 		document.getElementById("goweb-waiting")?.remove();
-		//goweb:if on:click on:input on:change
-		dispatchEvent(new CustomEvent("goweb-early", { detail: (e) => early.push(e) }));
-		//goweb:end
+		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 		config = JSON.parse(document.getElementById("goweb").textContent);
 		add(p.adapters);
 		p.start();
@@ -583,11 +598,12 @@ export default (p) => {
 		// What Open wrote into a field is no news.
 		for (const [x, value] of written) if (value == now(x)) changed(x);
 		//goweb:end
-		//goweb:if on:click
-		for (const e of early) for (let x = e.type == "click" && e.target; x; x = x.parentNode) for (const [here, hear] of clicks) if (here == x) hear(e);
-		//goweb:end
-		//goweb:if on:click on:input on:change
-		early.length = 0;
-		//goweb:end
 	});
+	//goweb:if on:click on:submit on:keydown
+	for (const e of early) {
+		if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
+		for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here == x) hear(e);
+	}
+	//goweb:end
+	early.length = 0;
 };
