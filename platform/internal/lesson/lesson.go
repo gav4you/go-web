@@ -39,6 +39,7 @@ type Words struct {
 	Ended     string `json:"ended"`
 	Canceled  string `json:"canceled"`
 	Failed    string `json:"failed"` // followed by a reason
+	NoVideo   string `json:"novideo"`
 	Again     string `json:"again"`
 	Refused   string `json:"refused"`
 	Blocked   string `json:"blocked"`
@@ -72,7 +73,9 @@ type State struct {
 	Visit string // names this visit, to give every change a key of its own
 	Phase Phase
 	Asked bool // the lesson's data is on its way
+	Wrong bool // the last answer was wrong, and so may be what the browser kept
 	Ready bool // the video has its files
+	Tries int  // how often none of the files could be played
 	At    int  // position in milliseconds
 	Line  int  // the line of the transcript that is marked, or -1
 
@@ -103,6 +106,23 @@ type Saved struct {
 
 // Say shows a message to the person. Screen readers read it out.
 func Say(b *web.Browser, message string) { b.SetText("status", message) }
+
+const patience = 8000 // milliseconds to wait for the lesson's data
+
+// Ask fetches what the player needs, unless it is there or on its way. The page
+// calls it as soon as someone presses Play, so that the data and the player's
+// code come at the same time.
+func Ask(s *State, b *web.Browser) {
+	if s.Ready || s.Asked {
+		return
+	}
+	s.Asked = true
+	if s.Wrong {
+		b.Refetch("lesson", s.Setup.Lesson, patience)
+	} else {
+		b.Fetch("lesson", s.Setup.Lesson, patience)
+	}
+}
 
 // Change records a new position, here and for the server. A file can be a few
 // milliseconds longer than its lesson.

@@ -127,8 +127,12 @@ export default (p) => {
 	};
 
 	const drop = (name) => {
-		for (const stop of pending.get(name) || []) stop();
+		const set = pending.get(name) || [];
 		pending.delete(name);
+		for (const stop of set) {
+			set.delete(stop);
+			stop();
+		}
 		for (const f of Object.values(features)) f.waiting = f.waiting.filter((x) => x.Name != name);
 	};
 
@@ -174,7 +178,7 @@ export default (p) => {
 				localStorage.removeItem(config.key);
 			} catch {}
 		},
-		fetch: (e) => request(e, {}),
+		fetch: (e) => request(e, e.On ? { cache: "reload" } : {}),
 		put: (e) => request(e, { method: "PUT", keepalive: true, body: e.Text, headers: { "Content-Type": "application/json" } }),
 		cancel: (e) => drop(e.ID),
 		fire: (e) => fire(e.ID, {}),

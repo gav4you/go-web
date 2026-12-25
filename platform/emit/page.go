@@ -46,6 +46,7 @@ type Module struct {
 	Path    string   // its import path
 	Code    string   // JavaScript
 	Actions []string // the actions that need it
+	Events  []string // what starts those actions in a browser, such as "click on play"
 	Why     string   // why it is downloaded when it is
 	Parts   []Part   // what it is made of
 }
@@ -56,6 +57,17 @@ type Part struct {
 	Kind  string   // Go function, Go variable, Go type, runtime, adapter or start-up code
 	Bytes int      // its share of the code, before compression
 	Why   []string // the chain of uses that brings it in, starting at an entry point
+}
+
+// need notes that an action needs the module.
+func (m *Module) need(a action) {
+	m.Actions = append(m.Actions, a.name)
+	switch {
+	case a.on != "" && a.id != "":
+		m.Events = append(m.Events, a.on+" on "+a.id)
+	case a.on != "":
+		m.Events = append(m.Events, a.on)
+	}
 }
 
 // action is one entry of the page table.
@@ -728,7 +740,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		do := quote(owner[a.name])
 		if owner[a.name] == "" {
 			do = s.name(l.fns[a.name])
-			m.Actions = append(m.Actions, a.name)
+			m.need(a)
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
 		for len(row) > 2 && row[len(row)-1] == `""` {
@@ -801,7 +813,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	code += l.write(m, s, own, f.roots)
 	var table, ops []string
 	for _, a := range f.actions {
-		m.Actions = append(m.Actions, a.name)
+		m.need(a)
 		table = append(table, quoteKey(a.name)+":"+s.name(l.fns[a.name]))
 	}
 	for _, d := range ordered(own) {

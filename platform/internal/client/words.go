@@ -38,7 +38,7 @@ var words = map[string]lesson.Words{
 	"en": {
 		Play: "Play", Continue: "Continue from", Loading: "Getting the lesson ready", Playing: "Playing",
 		Paused: "Paused", Ended: "You finished this lesson", Canceled: "Canceled",
-		Failed: "The lesson did not load:", Again: "Try again",
+		Failed: "The lesson did not load:", NoVideo: "the video can't be played", Again: "Try again",
 		Refused:   "Your browser wants one more press before it plays",
 		Blocked:   "Your browser does not let this page remember your place",
 		Cleared:   "Your place is forgotten",
@@ -54,7 +54,7 @@ var words = map[string]lesson.Words{
 	"he": {
 		Play: "לנגן", Continue: "להמשיך מ-", Loading: "מכינים את השיעור", Playing: "מנגן",
 		Paused: "בהשהיה", Ended: "סיימת את השיעור", Canceled: "בוטל",
-		Failed: "השיעור לא נטען:", Again: "לנסות שוב",
+		Failed: "השיעור לא נטען:", NoVideo: "אי אפשר לנגן את הסרטון", Again: "לנסות שוב",
 		Refused:   "הדפדפן מבקש עוד לחיצה אחת לפני שהוא מנגן",
 		Blocked:   "הדפדפן לא מאפשר לדף הזה לזכור את המקום שלך",
 		Cleared:   "המקום שלך נשכח",

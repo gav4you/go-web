@@ -13,9 +13,8 @@ import (
 )
 
 const (
-	patience = 8000 // milliseconds to wait for the lesson's data
-	saving   = 2000 // milliseconds of video between two saves
-	step     = 5000 // milliseconds that an arrow key skips
+	saving = 2000 // milliseconds of video between two saves
+	step   = 5000 // milliseconds that an arrow key skips
 )
 
 // Play starts the video, or fetches what it needs first.
@@ -28,10 +27,7 @@ func Play(s *lesson.State, b *web.Browser, e web.Event) {
 	lesson.Say(b, s.Setup.Words.Loading)
 	b.Enable("play", false)
 	b.Show("cancel", true)
-	if !s.Asked {
-		s.Asked = true
-		b.Fetch("lesson", s.Setup.Lesson, patience)
-	}
+	lesson.Ask(s, b)
 }
 
 func start(s *lesson.State, b *web.Browser) {
@@ -43,6 +39,7 @@ func start(s *lesson.State, b *web.Browser) {
 // Arrived gets the lesson's data and hands the files to the browser's player.
 func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 	s.Asked = false
+	s.Wrong = true
 	b.Show("cancel", false)
 	if !e.OK {
 		reason := e.Body
@@ -61,6 +58,7 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		fail(s, b, "wrong data")
 		return
 	}
+	s.Wrong = false
 	b.Empty("video")
 	for i, t := range l.Captions {
 		id := "track-" + strconv.Itoa(i)
@@ -74,6 +72,10 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		id := "source-" + strconv.Itoa(i)
 		b.Add("video", "source", id)
 		b.SetAttr(id, "type", f.Type)
+		if s.Tries > 0 {
+			// The browser may have kept the answer that a file is missing.
+			f.URL += "?retry=" + strconv.Itoa(s.Tries)
+		}
 		b.SetAttr(id, "src", f.URL)
 	}
 	media.Load(b, "video")
@@ -181,9 +183,13 @@ func Ended(s *lesson.State, b *web.Browser, e web.Event) {
 // Broken runs when the browser can't play any of the files.
 func Broken(s *lesson.State, b *web.Browser, e web.Event) {
 	s.Ready = false
+	s.Wrong = true
+	if s.Phase == lesson.Loading {
+		s.Tries++
+	}
 	b.Show("video", false)
 	b.Show("poster", true)
-	fail(s, b, "video")
+	fail(s, b, s.Setup.Words.NoVideo)
 }
 
 // Keys skips with the arrow keys.

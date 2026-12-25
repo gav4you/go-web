@@ -2,7 +2,13 @@
 // shows video and sound. The page's preload="none" keeps it from fetching any
 // of it before Play.
 export default ({ find, fire }) => ({
-	"media.load": (e) => find(e.ID).load(),
+	"media.load": (e) => {
+		const v = find(e.ID);
+		// The browser tries one file after the other. If none works, only the last
+		// <source> hears of it.
+		v.querySelector("source:last-of-type")?.addEventListener("error", () => fire("broken", { ID: e.ID, OK: false, Body: "no file can be played" }));
+		v.load();
+	},
 	"media.play": (e) =>
 		find(e.ID)
 			.play()

@@ -1,0 +1,12 @@
+{
+	"name": "go-web-platform-qa",
+	"description": "Browser tests. The platform itself needs neither Node nor npm.",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node run.mjs"
+	},
+	"devDependencies": {
+		"playwright": "1.63.0"
+	}
+}

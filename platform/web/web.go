@@ -149,6 +149,12 @@ func (b *Browser) Fetch(action, url string, timeout int) {
 	b.Do(Effect{Op: "fetch", ID: action, Name: url, Num: timeout})
 }
 
+// Refetch is Fetch without the copy that the browser may have kept. It is for
+// another attempt after an answer that was wrong.
+func (b *Browser) Refetch(action, url string, timeout int) {
+	b.Do(Effect{Op: "fetch", ID: action, Name: url, Num: timeout, On: true})
+}
+
 // Put sends JSON to the server with the PUT method. The reply goes to the named
 // action, as with Fetch. It is sent once: page code decides whether to repeat it.
 func (b *Browser) Put(action, url, body string, timeout int) {

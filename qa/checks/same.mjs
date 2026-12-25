@@ -1,0 +1,134 @@
+// The page code does the same in the browser as in native Go.
+import { readFileSync } from "node:fs";
+import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
+
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic unicode late again started".split(" ");
+const stops = 30;
+
+const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
+const fire = (page, name) => page.evaluate((name) => dispatchEvent(new Event(name)), name);
+const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
+const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
+
+const conform = async (t, build) => {
+	const site = await t.site("conform", { base: "/" });
+	const page = await (await t.profile({ record: true })).newPage();
+	page.problems = [];
+	page.on("pageerror", (e) => page.problems.push(e.message));
+	page.on("console", (m) => m.type() == "error" && page.problems.push(m.text()));
+	await page.goto(site.url + build + "/");
+	await until(page, "opening the page", () => globalThis.gowebSteps.length > 0);
+	return page;
+};
+
+export default [
+	...["auto", "bundle", "readable"].map((build) => ({
+		id: "same-" + build,
+		area: "Correctness",
+		name: `Translated code gives the same results as native Go, ${{ auto: "divided into modules", bundle: "in one module", readable: "with readable names" }[build]}`,
+		run: async (t) => {
+			const page = await conform(t, build);
+			for (const name of checks) {
+				const before = await count(page);
+				await fire(page, name);
+				// The first use of a module adds the step "loading".
+				await until(page, "the check " + name, ([n, name]) => globalThis.gowebSteps.slice(n).some((s) => s[0] == name) || !document.getElementById("goweb-stopped").hidden, [before, name]);
+				ok(!(await stopped(page)), `the page stopped at the check ${name}: ${page.problems}`);
+			}
+			is(page.problems, [], "problems in the console");
+			const all = await steps(page);
+			t.notes.steps = all.length;
+			t.notes.values = JSON.stringify(all.at(-1)[3]).split(",").length;
+			await t.replay(t.save("conform-" + build, { page: "conform", steps: all }));
+		},
+	})),
+	...["auto", "bundle"].map((build) => ({
+		id: "stops-" + build,
+		area: "Correctness",
+		name: `${stops} cases that can't be exact stop the page instead of giving a wrong answer, ${build == "auto" ? "divided into modules" : "in one module"}`,
+		run: async (t) => {
+			for (let n = 1; n <= stops; n++) {
+				const page = await conform(t, build);
+				for (let i = 1; i < n; i++) await fire(page, "count");
+				await fire(page, "stop");
+				await until(page, `stopping in case ${n}`, () => !document.getElementById("goweb-stopped").hidden);
+				ok(page.problems.length > 0, `case ${n} says nothing in the console`);
+				const before = await count(page);
+				await fire(page, "integers");
+				await sleep(20);
+				is(await count(page), before, `steps after case ${n}`);
+				await page.context().close();
+			}
+			t.notes.cases = stops;
+		},
+	})),
+	...["static", "native"].map((kind) => ({
+		id: "trace-" + kind,
+		area: "Correctness",
+		name: `Every step of a lesson ${kind == "static" ? "from plain files" : "with the Go server"} gives the same state and requests in native Go`,
+		run: async (t) => {
+			const site = kind == "static" ? await t.site("trace") : await t.native("--trace");
+			const context = await t.profile({ record: true });
+			const files = [];
+			const keep = async (page, name, what) => files.push(t.save(`${kind}-${name}`, { page: what, steps: await steps(page) }));
+
+			let page = await t.page(context, site.url + "course/1/");
+			await page.click("#play");
+			await plays(page, 2.5);
+			await page.keyboard.press("ArrowRight");
+			await plays(page, 7);
+			await page.selectOption("#captions", "he");
+			await page.click("#line-3 button");
+			await plays(page, 16.2);
+			await pause(page);
+			if (kind == "native") await says(page, "server", /saved on the server/);
+			await page.click("#open-scene");
+			await until(page, "the model", () => document.getElementById("phase").textContent);
+			for (const key of ["ArrowRight", "ArrowRight", "ArrowUp", "End", "Home", "ArrowDown"]) await page.keyboard.press(key);
+			await page.fill("#day", "15");
+			await page.keyboard.press("Escape");
+			await keep(page, "first-visit", "lesson");
+
+			page = await t.page(context, site.url + "course/1/");
+			await page.click("#play");
+			await plays(page, 16.5);
+			await page.evaluate(() => (document.getElementById("video").currentTime = 23.5));
+			await says(page, "status", /finished/, 20000);
+			await page.click("#clear");
+			if (kind == "native") await says(page, "server", /saved on the server/);
+			await keep(page, "second-visit", "lesson");
+
+			page = await t.page(context, site.url);
+			await page.locator("#query").pressSequentially("Moon ", { delay: 30 });
+			await says(page, "count", /course/);
+			await page.selectOption("#lang", "he");
+			await page.fill("#query", "גשר");
+			await page.fill("#query", "nothing like this");
+			await says(page, "count", /No course/);
+			await page.fill("#query", "");
+			await keep(page, "search", "home");
+
+			await t.replay(...files);
+			t.notes.steps = files.reduce((sum, file) => sum + JSON.parse(readFileSync(file)).steps.length, 0);
+		},
+	})),
+	{
+		id: "trace-control",
+		area: "Correctness",
+		name: "Control: the comparison fails when one value in a recording is changed",
+		run: async (t) => {
+			const page = await conform(t, "auto");
+			await fire(page, "integers");
+			const all = await steps(page);
+			const good = t.save("control-good", { page: "conform", steps: all });
+			await t.replay(good);
+			all.at(-1)[3].Ints[100]++;
+			const bad = t.save("control-bad", { page: "conform", steps: all });
+			const answer = await t.replay(bad).then(
+				() => "",
+				(e) => e.message,
+			);
+			ok(/Ints\[100\]/.test(answer), "the change was not noticed: " + answer);
+		},
+	},
+];

@@ -34,9 +34,14 @@ func update(s *home.State, b *web.Browser) {
 		show(s, b)
 		return
 	}
-	if !s.Asked {
-		s.Asked = true
-		b.SetText("count", "Loading the list of courses")
+	if s.Asked {
+		return
+	}
+	s.Asked = true
+	b.SetText("count", "Loading the list of courses")
+	if s.Wrong {
+		b.Refetch("catalog", s.Setup.Catalog, patience)
+	} else {
 		b.Fetch("catalog", s.Setup.Catalog, patience)
 	}
 }
@@ -46,7 +51,8 @@ func Arrived(s *home.State, b *web.Browser, e web.Event) {
 	s.Asked = false
 	var c course.Catalog
 	err := json.Unmarshal([]byte(e.Body), &c)
-	if !e.OK || err != nil {
+	s.Wrong = !e.OK || err != nil
+	if s.Wrong {
 		reason := e.Body
 		if e.Status != 0 {
 			reason = "HTTP " + strconv.Itoa(e.Status)

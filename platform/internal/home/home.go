@@ -19,6 +19,7 @@ type State struct {
 	Query string
 	Lang  string // only courses in this language, or "" for all
 	Asked bool   // the list is on its way
+	Wrong bool   // the last answer was wrong, and so may be what the browser kept
 	List  []course.Entry
 	Texts []string // what each entry is searched by
 }

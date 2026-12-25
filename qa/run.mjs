@@ -1,0 +1,111 @@
+// Runs the browser checks and writes what happened to a file.
+//
+//	node run.mjs                          all checks in Chromium
+//	node run.mjs --browser firefox        chromium, chrome, msedge, firefox or webkit
+//	node run.mjs --only delivery,cancel   checks whose id starts like this
+//	node run.mjs --out DIR                where to build the sites and write results
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { launch, platform, run, Test } from "./lib.mjs";
+import delivery from "./checks/delivery.mjs";
+import failures from "./checks/failures.mjs";
+import native from "./checks/native.mjs";
+import release from "./checks/release.mjs";
+import same from "./checks/same.mjs";
+import timing from "./checks/timing.mjs";
+import use from "./checks/use.mjs";
+
+const { values: flags } = parseArgs({
+	options: {
+		browser: { type: "string", default: "chromium" },
+		only: { type: "string", default: "" },
+		out: { type: "string", default: join(platform, "out", "qa") },
+		workers: { type: "string", default: "6" },
+	},
+});
+const out = resolve(flags.out);
+const exe = process.platform == "win32" ? ".exe" : "";
+const world = { name: flags.browser, out, goweb: join(out, "goweb" + exe), replay: join(out, "replay" + exe), bases: { root: "/" } };
+
+const only = flags.only.split(",").filter(Boolean);
+const checks = [...use, ...delivery, ...failures, ...native, ...release, ...same, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id)));
+if (!checks.length) throw Error("no check has an id like " + flags.only);
+
+// Build the tools and every site that the chosen checks need.
+const began = performance.now();
+mkdirSync(join(out, "sites"), { recursive: true });
+rmSync(join(out, "traces", world.name), { recursive: true, force: true });
+await Promise.all([run("go", "build", "-o", world.goweb, "./cmd/goweb"), run("go", "build", "-o", world.replay, "./internal/replay")]);
+const sites = {
+	repo: [],
+	root: ["--base", "/"],
+	trace: ["--trace"],
+	"auto-1": ["--courses", "1"],
+	"auto-100": ["--courses", "100"],
+	"auto-10000": ["--courses", "10000"],
+	"bundle-1": ["--courses", "1", "--delivery", "bundle"],
+	"bundle-100": ["--courses", "100", "--delivery", "bundle"],
+	"bundle-10000": ["--courses", "10000", "--delivery", "bundle"],
+};
+const wanted = new Set(checks.flatMap((c) => c.sites ?? []).concat("repo", "root", "trace"));
+await Promise.all([
+	run(world.replay, "build", join(out, "sites", "conform")),
+	...Object.entries(sites)
+		.filter(([name]) => wanted.has(name))
+		.map(([name, args]) => run(world.goweb, "export", "--base", "/repo/", ...args, "--out", join(out, "sites", name))),
+]);
+console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
+
+world.browser = await launch(world.name);
+const results = [];
+const one = async (check) => {
+	const t = new Test(world);
+	const start = performance.now();
+	const result = { id: check.id, area: check.area, name: check.name, result: "passed" };
+	let timer;
+	try {
+		const limit = new Promise((_, fail) => (timer = setTimeout(fail, 180000, Error("took longer than 3 minutes"))));
+		const skipped = await Promise.race([check.run(t), limit]);
+		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
+	} catch (e) {
+		const why = e.message.split("\nCall log")[0] + (e.cause ? ": " + e.cause.message : "");
+		Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
+	}
+	clearTimeout(timer);
+	await t.end();
+	if (Object.keys(t.notes).length) result.notes = t.notes;
+	results.push(result);
+	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);
+};
+// Checks that measure time run alone, after the others.
+const queue = checks.filter((c) => !c.alone);
+await Promise.all(
+	Array.from({ length: +flags.workers }, async () => {
+		while (queue.length) await one(queue.shift());
+	}),
+);
+for (const check of checks.filter((c) => c.alone)) await one(check);
+
+results.sort((a, b) => checks.findIndex((c) => c.id == a.id) - checks.findIndex((c) => c.id == b.id));
+const count = (kind) => results.filter((r) => r.result == kind).length;
+const report = {
+	browser: world.name,
+	version: world.browser.version(),
+	system: `${os.type()} ${os.release()} ${os.arch()}`,
+	processor: `${os.cpus().length} x ${os.cpus()[0]?.model}`,
+	machine: process.env.GITHUB_ACTIONS ? "GitHub Actions, " + process.env.ImageOS : "cloud container",
+	commit: process.env.GITHUB_SHA ?? (await run("git", "rev-parse", "HEAD")).trim(),
+	changed: !process.env.GITHUB_SHA && (await run("git", "status", "--porcelain", "..")).trim() != "",
+	go: (await run("go", "env", "GOVERSION")).trim(),
+	date: new Date().toISOString(),
+	passed: count("passed"),
+	failed: count("failed"),
+	untested: count("not tested"),
+	checks: results,
+};
+await world.browser.close();
+writeFileSync(join(out, world.name + ".json"), JSON.stringify(report, null, "\t") + "\n");
+console.log(`${world.name} ${report.version}: ${report.passed} passed, ${report.failed} failed, ${report.untested} not tested, in ${((performance.now() - began) / 1000).toFixed(0)} s`);
+process.exit(report.failed ? 1 : 0);

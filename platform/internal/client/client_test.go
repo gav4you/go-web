@@ -303,7 +303,7 @@ func TestReport(t *testing.T) {
 	if err := s.Report(&out, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Home page", "Course page", "opening, without pictures", "player.Play", "the action play"} {
+	for _, want := range []string{"Home page", "Course page", "opening, without pictures", "player.Play", "the action play", "first click on play"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the report doesn't mention %q", want)
 		}

@@ -222,7 +222,7 @@ func (s *Site) scripts(name string, out *emit.Output, opens string) {
 		if m.Name == "sync" && !s.Options.Native {
 			continue // a page on a static host has no server to send to
 		}
-		f := s.fixed("assets/"+name+"-"+m.Name+".js", kind, []byte(m.Code), "first "+strings.Join(m.Actions, " or "))
+		f := s.fixed("assets/"+name+"-"+m.Name+".js", kind, []byte(m.Code), "first "+byHand(m.Events))
 		later[m.Name] = [2]string{s.url(f), integrity(f.Data)}
 	}
 	f := s.fixed("assets/"+name+".js", kind, []byte(out.Modules[0].Code), opens)
@@ -232,7 +232,20 @@ func (s *Site) scripts(name string, out *emit.Output, opens string) {
 	s.modules[name+" digest"] = integrity(f.Data)
 }
 
-// Script returns the opening module of a page, "lesson" or "home".
+// byHand keeps the events that a person starts. The others, such as the end of a
+// video, only come after one of these.
+func byHand(events []string) string {
+	var list []string
+	for _, e := range events {
+		switch kind, _, _ := strings.Cut(e, " "); kind {
+		case "click", "input", "change", "keydown", "submit":
+			list = append(list, e)
+		}
+	}
+	return strings.Join(list, " or ")
+}
+
+// script returns the opening module of a page, "lesson" or "home".
 func (s *Site) script(name string) script {
 	return script{s.modules[name+" script"], s.modules[name+" digest"]}
 }

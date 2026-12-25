@@ -145,6 +145,8 @@ func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 		return
 	}
 	if load.Failed {
+		b.Cancel("lesson")
+		s.Asked = false
 		s.Phase = lesson.Failed
 		lesson.Say(b, w.Failed+" "+load.Reason)
 		b.Show("cancel", false)
@@ -156,6 +158,7 @@ func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 	lesson.Say(b, w.Loading)
 	b.Enable("play", false)
 	b.Show("cancel", true)
+	lesson.Ask(s, b)
 }
 
 // Cancel gives up on a Play that has not started. Whatever still arrives for it

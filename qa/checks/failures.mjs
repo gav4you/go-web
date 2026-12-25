@@ -1,0 +1,335 @@
+// Things that go wrong between the browser and the server, and in the browser.
+import { healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+
+const player = /lesson-player-/;
+const data = /\/data\/course-1-/;
+const film = /\.(webm|mp4)/;
+
+/** Makes the requests for some address fail, the first one or all. */
+const fail = (site, pattern, fault, times = 1) => {
+	site.fault = (entry) => (pattern.test(entry.path) && times-- > 0 ? fault : undefined);
+};
+
+/** Plays again after a failure that the page has shown. */
+const recovers = async (page) => {
+	is(await text(page, "play"), "Try again", "the button");
+	ok(!(await shown(page, "cancel")), "Cancel is still there");
+	await page.click("#play");
+	await plays(page, 0.3);
+	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+};
+
+/** A promise that someone else keeps. */
+const later = () => {
+	let done;
+	const promise = new Promise((yes) => (done = yes));
+	return { promise, done };
+};
+
+/** The data was asked for at most once. A browser may finish a canceled request
+ * for its cache, and then it doesn't ask again. */
+const once = (t, names) => {
+	t.notes.requests = names;
+	ok(names.length == 0 || (names.length == 1 && names[0] == "data/course-1.json"), "requests on the next Play: " + names);
+};
+
+const broken = [
+	["module-500", "The player's code gets an error 500", player, { status: 500 }],
+	["module-404", "The player's code is gone", player, { status: 404 }],
+	["module-lost", "The connection breaks before the player's code arrives", player, { lose: "request" }],
+	["module-cut", "The connection breaks in the middle of the player's code", player, { cut: 700 }],
+	["module-changed", "The player's code was changed on the way", player, { change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }],
+	["data-500", "The lesson's data gets an error 500", data, { status: 500 }],
+	["data-lost", "The connection breaks before the lesson's data arrives", data, { lose: "request" }],
+	["data-changed", "The lesson's data is not what it should be", data, { change: () => Buffer.from("<!doctype html><title>Sign in</title>") }],
+	["data-slow", "The lesson's data doesn't arrive in 8 seconds", data, { wait: new Promise(() => {}) }],
+	["module-slow", "The player's code doesn't arrive in 20 seconds", player, { wait: new Promise(() => {}) }],
+];
+
+export default [
+	...broken.map(([id, name, pattern, fault]) => ({
+		id: "fail-" + id,
+		area: "Delivery",
+		name: `${name}: the page says so, and pressing again works`,
+		run: async (t) => {
+			const site = await t.site("repo");
+			// Some browsers ask again by themselves when a connection breaks.
+			let first = 0;
+			site.fault = (entry) => {
+				if (!pattern.test(entry.path) || /retry/.test(entry.path)) return;
+				first ||= performance.now();
+				return !page || entry.at < (page.pressed ?? Infinity) ? fault : undefined;
+			};
+			const page = await t.page({}, site.url + "course/1/");
+			await page.click("#play");
+			await says(page, "status", /^The lesson did not load: ./, 30000);
+			t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
+			t.notes.says = await text(page, "status");
+			ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
+			const before = site.log.length;
+			await sleep(1500);
+			is(site.log.length, before, "requests without a press");
+			page.pressed = performance.now();
+			await recovers(page);
+			const names = requests(site).names.filter((n) => pattern.test("/repo/" + n) || /player|data/.test(n));
+			t.notes.requests = names;
+		},
+	})),
+	{
+		id: "cancel-module",
+		area: "Delivery",
+		name: "Cancel while the player's code is on its way: nothing happens when it arrives, and the next Play uses it",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			const arrive = later();
+			fail(site, player, { wait: arrive.promise });
+			requests(site);
+			await page.click("#play");
+			await says(page, "status", /Getting the lesson ready/);
+			await page.click("#cancel");
+			is([await text(page, "status"), await text(page, "play")], ["Canceled", "Play"], "after Cancel");
+			is(await page.evaluate(() => document.activeElement.id), "play", "the focus");
+			arrive.done();
+			await sleep(1500);
+			is(requests(site).names, ["assets/lesson-player.js", "data/course-1.json"], "requests of the canceled Play");
+			is([await text(page, "status"), await shown(page, "video")], ["Canceled", false], "after the code arrived");
+			await page.click("#play");
+			await plays(page, 0.3);
+			once(t, requests(site).names);
+			await healthy(page);
+		},
+	},
+	{
+		id: "cancel-data",
+		area: "Delivery",
+		name: "Cancel while the lesson's data is on its way, then Play twice in a row",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			const arrive = later();
+			fail(site, data, { wait: arrive.promise });
+			await page.click("#play");
+			await until(page, "asking for the data", () => performance.getEntriesByType("resource").some((e) => /lesson-player/.test(e.name)));
+			await sleep(200);
+			await page.click("#cancel");
+			arrive.done();
+			await sleep(1000);
+			is([await text(page, "status"), await shown(page, "video")], ["Canceled", false], "after Cancel");
+			requests(site);
+			// A press on a line while the lesson is on its way changes where it starts.
+			await page.evaluate(() => {
+				document.getElementById("play").click();
+				document.querySelector("#line-2 button").click();
+			});
+			await plays(page, 10.6);
+			once(t, requests(site).names);
+			await healthy(page);
+		},
+	},
+	{
+		id: "fail-video",
+		area: "Experience",
+		name: "The video's files are missing: the page says so, and pressing again works",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			fail(site, film, { status: 404 }, Infinity);
+			await page.click("#play");
+			await says(page, "status", /^The lesson did not load: /, 30000);
+			is([await shown(page, "video"), await shown(page, "poster")], [false, true], "video and picture are shown");
+			site.fault = undefined;
+			await recovers(page);
+		},
+	},
+	{
+		id: "fail-video-later",
+		area: "Experience",
+		name: "The connection breaks for good in the middle of the video: the place is kept, and a new visit goes on",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const context = await t.profile();
+			const page = await t.page(context, site.url + "course/1/");
+			let cut = false;
+			site.fault = (entry) => {
+				if (!film.test(entry.path)) return;
+				if (cut) return { lose: "request" };
+				cut = true;
+				return { cut: 200000 };
+			};
+			await page.click("#play");
+			await plays(page, 2.5);
+			// What the browser does now is up to it: it waits, or it gives up.
+			await until(page, "running out of video", () => {
+				const v = document.getElementById("video");
+				return v.error || v.readyState < 3 || v.hidden || v.ended;
+			}, undefined, 40000);
+			const place = (await stored(page)).progress.position;
+			ok(place >= 2000, "the place is kept: " + place);
+			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+			t.notes.stoppedAt = place / 1000;
+			t.notes.says = await text(page, "status");
+			site.fault = undefined;
+			const again = await t.page(context, site.url + "course/1/");
+			await again.click("#play");
+			await plays(again, place / 1000 + 0.5);
+		},
+	},
+	{
+		id: "fail-offline",
+		area: "Correctness",
+		name: "Play without a connection: the page says so, and pressing again works once it is back",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const context = await t.profile();
+			const page = await t.page(context, site.url + "course/1/");
+			await context.setOffline(true);
+			await page.click("#play");
+			await says(page, "status", /^The lesson did not load: ./, 30000);
+			t.notes.says = await text(page, "status");
+			await context.setOffline(false);
+			await recovers(page);
+		},
+	},
+	{
+		id: "fail-opening",
+		area: "Delivery",
+		name: "The page's own code doesn't load, or JavaScript is off: the text can be read, and without JavaScript there is a link to the video",
+		run: async (t) => {
+			const site = await t.site("repo");
+			fail(site, /assets\/lesson-[0-9a-f]{16}\.js/, { change: (body) => Buffer.concat([Buffer.from("globalThis.changed = 1;"), body]) }, Infinity);
+			const context = await t.profile();
+			const page = await context.newPage();
+			await page.goto(site.url + "course/1/");
+			await sleep(500);
+			is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [0, true, 5], "changed code, Play is off, lines of the transcript");
+			site.fault = undefined;
+			const plain = await (await t.profile({ javaScriptEnabled: false })).newPage();
+			await plain.goto(site.url + "course/1/");
+			match(await plain.locator("noscript a").getAttribute("href"), /^\/repo\/media\/moon-[0-9a-f]{16}\.mp4$/, "the link to the video");
+			ok(await plain.locator("#line-4").isVisible(), "the transcript is missing");
+		},
+	},
+	{
+		id: "fail-search",
+		area: "Delivery",
+		name: "The search or the list of courses doesn't load: the page says so, and typing again works",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url);
+			fail(site, /home-search-/, { status: 500 });
+			await page.locator("#query").pressSequentially("m");
+			await says(page, "count", /^The search did not load: /);
+			fail(site, /catalog-/, { status: 503 });
+			await page.locator("#query").pressSequentially("o");
+			await says(page, "count", /^The list of courses did not load: HTTP 503/);
+			await page.locator("#query").pressSequentially("on");
+			await says(page, "count", /^1 course$/);
+			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+		},
+	},
+	{
+		id: "fail-scene",
+		area: "Experience",
+		name: "The 3D model doesn't load: the lesson still plays, and the model can be opened again",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			fail(site, /lesson-scene-/, { lose: "request" }, 5);
+			await page.click("#open-scene");
+			await says(page, "scene-status", /^The lesson did not load: ./);
+			await page.click("#play");
+			await plays(page, 0.3);
+			site.fault = undefined;
+			await page.click("#open-scene");
+			await until(page, "the model", () => document.getElementById("phase").textContent);
+			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+		},
+	},
+	{
+		id: "storage-damaged",
+		area: "Correctness",
+		name: "What the browser stored is damaged, old or changed by hand: the lesson starts from the beginning",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			const good = { course: 1, position: 9000, done: false, version: 3, key: "k" };
+			const texts = [
+				[JSON.stringify({ progress: good }), "Continue from 0:09"],
+				...["", "null", "[]", "{", "\u0000", "\ud800", '{"progress":5}', "x".repeat(100000), "[".repeat(20000)].map((x) => [x, "Play"]),
+				...[{ course: 2 }, { position: -1 }, { position: 24001 }, { position: 1.5 }, { position: 1e300 }, { position: "9000" }, { version: 0 }, { key: "" }, { key: "k".repeat(65) }].map((x) => [JSON.stringify({ progress: { ...good, ...x } }), "Play"]),
+			];
+			for (const [value, want] of texts) {
+				await page.evaluate((value) => localStorage.setItem("goweb /repo/course/1/", value), value);
+				await page.reload();
+				await until(page, "opening the page", () => !document.getElementById("play").disabled);
+				is(await text(page, "play"), want, "the button after " + value.slice(0, 80));
+			}
+			// Another tab can also write anything.
+			for (const [value] of texts) {
+				await page.evaluate((newValue) => dispatchEvent(new StorageEvent("storage", { key: "goweb /repo/course/1/", newValue })), value);
+			}
+			await page.click("#play");
+			await plays(page, 0.3);
+			await healthy(page);
+			t.notes.cases = texts.length;
+		},
+	},
+	{
+		id: "storage-blocked",
+		area: "Correctness",
+		name: "The browser stores nothing, or its storage is full: the page says so, and the lesson plays",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const block = () => Object.defineProperty(globalThis, "localStorage", { get: () => { throw new DOMException("denied", "SecurityError"); } });
+			let page = await t.page({ scripts: [block] }, site.url + "course/1/");
+			is(await text(page, "status"), "Your browser does not let this page remember your place", "the message");
+			await page.click("#play");
+			await plays(page, 2.5);
+			await pause(page);
+			is(await text(page, "play"), "Continue from 0:02", "the button");
+			await healthy(page);
+
+			page = await t.page({}, site.url + "course/1/");
+			await page.evaluate(() => {
+				for (let size = 1 << 22; size >= 1; ) {
+					try {
+						localStorage.setItem("fill" + size + Math.random(), "x".repeat(size));
+					} catch {
+						size = size >> 1;
+					}
+				}
+			});
+			await page.click("#play");
+			await says(page, "status", /does not let this page remember/);
+			await plays(page, 2.5);
+			await healthy(page);
+		},
+	},
+	{
+		id: "tabs",
+		area: "Correctness",
+		name: "The same lesson in two tabs: a tab that waits follows, and a tab that plays keeps its own place",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const context = await t.profile();
+			const a = await t.page(context, site.url + "course/1/");
+			const b = await t.page(context, site.url + "course/1/");
+			await a.bringToFront();
+			await a.click("#play");
+			await plays(a, 2.5);
+			await says(b, "status", /in another tab/);
+			is(await text(b, "play"), "Continue from 0:02", "the button in the other tab");
+			await pause(a);
+			await b.bringToFront();
+			await b.click("#line-3 button");
+			await plays(b, 16.2);
+			await says(a, "play", /Continue from 0:16/);
+			// The paused video of the first tab moved, too.
+			await until(a, "moving the paused video", () => document.getElementById("video").currentTime >= 16);
+			ok((await time(b)) > 16, "the second tab lost its place");
+			await healthy(a);
+			await healthy(b);
+		},
+	},
+];
