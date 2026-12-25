@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | How much ordinary Go does Go Web accept, and does all of that give the same results as Go? |
-| **Answer** | It accepts 223 of 1,054 of Go's own test programs, and about 6 of 100 functions of popular modules. All of that is right, also in modules for an older Go, whose loops have another meaning |
+| **Answer** | It accepts 223 of 1,054 of Go's own test programs, and about 6 of 100 functions of popular modules. All of that is right, also with several packages, and in modules for an older Go, whose loops have another meaning. It refuses the rest with a reason, and none of 11,592 functions makes it fail |
 | **Evidence** | Level 2: every program ran on Linux, with Go and with Go Web's JavaScript in Node.js. An older version of Go Web had to show four mistakes that we know, and did |
 | **Decision** | Interfaces come next, because they open the most Go code. After that come the rest of `strings` and `strconv`, `regexp`, generic code and `fmt` |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -25,11 +25,12 @@ Those of EXP-053, from before its first run: fewer than 2 in 10 of Go's tests ar
 100 of these are right and at least one isn't, and page code can use fewer than 1 in 20 functions of popular
 modules.
 
-Nobody wrote one down for the part that is new here, the same programs in a module for an older Go.
+Nobody wrote one down for the parts that are new here: a module for an older Go, programs with several packages,
+and naming every function.
 
 ## Test
 
-`go run .` asks the platform for five things:
+`go run .` asks the platform for seven things:
 
 1. **The language:** a small program for each of 96 features, following the chapters of
    [Go's specification](https://go.dev/ref/spec). They are in [language.txt](language.txt).
@@ -40,9 +41,12 @@ Nobody wrote one down for the part that is new here, the same programs in a modu
    statements that print are taken out. What they would have printed is still calculated.
 4. **The same programs in a module for Go 1.21.** Before Go 1.22, all rounds of a loop shared one variable.
    37 of the 64 modules ask for such an old Go, so page code that uses them needs the old meaning.
-5. **Popular modules:** 64 modules that a page could want, for dates, texts, money, Markdown, colours,
+5. **Go's tests with several packages:** 120 folders whose programs import packages of their own.
+6. **Popular modules:** 64 modules that a page could want, for dates, texts, money, Markdown, colours,
    geometry and so on, in fixed versions. For each exported function and method, a page that only
    names it says whether page code could use it.
+7. **Every function by name:** all functions in 2,128 of Go's own test files, also in those that only have to
+   build, and in 64 packages of the standard library. The translator may refuse them, but it has to know why.
 
 Programs that are accepted run twice, with Go and with Node.js, and have to give the same result. If one
 is refused, the reasons say which features it needs. From those the program works out in which order the
@@ -52,7 +56,7 @@ missing features help most.
 [bc87d23](https://github.com/gav4you/go-web/commit/bc87d23), whose mistakes we know. The program asks it about
 the language again, every time, and has to find them.
 
-It needs Go 1.26 or newer, Git, Node.js and the network, and takes about six minutes.
+It needs Go 1.26 or newer, Git, Node.js and the network, and takes about ten minutes.
 
 ## Result
 
@@ -62,12 +66,19 @@ It needs Go 1.26 or newer, Git, Node.js and the network, and takes about six min
 | The same, with the older version | 96 | 49 | 38 | 5 | **3**, and 1 crashes the translator |
 | Go's own tests that a browser could run | 1,054 | 223 | 829 | 2 | 0 |
 | Both in a module for Go 1.21 | 1,128 | 267 | 854 | 7 | 0 |
+| Go's tests with several packages | 116 | 20 | 96 | 0 | 0 |
 
 Of the 150 most used standard functions, page code can use 21. The first that are missing are
 `fmt.Sprintf`, `fmt.Errorf`, `regexp.MustCompile`, `strconv.ParseUint`, `time.Now`, `fmt.Fprintf` and
 `strconv.ParseFloat`. So a page can't read or show a price like 2.50.
 
 Of 6,222 functions of popular modules, it can use 285. They belong to 17 of the 64 modules.
+
+Of the 11,592 functions that the last part names, the translator accepts 2,632 and refuses 8,960. A version from
+the same day, [539437f](https://github.com/gav4you/go-web/commit/539437f), failed with 11 of them and asked to
+report that, for two reasons: a label that is called `_`, and functions without a body, as assembly needs them.
+Both are repaired in [5c6e7d6](https://github.com/gav4you/go-web/commit/5c6e7d6) and
+[71cd616](https://github.com/gav4you/go-web/commit/71cd616).
 
 [result.txt](result.txt) has everything, with the names, and [programs.txt](programs.txt) what became of each
 program.
@@ -84,13 +95,13 @@ the modules, every module counts the same.
 | `defer` and `recover` | 41% | `regexp` | 23% |
 | Pointers to other things than structs | 46% | Generic types and functions | 28% |
 | Goroutines and channels | 50% | `fmt` | 33% |
-| Files, network and system | 55% | Other packages, such as `net/url`, `html`, `image` | 37% |
+| Files, network and system | 55% | `time` | 37% |
 | `unsafe` and assembly | 60% | Files, network and system | 41% |
-| `fmt` | 66% | `time` | 46% |
+| `fmt` | 66% | The rest of `math` | 44% |
 
 Go's tests are about the language and hardly use the library. The modules show what people call. Both
-say interfaces first: 48% of the modules' functions need them, if every module counts the same. Goroutines
-matter for Go's tests, and only for 2% of the modules' functions.
+say interfaces first: 49% of the modules' functions need them, if every module counts the same. Goroutines
+matter for Go's tests, and only for 3% of the modules' functions.
 
 ## What this doesn't show
 
@@ -98,8 +109,8 @@ matter for Go's tests, and only for 2% of the modules' functions.
   [25 kinds of mistakes](https://github.com/gav4you/Golang-Development-Project/commit/abb6956f9dafba37f9061b055d7ce28ccc7ce358),
   and found none of them. Programs from elsewhere show well what is missing. For rare mistakes there are
   random pages.
-- That a function works, if page code can use it. For the modules, the program only asks Go Web, and
-  doesn't call them.
+- That a function works, if page code can use it. In the last two parts, the program only asks the translator,
+  and doesn't call them.
 - How often people write each of these things in the code of a page. No list of such code exists, so
   Go's tests and popular modules stand in for it.
 - The modules that people didn't write for pages, such as servers and databases. They are left out.

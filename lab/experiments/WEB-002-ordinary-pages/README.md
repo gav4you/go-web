@@ -48,17 +48,18 @@ Six test apps come from other people, who also wrote down what they have to do: 
 [7GUIs](https://7guis.github.io/7guis/tasks/), [TodoMVC](https://todomvc.com/), and seven of the
 [W3C's 30 patterns](https://www.w3.org/WAI/ARIA/apg/patterns/) such as tabs, menus and dialogs.
 
-It needs Go 1.26 or newer, Node.js 24, and a browser, and takes about a minute for each. Firefox needs
-geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
+It needs Go 1.26 or newer, Node.js 24, and a browser, and takes less than a minute for Chrome and for Firefox,
+because four of them share the work ([share.mjs](share.mjs)). Safari's driver allows only one, so that takes
+SAFARITIME. Firefox needs geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
 
 | | Works | Fails | Refused |
 |---|---|---|---|
-| What a visitor does | 15 | 13 | |
+| What a visitor does | 18 | 10 | |
 | What a page shows | 4 | 6 | 3 |
 | What a page sends and gets | 8 | 6 | |
-| What happens to a page | 12 | 8 | |
+| What happens to a page | 17 | 6 | |
 
 | Test app | Checks that pass |
 |---|---|
@@ -67,7 +68,7 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 | 7 of the W3C's patterns | 12 of 13 |
 
 [chrome.txt](chrome.txt), [firefox.txt](firefox.txt) and [safari.txt](safari.txt) have all of them. Of the
-41 things that EXP-054 had asked, too, 9 worked with that morning's version, and 23 do now.
+42 things that EXP-054 had asked, too, 9 worked with that morning's version, and 23 do now.
 
 ### What goes wrong
 
@@ -112,8 +113,8 @@ copied text shows it: one line of JavaScript, and it works. But that is what Go 
 
 | | Works | Fails | Refused | Its driver can't test |
 |---|---|---|---|---|
-| Chrome 159 | 39 | 33 | 3 | |
-| Firefox 162 | 37 | 32 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
+| Chrome 159 | 47 | 28 | 3 | |
+| Firefox 162 | 44 | 28 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
 | Safari 27.2 | SAFARI | | 3 | |
 
 The prediction was right: no scenario differs. Of the second round, two came out better than predicted: a chat can

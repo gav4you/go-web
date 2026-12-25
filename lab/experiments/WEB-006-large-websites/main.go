@@ -76,6 +76,12 @@ func run(work, goweb string) error {
 		m.time = times[0]
 		fmt.Printf("%5d  %9d  %37s  %36d\n", n, functions, fmt.Sprintf("%d to %d", m.min, m.max), m.all)
 		fmt.Printf("~ %d pages were built in %.1f seconds, and again in %.1f\n", n, times[0].Seconds(), times[1].Seconds())
+		// The name of a file has a digest of what is in it.
+		for name, file := range last.files {
+			if m.files[name] != file && name != everything {
+				return fmt.Errorf("%s is another file in a website with %d pages", name, n)
+			}
+		}
 		if last = m; i == 0 {
 			first = m
 		}
@@ -88,15 +94,18 @@ func run(work, goweb string) error {
 	case last.time > time.Minute:
 		return fmt.Errorf("1,000 pages took %.0f seconds", last.time.Seconds())
 	}
-	fmt.Println("\nA page doesn't grow with its website.")
+	fmt.Println("\nA page doesn't grow with its website. The same page is the same file in all three.")
 	return nil
 }
 
 // A measure has the bytes with which the ordinary pages of a website open, and the page that uses everything.
 type measure struct {
+	files         map[string]string // the code with which each page opens
 	min, max, all int
 	time          time.Duration // of the first build, in which Go compiles all packages, too
 }
+
+const everything = "everything"
 
 func look(dir string) (measure, error) {
 	var list struct {
@@ -109,8 +118,9 @@ func look(dir string) (measure, error) {
 	if err := json.Unmarshal(text, &list); err != nil {
 		return measure{}, err
 	}
-	var m measure
+	m := measure{files: map[string]string{}}
 	for name, page := range list.Pages {
+		m.files[name] = page.Opening
 		code, err := os.ReadFile(filepath.Join(dir, page.Opening))
 		if err != nil {
 			return m, err
@@ -119,7 +129,7 @@ func look(dir string) (measure, error) {
 		w, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
 		w.Write(code)
 		w.Close()
-		if name == "everything" {
+		if name == everything {
 			m.all = b.Len()
 			continue
 		}

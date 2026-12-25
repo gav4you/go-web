@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | If a page, its code or its data doesn't arrive, or arrives damaged, does the visitor hear about it within five seconds, and does it work when they try again? |
-| **Answer** | Yes, in all 53 cases and in all three browsers |
+| **Answer** | Yes, in all 54 cases and in all three browsers |
 | **Evidence** | Level 3: a small website with these accidents in Chrome 159 and Firefox 162 on Linux, and in Safari 27.2 on a Mac. A page without its messages had to come out as silent, and did |
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -42,10 +42,11 @@ then lets one file after the other get lost, in 14 ways:
 That happens to the code that opens the page, to code that comes later, and to data. The page itself can only
 stop in the middle, because with everything else the browser shows a page of its own.
 
-Nine more cases are a page in a frame with `sandbox`, and rules of the server (`Content-Security-Policy`):
+Ten more cases are a page in a frame with `sandbox`, and rules of the server (`Content-Security-Policy`):
 
 - those that the guide names, `script-src 'self'` with the digests of `page.Policy()`, for both kinds of code,
-- the same with [Trusted Types](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API),
+- the same with [Trusted Types](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API), and also with
+  an error that comes once,
 - rules that only trust scripts with a nonce, without and with `strict-dynamic`,
 - the website's own files without the digests, and no code at all.
 
@@ -56,8 +57,9 @@ accident, everything works again, and the visitor tries it again every two secon
 **The case that has to come out worse** is the same page without its two messages. When its code is gone, it
 has to be silent.
 
-It needs Go 1.26 or newer, Node.js 24, and a browser, and takes about three minutes for each. Firefox needs
-geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
+It needs Go 1.26 or newer, Node.js 24, and a browser. Chrome and Firefox need half a minute, because eight of
+them share the work. Safari's driver allows only one, so that takes SAFARITIME. Firefox needs geckodriver. Safari
+has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
 
@@ -67,7 +69,7 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 | The code that opens the page | 14 | 2 | 12 | 0 |
 | Code that comes later | 14 | 1 | 13 | 0 |
 | Data | 14 | 3 | 11 | 0 |
-| Other conditions | 9 | 6 | 3 | 0 |
+| Other conditions | 10 | 7 | 3 | 0 |
 
 After each of them, the page works when somebody tries it again. [result.txt](result.txt) has all cases.
 
@@ -76,8 +78,9 @@ After each of them, the page works when somebody tries it again. [result.txt](re
   else, the visitor hears of it and presses again.
 - **Changed code never runs.** One character more is enough, and the page says that something is missing. Data
   with a space at the end, or with the wrong type, is still the same data.
-- **The rules that the guide names work**, also with Trusted Types. But with those, the browser forbids the second
-  try for the code that opens the page, so one error 500 is enough for the message.
+- **The rules that the guide names work**, also with Trusted Types. Until
+  [71cd616](https://github.com/gav4you/go-web/commit/71cd616) the browser refused the page's second try there, so
+  one error 500 was enough for the message. That is why this case is in the list.
 - **A website whose rules only trust a nonce** can't use Go Web, because the tags that the platform writes have
   none. With `strict-dynamic` it works by chance: the browser refuses the code at first, and lets the second try
   through.
@@ -103,8 +106,6 @@ until something is drawn.
 - What a website sees that doesn't follow the guide. Without the two messages and the lines in its style
   sheet, its page is silent, as the last case shows.
 - Older browsers, phones, and pages inside of apps.
-- A server that answers everything with its first page and the status 200. Then page code can't tell a file
-  that is gone from one that arrived damaged.
 
 ## What follows
 
