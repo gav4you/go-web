@@ -25,13 +25,14 @@ func init() {
 		"$rbool":  `const $rbool=(v,o,f)=>v===!!v?v:v===null?o:f("bool",v,o)`,
 		"$rtext":  `const $rtext=(v,o,f)=>typeof v=="string"?$str(v):v===null?o:f("string",v,o)`,
 		"$rfloat": `const $rfloat=(v,o,f)=>{if(v===null)return o;const x=Number.isInteger(v)?v:f.n[v-.5];return Number.isFinite(x)?x:f("float64",v,o)}`,
-		"$rint":   `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isSafeInteger(v)||v<a||v>b?f("an integer",v,o):v+0`,
+		// To Go, -0 is no unsigned integer.
+		"$rint": `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isSafeInteger(v)||v<a||v>b||!a&&Object.is(v,-0)?f("an integer",v,o):v+0`,
 		// Like Go, $rlist reads into the elements that are there, up to the
 		// capacity, and into a longer copy after that.
 		"$rlist": `const $rlist=(r,z,dup)=>(v,o,f)=>{if(v===null)return $nil;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return $list([]);let{a,o:s,c}=o;v.forEach((x,i)=>{if(i==c){a=$items(new $Slice(a,s,i,i),dup);s=0;c=Math.max(v.length,2*c)}const y=a[s+i];a[s+i]=r(x,y===undefined?z():y,f)});return new $Slice(a,s,v.length,c)}`,
 		"$rfix":  `const $rfix=(r,z,set)=>(v,o,f)=>v===null?o:Array.isArray(v)?o.map((x,i)=>i<v.length?r(v[i],x,f):set?(set(x,z()),x):z()):f("an array",v,o)`,
 		"$rmap":  `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k(n,f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
-		"$rkey":  `const $rkey=(a,b)=>(n,f)=>/^[-+]?[0-9]+$/.test(n)&&Number.isSafeInteger(+n)&&+n>=a&&+n<=b?+n+0:f("an integer key",n)`,
+		"$rkey":  `const $rkey=(a,b)=>(n,f)=>(a?/^[-+]?[0-9]+$/:/^[0-9]+$/).test(n)&&Number.isSafeInteger(+n)&&+n>=a&&+n<=b?+n+0:f("an integer key",n)`,
 		"$rptr":  `const $rptr=(r,z)=>(v,o,f)=>v===null?null:r(v,o||z(),f)`,
 		// Names of fields may differ in case. Later ones win.
 		"$robj": `const $robj=t=>(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);for(const k in v){const e=t[Object.hasOwn(t,k)?k:Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))];if(e)o[e[0]]=e[1](v[k],o[e[0]],f)}return o}`,
@@ -42,12 +43,14 @@ func init() {
 
 		"$wbool":  `const $wbool=v=>""+v`,
 		"$wtext":  `const $wtext=v=>$print(v)`,
-		"$wfloat": `const $wfloat=v=>Number.isFinite(v)?Object.is(v,-0)?"-0":""+v:$panic("json: unsupported value: "+v)`,
-		"$wlist":  `const $wlist=w=>v=>v===$nil?"null":"["+$items(v).map(x=>w(x)).join()+"]"`,
-		"$wfix":   `const $wfix=w=>v=>"["+v.map(x=>w(x)).join()+"]"`,
-		"$wmap":   `const $wmap=w=>v=>v?"{"+[...v].map(([k,x])=>[""+k,x]).sort((a,b)=>$less(a[0],b[0])?-1:1).map(([k,x])=>$print(k)+":"+w(x)).join()+"}":"null"`,
-		"$wptr":   `const $wptr=w=>v=>v?w(v):"null"`,
-		"$wobj":   `const $wobj=t=>v=>"{"+t.filter(([,n,,z])=>!z||!z(v[n])).map(([k,n,w])=>k+w(v[n])).join()+"}"`,
+		"$wfloat": `const $wfloat=v=>{if(!Number.isFinite(v))throw{json:$error("json: unsupported value: "+(v!=v?v:v>0?"+Inf":"-Inf"))};return Object.is(v,-0)?"-0":""+v}`,
+		// $write is only needed where a value can turn out to be impossible.
+		"$write": `const $write=(w,v)=>{try{return[$list($bytes(w(v))),null]}catch(e){if(e.json)return[$nil,e.json];throw e}}`,
+		"$wlist": `const $wlist=w=>v=>v===$nil?"null":"["+$items(v).map(x=>w(x)).join()+"]"`,
+		"$wfix":  `const $wfix=w=>v=>"["+v.map(x=>w(x)).join()+"]"`,
+		"$wmap":  `const $wmap=w=>v=>v?"{"+[...v].map(([k,x])=>[""+k,x]).sort((a,b)=>$less(a[0],b[0])?-1:1).map(([k,x])=>$print(k)+":"+w(x)).join()+"}":"null"`,
+		"$wptr":  `const $wptr=w=>v=>v?w(v):"null"`,
+		"$wobj":  `const $wobj=t=>v=>"{"+t.filter(([,n,,z])=>!z||!z(v[n])).map(([k,n,w])=>k+w(v[n])).join()+"}"`,
 	} {
 		runtime[name] = code
 	}
@@ -297,12 +300,39 @@ func (f *fn) unmarshal(x *ast.CallExpr) js {
 	return call(f.use("$read") + "(" + src + "," + f.expr(x.Args[1]).at(precAssign) + "," + f.reader(x, f.d, e) + ")")
 }
 
-// marshal translates json.Marshal(x). Its error is always nil: what Go can't
-// write is refused here, or stops the page if only the value shows it.
+// marshal translates json.Marshal(x). Types that Go can't write are refused
+// here. After that only a float can fail, if it isn't a number.
 func (f *fn) marshal(x *ast.CallExpr) js {
 	t := f.typeOf(x.Args[0])
 	if bad := f.b.prog.badType(t); bad != "" {
 		return f.unsupported(x, "%s", bad)
 	}
-	return call("[" + f.use("$list") + "(" + f.use("$bytes") + "(" + f.writer(x, f.d, t) + "(" + f.operand(x.Args[0], t).at(precAssign) + "))),null]")
+	w := f.writer(x, f.d, t)
+	v := f.operand(x.Args[0], t).at(precAssign)
+	if hasFloat(t, map[types.Type]bool{}) {
+		return call(f.use("$write") + "(" + w + "," + v + ")")
+	}
+	return call("[" + f.use("$list") + "(" + f.use("$bytes") + "(" + w + "(" + v + "))),null]")
+}
+
+// hasFloat reports whether a float can be part of a value.
+func hasFloat(t types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		return u.Info()&types.IsFloat != 0
+	case *types.Struct:
+		for i := range u.NumFields() {
+			if hasFloat(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case interface{ Elem() types.Type }: // slices, arrays, maps and pointers
+		return hasFloat(u.Elem(), seen)
+	}
+	return false
 }

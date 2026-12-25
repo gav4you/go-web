@@ -19,6 +19,7 @@ var runtime = map[string]string{
 	// Integers with 64 bits: int, int64, uint and uint64.
 	"$int":  `const $int=n=>Number.isSafeInteger(n)?n+0:$panic("integer too large for exact arithmetic in a browser")`,
 	"$uint": `const $uint=n=>n<0?$panic("unsigned integer below zero, which wraps around in Go but not in a browser"):$int(n)`,
+	"$fit":  `const $fit=(n,a,b)=>n>=a&&n<=b?n+0:$panic("this float doesn't fit the integer type, and Go doesn't say what comes out")`,
 	"$div":  `const $div=(a,b)=>b?Math.trunc(a/b)+0:$panic("integer divide by zero")`,
 	"$mod":  `const $mod=(a,b)=>b?a%b+0:$panic("integer divide by zero")`,
 	"$shl":  `const $shl=(a,n)=>n<0?$panic("negative shift amount"):a&&$int(a*2**n)`,
@@ -58,7 +59,7 @@ var runtime = map[string]string{
 	"$bytes": `const $bytes=s=>[...new TextEncoder().encode(s)]`,
 	"$text":  `const $text=a=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{$panic("these bytes are not valid UTF-8, which a browser can't keep in a string")}}`,
 	"$byte":  `const $byte=(s,i)=>{if($ascii(s))return i>=0&&i<s.length?s.charCodeAt(i):$range(i,s.length);const b=$bytes(s);return i>=0&&i<b.length?b[i]:$range(i,b.length)}`,
-	"$sub":   `const $sub=(s,i,j=$len(s))=>{const n=$len(s);j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):i<0||i>j&&$panic("slice bounds out of range ["+i+":"+j+"]");return n==s.length?s.slice(i,j):$text($bytes(s).slice(i,j))}`,
+	"$sub":   `const $sub=(s,i,j=$len(s))=>{const n=$len(s);j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):(i<0||i>j)&&$panic("slice bounds out of range ["+i+":"+j+"]");return n==s.length?s.slice(i,j):$text($bytes(s).slice(i,j))}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
 	"$min":   `const $min=a=>a.reduce((x,y)=>$less(y,x)?y:x)`,

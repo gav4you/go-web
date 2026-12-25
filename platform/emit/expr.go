@@ -368,17 +368,51 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 	case *types.Array:
 		return call(f.elements(x, u.Elem(), int(u.Len())))
 	case *types.Map:
-		var parts []string
+		// A key that is not constant may be there twice. Go leaves open which one
+		// wins, and its compiler lets the later one, but starts with the constants.
+		var parts, later []string
 		for _, el := range x.Elts {
 			kv := el.(*ast.KeyValueExpr)
-			parts = append(parts, "["+f.element(kv.Key, u.Key())+","+f.element(kv.Value, u.Elem())+"]")
+			part := "[" + f.element(kv.Key, u.Key()) + "," + f.element(kv.Value, u.Elem()) + "]"
+			if f.fixed(kv.Key) && f.fixed(kv.Value) {
+				parts = append(parts, part)
+			} else {
+				later = append(later, part)
+			}
 		}
+		parts = append(parts, later...)
 		if len(parts) == 0 {
 			return call("new Map")
 		}
 		return call("new Map([" + strings.Join(parts, ",") + "])")
 	}
 	return f.unsupported(x, "a literal of type %s", typeName(t))
+}
+
+// fixed reports whether an expression is made of constants, as a struct or an
+// array can be.
+func (f *fn) fixed(e ast.Expr) bool {
+	e = ast.Unparen(e)
+	if tv := f.p.info.Types[e]; tv.Value != nil || tv.IsNil() {
+		return true
+	}
+	x, ok := e.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	switch classOf(f.typeOf(x)) {
+	case object, array:
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				el = kv.Value
+			}
+			if !f.fixed(el) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func fieldIndex(s *types.Struct, name string) int {
@@ -842,7 +876,8 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		if k.wide() {
 			return f.wrap(v, k, true)
 		}
-		return f.wrap(call(f.use("$int")+"("+v.s+")"), k, false)
+		a, b := intRange(k)
+		return call(f.use("$fit") + "(" + v.s + "," + a + "," + b + ")")
 	case to == floating && (src == integer || src == floating):
 		if isFloat32(t) && !(src == floating && isFloat32(from)) {
 			return call("Math.fround(" + f.expr(e).s + ")")

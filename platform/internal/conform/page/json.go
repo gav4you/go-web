@@ -24,8 +24,9 @@ type record struct {
 	Small    uint8          `json:"small"`
 	NoTag    int
 	private  int
-	List     []point `json:"list,omitempty"`
-	Unsigned uint    `json:"unsigned"`
+	List     []point       `json:"list,omitempty"`
+	Unsigned uint          `json:"unsigned"`
+	Signs    map[uint8]int `json:"signs,omitempty"`
 }
 
 type point struct {
@@ -46,7 +47,7 @@ func reading(s *conform.State, b *web.Browser, e web.Event) {
 		`{"unknown":{"deep":[1,2,{"a":null}]},"id":11}`, `{"Skipped":"no","skipped":"no","private":4,"notag":12}`,
 		`{"name":"\ud800"}`, `{"name":"\ud800x\udc00"}`, `{"name":"\u0000\u001f\u007f\u2028"}`, `{"ratio":-0.0}`, `{"ratio":-0}`, `{"id":-0}`,
 		`{"ratio":0.1}`, `{"ratio":123456789012345678}`, `{"ratio":1E-7}`, `{"ratio":5.0,"name":"5.0 \"6.0\" 1e5","id":4}`, `{"id":5.0,"on":true}`, `{"id":1e2}`, `{"ratio":1e400}`, `{"ratio":-1.0E+2,"tags":["1.5",2.5,"3"],"point":{"y":0.5e1}}`,
-		`{"ratio":1` + strings.Repeat("0", 400) + `}`, `{"id":1` + strings.Repeat("0", 400) + `}`, `{"small":25.0}`, `{"\u0131d":3}`, `{"\u017fmall":3}`, `{"NAME":"a","Tags":["b"]}`, `{"numbers":{"1.0":"a","01":"b","-0":"c"}}`,
+		`{"ratio":1` + strings.Repeat("0", 400) + `}`, `{"id":1` + strings.Repeat("0", 400) + `}`, `{"small":25.0}`, `{"small":-0}`, `{"unsigned":-0}`, `{"signs":{"+1":1,"-0":2,"1":3}}`, `{"\u0131d":3}`, `{"\u017fmall":3}`, `{"NAME":"a","Tags":["b"]}`, `{"numbers":{"1.0":"a","01":"b","-0":"c"}}`,
 		``, ` `, `{`, `}`, `[]`, `"x"`, `5`, `{"id":}`, `{"id":1,}`, `{'id':1}`, `{"id":01}`, `{"id":+1}`, `{"id":.5}`, `{"id":1.}`, `{"id":1}x`, `{"id":1} {}`, `nul`, `NaN`, `{"id":NaN}`, "{\"name\":\"a\nb\"}", `{"name":"\x"}`, `{"name":"\u12"}`, `[1,2`, "\ufeff{}", `{"id":1}//`, `{"a":1 "b":2}`, "\u00a0{}", `{"id":0x10}`, `{"name":"tab	"}`,
 	} {
 		var r record
@@ -96,6 +97,7 @@ func keep(s *conform.State, r record) {
 	s.Text(r.Tags...)
 	s.Float(r.Ratio, r.Point.Y)
 	s.Bool(r.On, r.Next == nil, r.Tags == nil, r.Table == nil)
+	s.Int(len(r.Signs), r.Signs[0], r.Signs[1])
 	for _, p := range r.List {
 		s.Int(p.X)
 		s.Float(p.Y)
@@ -126,4 +128,11 @@ func writing(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(string(number) + strconv.Itoa(len(number)))
 	ptr, _ := json.Marshal(&point{X: 2})
 	s.Text(string(ptr))
+	// Not every float has a place in JSON.
+	zero := float64(s.Count - s.Count)
+	for _, x := range []float64{zero / zero, 1 / zero, -1 / zero} {
+		data, err := json.Marshal([]point{{X: 1}, {Y: x}})
+		s.Bool(err != nil, data == nil)
+		s.Text(err.Error())
+	}
 }
