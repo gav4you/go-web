@@ -366,6 +366,7 @@ var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + string
 	`this value next to the call on line \d+, which can change it: `,
 	`.+ in the start-up code of .+, because one of them changes `,
 	`a left side that depends on another one: `,
+	`a label here$`,
 	`a pointer to a \[\d+\]\w+: `,
 	`\S+ between two calls: `,
 	`[!=]= between values of type \*\[\d+\]\w+$`,
