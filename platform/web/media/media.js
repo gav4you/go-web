@@ -108,16 +108,17 @@ export default ({ find, fire, leaving }) => {
 		v.addEventListener("seeked", go);
 		if (at != v.currentTime) v.currentTime = at;
 	};
-	// The browser's own controls don't wait for that. Then Safari mostly goes on by
-	// itself, and otherwise the adapter starts the video a second later.
-	const back = (v) => {
+	// The browser's own controls don't wait for that. Then the adapter starts the
+	// video again: at once if Safari says that it is over, and otherwise after a
+	// second, because sometimes Safari goes on by itself.
+	const back = (v, wait = 1000) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
 		place.timer = setTimeout(() => {
 			if (!v.ended) return watch(v);
 			if (place.end++ > 4) return broken(v, "the file is damaged");
 			restart(v, place.from);
-		}, 1000);
+		}, wait);
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
@@ -128,7 +129,7 @@ export default ({ find, fire, leaving }) => {
 		const at = v.currentTime;
 		const now = performance.now();
 		const jumped = v.ended && (at - place.at) * 1000 > (now - place.when) * v.playbackRate + 1000;
-		if (jumped && place.end > 1) return back(v);
+		if (jumped && place.end > 1) return back(v, type == "ended" ? 0 : 1000);
 		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
 		if (type == "ended" && !v.ended) return; // it was moved since
 		// WebKit on Linux may go to the beginning or the end at once when page code asks

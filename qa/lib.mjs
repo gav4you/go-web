@@ -200,11 +200,13 @@ export class Test {
 	}
 }
 
-/** Waits for something in the page, and says what was missing if it never comes. */
+/** Waits for something in the page, and says what was missing if it never comes.
+ * It looks by the clock, because a browser on a busy computer may not draw for a
+ * while, and Playwright would look only when it does. */
 export async function until(page, what, f, arg, timeout = 15000) {
 	if (page.test) page.test.step = what;
 	try {
-		await page.waitForFunction(f, arg, { timeout });
+		await page.waitForFunction(f, arg, { timeout, polling: 50 });
 	} catch (e) {
 		if (!/Timeout/.test(e.message)) throw e;
 		const state = page.evaluate(() => {
