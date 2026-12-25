@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
 )
 
 // module writes a module with one page and returns its directory. The files
@@ -463,6 +466,90 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 	}
 }
 
+// Each text in the code leads to its line of Go. When only the lines move, the
+// code stays the same, so that browsers don't have to download it again.
+func TestLines(t *testing.T) {
+	const page = `package site
+
+import "` + WebPath + `"
+
+type S struct{ N int }
+
+var first = words("A1")
+
+func init() {
+	if first == "B1" {
+		return
+	}
+	first += words("B2")
+}
+
+func words(s string) string { return s + "C1" }
+
+func (s *S) Say(b *web.Browser) {
+	b.SetText("D1",
+		"D2"+
+			words("D3"))
+	func() {
+		b.SetText("E1", first)
+	}()
+}
+
+func Open(s *S, b *web.Browser, start web.Start) {
+	for i := range 3 {
+		if i > 1 && words("F1") == "" {
+			s.Say(b)
+		} else if words("F2") == "x" {
+			s.N = len("F3"[i:])
+		}
+		switch words("F4") {
+		case words("F5"),
+			words("F6"):
+			s.N++
+		}
+	}
+}
+
+func Do(s *S, b *web.Browser, e web.Event) {}
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
+`
+	names := map[string]string{"A": "site.init", "B": "site.init", "C": "site.words", "D": "site.(*S).Say", "E": "site.(*S).Say", "F": "site.Open"}
+	var before string
+	for _, source := range []string{page, strings.Replace(page, "type S", "// S is\n// moved.\ntype S", 1)} {
+		out, err := build(module(t, "1.26", "page.go", source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		code := out.Modules[0].Code
+		if before != "" && code != before {
+			t.Error("the code changed with its lines")
+		}
+		before = code
+		lines, err := sourcemap.Decode(out.Modules[0].Map)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for i, line := range strings.Split(source, "\n") {
+			for _, m := range regexp.MustCompile(`"([A-F]\d)"`).FindAllStringSubmatch(line, -1) {
+				at := strings.Index(code, m[0])
+				row, start := strings.Count(code[:at], "\n"), strings.LastIndex(code[:at], "\n")+1
+				want := sourcemap.Piece{File: "site/page.go", Line: i + 1, Name: names[m[1][:1]]}
+				got := lines.Find(row, at-start)
+				got.Row, got.Column = 0, 0
+				if got != want {
+					t.Errorf("%s comes from %+v, not %+v", m[1], got, want)
+				}
+				found++
+			}
+		}
+		if found != 14 {
+			t.Errorf("%d texts", found)
+		}
+	}
+}
+
 // The text of an embedded file is part of the page code. What can't be is
 // refused, but only if page code uses it.
 func TestEmbed(t *testing.T) {
@@ -495,6 +582,9 @@ var (
 	//go:embed terms.txt
 	named text
 
+	//go:embed logo.png
+	logo []byte
+
 	//go:linkname linked runtime.ncpu
 	linked int32
 )
@@ -505,7 +595,7 @@ func Do(s *S, b *web.Browser, e web.Event) {}
 
 func Open(s *S, b *web.Browser, start web.Start) { `
 	const end = " }\n\nvar Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: \"a\", Do: Do}}}\n"
-	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1"}
+	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1", "logo.png", "\x89PNG"}
 	out, err := build(module(t, "1.26", append(files, "page.go", page+`b.SetText("x", terms); s.N = len(raw)`+end)...))
 	if err != nil {
 		t.Fatal(err)
@@ -514,10 +604,11 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		t.Errorf("the texts of the files are missing: %s", code[:min(len(code), 2000)])
 	}
 	for use, want := range map[string]string{
-		"x := many; _ = x":                "page.go:38:57: page code can't use the standard library type embed.FS",
+		"x := many; _ = x":                "page.go:41:57: page code can't use the standard library type embed.FS",
 		`b.SetText("x", star)`:            "page.go:25:2: page code can't use the variable star: go:embed only works for one file",
 		`b.SetText("x", string(named))`:   "page.go:28:2: page code can't use the variable named: go:embed only works for one file",
-		"s.N = int(linked)":               "page.go:31:2: page code can't use the variable linked: go:linkname",
+		"s.N = len(logo)":                 "page.go:31:2: page code can't use the variable logo: go:embed only works for text, and logo.png is not",
+		"s.N = int(linked)":               "page.go:34:2: page code can't use the variable linked: go:linkname",
 		`terms = "new"; s.N = len(terms)`: "",
 	} {
 		_, err := build(module(t, "1.26", append(files, "page.go", page+use+end)...))

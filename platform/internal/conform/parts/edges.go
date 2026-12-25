@@ -265,6 +265,8 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 		b.SetAttr("link", "onclick", "alert(1)")
 	case "document":
 		b.SetAttr("frame", "srcdoc", "text")
+	case "name":
+		b.SetAttr("out", "not a name", "text")
 	case "action":
 		b.Do(web.Effect{Op: "after", ID: "nobody"})
 	case "operation":

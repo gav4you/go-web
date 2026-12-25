@@ -4,12 +4,13 @@
 //	                      three versions: auto, bundle and readable, and the
 //	                      small pages of package parts
 //	replay check FILE...  run what a browser recorded again in Go and compare
+//	replay lines          where Go's own program stops, for each of the cases
+//	                      that have to stop a page
 //
 // A recorded file is {"page": "lesson", "steps": [...]}, see package webtest.
 package main
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,12 +18,19 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"strconv"
+	"regexp"
+	"runtime"
+	"strings"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
+	"github.com/gav4you/go-web/platform/internal/build"
+	checks "github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/later"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
 	"github.com/gav4you/go-web/platform/internal/conform/parts"
+	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
 	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
 	"github.com/gav4you/go-web/platform/pages"
@@ -52,11 +60,14 @@ var small = map[string]web.Page[parts.State]{
 }
 
 func main() {
-	err := errors.New("run replay build DIR or replay check FILE...")
-	if len(os.Args) == 3 && os.Args[1] == "build" {
-		err = build(os.Args[2])
-	} else if len(os.Args) > 2 && os.Args[1] == "check" {
-		err = check(os.Args[2:])
+	err := errors.New("run replay build DIR, replay check FILE... or replay lines")
+	switch args := os.Args[1:]; {
+	case len(args) == 2 && args[0] == "build":
+		err = write(args[1])
+	case len(args) > 1 && args[0] == "check":
+		err = check(args[1:])
+	case len(args) == 1 && args[0] == "lines":
+		err = lines()
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "replay:", err)
@@ -123,8 +134,46 @@ func checkOne(name string) error {
 	return nil
 }
 
-// build writes the pages that check the translation.
-func build(dir string) error {
+// lines writes the calls that lead to each mistake, as the method Where of package
+// pages does.
+func lines() error {
+	var out struct{ Stops, Late [][]string }
+	for n := range stops.Panics {
+		s := &checks.State{Count: n + 1}
+		out.Stops = append(out.Stops, calls(func() { stops.Stop(s, new(web.Browser), web.Event{}) }))
+	}
+	out.Late = append(out.Late, calls(func() { late.Fail(new(checks.State), new(web.Browser), web.Event{}) }))
+	return json.NewEncoder(os.Stdout).Encode(out)
+}
+
+// inner is what Go adds to the name of a function for one that stands in it.
+var inner = regexp.MustCompile(`(\.func\d+)(\.\d+)*$`)
+
+// calls runs f, which panics, and returns the calls in the packages of the test
+// page that led there.
+func calls(f func()) (list []string) {
+	defer func() {
+		if recover() == nil {
+			return
+		}
+		pcs := make([]uintptr, 50)
+		frames := runtime.CallersFrames(pcs[:runtime.Callers(0, pcs)])
+		for more := true; more; {
+			var at runtime.Frame
+			at, more = frames.Next()
+			dir, name := path.Split(at.Function)
+			if strings.Contains(dir, "/internal/conform/") {
+				pkg, _, _ := strings.Cut(name, ".")
+				list = append(list, fmt.Sprintf("%s (%s%s/%s:%d)", inner.ReplaceAllString(name, ""), dir, pkg, path.Base(at.File), at.Line))
+			}
+		}
+	}()
+	f()
+	return nil
+}
+
+// write writes the pages that check the translation.
+func write(dir string) error {
 	prog, err := emit.Load(".", conformPage, partsPages, brokenPage, laterPage)
 	if err != nil {
 		return err
@@ -134,48 +183,55 @@ func build(dir string) error {
 		if err != nil {
 			return err
 		}
-		if err := write(filepath.Join(dir, name), out, nil, ""); err != nil {
+		if err := writePage(dir, name, out, nil, "", ""); err != nil {
 			return err
 		}
 	}
-	part := func(path, name, dir string, mode emit.Mode) error {
+	part := func(path, name, to string, mode emit.Mode, nonce string) error {
 		out, err := prog.Page(path, name, emit.Options{Mode: mode})
 		if err != nil {
 			return err
 		}
-		return write(dir, out, "fetch", fields)
+		return writePage(dir, "parts/"+to, out, "fetch", fields, nonce)
 	}
 	for name := range small {
-		if err := part(partsPages, name, filepath.Join(dir, "parts", name), emit.Auto); err != nil {
+		if err := part(partsPages, name, name, emit.Auto, ""); err != nil {
 			return err
 		}
 	}
 	return errors.Join(
-		part(brokenPage, "Page", filepath.Join(dir, "parts", "Broken"), emit.Auto),
-		part(laterPage, "Page", filepath.Join(dir, "parts", "Later"), emit.Divided),
+		part(brokenPage, "Page", "Broken", emit.Auto, ""),
+		part(laterPage, "Page", "Later", emit.Divided, ""),
+		part(laterPage, "Page", "Nonce", emit.Divided, "b25jZQ=="),
 	)
 }
 
-// write writes a page with its modules.
-func write(dir string, out *emit.Output, data any, content string) error {
+// writePage writes a page for the address /name/, with the files that goweb build
+// makes.
+func writePage(dir, name string, out *emit.Output, data any, content, nonce string) error {
+	dir = filepath.Join(dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	files := map[string]pages.File{}
-	for i, m := range out.Modules {
-		name := path.Base(cmp.Or(m.Name, "page")) + ".js"
-		if m.Name == m.Path { // another package has the same name
-			name = strconv.Itoa(i) + name
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(m.Code), 0o644); err != nil {
+	files, list := build.Files([]build.Page{{Name: "page", Code: out}})
+	var err error
+	if files[asset.ListName], err = json.Marshal(list); err != nil {
+		return err
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
 			return err
 		}
-		files[m.Name] = pages.File{Address: "./" + name, Code: []byte(m.Code)}
 	}
-	opening := files[""]
-	delete(files, "")
-	page := pages.New(opening, files, out.Forms...)
-	page.Trace = true
+	set, err := pages.Read(os.DirFS(dir), "/"+name+"/")
+	if err != nil {
+		return err
+	}
+	page, err := set.Page("page")
+	if err != nil {
+		return err
+	}
+	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -241,14 +297,23 @@ two</textarea>
 ` + odd
 
 // odd has fields that browsers don't show as the page says, in all possible ways.
-const odd = `<div id="odd">
-<input type="number" value="abc"> <input type="range"> <input type="range" min="0" max="10" step="4" value="50">
-<input type="color"> <input type="color" value="red"> <input type="date" value="soon"> <input type="time" value="10:00:00.000">
-<input type="datetime-local" value="2026-01-01 10:00:00"> <input type="email" value=" a@b.example "> <input type="nonsense" value="x">
-<input value="two&#10;lines"> <input type="checkbox"> <input type="radio" name="odd" checked> <input type="radio" name="odd" checked>
+// Its lines are short: on a page that is wider than the screen of a phone, a quick
+// second tap means zooming.
+const odd = `<pre id="odd">
+<input type="number" value="abc">
+<input type="range">
+<input type="range" min="0" max="10" step="4" value="50">
+<input type="color"> <input type="color" value="red">
+<input type="date" value="soon">
+<input type="time" value="10:00:00.000">
+<input type="datetime-local" value="2026-01-01 10:00:00">
+<input type="email" value=" a@b.example ">
+<input type="nonsense" value="x">
+<input value="two&#10;lines">
+<input type="checkbox"> <input type="radio" name="odd" checked> <input type="radio" name="odd" checked>
 <select><option>a<option>b</select> <select><option disabled>a<option>b</select> <select><optgroup disabled><option>a</optgroup><option>b</select>
 <select><option selected>a<option selected>b<option>c</select> <select size="3"><option>a<option>b</select> <select></select>
 <textarea>
 &#13;
-b</textarea></div>
+b</textarea></pre>
 `

@@ -1,6 +1,7 @@
 // Command goweb translates page code written in Go into JavaScript modules.
 //
 //	goweb build --out static ./landing   write the code of the pages in these packages
+//	goweb where --out static error.txt   find the lines of Go in what a browser says about a mistake
 //
 // A Go server gives them out with package pages. In a project of your own, add
 // the command to its go.mod with "go get -tool", and call it from a comment:
@@ -37,11 +38,13 @@ import (
 	"github.com/gav4you/go-web/platform/internal/build"
 	"github.com/gav4you/go-web/platform/internal/client"
 	"github.com/gav4you/go-web/platform/internal/export"
+	"github.com/gav4you/go-web/platform/pages"
 )
 
 const usage = `goweb translates page code written in Go into JavaScript modules.
 
   goweb build --out static ./landing            write the code of the pages in these packages
+  goweb where --out static error.txt            find the lines of Go in what a browser says about a mistake
 
 The course site that comes with it:
 
@@ -94,8 +97,8 @@ func run(args []string, out io.Writer) error {
 		if err := flags.Parse(args[1:]); err != nil {
 			return err
 		}
-		if flags.NArg() > 0 && args[0] != "build" {
-			return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+		if most := map[string]int{"build": flags.NArg(), "where": 1}[args[0]]; flags.NArg() > most {
+			return fmt.Errorf("unexpected argument %q", flags.Arg(most))
 		}
 		return nil
 	}
@@ -111,18 +114,18 @@ func run(args []string, out io.Writer) error {
 		if *dir == "" {
 			return errors.New("say where to write to, with --out")
 		}
-		pages, err := build.Pages(".", emit.Options{Mode: opts.Mode, Readable: opts.Readable}, flags.Args()...)
+		all, err := build.Pages(".", emit.Options{Mode: opts.Mode, Readable: opts.Readable}, flags.Args()...)
 		if err != nil {
 			return err
 		}
 		if *check {
-			return build.Check(*dir, pages)
+			return build.Check(*dir, all)
 		}
-		list, err := build.Write(*dir, pages, *keep)
+		list, err := build.Write(*dir, all, *keep)
 		if err != nil {
 			return err
 		}
-		for _, p := range pages {
+		for _, p := range all {
 			for _, m := range p.Code.Modules {
 				name, when := p.Name, "when the page opens"
 				if m.Name != "" {
@@ -135,6 +138,32 @@ func run(args []string, out io.Writer) error {
 			fmt.Fprintf(out, "kept for pages that are still open: %d of earlier versions\n", n)
 		}
 		return nil
+	case "where":
+		dir := flags.String("out", "", "directory that goweb build wrote to")
+		flags.Usage = func() {
+			fmt.Fprint(flags.Output(), "Usage: goweb where --out static [file]\n\nIt reads the file, or what is typed or pasted until Ctrl+D (Windows: Ctrl+Z and Enter).\n")
+			flags.PrintDefaults()
+		}
+		if err := parse(); err != nil {
+			return err
+		}
+		set, err := pages.Read(os.DirFS(*dir), "/")
+		if err != nil {
+			return err
+		}
+		from := os.Stdin
+		if name := flags.Arg(0); name != "" {
+			if from, err = os.Open(name); err != nil {
+				return err
+			}
+			defer from.Close()
+		}
+		text, err := io.ReadAll(from)
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(out, set.Where(string(text)))
+		return err
 	case "export":
 		dir := flags.String("out", "", "directory to write to")
 		site()

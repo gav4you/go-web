@@ -53,6 +53,20 @@ func (f *File) Fix() *File {
 	return f
 }
 
+// mapped begins the last line of a file with code. It names the source map.
+const mapped = "//# sourceMappingURL="
+
+// Code describes a file with code and its source map, which leads from there to
+// the lines of its source. The digest in their names is that of the code alone.
+// So a page asks for the same file as before when only the lines have moved.
+func Code(name, code string, lines []byte, trigger string) (file, source *File) {
+	f := New(name, "text/javascript; charset=utf-8", []byte(code), "").Fix()
+	source = New(f.Path+".map", "application/json", lines, "someone opens the browser's tools for developers")
+	file = New(f.Path, f.Type, []byte(code+mapped+path.Base(source.Path)+"\n"), trigger)
+	file.Fixed = true
+	return file, source
+}
+
 // Compressed returns how many bytes a browser downloads for the file.
 func (f *File) Compressed() int {
 	if f.Zipped != nil {
@@ -108,22 +122,22 @@ const Version = 1
 
 // A List names the files that goweb build put into a directory.
 type List struct {
-	Version int             `json:"version"`
-	Pages   map[string]Code `json:"pages"` // the code of each page, by the page's name
+	Version int              `json:"version"`
+	Pages   map[string]Names `json:"pages"` // the code of each page, by the page's name
 	// Earlier has files that newer ones replaced, and since which day. A page that
 	// has been open since then may still ask for them.
 	Earlier map[string]string `json:"earlier,omitempty"`
 }
 
-// Code names the files with the code of a page.
-type Code struct {
+// Names has the files with the code of a page.
+type Names struct {
 	Opening string            `json:"opening"`
 	Later   map[string]string `json:"later,omitempty"` // by the names in web.Load.Feature
 	Forms   []string          `json:"forms,omitempty"` // the ids of the forms that only page code can send
 }
 
 // Files returns the names of all files of the page.
-func (c Code) Files() []string {
+func (c Names) Files() []string {
 	list := []string{c.Opening}
 	for _, name := range c.Later {
 		list = append(list, name)
@@ -155,6 +169,7 @@ func Read(files fs.FS, name string) ([]byte, error) {
 // Fits reports whether the digest in the name of a file with page code is right.
 func Fits(name string, data []byte) bool {
 	m := fixed.FindStringSubmatch(name)
-	sum := sha256.Sum256(data)
+	code, _ := bytes.CutSuffix(data, []byte(mapped+name+".map\n"))
+	sum := sha256.Sum256(code)
 	return m != nil && m[1] == hex.EncodeToString(sum[:8])
 }

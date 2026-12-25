@@ -31,39 +31,65 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/asset"
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
 )
 
 //go:embed first.js
 var source string
 
-// early is source without its comments and tabs.
-var early = func() string {
+// early is the small script of a page, and reports the one of a page that also
+// tells the server what goes wrong.
+var early, reports = script(false), script(true)
+
+// script returns source without its comments and tabs.
+func script(report bool) string {
 	var b strings.Builder
+	left := false
 	for line := range strings.Lines(source) {
-		if line = strings.TrimSpace(line); !strings.HasPrefix(line, "//") {
+		switch line = strings.TrimSpace(line); {
+		case line == "//goweb:if report":
+			left = !report
+		case line == "//goweb:end":
+			left = false
+		case !left && !strings.HasPrefix(line, "//"):
 			b.WriteString(line)
 		}
 	}
 	return b.String()
-}()
+}
 
-// policy lets early run, although it stands in the page itself.
-var policy = func() string {
-	sum := sha256.Sum256([]byte(early))
+// policy lets both scripts run, although they stand in the page itself.
+var policy = digest(early) + " " + digest(reports)
+
+func digest(script string) string {
+	sum := sha256.Sum256([]byte(script))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+}
 
 // A Page is the page code of one HTML page.
 type Page struct {
+	// Report is an address of the server, such as "/mistakes". The browser sends a
+	// POST request there when the page's code stops, when it can't read the code, or
+	// when the code doesn't come. The body is a text for Set.Where. What page code
+	// says to panic is part of it. Anyone can send such a request, so the text may
+	// be anything.
+	Report string
+
+	// Nonce is for servers whose Content-Security-Policy only trusts scripts with a
+	// nonce. Each answer needs a new one, so set it in a copy of the page.
+	Nonce string
+
 	// Trace makes the page report each step, so that a test can repeat it in Go.
 	// See webtest.Recorder.
 	Trace bool
 
-	head  string
+	code  string               // the element for the code, up to its last attribute
 	later map[string][2]string // the address and the digest of each file
 }
 
@@ -83,12 +109,10 @@ func New(opening File, later map[string]File, forms ...string) Page {
 	for name, f := range later {
 		p.later[name] = [2]string{f.Address, asset.Integrity(f.Code)}
 	}
-	p.head = "<script>" + early + "</script>\n" +
-		`<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"`
+	p.code = `<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"`
 	if len(forms) > 0 {
-		p.head += ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
+		p.code += ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
 	}
-	p.head += "></script>"
 	return p
 }
 
@@ -100,11 +124,21 @@ func New(opening File, later map[string]File, forms ...string) Page {
 // arrive. If the page has an element with the id "goweb-waiting", it goes away as
 // soon as the code runs. A style sheet can show it after some seconds, to say that
 // something is missing, or that the browser is too old for the code.
-func (p Page) Head() template.HTML { return template.HTML(p.head) }
+func (p Page) Head() template.HTML {
+	script, code, nonce := early, p.code, ""
+	if p.Report != "" {
+		script, code = reports, p.code+` data-report="`+html.EscapeString(p.Report)+`"`
+	}
+	if p.Nonce != "" {
+		nonce = ` nonce="` + html.EscapeString(p.Nonce) + `"`
+	}
+	return template.HTML("<script" + nonce + ">" + script + "</script>\n" + code + nonce + "></script>")
+}
 
 // Policy returns what script-src of a Content-Security-Policy needs besides
-// 'self'. It allows the small script in Head and nothing else, and it is the same
-// for all pages.
+// 'self'. It allows the small script in Head, with and without a Report, and
+// nothing else. So it is the same for all pages. A page with a Nonce doesn't
+// need it.
 func (p Page) Policy() string { return policy }
 
 // Body returns the elements for the end of the body. key is the name under which
@@ -164,6 +198,9 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 		f := asset.New(name, "text/javascript; charset=utf-8", code, "")
 		f.Fixed = true
 		s.files[name] = f
+		if source, err := fs.ReadFile(files, name+".map"); err == nil { // the page works without it
+			s.files[name+".map"] = asset.New(name+".map", "application/json", source, "")
+		}
 		return File{Address: prefix + name, Code: code}, nil
 	}
 	// Pages that were open when a new version came can still ask for these.
@@ -195,6 +232,46 @@ func (s *Set) Page(name string) (Page, error) {
 		return p, fmt.Errorf("there is no page %q, only %q", name, slices.Sorted(maps.Keys(s.pages)))
 	}
 	return p, nil
+}
+
+// stackLine finds a place in a file with page code, and the function around it,
+// as Chrome (at f (address:1:2)) and other browsers (f@address:1:2) write it.
+var stackLine = regexp.MustCompile(`^.*?([^/\s(@]+-[0-9a-f]{16}\.js)(?:\?[^\s:]*)?:(\d+):(\d+)\)?\s*$`)
+
+// Where translates what a browser says about a mistake: the stack of a JavaScript
+// error, or a text with one in it. Each place in the code of a page becomes the
+// line of Go that it comes from. Places in code that no line of Go stands for are
+// left out, and everything else stays as it is.
+func (s *Set) Where(stack string) string {
+	var out strings.Builder
+	maps := map[string]*sourcemap.Map{}
+	for line := range strings.Lines(stack) {
+		m := stackLine.FindStringSubmatch(line)
+		if m == nil || s.files[m[1]+".map"] == nil {
+			out.WriteString(line)
+			continue
+		}
+		if maps[m[1]] == nil {
+			lines, err := sourcemap.Decode(s.files[m[1]+".map"].Data)
+			if err != nil {
+				out.WriteString(line)
+				continue
+			}
+			maps[m[1]] = lines
+		}
+		row, _ := strconv.Atoi(m[2])
+		column, _ := strconv.Atoi(m[3])
+		at := maps[m[1]].Find(row-1, column-1)
+		if at.File == "" {
+			continue
+		}
+		place := fmt.Sprintf("%s:%d", at.File, at.Line)
+		if at.Name != "" {
+			place = at.Name + " (" + place + ")"
+		}
+		out.WriteString("    at " + place + "\n")
+	}
+	return out.String()
 }
 
 // ServeHTTP gives out the files of all pages. Their names change with what is in

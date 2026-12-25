@@ -37,7 +37,8 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages and other files by
  * their path. inject lists scripts that go into every page, before anything else
- * in it, and evaluates allows them to run text as code there.
+ * in it, and evaluates allows them to run text as code there. With a nonce, the
+ * pages come with a Content-Security-Policy that only trusts scripts that have it.
  */
 export async function serve({ dir, base = "/", to }) {
 	const site = { dir, base, log: [], fault: undefined, delay: 0, rate: 0, maxAge: 600, extra: {} };
@@ -65,7 +66,7 @@ export async function serve({ dir, base = "/", to }) {
 			if (!found) return { status, type: "text/plain", body: Buffer.from("not found") };
 		}
 		const inject = name.endsWith(".html") && site.inject ? site.inject : [];
-		const key = name + found.mtimeMs + found.size + inject;
+		const key = name + found.mtimeMs + found.size + inject + site.nonce;
 		if (!files.has(key)) {
 			const body = Buffer.from(add(inject, readFileSync(name)));
 			const type = types[extname(name)] ?? "application/octet-stream";
@@ -76,7 +77,10 @@ export async function serve({ dir, base = "/", to }) {
 	};
 
 	const allow = (policy) => (site.evaluates ? policy.replace("script-src", "script-src 'unsafe-eval'") : policy);
-	const add = (scripts, page) => (scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
+	const add = (scripts, page) => {
+		const tag = site.nonce ? `<script nonce="${site.nonce}">` : "<script>";
+		return scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `${tag}${s}</script>`).join("")) : page;
+	};
 
 	const forward = (request, body) =>
 		new Promise((done, fail) => {
@@ -114,6 +118,7 @@ export async function serve({ dir, base = "/", to }) {
 			const changes = site.inject && type == types[".html"];
 			head["Cache-Control"] = site.maxAge && !changes ? "max-age=" + site.maxAge : "no-cache";
 			head.Vary = "Accept-Encoding";
+			if (site.nonce && type == types[".html"]) head["Content-Security-Policy"] = allow(`script-src 'nonce-${site.nonce}'`);
 			if (tag) head.ETag = tag;
 			if (encoding) head["Content-Encoding"] = encoding;
 			if (answer.to) head.Location = answer.to;

@@ -1,5 +1,5 @@
 // The example examples/landing: a Go project of its own that uses the platform.
-import { healthy, is, match, ok, requests, saidAt, says, shown, sleep, text, until } from "../lib.mjs";
+import { eventually, healthy, is, match, ok, requests, saidAt, says, shown, sleep, text, until } from "../lib.mjs";
 
 const open = async (t, options = {}) => {
 	const site = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
@@ -64,6 +64,24 @@ export default [
 			is(orders(site).length, 1, "orders");
 			await healthy(page);
 			t.notes.bytes = { opening: opening.bytes, script: opening.script, form: form.bytes };
+		},
+	},
+	{
+		id: "landing-mistake",
+		area: "Another project",
+		name: "Page code that goes wrong tells its server, and the visitor can still send the form",
+		run: async (t) => {
+			const [site, page] = await open(t);
+			await page.evaluate(() => document.getElementById("price").remove());
+			await page.fill("#pages", "48");
+			await until(page, "the message", () => document.getElementById("goweb-stopped").offsetHeight);
+			await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes" && e.status));
+			const { status, sent } = site.log.find((e) => e.path == "/mistakes");
+			is(status, 204, "what the server answers");
+			match(sent, /^Error: the page has no element price\. The action typed asked for this\n/, "what the server heard");
+			await page.click("#send");
+			await page.waitForURL(/\/orders/);
+			match(await text(page, "copies-wrong"), /copies/, "what the server says about the form");
 		},
 	},
 	{

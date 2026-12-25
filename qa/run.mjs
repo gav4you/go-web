@@ -113,10 +113,10 @@ const one = async (check, alone) => {
 	results.set(check.id, Object.assign(all, worst, Object.keys(t.notes).length && { notes: t.notes }));
 };
 // Playing several videos at a time is work, most of all for the Macs of GitHub,
-// which have no graphics card. Checks that measure time run alone, after the
-// others.
+// which have no graphics card. A browser without a driver starts anew for every
+// check. Checks that measure time run alone, after the others.
 const cores = os.availableParallelism();
-const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : cores < 4 || process.platform == "darwin" ? cores - 1 : Math.min(6, 2 * cores - 2));
+const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : world.program || cores < 4 || process.platform == "darwin" ? cores - 1 : Math.min(6, 2 * cores - 2));
 const repeat = Array(Number(flags.repeat)).fill(checks).flat();
 const queue = repeat.filter((c) => !c.alone);
 await Promise.all(

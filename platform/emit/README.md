@@ -44,8 +44,8 @@ gives the zero value, and an index out of range is an error: what you know from 
   `float32`, and names with characters other than letters, digits, `_` and `-`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
   standard library, cgo and assembly.
-* **Values from outside of the source:** `embed.FS`, `//go:embed` with several files or with `*`, `?` or
-  `[`, functions without a body, and variables with `//go:linkname`.
+* **Values from outside of the source:** `embed.FS`, `//go:embed` with several files, with `*`, `?` or
+  `[`, or with a file that isn't text, functions without a body, and variables with `//go:linkname`.
 * **Sending twice:** an action for `input` or `change` that sends something to the server, unless its
   code looks at `Restored` in the `web.Event`. When someone comes back to a page, the browser fills in
   the fields again, and page code hears about that without anybody choosing anything.
@@ -100,8 +100,8 @@ that it uses:
 
 | File | What it does |
 |---|---|
-| `../web/web.js` | Starts the page, once somebody opens it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Stops the page after a mistake, and shows the element `goweb-stopped`. |
-| `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. |
+| `../web/web.js` | Starts the page, once somebody opens it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
+| `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
@@ -127,6 +127,23 @@ The lines in between are left out unless the page's code can send one of these o
 part stays. In `web.js`, a few more words stand for what a page can use: `on:click` for an action with
 this event, `form` for one with a form, `native` for one whose form the browser may send itself, `saved` for an
 `Open` that looks at what was stored, and `late` for code that comes after the opening.
+
+## How a mistake leads to its line
+
+Next to each file of code lies a source map. For each piece of the file, it names the line of Go that
+the piece comes from, and the function as Go names it. It leads to the place that Go itself would
+name: the parenthesis of a call, the bracket of an index, the operator of a division. What the
+translator adds of its own has no line. The page doesn't download these maps. Browsers do when
+somebody opens their tools, and `goweb where` and `pages.Set.Where` use them to turn a message from a
+browser into lines of Go.
+
+The code itself has two small changes for this. Safari forgets a function whose last step is a call
+before that call begins, so `return f(x)` becomes `return f(x)??null` there. And characters that take
+two units of UTF-16 are written with their numbers, because not all browsers count the columns behind
+them in the same way.
+
+The test page `../internal/conform/stops` makes every mistake that can stop page code. Each browser
+has to report the same calls with the same lines as native Go.
 
 ## How the code is divided
 

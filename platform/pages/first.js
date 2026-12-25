@@ -6,16 +6,33 @@
 	// address is a new one each time, because browsers keep a damaged file, and
 	// remember that a module failed.
 	const waits = [250, 2000];
+
+	//goweb:if report
+	// The server hears of the first thing that goes wrong with the page's code: it
+	// stopped, this browser can't read it, or it doesn't come.
+	let told;
+	addEventListener("error", ({ target: t, message, filename, lineno, colno, error }) => {
+		const lost = t.id == "goweb-code" && !waits.length;
+		if (told || !(lost || /-[0-9a-f]{16}\.js/.test(filename))) return;
+		told = true;
+		const what = lost ? "The code of the page didn't come: " + t.src : String(error || message);
+		const stack = (error && error.stack) || (lost ? "" : filename + ":" + lineno + ":" + colno);
+		navigator.sendBeacon(document.getElementById("goweb-code").dataset.report, (stack.includes(what) ? stack : what + "\n" + stack).slice(0, 10000));
+	}, true);
+	//goweb:end
+
 	let src;
 	// A page can demand that addresses of scripts come from a policy with a name.
 	let policy;
 	addEventListener("error", ({ target: t }) => {
 		if (t.id != "goweb-code" || !waits.length) return;
-		if (location.protocol == "file:") return console.error("Browsers run the code of a page only when it comes from a web server. This page was opened from the disk.");
+		if (location.protocol == "file:") return console.error("This page was opened from the disk. Its code runs only when it comes from a web server.");
 		src = src || t.src;
 		setTimeout(() => {
 			const again = document.createElement("script");
 			for (const { name, value } of t.attributes) if (name != "src") again.setAttribute(name, value);
+			// Browsers show this attribute empty.
+			again.nonce = t.nonce;
 			let next = src + (src.includes("?") ? "&" : "?") + "retry=" + Date.now();
 			try {
 				policy = policy || trustedTypes.createPolicy("goweb-first", { createScriptURL: (x) => x });

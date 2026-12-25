@@ -100,7 +100,7 @@ func TestSite(t *testing.T) {
 		// Nothing but the public files.
 		for name := range files {
 			switch filepath.Ext(name) {
-			case ".html", ".js", ".css", ".svg", ".json", ".webm", ".mp4", ".webp", ".vtt":
+			case ".html", ".js", ".map", ".css", ".svg", ".json", ".webm", ".mp4", ".webp", ".vtt":
 			default:
 				t.Errorf("unexpected file %s", name)
 			}

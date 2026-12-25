@@ -29,23 +29,41 @@ func TestHead(t *testing.T) {
 	if head == nil {
 		t.Fatalf("head: %s", p.Head())
 	}
-	sum := sha256.Sum256([]byte(head[1]))
-	if p.Policy() != "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
-		t.Errorf("the policy %s is not about the script", p.Policy())
-	}
 	if head[2] != "/x/first.js" || head[3] != asset.Integrity(first.Code) {
 		t.Errorf("opening module: %s", p.Head())
 	}
 
-	// All lines of the script become one.
-	if strings.Contains(head[1], "//") {
-		t.Errorf("a comment behind code hides everything after it: %s", head[1])
+	// The script is the same with every form.
+	forms := New(first, nil, "order", "search")
+	if want := strings.TrimSuffix(head[0], "></script>") + ` data-forms="order search"></script>`; string(forms.Head()) != want {
+		t.Errorf("forms: %s", forms.Head())
 	}
 
-	// The script is the same with every form.
-	p = New(first, nil, "order", "search")
-	if want := strings.TrimSuffix(head[0], "></script>") + ` data-forms="order search"></script>`; string(p.Head()) != want {
-		t.Errorf("forms: %s", p.Head())
+	// A page that tells the server what goes wrong has another script.
+	forms.Report = `/mistakes?a=1&b="2"`
+	told, _ := strings.CutPrefix(string(forms.Head()), "<script>")
+	reports, element, _ := strings.Cut(told, "</script>\n")
+	if !strings.Contains(reports, "sendBeacon") || strings.Contains(head[1], "sendBeacon") {
+		t.Errorf("only a page with an address reports what goes wrong: %s", told)
+	}
+	if want := ` data-forms="order search" data-report="/mistakes?a=1&amp;b=&#34;2&#34;"></script>`; !strings.HasSuffix(element, want) {
+		t.Errorf("report: %s", element)
+	}
+
+	// Browsers run neither element without the nonce, if the server demands one.
+	forms.Nonce = `a"b`
+	if got, want := string(forms.Head()), strings.Replace("<script>"+told, "<script>", `<script nonce="a&#34;b">`, 1); got != strings.TrimSuffix(want, "></script>")+` nonce="a&#34;b"></script>` {
+		t.Errorf("nonce: %s", got)
+	}
+	for _, script := range []string{head[1], reports} {
+		sum := sha256.Sum256([]byte(script))
+		if digest := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(p.Policy(), digest) || !strings.Contains(forms.Policy(), digest) {
+			t.Errorf("the policy %s doesn't allow the script %s", p.Policy(), script)
+		}
+		// All lines of the script become one.
+		if strings.Contains(script, "//") {
+			t.Errorf("a comment behind code hides everything after it: %s", script)
+		}
 	}
 }
 
@@ -83,24 +101,25 @@ func name(stem, code string) string {
 	return stem + "-" + hex.EncodeToString(sum[:])[:16] + ".js"
 }
 
+func file(data []byte) *fstest.MapFile { return &fstest.MapFile{Data: data} }
+
 func built() fstest.MapFS {
-	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
 	long := strings.Repeat("later;", 100)
 	list, _ := json.Marshal(asset.List{
 		Version: asset.Version,
-		Pages: map[string]asset.Code{
+		Pages: map[string]asset.Names{
 			"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}, Forms: []string{"order"}},
 			"news": {Opening: name("news", "open")},
 		},
 		Earlier: map[string]string{name("shop", "old"): "2026-12-01"},
 	})
 	return fstest.MapFS{
-		asset.ListName:          file(string(list)),
-		name("shop", "open"):    file("open"),
-		name("news", "open"):    file("open"),
-		name("shop", "old"):     file("old"),
-		name("shop-cart", long): file(long),
-		"secret.txt":            file("nothing to see here"),
+		asset.ListName:          file(list),
+		name("shop", "open"):    file([]byte("open")),
+		name("news", "open"):    file([]byte("open")),
+		name("shop", "old"):     file([]byte("old")),
+		name("shop-cart", long): file([]byte(long)),
+		"secret.txt":            file([]byte("nothing to see here")),
 	}
 }
 

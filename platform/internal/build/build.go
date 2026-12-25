@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -71,23 +70,23 @@ func Pages(dir string, opts emit.Options, patterns ...string) ([]Page, error) {
 	return list, nil
 }
 
-// Files returns the files with the code of the pages by name, and the list of
-// them.
+// Files returns the files with the code of the pages and their source maps by
+// name, and the list of those with code.
 func Files(pages []Page) (map[string][]byte, *asset.List) {
 	files := map[string][]byte{}
-	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Code{}}
+	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}}
 	for _, p := range pages {
-		add := func(name, code string) string {
-			f := asset.New(name+".js", "", []byte(code), "").Fix()
-			files[f.Path] = f.Data
+		add := func(name string, m *emit.Module) string {
+			f, source := asset.Code(name+".js", m.Code, m.Map, "")
+			files[f.Path], files[source.Path] = f.Data, source.Data
 			return f.Path
 		}
-		c := asset.Code{Opening: add(p.Name, p.Code.Modules[0].Code), Forms: p.Code.Forms}
+		c := asset.Names{Opening: add(p.Name, p.Code.Modules[0]), Forms: p.Code.Forms}
 		for _, m := range p.Code.Modules[1:] {
 			if c.Later == nil {
 				c.Later = map[string]string{}
 			}
-			c.Later[m.Name] = add(p.Name+"-"+path.Base(m.Name), m.Code)
+			c.Later[m.Name] = add(p.Name+"-"+path.Base(m.Name), m)
 		}
 		list.Pages[p.Name] = c
 	}
@@ -139,6 +138,9 @@ func Write(dir string, pages []Page, days int) (*asset.List, error) {
 		for _, commit := range commits {
 			if data, err := show(dir, commit, name); err == nil && asset.Fits(name, data) {
 				files[name] = data
+				if lines, err := show(dir, commit, name+".map"); err == nil {
+					files[name+".map"] = lines
+				}
 			}
 		}
 		if files[name] == nil {
@@ -164,8 +166,10 @@ func Write(dir string, pages []Page, days int) (*asset.List, error) {
 			if files[name] != nil || list.Earlier[name] != "" {
 				continue
 			}
-			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, err
+			for _, name := range []string{name, name + ".map"} {
+				if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return nil, err
+				}
 			}
 		}
 	}
@@ -184,14 +188,20 @@ func Check(dir string, pages []Page) error {
 	if here.Version != list.Version || !reflect.DeepEqual(here.Pages, list.Pages) {
 		wrong = append(wrong, asset.ListName)
 	}
-	for _, name := range slices.Concat(slices.Collect(maps.Keys(files)), slices.Collect(maps.Keys(here.Earlier))) {
-		if _, err := asset.Read(os.DirFS(dir), name); err != nil {
+	for name, data := range files {
+		now, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || !bytes.Equal(now, data) && !bytes.Equal(bytes.ReplaceAll(now, []byte("\r\n"), []byte("\n")), data) { // see asset.Read
+			wrong = append(wrong, name)
+		}
+	}
+	for name := range here.Earlier {
+		if _, err := asset.Read(os.DirFS(dir), name); err != nil && files[name] == nil {
 			wrong = append(wrong, name)
 		}
 	}
 	if len(wrong) > 0 {
 		slices.Sort(wrong)
-		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(slices.Compact(wrong), ", "))
+		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(wrong, ", "))
 	}
 	return nil
 }
