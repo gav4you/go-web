@@ -8,6 +8,7 @@
 //	go run . -program FILE  this program is the browser, together with -browser
 //	go run . -only TEXT     only the scenarios with this text in their name, without comparing
 //	go run . -goweb DIR     ask the platform in DIR, such as another copy of the repository
+//	go run . -list FILE     only write the pages into FILE, as run.mjs reads them
 package main
 
 import (
@@ -35,13 +36,19 @@ func main() {
 	program := flag.String("program", "", "the browser's file")
 	only := flag.String("only", "", "only the scenarios with this text in their name")
 	goweb := flag.String("goweb", filepath.Join("..", "..", ".."), "the Go Web Platform's repository")
+	list := flag.String("list", "", "only write the pages into this file")
 	flag.Parse()
 	browsers := []string{"chrome", "firefox", "safari"}
 	if *browser != "" {
 		browsers = []string{*browser}
 	}
 	work, err := os.MkdirTemp("", "WEB-002")
-	if err == nil {
+	if err == nil && *list != "" {
+		var pages string
+		if pages, err = build(filepath.Join(work, "build"), *goweb); err == nil {
+			err = write(*list, pages)
+		}
+	} else if err == nil {
 		err = run(work, *goweb, browsers, *program, *only, *update)
 	}
 	os.RemoveAll(work)

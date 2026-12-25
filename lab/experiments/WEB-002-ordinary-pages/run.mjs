@@ -1,7 +1,10 @@
 // Uses each page as a visitor does, first the one made by hand, then the one made with Go Web. It ends
 // with 3 when the browser isn't here.
 //
-//	node run.mjs PAGES.json FOLDER chrome|firefox|safari [PROGRAM] [PART OF A NAME]
+//	node run.mjs PAGES.json FOLDER chrome|firefox|safari [PROGRAM] [PART OF A NAME] [SCRIPT]
+//
+// With a script, such as an old library, every page loads it first, and the results also say whether the page
+// tells its visitor when something doesn't work.
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -13,7 +16,7 @@ import { webdriver } from "./webdriver.mjs";
 import { apps } from "./apps.mjs";
 import { scenarios } from "./scenarios.mjs";
 
-const [, , pagesFile, work, kind, path, only] = process.argv;
+const [, , pagesFile, work, kind, path, only, script] = process.argv;
 const folder = join(work, String(process.pid)); // each copy of this program has its own
 const { pages, releases } = JSON.parse(readFileSync(pagesFile, "utf8"));
 
@@ -30,7 +33,7 @@ const html = (s, head, end) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${s.name}</title>
+<title>${s.name}</title>${script ? '\n<script src="/beside.js"></script>' : ""}
 ${head}
 </head>
 <body>
@@ -67,6 +70,7 @@ const server = createServer(async (request, response) => {
 	const [, first, ...rest] = url.pathname.split("/");
 	switch (first) {
 		case "empty": return answer(200, "<!doctype html><title>Empty</title>", types.html);
+		case "beside.js": return answer(200, readFileSync(script), types.js);
 		case "deploy": return (release = 1), answer(200, "done");
 		case "static": return releases[release][url.pathname] ? answer(200, releases[release][url.pathname], types.js) : answer(404, "not in this release");
 		case "length": return answer(200, String(body.length));
@@ -107,7 +111,7 @@ let site;
 const browsers = new Map();
 const browserFor = async ({ memory = true }) => {
 	memory ||= kind == "safari";
-	if (!browsers.has(memory)) browsers.set(memory, await (kind == "chrome" ? chrome(path, { memory }) : webdriver(kind, path, { memory })));
+	if (!browsers.has(memory)) browsers.set(memory, await (kind == "chrome" ? chrome(path, { memory, apart: !!script }) : webdriver(kind, path, { memory })));
 	return browsers.get(memory);
 };
 
@@ -124,7 +128,10 @@ const use = async (s, i, by, is) => {
 			await t.until("!!document.getElementById('out')");
 		} else await t.go(address);
 		if (is) return await s.check(t, is, { address });
-		return String(await s.check(t, { browser, site, left, address, file: join(folder, "hello.txt") })).trim();
+		const got = String(await s.check(t, { browser, site, left, address, file: join(folder, "hello.txt") })).trim();
+		if (!script || by == "js" || got == s.want) return got;
+		const says = await t.run(`["goweb-waiting", "goweb-stopped"].some((id) => { const e = document.getElementById(id); return e?.offsetHeight && getComputedStyle(e).visibility == "visible"; })`);
+		return `${got || "nothing is shown"} (${says ? "the page says that something is wrong" : "NOBODY says that something is wrong"})`;
 	} catch (e) {
 		if (e instanceof Missing) throw e;
 		if (e instanceof NotHere) return "not tested, because " + e.message;
@@ -189,4 +196,4 @@ for (const [k, { i }] of list.entries()) {
 	console.log(`  ${everything[i].name}: ${right} of ${right + wrong.length} right${wrong.map((w) => "\n             " + w).join("")}`);
 }
 console.log(`\n~ ${name}`);
-if (broken) console.log(`${broken} scenarios don't work when they are made by hand, so their tests are wrong.`), (process.exitCode = 1);
+if (broken && !script) console.log(`${broken} scenarios don't work when they are made by hand, so their tests are wrong.`), (process.exitCode = 1);

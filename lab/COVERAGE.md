@@ -23,7 +23,8 @@ page says "measured once".
 - **When something gets lost on the way,** the visitor hears about it within five seconds, in all 57 cases.
 - **When somebody makes a mistake** in their page, they hear of it in 44 of 82 usual cases. Nobody tells 28, such as a
   misspelled event.
-- **People's browsers:** Chrome, Firefox and Safari agree in everything that we could test. It works in
+- **Next to other scripts** it mostly works. Next to two old libraries, results are wrong and nobody is told.
+- **People's browsers:** Chrome, Firefox and Safari agree in all but one of the things that we could test. It works in
   browsers from 2020 on. About 1 in 100 visitors has an older one, and is told.
 - **Its own tests** notice 796 of 901 small mistakes in the part that calculates, and none of the others can make
   an answer wrong. The part that connects the code with the page hasn't been asked yet.
@@ -37,7 +38,8 @@ advertising and statistics scripts, too, so only their order means something. Th
 
 | | Gap | Why now | It's closed when |
 |---|---|---|---|
-| 11 | **Page code that can start again.** When [Turbo](https://turbo.hotwired.dev) shows its copy of a page after Back, its buttons are dead, and nobody is told. When Turbo opens a page without loading it, or two parts of a page have code of their own, the page says that something is missing | The first is the last thing that we know to be wrong without a message | These three scenarios of [WEB-002](experiments/WEB-002-ordinary-pages) work |
+| 15 | **Libraries that change the browser's own functions.** Next to [Prototype](http://prototypejs.org), no form works. Next to Prototype and older versions of [MooTools](https://mootools.net), a new list from `make` holds `undefined` instead of zeros. Nobody is told | It's wrong without a message. About 7 of 1,000 websites have one of the two ([W3Techs](https://w3techs.com/technologies/overview/javascript_library), September 2026) | [WEB-010](experiments/WEB-010-old-libraries): nothing is wrong without a message |
+| 11 | **Page code that can start again.** When [Turbo](https://turbo.hotwired.dev) shows its copy of a page after Back, its buttons are dead, and nobody is told. When Turbo opens a page without loading it, or two parts of a page have code of their own, the page says that something is missing | The first is wrong without a message, too | These three scenarios of [WEB-002](experiments/WEB-002-ordinary-pages) work |
 | 4 | **The address and Back.** Page code can't read or change the address, so a link can't lead to a filter, a search or page 2, and Back leaves the page | 96% read it, and 40% change it | Both scenarios work, and TodoMVC passes completely |
 | 5 | **Every kind of request.** Loading, and sending JSON or a form, work now. Headers, DELETE, files and cookies don't, nor opening the page that the server names after saving | Without a header, nobody can sign in with a token. The [RealWorld app](https://docs.realworld.show/), a well-known example, needs 19 requests, and 7 are possible | All 19 are possible |
 | 6 | **Time and numbers.** There is a clock now. Dates, the visitor's time zone, chance, and numbers with decimals are missing | A price, a date, a dice. `strconv.ParseFloat`, `time.Now` and `fmt.Sprintf` are among the seven functions that popular modules use most and page code can't. 37% ask for the visitor's time zone or way to write a date | Its four scenarios work |
@@ -45,9 +47,9 @@ advertising and statistics scripts, too, so only their order means something. Th
 | 8 | **Interfaces**, with type switches and own error types, then generic code and more of the standard library | They open the most Go code. Of 100 functions in popular modules, page code could use 6 now, 12 with interfaces, and 33 with generic code, `regexp`, `fmt` and all of `strings` and `strconv` | [WEB-004](experiments/WEB-004-ordinary-go) again, with nothing wrong |
 | 14 | **Mistakes that nobody tells.** An event called `clik`, a key called `Esc`, a time limit in seconds, `SetText` for a field, `Form` with the id of a button: the page does nothing, and says nothing to its maker. And page code can't print anything | Whoever starts makes them first, and `goweb build` or the page could know most of them | [WEB-009](experiments/WEB-009-usual-mistakes): nobody tells only what no program can know |
 | 10 | **Drawing and long work:** a canvas, and calculations that don't stop the page | 37% draw on a canvas, 21% use a worker | Both scenarios work |
-| 13 | **Smaller things that pages do:** HTML from the server, news that the server sends by itself, more rows at the end of a list, the clipboard, a picture or another file that isn't text in `//go:embed` | 56% notice when something is scrolled into view, and 11% keep a connection open for news | Their scenarios work |
+| 13 | **Smaller things that pages do:** HTML from the server, news that the server sends by itself, more rows at the end of a list, scrolling to something, the clipboard, a picture or another file that isn't text in `//go:embed` | 56% notice when something is scrolled into view, and 11% keep a connection open for news | Their scenarios work |
 
-Gap 11 decides whether Go Web is right. The others decide who can use it, and for what. Every new ability can
+Gaps 15 and 11 decide whether Go Web is right. The others decide who can use it, and for what. Every new ability can
 bring new mistakes, so each needs its comparison with Go, or with a page made by hand, before it counts as closed.
 
 Of the 31 scenarios of WEB-002 that fail or are refused, 29 belong to one of these gaps. The other two stay as they
@@ -55,8 +57,8 @@ are: browsers don't run such code from the disk, or in a frame with `sandbox`, a
 
 ### What has closed
 
-In the morning, this list began with four other gaps. They have closed on the same day, on the way to `main` with
-pull request 2:
+In the morning, this list began with gaps 1, 2, 3 and 9. These and one more have closed on the same day, on the way to
+`main` with pull request 2:
 
 | | Gap | How we know |
 |---|---|---|
@@ -106,6 +108,7 @@ pull request 2:
 | Can it show 1,000 or 10,000 rows? | **Yes** | Measured once: 1,000 rows are there after 55 ms and 10,000 after 554, and made by hand after 49 and 396. A row in the middle can only be hidden, not taken out |
 | Can people drag, draw, choose files, write bold text? | **No** | [WEB-002](experiments/WEB-002-ordinary-pages) |
 | Can other scripts work on the same page? | Mostly | HTMX, web components and scripts that bring or replace elements. Not Turbo. [WEB-002](experiments/WEB-002-ordinary-pages) |
+| And libraries that change the browser's own functions? | Not all | jQuery, core-js, zone.js, Sentry and four others are no problem. Next to Prototype and older versions of MooTools, results are wrong and forms do nothing. [WEB-010](experiments/WEB-010-old-libraries) |
 | Is its text there for search engines, and for people whose browser runs no code? | **Yes** | The demo's pages have all of their text and links in the HTML, and say what needs JavaScript |
 | Sound, film, captions, 3D? | **Yes** | Its own checks. How it does in 4K and 8K is Q-09 |
 
@@ -124,7 +127,7 @@ pull request 2:
 
 | Question | | What we know |
 |---|---|---|
-| In today's Chrome, Firefox and Safari? | **Yes** | WEB-002, WEB-003 and WEB-005 found no difference between them. How often its own checks fail is Q-02 |
+| In today's Chrome, Firefox and Safari? | **Yes** | WEB-002, WEB-003 and WEB-005 found one difference between them: moving the focus to an element and back scrolls to it in Chrome and Firefox, and not in Safari. How often its own checks fail is Q-02 |
 | In older browsers? | From 2020 on | Its own checks run in Chromium 86 and Firefox 79 with every change. caniuse knows the browsers of 97.5 of 100 visitors, and 96.5 have one that is new enough. The others are told |
 | On phones, with a real graphics card, on a new Mac? | Unknown | [Q-07 and Q-08](QUESTIONS.md#next) |
 
@@ -145,7 +148,7 @@ pull request 2:
 | Question | | What we know |
 |---|---|---|
 | Would they notice a mistake? | Mostly | In the part that calculates, they notice 796 of 901 small mistakes that a program put in, and none of the others can make an answer wrong. [EXP-055](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-055-deliberate-mistakes) again, with [d8710c3](https://github.com/gav4you/go-web/commit/d8710c3). For the part that connects the code with the page, [WEB-008](experiments/WEB-008-deliberate-mistakes) tries 672 more |
-| Do they ask about more than the demo? | **Yes** | WEB-002 to WEB-006 and WEB-009 run whenever the platform changes, and fail if anything does less than before |
+| Do they ask about more than the demo? | **Yes** | WEB-002 to WEB-006, WEB-009 and WEB-010 run whenever the platform changes, and fail if anything does less than before |
 | How often do they fail? | Unknown | Q-02 |
 
 ## How we looked

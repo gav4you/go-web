@@ -25,8 +25,11 @@ const programs = {
 // Keys that aren't letters or digits: their number, and the text that they type.
 const keys = { Enter: [13, "\r"], Escape: [27], Tab: [9], ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40] };
 
-/** Starts Chrome. Without memory, a page starts again after Back. */
-export const chrome = async (path, { memory = true } = {}) => {
+/**
+ * Starts Chrome. Without memory, a page starts again after Back. With apart, what this program runs in a page
+ * has functions of its own, so that it doesn't meet those that the page's scripts have changed.
+ */
+export const chrome = async (path, { memory = true, apart = false } = {}) => {
 	path ||= programs.find((p) => existsSync(p));
 	if (!path) throw new Missing("Chrome isn't installed where it usually is. Name it with -program");
 	const profile = mkdtempSync(join(tmpdir(), "WEB-002-"));
@@ -67,6 +70,11 @@ export const chrome = async (path, { memory = true } = {}) => {
 			if (m.method == "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true });
 		});
 		await send("Page.enable");
+		if (apart) {
+			await send("Runtime.enable");
+			await send("Page.addScriptToEvaluateOnNewDocument", { source: "", worldName: "apart" });
+		}
+		const world = () => events.findLast(({ method, params: p }) => method == "Runtime.executionContextCreated" && p.context.name == "apart" && p.context.auxData.frameId == targetId)?.params.context.uniqueId;
 		const mouse = (type, at, more) => send("Input.dispatchMouseEvent", { type, ...at, button: "left", buttons: type == "mouseReleased" ? 0 : 1, clickCount: 1, ...more });
 
 		// inside is what can be done in the page, and in a frame of it. from says where the frame starts.
@@ -74,7 +82,7 @@ export const chrome = async (path, { memory = true } = {}) => {
 			const t = {
 				// run gives what a line of JavaScript is in the page.
 				run: async (expression) => {
-					const { result, exceptionDetails } = await command(session, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+					const { result, exceptionDetails } = await command(session, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true, uniqueContextId: session == sessionId ? world() : undefined });
 					return exceptionDetails ? "error: " + exceptionDetails.exception?.description?.split("\n")[0] : result?.value;
 				},
 				// until waits for something to be true, and says if that happened.

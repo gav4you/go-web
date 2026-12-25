@@ -1,0 +1,41 @@
+28 small programs and a page with a form, next to each library
+  jQuery 3.7.1                      nothing goes wrong
+  core-js 3.52.0                    nothing goes wrong
+  babel-polyfill 6.26.0             nothing goes wrong
+  es6-shim 0.35.8                   nothing goes wrong
+  zone.js 0.16.4                    nothing goes wrong
+  Sentry 11.29.0                    nothing goes wrong
+  Sugar 1.4.1                       nothing goes wrong
+  MooTools 1.4.5, with its old names
+    nobody is told: numbers in a new list; fractions in a new list; texts in a new list; truths in a new list; a table of new lists
+    the visitor is told: counting in a new list; records in a new list; an array of records
+  MooTools 1.6.0                    nothing goes wrong
+  Prototype 1.6.0.3
+    nobody is told: numbers in a new list; fractions in a new list; texts in a new list; truths in a new list; a table of new lists; the least and the most of three numbers; the least and the most of three texts; a form
+    the visitor is told: counting in a new list; records in a new list; an array of records
+  Prototype 1.7.3
+    nobody is told: numbers in a new list; fractions in a new list; texts in a new list; truths in a new list; a table of new lists; a form
+    the visitor is told: counting in a new list; records in a new list; an array of records
+
+51 ordinary pages and test apps that work alone, next to each library
+  jQuery 3.7.1                      nothing goes wrong
+  core-js 3.52.0                    nothing goes wrong
+  babel-polyfill 6.26.0             nothing goes wrong
+  es6-shim 0.35.8                   nothing goes wrong
+  zone.js 0.16.4                    nothing goes wrong
+  Sentry 11.29.0                    nothing goes wrong
+  Sugar 1.4.1                       nothing goes wrong
+  MooTools 1.4.5, with its old names
+    nobody is told: a field that the browser fills again after Back
+  MooTools 1.6.0                    nothing goes wrong
+  Prototype 1.6.0.3
+    nobody is told: 7 of the W3C's 30 patterns; a check of two fields, and then the browser sends the form; a field that stands outside of its form; a form is sent before its code has arrived; a form with a field that is called id; a form with fields that are called submit, elements, reset and so on; a new release comes while somebody fills in its form; several choices in one list; which button sent a form, and what was in it; which field of a form was typed in
+  Prototype 1.7.3
+    nobody is told: a check of two fields, and then the browser sends the form; a field that stands outside of its form; a form is sent before its code has arrived; a form with a field that is called id; a form with fields that are called submit, elements, reset and so on; a new release comes while somebody fills in its form; several choices in one list; which button sent a form, and what was in it; which field of a form was typed in
+
+These pages call 107 of the browser's functions. When another script has replaced one by a function that does nothing
+  nobody is told for 37: Array.isArray, Array.prototype.every, Array.prototype.forEach, Array.prototype.join, Array.prototype.pop, Array.prototype.push, Array.prototype.reduce, Element.prototype.setAttribute, Event.prototype.preventDefault, EventTarget.prototype.addEventListener, Map.prototype.delete, Map.prototype.get, Map.prototype.has, Map.prototype.set, Math.imul, Math.max, Math.min, Number.isFinite, Object.create, RegExp, RegExp.prototype.test, Response.prototype.text, Set.prototype.add, Set.prototype.delete, Storage.prototype.getItem, Storage.prototype.setItem, String.fromCodePoint, String.prototype.codePointAt, String.prototype.includes, String.prototype.indexOf, String.prototype.padStart, String.prototype.repeat, String.prototype.replace, String.prototype.startsWith, String.prototype.toWellFormed, TextDecoder.prototype.decode, parseInt
+  the visitor is told for 41: Array, Array.from, Array.prototype.fill, Array.prototype.filter, Array.prototype.map, Array.prototype.shift, Array.prototype.slice, Array.prototype.sort, BigInt, BigInt.asIntN, Crypto.prototype.getRandomValues, Document.prototype.createElement, Document.prototype.getElementById, Document.prototype.querySelectorAll, Element.prototype.append, JSON.parse, JSON.stringify, Math.trunc, Node.prototype.appendChild, Number, Number.isInteger, Number.prototype.toString, Object.assign, Object.keys, Promise.prototype.then, RegExp.prototype.exec, String.prototype.charCodeAt, String.prototype.slice, String.prototype.split, String.prototype.toLowerCase, TextEncoder.prototype.encode, fetch, new Array, new CustomEvent, new FormData, new Map, new MutationObserver, new Set, new TextDecoder, new TextEncoder, new Uint8Array
+  nothing changes for 29: Array.prototype.find, Array.prototype.lastIndexOf, Array.prototype.splice, Date.now, Element.prototype.getAttribute, Element.prototype.remove, EventTarget.prototype.dispatchEvent, EventTarget.prototype.removeEventListener, FormData.prototype.get, FormData.prototype.has, HTMLElement.prototype.focus, HTMLInputElement.prototype.setSelectionRange, Map.prototype.clear, Map.prototype.forEach, Math.abs, Math.floor, MutationObserver.prototype.observe, Number.isSafeInteger, Object.is, Promise.prototype.catch, Set.prototype.has, Storage.prototype.removeItem, String, String.prototype.endsWith, WebKitMutationObserver.prototype.observe, clearTimeout, new AbortController, new Blob, setTimeout
+
+~ Chrome 159.0.8154.112
