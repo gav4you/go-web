@@ -22,4 +22,4 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps webkit
-      - run: node run.mjs --browser webkit --only fail-video-again --repeat 40 --out ${{ runner.temp }}/qa
+      - run: node run.mjs --browser webkit --only fail-video-again,delivery-bundle-100 --repeat 20 --out ${{ runner.temp }}/qa
