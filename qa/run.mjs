@@ -96,7 +96,8 @@ const one = async (check, first) => {
 };
 // Playing several videos at a time is work. Checks that measure time run alone,
 // after the others.
-const atOnce = flags.workers ?? (["safari", "iphone", "android"].includes(world.name) ? 1 : Math.min(6, 2 * os.availableParallelism() - 2));
+const cores = os.availableParallelism();
+const atOnce = flags.workers ?? (["safari", "iphone", "android"].includes(world.name) ? 1 : cores < 4 ? cores - 1 : Math.min(6, 2 * cores - 2));
 const queue = checks.filter((c) => !c.alone);
 await Promise.all(
 	Array.from({ length: Math.max(1, atOnce) }, async () => {

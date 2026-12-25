@@ -19,34 +19,64 @@ export default ({ find, fire }) => {
 	const watch = (v) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
-		place.timer = setTimeout(() => v.paused || v.ended || (v.readyState > 2 && !place.held) || broken(v, "nothing arrives"), 15000);
+		place.timer = setTimeout(() => v.paused || v.ended || v.readyState > 2 || broken(v, "nothing arrives"), 15000);
 	};
 
+	const play = (v) =>
+		v.play().catch((x) => {
+			// AbortError only says that something else came first, such as Pause.
+			if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: v.id, OK: false, Body: x.message });
+		});
+
 	// Safari lets the clock of a WebM file run on when its data is late, with a
-	// frozen picture and no sound. Moved back to the end of the data, it waits.
-	// Other browsers wait by themselves, and some only guess where their data ends,
-	// so this also looks whether anything new was decoded.
-	const late = (v, type) => {
-		const place = places.get(v);
-		const decoded = (v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0) + (v.webkitAudioDecodedByteCount ?? 0);
-		if (decoded != place.decoded || type != "timeupdate") Object.assign(place, { decoded, moving: v.currentTime });
+	// frozen picture and no sound. So the video pauses at the end of its data until
+	// there is more, or for 15 seconds, and page code doesn't hear of that pause.
+	// Browsers that wait by themselves may only guess where their data ends. They
+	// show new pictures after it, or were sent there.
+	const reach = (v) => {
 		let end = Infinity;
 		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = v.buffered.end(i);
-		if (end > place.held || v.currentTime < place.held) place.held = 0;
-		if (v.paused || v.seeking || !decoded || v.currentTime < Math.max(place.moving + 0.2, end + 0.1) || !(end + 1 < v.duration)) return false;
-		v.currentTime = end + 0.01;
-		place.held = end;
+		return end;
+	};
+	const late = (v) => {
+		const place = places.get(v);
+		const end = reach(v);
+		if (v.paused || v.seeking || end < place.from || v.currentTime < end + 0.1 || !(end + 1 < v.duration)) return (place.over = false);
+		if (place.over) return hold(v, end);
+		place.over = true;
+		v.requestVideoFrameCallback?.(() => (place.over = false));
+	};
+	const hold = (v, end) => {
+		const place = places.get(v);
+		let since = performance.now();
+		const more = () => {
+			if (!place.held) return;
+			const now = reach(v);
+			if (now > end) [end, since] = [now, performance.now()];
+			if (performance.now() - since > 15000) broken(v, "nothing arrives");
+			else if (now > v.currentTime + 2 || now + 1 > v.duration) play(v);
+			else return (place.timer = setTimeout(more, 250));
+			place.held = false;
+		};
+		clearTimeout(place.timer);
+		place.timer = setTimeout(more, 250);
+		place.held = true;
+		place.over = false;
+		v.pause();
+		v.currentTime = end - 0.1;
 		return true;
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
-		if (late(v, type)) return;
+		if (type == "playing") place.held = false; // someone pressed Play
+		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
 		if (!place.held) watch(v);
 		if (type != "progress") {
 			const at = v.currentTime;
 			const now = performance.now();
 			const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
 			if (v.ended && type != "seeking" && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
+			if (type != "timeupdate") place.from = at;
 			Object.assign(place, { at, since: ["seeking", "waiting", "pause"].includes(type) ? 0 : now });
 		}
 		if (names[type]) tell(v, names[type], v.currentTime);
@@ -56,7 +86,7 @@ export default ({ find, fire }) => {
 	const player = (id) => {
 		const v = find(id);
 		if (!places.has(v)) {
-			places.set(v, { at: v.currentTime, since: 0, held: 0 });
+			places.set(v, { at: v.currentTime, since: 0 });
 			for (const type in names) v.addEventListener(type, follow);
 			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
 			// The browser's own controls switch captions, too, and a phone does it
@@ -73,7 +103,7 @@ export default ({ find, fire }) => {
 	return {
 		"media.load": (e) => {
 			const v = player(e.ID);
-			Object.assign(places.get(v), { at: 0, since: 0, held: 0, lang: "" });
+			Object.assign(places.get(v), { at: 0, since: 0, held: false, lang: "" });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.
@@ -88,13 +118,17 @@ export default ({ find, fire }) => {
 		},
 		"media.play": (e) => {
 			const v = player(e.ID);
-			v.play().catch((x) => {
-				// AbortError only says that something else came first, such as Pause.
-				if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: e.ID, OK: false, Body: x.message });
-			});
+			places.get(v).held = false;
+			play(v);
 			watch(v);
 		},
-		"media.pause": (e) => player(e.ID).pause(),
+		"media.pause": (e) => {
+			const v = player(e.ID);
+			const place = places.get(v);
+			if (place.held) tell(v, "paused", v.currentTime);
+			place.held = false;
+			v.pause();
+		},
 		"media.seek": (e) => {
 			const v = player(e.ID);
 			const seek = () => {

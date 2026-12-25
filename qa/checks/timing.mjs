@@ -32,6 +32,9 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 		name: `Time with ${name}, ${mode == "auto" ? "automatic loading" : "one bundle"}`,
 		run: async (t) => {
 			if (t.world.browser.emulated) return "an emulated phone doesn't show how long things take";
+			// Safari shows a new video up to 1.7 seconds late when a page that played
+			// another one was closed just before. That is not what this measures.
+			const rest = ["safari", "webkit"].includes(t.world.name) ? 2500 : 0;
 			const runs = [];
 			const busy = await calm();
 			for (let i = 0; i < 5; i++) {
@@ -61,6 +64,7 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 					}),
 				);
 				await context.close();
+				await sleep(rest);
 			}
 			const result = {};
 			for (const key of Object.keys(runs[0])) {

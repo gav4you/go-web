@@ -233,6 +233,25 @@ export default [
 		},
 	},
 	{
+		id: "fail-video-ahead",
+		area: "Experience",
+		name: "Skipping to a part of the video that hasn't arrived yet: the video goes on there when it comes",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			const rest = later();
+			site.fault = (entry) => (film.test(entry.path) ? { stop: 120000, hold: rest.promise } : undefined);
+			await page.click("#play");
+			await plays(page, 2.5);
+			await page.click("#line-3 button");
+			await sleep(4000);
+			rest.done();
+			await plays(page, 17);
+			is(await text(page, "status"), "Playing", "the text");
+			await healthy(page);
+		},
+	},
+	{
 		id: "fail-video-stalled",
 		area: "Correctness",
 		name: "The server stops sending in the middle of the video, but keeps the connection: the page says so, and the next Play goes on from there",
@@ -452,8 +471,8 @@ export default [
 			await a.click("#play");
 			await plays(a, 2.5);
 			await says(b, "status", /in another tab/);
-			is(await text(b, "play"), "Continue from " + clock(await time(a)), "the button in the other tab");
 			await pause(a);
+			await says(b, "play", RegExp(`^Continue from ${clock(await time(a))}$`));
 			await b.bringToFront();
 			await b.click("#line-3 button");
 			await plays(b, 16.2);
