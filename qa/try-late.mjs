@@ -82,7 +82,8 @@ const late = (site) => {
 	return go;
 };
 const cases = {};
-for (let i = 1; i <= 12; i++)
+// It is late by about 2 seconds the first 6 times, and then by 6 to 8.
+for (let i = 1; i <= 24; i++)
 	cases[(i % 2 ? "late " : "late after a skip ") + i] = async (site, page) => {
 		const go = late(site);
 		await page.goto(site.url + "course/1/");
@@ -90,21 +91,21 @@ for (let i = 1; i <= 12; i++)
 		await page.click("#play");
 		await page.waitForFunction(() => document.getElementById("video")?.currentTime > 1.5, undefined, { timeout: 20000 });
 		if (i % 2 == 0) await page.click("#line-0 button");
-		await sleep(9000 + 83 * i);
+		await sleep((i > 6 ? 8500 : 4500) + 83 * i);
 		go();
 		await sleep(4000);
 		const { time, says } = await page.evaluate(() => ({ time: document.getElementById("video").currentTime, says: document.getElementById("status").textContent }));
-		if (says == "Playing" && time > 5 && time < 10.5) return "as it should be, at " + time.toFixed(2);
+		if (says == "Playing" && time > 4.5 && time < 8.4) return "as it should be, at " + time.toFixed(2);
 		await sleep(18000);
 	};
-for (let i = 1; i <= 6; i++)
+for (let i = 1; i <= 12; i++)
 	cases["skipping to where it is damaged " + i] = async (site, page) => {
 		site.fault = (entry) => /\.webm/.test(entry.path) && { change: (body) => Buffer.concat([body.subarray(0, 200000), Buffer.alloc(body.length - 200000, 0x55)]) };
 		await page.goto(site.url + "course/1/");
 		await sleep(500);
 		await page.click("#play");
 		await page.waitForFunction(() => document.getElementById("video")?.currentTime > 0.5, undefined, { timeout: 15000 });
-		if (i > 3) await page.click("#line-0 button");
+		if (i > 4) await page.click("#line-0 button");
 		await sleep(37 * i);
 		await page.click("#line-4 button");
 		await sleep(1500);

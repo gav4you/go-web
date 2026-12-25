@@ -6,13 +6,12 @@ export default ({ find, fire }) => {
 	const names = { playing: "playing", pause: "paused", timeupdate: "time", seeked: "seeked", ended: "ended", progress: "", seeking: "", waiting: "" };
 	const tell = (v, name, at, x) => fire(name, { ID: v.id, Num: Math.round(at * 1000), ...x });
 
-	// Where a file is damaged, browsers may jump to its end and say that it is
-	// over. But a position can't move faster than the clock, and not at all while
-	// the video waits. So page code only hears of an end that can be true, and
-	// otherwise where the file broke. WebKit on Linux may also start from the
-	// beginning when page code asks for a place in the damaged part.
+	// Where each video was last, and when. A position can't move faster than the
+	// clock, unless someone skips. Where a file is damaged, browsers may jump to
+	// its end and say that it is over. So page code only hears of an end that can
+	// be true, and otherwise where the file broke.
 	const places = new WeakMap();
-	const start = { at: 0, from: 0, since: 0, back: -1, quiet: 0, still: false, asked: -1, over: false, held: false, lang: "" };
+	const start = { at: 0, from: 0, back: -1, asked: 0, until: 0, still: 0, quiet: 0, over: false, held: false, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 
 	// A browser can wait without an end: for a server that says nothing more, or,
@@ -23,12 +22,15 @@ export default ({ find, fire }) => {
 		clearTimeout(place.timer);
 		place.timer = setTimeout(() => {
 			if (v.paused || v.ended) return;
-			const same = v.currentTime == place.at;
-			place.still ||= same; // until an event says something else
-			place.quiet = same ? place.quiet + 1 : 0;
-			if (place.quiet == 15) broken(v, "nothing arrives");
-			else watch(v);
-		}, 1000);
+			if (v.currentTime == place.at) {
+				place.when = performance.now();
+				place.still++;
+				if (++place.quiet == 30) return broken(v, "nothing arrives");
+				// WebKit on Linux can forget to go on after its data has come late.
+				if (place.quiet == 4 && place.still > 4 && v.readyState == 2 && reach(v) > place.at + 2) back(v);
+			}
+			watch(v);
+		}, 500);
 	};
 
 	const play = (v) =>
@@ -75,35 +77,35 @@ export default ({ find, fire }) => {
 		v.currentTime = end - 0.1;
 		return true;
 	};
-	// WebKit on Linux stands still then, but doesn't say so, and later leaves out as
-	// much as it stood. So it has to go back. If it leaves the same place again,
-	// the file is damaged there.
-	const ahead = (v) => {
+	// back takes a video a tenth of a second back from where it was, and only once.
+	// If it can't leave a place then, the file is damaged there.
+	const back = (v) => {
 		const place = places.get(v);
-		if (!place.still || v.seeking || v.currentTime < place.at + 0.5 || Math.abs(place.at - place.back) < 0.1) return;
-		v.currentTime = place.back = place.at;
-		play(v);
+		if (Math.abs(place.at - place.back) < 0.2) return;
+		place.back = place.at;
+		v.currentTime = place.at - 0.1;
 		return true;
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
 		place.quiet = 0;
-		if (type == "playing") place.held = false; // someone pressed Play
-		if (place.held ? type == "pause" : type == "timeupdate" && (late(v) || ahead(v))) return;
 		if (type == "progress") return;
+		if (type == "playing") place.held = false; // someone pressed Play
+		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
 		if (type == "ended" && !v.ended) return; // it was moved since
-		if (!place.held) watch(v);
 		const at = v.currentTime;
 		const now = performance.now();
-		const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
-		if (v.ended && type != "seeking" && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
-		if (type == "seeking") {
-			const { asked } = place;
-			place.asked = -1;
-			if (asked >= 0 && Math.abs(at - asked) > 1) return broken(v, "the file is damaged", asked);
+		// WebKit on Linux may start from the beginning when page code asks for a place
+		// in the damaged part.
+		if (now < place.until && Math.abs(at - place.asked) > 1) return broken(v, "the file is damaged", place.asked);
+		if (type != "seeking" && !v.seeking && (at - place.at) * 1000 > (now - place.when) * v.playbackRate + 1000) {
+			if (v.ended) return broken(v, "the file is damaged");
+			// It also leaves out as much as it waited for late data.
+			if (place.still && back(v)) return;
 		}
 		if (type != "timeupdate") place.from = at;
-		Object.assign(place, { at, still: false, since: ["seeking", "waiting", "pause"].includes(type) ? 0 : now });
+		Object.assign(place, { at, when: now, still: Math.abs(at - place.at) < 0.2 ? place.still : 0 });
+		if (!place.held) watch(v);
 		if (names[type]) tell(v, names[type], at);
 	};
 
@@ -111,7 +113,7 @@ export default ({ find, fire }) => {
 	const player = (id) => {
 		const v = find(id);
 		if (!places.has(v)) {
-			places.set(v, { ...start, at: v.currentTime });
+			places.set(v, { ...start, at: v.currentTime, when: performance.now() });
 			for (const type in names) v.addEventListener(type, follow);
 			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
 			// The browser's own controls switch captions, too, and a phone does it
@@ -128,7 +130,7 @@ export default ({ find, fire }) => {
 	return {
 		"media.load": (e) => {
 			const v = player(e.ID);
-			Object.assign(places.get(v), start);
+			Object.assign(places.get(v), start, { when: performance.now() });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.
@@ -161,7 +163,8 @@ export default ({ find, fire }) => {
 				if (Math.abs(v.currentTime - at) <= near) return;
 				// Some servers can't send a part of a file. Then a video can't skip.
 				const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
-				Object.assign(places.get(v), { at, since: 0, still: false, asked: can ? at : -1 });
+				const when = performance.now();
+				Object.assign(places.get(v), { at, when, still: 0, asked: at, until: can ? when + 500 : 0 });
 				v.currentTime = at;
 			};
 			// Before the length is known, not every browser remembers a position. The
