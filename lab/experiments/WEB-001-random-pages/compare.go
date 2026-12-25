@@ -1,0 +1,515 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// A platform is one version of the Go Web Platform.
+type platform struct {
+	dir    string // where its Go module is
+	module string // the name of this module, which stands for PLATFORM in the files below
+	tool   string // the program that translates pages with it
+}
+
+func (p platform) write(name, text string) error {
+	return writeFile(name, strings.ReplaceAll(text, "PLATFORM", p.module))
+}
+
+const notePath = "example.test/note"
+
+// batch is how many pages run together. A page is in the package page, and gets a name of the same
+// length here, so that the places in it stay the same.
+const batch = 100
+
+// notePackage is what the pages write down with.
+const notePackage = `package note
+
+type State struct{ Notes []Note }
+
+type Note struct {
+	Kind  int
+	Int   int
+	Float float64
+	Text  string
+	Bool  bool
+}
+
+// To is nil while the packages start.
+var To *State
+
+func add(n Note) {
+	if To != nil && len(To.Notes) < 3000 {
+		To.Notes = append(To.Notes, n)
+	}
+}
+
+func Int(n int)       { add(Note{Kind: 0, Int: n}) }
+func Float(x float64) { add(Note{Kind: 1, Float: x}) }
+func Text(s string)   { add(Note{Kind: 2, Text: s}) }
+func Bool(b bool)     { add(Note{Kind: 3, Bool: b}) }
+`
+
+// tablePage connects a random page with the platform.
+const tablePage = `package page
+
+import (
+	"example.test/note"
+	"PLATFORM/web"
+)
+
+var Page = web.Page[note.State]{Open: open, Actions: []web.Action[note.State]{{Name: "run", Do: run}}}
+
+func open(s *note.State, b *web.Browser, start web.Start) {}
+
+func run(s *note.State, b *web.Browser, e web.Event) {
+	note.To = s
+	body()
+}
+`
+
+// native runs all pages as ordinary Go.
+const native = `package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+
+	"example.test/note"
+	"PLATFORM/web"
+)
+
+type result struct {
+	Notes   []string
+	Stopped string
+}
+
+func main() {
+	out := json.NewEncoder(os.Stdout)
+	for _, page := range pages {
+		var s note.State
+		var r result
+		func() {
+			defer func() {
+				if why := recover(); why != nil {
+					r.Stopped = fmt.Sprint(why)
+				}
+			}()
+			page.Actions[0].Do(&s, &web.Browser{}, web.Event{})
+		}()
+		for _, n := range s.Notes {
+			text := ""
+			switch n.Kind {
+			case 0:
+				text = fmt.Sprint(n.Int)
+			case 1:
+				if text = fmt.Sprintf("float %016x", math.Float64bits(n.Float)); math.IsNaN(n.Float) {
+					text = "float NaN"
+				}
+			case 2:
+				text = "text " + n.Text
+			case 3:
+				text = fmt.Sprint(n.Bool)
+			}
+			r.Notes = append(r.Notes, text)
+		}
+		out.Encode(r)
+	}
+}
+`
+
+// translate turns every page into JavaScript, or says why and where it was refused.
+const translate = `package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+
+	"PLATFORM/emit"
+)
+
+func main() {
+	debug.SetMaxStack(64 << 20) // an old version can call itself for ever
+	var packages []string
+	for _, name := range os.Args[1:] {
+		packages = append(packages, "./"+name)
+	}
+	prog, err := emit.Load(".", packages...)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for _, name := range os.Args[1:] {
+		code, _ := os.ReadFile(filepath.Join(name, "body.go"))
+		readable := strings.HasPrefix(string(code), "// Readable")
+		out, err := prog.Page("example.test/"+name, "Page", emit.Options{Readable: readable, Browser: "export default (page) => globalThis['a page'](page)"})
+		if err == nil {
+			os.WriteFile(filepath.Join(name, "page.mjs"), []byte(out.Modules[0].Code), 0o644)
+			continue
+		}
+		var refused struct {
+			Refused string
+			At      []int
+		}
+		refused.Refused = err.Error()
+		var list emit.Errors
+		var one *emit.Error
+		if errors.As(err, &one) {
+			list = emit.Errors{one}
+		}
+		errors.As(err, &list)
+		for _, e := range list {
+			refused.At = append(refused.At, e.Pos.Offset)
+		}
+		text, _ := json.Marshal(refused)
+		os.WriteFile(filepath.Join(name, "refused.json"), text, 0o644)
+	}
+}
+`
+
+// script runs all pages in Node.js.
+const script = `import fs from "node:fs";
+import url from "node:url";
+const bits = new DataView(new ArrayBuffer(8));
+const say = ({ Kind, Int, Float, Text, Bool }) => {
+	const type = typeof [Int, Float, Text, Bool][Kind];
+	if (Kind == 0 && type == "bigint" && !Number.isSafeInteger(Number(Int))) return String(Int); // since version 0673984
+	if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
+	if (Kind == 0) return Object.is(Int, -0) ? "integer -0" : Number.isSafeInteger(Int) ? String(Int) : "integer " + Int;
+	if (Kind == 2) return "text " + Text;
+	if (Kind == 3) return String(Bool);
+	bits.setFloat64(0, Float);
+	return "float " + (Number.isNaN(Float) ? "NaN" : bits.getBigUint64(0).toString(16).padStart(16, "0"));
+};
+for (let i = 0; i < process.argv[2]; i++) {
+	const dir = process.cwd() + "/p" + String(i).padStart(3, "0");
+	const result = { Notes: [], Stopped: "", Refused: "" };
+	const stop = (e) => { result.Stopped = e?.constructor == Error ? e.message || "stopped" : "JavaScript: " + e; };
+	if (fs.existsSync(dir + "/refused.json")) {
+		Object.assign(result, JSON.parse(fs.readFileSync(dir + "/refused.json", "utf8")));
+	} else {
+		let state;
+		globalThis["a page"] = (page) => { // no page can change something with this name
+			state = page.state;
+			try {
+				page.start?.();
+				for (const [name, run] of page.actions) run(state, page.browser, page.event());
+			} catch (e) {
+				stop(e);
+			}
+		};
+		await import(url.pathToFileURL(dir + "/page.mjs")).catch(stop);
+		if (state) {
+			const { a, o, n } = state.Notes;
+			result.Notes = Array.from({ length: n }, (_, i) => say(a[o + i]));
+		}
+	}
+	fs.writeSync(1, JSON.stringify(result) + "\n");
+}
+`
+
+// A result is what a page wrote down until it was done or stopped.
+type result struct {
+	Notes            []string
+	Stopped, Refused string
+	At               []int // where in the page it was refused
+}
+
+type verdict int
+
+const (
+	same    verdict = iota // or both stopped at the same place
+	refused                // with a reason
+	limit                  // stopped with a message that the guide of the platform lists
+	itself                 // Go gives another answer when it doesn't optimize, and Go Web gives that one
+	crashed                // there is no page, because the translator stopped in the middle
+	stopped                // stopped with another message, where Go goes on
+	wrong                  // another answer, and no message
+)
+
+func (v verdict) String() string {
+	return []string{"The same", "Refused", "Stops with a message", "Go is wrong", "The translator crashes", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
+}
+
+var limits = []string{"too large for exact arithmetic", "wraps around in Go", "doesn't fit the integer type", "not valid UTF-8", "slicing past the length"}
+
+// crash is the beginning of the reason for a page that the translator doesn't survive.
+const crash = "crash: "
+
+// judge compares what a page did with what it does in Go, and says where they differ.
+func judge(real, web result) (verdict, string) {
+	if strings.HasPrefix(web.Refused, crash) {
+		return crashed, web.Refused
+	}
+	if web.Refused != "" {
+		return refused, web.Refused
+	}
+	at := 0
+	for at < len(real.Notes) && at < len(web.Notes) && real.Notes[at] == web.Notes[at] {
+		at++
+	}
+	next := func(r result) string {
+		switch {
+		case at < len(r.Notes):
+			return fmt.Sprintf("%q", r.Notes[at])
+		case r.Stopped != "":
+			return "stops, " + r.Stopped
+		}
+		return "is done"
+	}
+	why := fmt.Sprintf("after %d notes, Go says %s and Go Web says %s", at, next(real), next(web))
+	switch {
+	case at < len(web.Notes):
+		return wrong, why
+	case web.Stopped == "" && (at < len(real.Notes) || real.Stopped != ""):
+		return wrong, why
+	case web.Stopped == "" || at == len(real.Notes) && real.Stopped != "":
+		return same, ""
+	case slices.ContainsFunc(limits, func(l string) bool { return strings.Contains(web.Stopped, l) }):
+		return limit, web.Stopped
+	}
+	return stopped, why
+}
+
+func writeFile(name, text string) error {
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(name, []byte(text), 0o644)
+}
+
+func (p platform) goMod(name string) string {
+	return fmt.Sprintf("module %s\n\ngo 1.26\n\nrequire PLATFORM v0.0.0\n\nreplace PLATFORM => %q\n", name, filepath.ToSlash(p.dir))
+}
+
+// startup finds the page that stopped a Go program while it started, and the reason.
+var startup = regexp.MustCompile(`(?s)\npanic: (.*?)\n.*?\nexample\.test/p(\d+)\.init\b`)
+
+// command runs a program in dir and returns what it prints.
+func command(dir, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+	var errs strings.Builder
+	cmd.Stderr = &errs
+	out, err := cmd.Output()
+	if err != nil {
+		text := errs.String()
+		return "", fmt.Errorf("%s: %w\n%s", filepath.Base(name), err, text[:min(len(text), 4000)])
+	}
+	return string(out), nil
+}
+
+// An answer says how a page did in comparison with Go.
+type answer struct {
+	verdict verdict
+	why     string
+	code    string // of the page, after the repair
+}
+
+// like says whether two pages seem to fail for the same reason: with the same messages, if any.
+func (a answer) like(b answer) bool {
+	stops := func(a answer) []string {
+		_, real, _ := strings.Cut(a.why, " Go says ")
+		real, web, _ := strings.Cut(real, " and Go Web says ")
+		var list []string
+		for _, s := range []string{real, web} {
+			if !strings.HasPrefix(s, "stops, ") {
+				s = ""
+			}
+			list = append(list, s)
+		}
+		return list
+	}
+	return a.verdict == b.verdict && slices.Equal(stops(a), stops(b))
+}
+
+// compare runs at most batch pages with Go and with the platform. If there is a function repair, it
+// returns a page without what the platform refuses, or "".
+func (p platform) compare(pages []string, repair func(code string, at ...int) string) ([]answer, error) {
+	dir, err := os.MkdirTemp("", "WEB-001")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	name := func(i int) string { return fmt.Sprintf("p%03d", i) }
+	put := func(i int, code string) error {
+		return writeFile(filepath.Join(dir, name(i), "body.go"), strings.Replace(code, "package page", "package "+name(i), 1))
+	}
+	files := map[string]string{"go.mod": p.goMod("example.test"), "note/note.go": notePackage, "main.go": native, "run.mjs": script}
+	for i, code := range pages {
+		files[name(i)+"/page.go"] = strings.Replace(tablePage, "package page", "package "+name(i), 1)
+		if err := put(i, code); err != nil {
+			return nil, err
+		}
+	}
+	for file, text := range files {
+		if err := p.write(filepath.Join(dir, file), text); err != nil {
+			return nil, err
+		}
+	}
+	// translate takes the pages in list, and returns those that were refused and could be repaired.
+	var translate func(list []int, repair func(string, ...int) string) (again []int, err error)
+	translate = func(list []int, repair func(string, ...int) string) (again []int, err error) {
+		args := []string{}
+		for _, i := range list {
+			args = append(args, name(i))
+		}
+		if _, err := command(dir, p.tool, args...); err != nil {
+			if n := len(list) / 2; n > 0 { // one of them does it
+				a, err1 := translate(list[:n], repair)
+				b, err2 := translate(list[n:], repair)
+				return append(a, b...), errors.Join(err1, err2)
+			}
+			lines := strings.SplitN(err.Error(), "\n", 3) // how it ended, and why
+			text, err := json.Marshal(result{Refused: crash + strings.Join(lines[:min(len(lines), 2)], ": ")})
+			return nil, errors.Join(err, writeFile(filepath.Join(dir, args[0], "refused.json"), string(text)))
+		}
+		if repair == nil {
+			return nil, nil
+		}
+		for _, i := range list {
+			file := filepath.Join(dir, name(i), "refused.json")
+			text, err := os.ReadFile(file)
+			if err != nil {
+				continue // it wasn't refused
+			}
+			var r result
+			if err := json.Unmarshal(text, &r); err != nil {
+				return nil, err
+			}
+			if next := repair(pages[i], r.At...); len(r.At) > 0 && next != "" {
+				pages[i] = next
+				if err := errors.Join(put(i, next), os.Remove(file)); err != nil {
+					return nil, err
+				}
+				again = append(again, i)
+			}
+		}
+		return again, nil
+	}
+	list := make([]int, len(pages))
+	for i := range list {
+		list[i] = i
+	}
+	for round := 0; repair != nil && round < 8 && len(list) > 0; round++ {
+		if list, err = translate(list, repair); err != nil {
+			return nil, err
+		}
+	}
+
+	early := map[int]string{} // the pages that stop in Go while they start, and why
+	native := func(flags string) ([]result, error) {
+		for {
+			imports, uses := "", ""
+			for i := range pages {
+				if _, stops := early[i]; stops {
+					uses += "\t{},\n"
+					continue
+				}
+				imports += "\t\"example.test/" + name(i) + "\"\n"
+				uses += "\t" + name(i) + ".Page,\n"
+			}
+			text := "package main\n\nimport (\n\t\"example.test/note\"\n\t\"PLATFORM/web\"\n" + imports +
+				")\n\nvar pages = []web.Page[note.State]{\n" + uses + "}\n"
+			if err := p.write(filepath.Join(dir, "list.go"), text); err != nil {
+				return nil, err
+			}
+			if _, err := command(dir, "go", "build", "-gcflags="+flags, "-o", "native.exe", "."); err != nil {
+				return nil, err
+			}
+			all, err := results(dir, len(pages), filepath.Join(dir, "native.exe"))
+			if err != nil {
+				// Such a page stops the whole program, so the others have to run without it.
+				if m := startup.FindStringSubmatch(err.Error()); m != nil {
+					i, _ := strconv.Atoi(m[2])
+					early[i] = "while it starts: " + m[1]
+					continue
+				}
+				return nil, err
+			}
+			for i, why := range early {
+				all[i] = result{Stopped: why}
+			}
+			return all, nil
+		}
+	}
+	var real, web []result
+	var errs [2]error
+	var group sync.WaitGroup
+	group.Go(func() { real, errs[0] = native("") })
+	group.Go(func() {
+		if len(list) > 0 {
+			_, errs[1] = translate(list, nil)
+		}
+		if errs[1] == nil {
+			web, errs[1] = results(dir, len(pages), "node", "run.mjs", fmt.Sprint(len(pages)))
+		}
+	})
+	group.Wait()
+	if err := errors.Join(errs[:]...); err != nil {
+		return nil, err
+	}
+	answers := make([]answer, len(pages))
+	differ := false
+	for i := range pages {
+		a := &answers[i]
+		a.verdict, a.why = judge(real[i], web[i])
+		a.code = pages[i]
+		differ = differ || a.verdict > itself
+	}
+	if differ {
+		// Go's own compiler can be wrong, too. Then it usually disagrees with itself.
+		if real, err = native("example.test/...=-N -l"); err != nil {
+			return nil, err
+		}
+		for i := range pages {
+			if a := &answers[i]; a.verdict > itself {
+				if v, _ := judge(real[i], web[i]); v < itself {
+					a.verdict = itself
+				}
+			}
+		}
+	}
+	return answers, nil
+}
+
+// results runs a program that prints one result for every page.
+func results(dir string, count int, name string, args ...string) ([]result, error) {
+	out, err := command(dir, name, args...)
+	if err != nil {
+		return nil, err
+	}
+	var all []result
+	for line := range strings.Lines(out) {
+		var r result
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			return nil, err
+		}
+		all = append(all, r)
+	}
+	if len(all) != count {
+		return nil, fmt.Errorf("%s gave %d results for %d pages", name, len(all), count)
+	}
+	return all, nil
+}
