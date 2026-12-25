@@ -47,14 +47,26 @@ func depths(s *conform.State) {
 		s.Bool(err == nil)
 		s.Int(r.ID)
 	}
-	var t tree
-	err := json.Unmarshal([]byte(strings.Repeat(`{"n":`, 1000)+"null"+strings.Repeat("}", 1000)), &t)
-	n := 0
-	for t := &t; t != nil; t = t.Next {
-		n++
+	for _, n := range []int{0, 1, 1000, 9999, 10000, 10001} {
+		var first *tree
+		for range n {
+			first = &tree{Next: first}
+		}
+		text, err := json.Marshal(first)
+		s.Bool(err == nil)
+		s.Int(len(text))
+		// More of the text comes after the deepest place.
+		var t tree
+		err = json.Unmarshal([]byte(strings.Repeat(`{"n":`, n)+"null"+strings.Repeat(`,"List":[{},{"n":{}}]}`, n)), &t)
+		s.Bool(err == nil)
+		levels, parts := 0, 0
+		for t := &t; t != nil; t = t.Next {
+			levels++
+			parts += len(t.List)
+		}
+		s.Int(levels, parts)
 	}
-	s.Bool(err == nil)
-	s.Int(n)
+	circles(s)
 	for _, part := range []string{"a\\n", `\\`, `\"`, "a", "é", "0.5", " ", `\u05d0`} {
 		var r record
 		err := json.Unmarshal([]byte(`{"id":1.0,"name":"`+strings.Repeat(part, 200000)+`"}`), &r)
@@ -62,13 +74,101 @@ func depths(s *conform.State) {
 		s.Int(len(r.Name), r.ID, len(strings.TrimSpace(r.Name+"x"+r.Name)))
 	}
 	var many struct{ Floats []float64 }
-	err = json.Unmarshal([]byte(`{"floats":[`+strings.Repeat("0.5,", 100000)+"0.25]}"), &many)
+	err := json.Unmarshal([]byte(`{"floats":[`+strings.Repeat("0.5,", 100000)+"0.25]}"), &many)
 	sum := 0.0
 	for _, x := range many.Floats {
 		sum += x
 	}
 	s.Bool(err == nil)
 	s.Float(sum)
+}
+
+// Types that need each other, and types that contain themselves.
+type egg struct {
+	N      int
+	Hen    *hen           `json:",omitempty"`
+	Nest   []hen          `json:",omitempty"`
+	Boxes  boxes          `json:",omitempty"`
+	Rooms  rooms          `json:",omitempty"`
+	Shelf  shelves        `json:",omitempty"`
+	Others map[string]egg `json:",omitempty"`
+}
+
+type hen struct {
+	N    int
+	Eggs [2]*egg
+}
+
+type (
+	boxes   []boxes
+	rooms   map[string]rooms
+	shelves []drawers
+	drawers map[int]shelves
+)
+
+// circles writes values that contain themselves, which is an error, and values
+// that only have the same part twice.
+func circles(s *conform.State) {
+	write := func(e *egg) {
+		text, err := json.Marshal(e)
+		s.Bool(err == nil, text == nil)
+		s.Text(string(text))
+		if err != nil {
+			return
+		}
+		var again egg
+		err = json.Unmarshal(text, &again)
+		s.Bool(err == nil)
+		text, _ = json.Marshal(again)
+		s.Text(string(text))
+	}
+	h := &hen{N: 1}
+	e := &egg{N: 2, Hen: h, Nest: []hen{{N: 3}, {N: 4, Eggs: [2]*egg{nil, {N: 5}}}}}
+	write(e)
+	h.Eggs[1] = &egg{N: 6, Others: map[string]egg{"b": {N: 7}, "a": {N: 8, Hen: &hen{}}}}
+	write(e)
+	h.Eggs[0] = h.Eggs[1]
+	write(e)
+	h.Eggs[0] = e
+	write(e)
+	write(&egg{Boxes: boxes{{}, nil, {{}, {nil}}}, Rooms: rooms{"x": {"y": {}, "z": nil}}, Shelf: shelves{{4: {{5: {}}}}, nil}})
+	round := boxes{nil}
+	round[0] = round
+	write(&egg{Boxes: round})
+	in := rooms{}
+	in["x"] = in
+	write(&egg{Rooms: in})
+
+	// Two ways forward from each of many places in a circle.
+	var ring []*hen
+	for i := range 400 {
+		ring = append(ring, &hen{N: i})
+	}
+	for i, h := range ring {
+		h.Eggs = [2]*egg{{Hen: ring[(i+1)%400]}, {Hen: ring[(i+2)%400]}}
+	}
+	write(&egg{Hen: ring[0]})
+
+	// Reading into a circle changes each part of it several times.
+	own := &egg{N: 1, Hen: &hen{N: 2}}
+	own.Hen.Eggs = [2]*egg{own, own}
+	err := json.Unmarshal([]byte(`{"Hen":{"Eggs":[{"N":3,"Hen":{"N":4}},{"Hen":{"N":5,"Eggs":[null]},"N":6}]}}`), own)
+	s.Bool(err == nil, own.Hen.Eggs[0] == nil, own.Hen.Eggs[1] == nil)
+	s.Int(own.N, own.Hen.N)
+	own.Hen.Eggs[1] = own
+	err = json.Unmarshal([]byte(`{"Hen":{"Eggs":[{},{"Hen":null}]},"N":7}`), own)
+	s.Bool(err == nil, own.Hen == nil)
+	s.Int(own.N)
+
+	var none *egg
+	s.Bool(json.Unmarshal([]byte("{}"), none) == nil, json.Unmarshal([]byte("null"), none) == nil)
+	write(none)
+	for _, text := range []string{`{"Boxes":[1,[[]],"x"],"N":1}`, `{"Rooms":{"a":{"b":7,"c":{}}}}`, `{"Shelf":[{"1":[],"x":[]},[]],"Nest":[{"Eggs":[{"N":"1"},{"N":2}]}],"N":true}`} {
+		var e egg
+		err := json.Unmarshal([]byte(text), &e)
+		s.Bool(err == nil)
+		write(&e)
+	}
 }
 
 func reading(s *conform.State, b *web.Browser, e web.Event) {

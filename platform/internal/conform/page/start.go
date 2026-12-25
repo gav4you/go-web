@@ -21,6 +21,15 @@ var (
 	pointer = &conform.Point{X: first}
 	keyed   = map[int]string{second: "k", 1: "one"}
 	listing = ([]int{5, 6})
+
+	greetings      = map[string]string{"hello": "Guten Tag"}
+	hello, known   = greetings["hello"]
+	bye, unknown   = greetings["bye"]
+	_, there       = greetings["hello"]
+	corners        = map[int]conform.Point{4: {X: 1, Y: 2}}
+	nook, fourth   = corners[4]
+	_, fifth       = corners[5]
+	missing, sixth = corners[len(words)*2]
 )
 
 func third() int { note("third"); return 40 }
@@ -58,4 +67,10 @@ func started(s *conform.State, b *web.Browser, e web.Event) {
 	log = nil
 	first++
 	s.Int(first)
+
+	s.Text(hello, bye)
+	s.Bool(known, unknown, there, fourth, fifth, sixth)
+	nook.X += 5
+	missing.Y += 6
+	s.Int(nook.X, nook.Y, corners[4].X, missing.X, missing.Y, len(corners))
 }

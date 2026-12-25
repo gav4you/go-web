@@ -93,20 +93,25 @@ var runtime = map[string]string{
 
 	// Strings. Go counts bytes of UTF-8, and JavaScript pieces of UTF-16. $utf8 gives
 	// the bytes b of a text, or null if it has only ASCII, where both counts are the
-	// same. It remembers two texts, so that a loop over a long one doesn't read all
-	// of it each time. The bytes can be given if they are known.
+	// same. Finding that out means reading all of the text, and a loop may ask for each
+	// byte. So $utf8 remembers what it knows: for each place k in the program that
+	// asks, see look, and for the last long texts. Just looking for a text among
+	// others can take a while, too: a browser compares two texts of one length letter
+	// by letter, unless they are one and the same. So each place also keeps the very
+	// text that it asked for. The bytes can be given if they are known.
 	"$width": `const $width=c=>{const p=c.codePointAt(0);return p<128?1:p<2048?2:p<65536?3:4}`,
 	"$ascii": `const $ascii=s=>/^[\x00-\x7f]*$/.test(s)`,
-	"$utf8":  `const $utf8=(()=>{let x={s:"",b:null},y=x;return(s,b)=>{if(s!==x.s)[x,y]=[s===y.s?y:{s,b:b!==undefined?b:$ascii(s)?null:new TextEncoder().encode(s),i:0,u:0},x];return x}})()`,
-	// $unit says where byte number i of a text is in JavaScript. It starts at the
-	// place that it was asked for before.
-	"$unit":  `const $unit=(t,i)=>{const b=t.b,w=c=>c>>6==2?0:c>239?2:1;if(b[i]>>6==2)$half();while(t.i<i)t.u+=w(b[t.i++]);while(t.i>i)t.u-=w(b[--t.i]);return t.u}`,
+	"$utf8":  `const $utf8=(()=>{const at={},last=[];return(s,k,b)=>{const x=at[k];if(x?.s===s){x.s=s;return x}const long=s.length>64,i=long?last.findIndex(e=>e.s===s):-1,e={s,b:i<0?b!==undefined?b:$ascii(s)?null:new TextEncoder().encode(s):last[i].b};if(long){i<0||last.splice(i,1);last.unshift(e)>8&&last.pop()}return at[k]=e}})()`,
+	// $unit says where byte number i of a text is in JavaScript. For that it counts
+	// once, at every 64th byte, and keeps this with the bytes, which are shared by
+	// all parts of a text.
+	"$unit":  `const $unit=(t,i)=>{const b=t.b,w=c=>c>>6==2?0:c>239?2:1;if(i<b.length&&b[i]>>6==2)$half();const u=b.buffer.units||=(()=>{const a=new Uint8Array(b.buffer),u=[a];let n=0;for(let i=0;i<=a.length;i++){i&63||u.push(n);n+=w(a[i])}return u})(),at=i=>{let n=u[1+(i>>6)];for(let k=i&~63;k<i;k++)n+=w(u[0][k]);return n};return at(b.byteOffset+i)-(t.o??=at(b.byteOffset))}`,
 	"$half":  `const $half=()=>$panic("these bytes are not valid UTF-8, which a browser can't keep in a string")`,
-	"$len":   `const $len=s=>($utf8(s).b??s).length`,
+	"$len":   `const $len=(s,k)=>($utf8(s,k).b??s).length`,
 	"$bytes": `const $bytes=s=>[...new TextEncoder().encode(s)]`,
 	"$text":  `const $text=a=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{$half()}}`,
-	"$byte":  `const $byte=(s,i)=>{const b=$utf8(s).b,n=(b??s).length;return i>=0&&i<n?b?b[i]:s.charCodeAt(i):$range(i,n)}`,
-	"$sub":   `const $sub=(s,i,j)=>{const t=$utf8(s),b=t.b,n=(b??s).length;j??=n;j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):(i<0||i>j)&&$panic("slice bounds out of range ["+i+":"+j+"]");if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);$utf8(r,b&&b.subarray(i,j));return r}`,
+	"$byte":  `const $byte=(s,k,i)=>{const b=$utf8(s,k).b,n=(b??s).length;return i>=0&&i<n?b?b[i]:s.charCodeAt(i):$range(i,n)}`,
+	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b,n=(b??s).length;j??=n;j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):(i<0||i>j)&&$panic("slice bounds out of range ["+i+":"+j+"]");if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
 	"$min":   `const $min=a=>a.reduce((x,y)=>$less(y,x)?y:x)`,

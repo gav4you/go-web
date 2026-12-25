@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -247,7 +248,7 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 	return append(out, stores...)
 }
 
-func (f *fn) changes(n ast.Node) places { return (&order{b: f.b}).changes(f.p, n) }
+func (f *fn) changes(n ast.Node) places { return (&order{b: f.b}).changes(f.p, n, nil) }
 
 // hold prepares an assignment. Go finds all places on the left side before it
 // evaluates the right side, and before it changes the first one. What can be
@@ -342,6 +343,10 @@ func (f *fn) store(l ast.Expr, value string) string {
 	}
 	if v := f.target(l); v != nil {
 		if v.Parent() == v.Pkg().Scope() {
+			if f.b.prog.standard(v.Pkg()) {
+				f.unsupported(l, "the variable %s.%s", v.Pkg().Name(), v.Name())
+				return ""
+			}
 			d := f.b.variable(v)
 			d.assigned = true
 			return f.ref(d) + "=" + value
@@ -408,22 +413,7 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 // unpack translates an assignment from one expression with several results.
 func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []string {
 	held := f.hold(lhs, f.changes(n))
-	var code string
-	var kinds []types.Type
-	owner := false // the first result still belongs to a map
-	if ix, ok := ast.Unparen(r).(*ast.IndexExpr); ok && classOf(f.typeOf(ix.X)) == table {
-		m := types.Unalias(f.typeOf(ix.X)).Underlying().(*types.Map)
-		kinds = []types.Type{m.Elem(), types.Typ[types.Bool]}
-		code = f.use("$get2") + "(" + f.expr(ix.X).at(precAssign) + "," + f.value(ix.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")"
-		owner = owned(m.Elem())
-	} else if t, ok := f.typeOf(r).(*types.Tuple); ok && t.Len() == len(lhs) {
-		if _, call := ast.Unparen(r).(*ast.CallExpr); call {
-			for i := range t.Len() {
-				kinds = append(kinds, t.At(i).Type())
-			}
-			code = f.expr(r).at(precAssign)
-		}
-	}
+	code, first := f.several(r)
 	if code == "" {
 		f.unsupported(n, "this assignment")
 		return nil
@@ -442,11 +432,11 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 		v := f.target(l)
 		isNew := define && f.p.info.Defs[l.(*ast.Ident)] != nil
 		switch {
-		case i == 0 && owner:
+		case i == 0 && first != nil:
 			tmp := f.temp()
 			names[i] = tmp
 			declared = append(declared, tmp)
-			value := f.b.copying(f.d, kinds[0], tmp)
+			value := f.b.copying(f.d, first, tmp)
 			if isNew {
 				after = append(after, "let "+f.local(v)+"="+value)
 			} else {
@@ -480,6 +470,26 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 		held = append(held, "let "+strings.Join(declared, ","))
 	}
 	return append(append(held, pattern), after...)
+}
+
+// several translates an expression that gives several values: a call, or
+// reading a map with ok. first is the type of the first value if that still
+// belongs to a map, so that it has to be copied. The code is "" for others.
+func (f *fn) several(e ast.Expr) (code string, first types.Type) {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.IndexExpr:
+		if classOf(f.typeOf(x.X)) != table {
+			break
+		}
+		m := types.Unalias(f.typeOf(x.X)).Underlying().(*types.Map)
+		if owned(m.Elem()) {
+			first = m.Elem()
+		}
+		return f.use("$get2") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")", first
+	case *ast.CallExpr:
+		return f.expr(x).at(precAssign), nil
+	}
+	return "", nil
 }
 
 var assignOps = map[token.Token]token.Token{
@@ -876,6 +886,11 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		head = "for(let " + i + "=0," + list + "=" + f.expr(x.X).at(precAssign) + ";" + i + "<" + list + ".n;" + i + "++)"
 		element(elemOf(t), list+".a["+list+".o+"+i+"]")
 	case array:
+		if value == nil && !f.hasCall(x.X) { // then Go doesn't look at the array
+			i := counter()
+			head = "for(let " + i + "=0;" + i + "<" + fmt.Sprint(types.Unalias(t).Underlying().(*types.Array).Len()) + ";" + i + "++)"
+			break
+		}
 		list, i := f.temp(), counter()
 		from := f.expr(x.X).at(precCall)
 		if value != nil && !f.fresh(x.X) {

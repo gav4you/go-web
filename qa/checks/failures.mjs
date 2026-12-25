@@ -331,6 +331,48 @@ export default [
 		},
 	},
 	{
+		id: "fail-video-again",
+		area: "Experience",
+		name: "The lesson plays again after its end: with the page's button, with the browser's controls, from a line of the transcript, and when the browser says at once that it is over again",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			await page.click("#play");
+			await plays(page, 0.5);
+			const ways = {
+				button: () => page.click("#play"),
+				controls: () => page.evaluate(() => void document.getElementById("video").play()),
+				line: () => page.click("#line-2 button"),
+				// What Safari does: it starts, and says at once that it is at the end.
+				over: () => page.evaluate(() => {
+					const v = document.getElementById("video");
+					const back = () => {
+						Object.defineProperty(v, "ended", { get: () => true, configurable: true });
+						v.addEventListener("ended", () => delete v.ended, { once: true });
+						v.currentTime = v.duration;
+					};
+					v.addEventListener("playing", back, { once: true });
+					v.play();
+				}),
+			};
+			t.notes.seconds = {};
+			for (const [way, again] of Object.entries(ways)) {
+				await page.evaluate(() => (document.getElementById("video").currentTime = 23.6));
+				await says(page, "status", /finished/, 20000);
+				const start = performance.now();
+				await again();
+				const from = way == "line" ? await page.evaluate(() => document.querySelector("#line-2 button").value / 1000) : 0;
+				await until(page, "playing again with " + way, (from) => {
+					const v = document.getElementById("video");
+					return !v.paused && v.currentTime > from + 0.5 && v.currentTime < 20 && document.getElementById("status").textContent == "Playing";
+				}, from, 25000);
+				t.notes.seconds[way] = +((performance.now() - start) / 1000).toFixed(1);
+				ok((await stored(page)).progress.done, "the lesson no longer counts as finished");
+			}
+			await healthy(page);
+		},
+	},
+	{
 		id: "fail-offline",
 		area: "Correctness",
 		name: "Play without a connection: the page says so, and pressing again works once it is back",

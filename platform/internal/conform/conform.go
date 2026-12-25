@@ -73,6 +73,9 @@ func (p *Point) Shift(dx, dy int) {
 	p.Y += dy
 }
 
+// Missing reports whether there is no point.
+func (p *Point) Missing() bool { return p == nil }
+
 func (p Point) String() string { return "(" + strconv.Itoa(p.X) + "," + strconv.Itoa(p.Y) + ")" }
 
 // Int, Float, Text and Bool record a result.

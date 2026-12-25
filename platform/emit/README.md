@@ -37,10 +37,13 @@ gives the zero value, and an index out of range is an error: what you know from 
 * **Start-up code:** two packages that don't import each other, if one changes something at the
   start that the other can get to. Go doesn't say which of them starts first. An import does.
 * **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices, `clear` on a slice.
+* **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
+  built-in functions.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
   `float32`, and names with characters other than letters, digits, `_` and `-`.
-* **Libraries:** every standard function that is not in the table, cgo, assembly, and modules or
-  files that ask for Go 1.21 or older, where loops meant something else.
+* **Libraries:** every standard function that is not in the table, assignments to variables of the
+  standard library, cgo, assembly, and modules or files that ask for Go 1.21 or older, where loops
+  meant something else.
 
 `testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
 
@@ -50,6 +53,10 @@ A JavaScript number is exact for integers up to 2⁵³ − 1. Where a 64-bit int
 page code goes on with a `BigInt`. So `int`, `int64`, `uint` and `uint64` give the same results as in
 Go, also when they wrap around. But such large numbers are slow: one operation takes about 50
 nanoseconds, where others take less than 3.
+
+A JavaScript string has no bytes, so page code works them out and remembers them for the last eight
+long texts. A loop over the bytes of a text takes time in proportion to its length, as in Go. Only a
+loop that goes back and forth between more than eight long texts reads them again and again.
 
 A JavaScript string can't hold every byte, and a browser has less room than Go. Page code stops with
 an error in these cases. It never goes on with a different answer:

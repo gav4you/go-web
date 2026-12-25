@@ -31,6 +31,8 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "functions", Do: functions},
 	{Name: "values", Do: values},
 	{Name: "ways", Do: ways},
+	{Name: "crashes", Do: crashes},
+	{Name: "recursion", Do: recursion},
 }}
 
 type State struct {
@@ -340,3 +342,67 @@ func more(s *State) int        { s.List = append(s.List, 1); s.Map["a"]++; retur
 func give(f func() int, n int) {}
 func hold(p *Point, n int)     {}
 func copied(p Point, n int)    {}
+
+type endless *endless
+
+type nested []nested
+
+func (n nested) MarshalJSON() ([]byte, error) { return nil, nil }
+
+func pair() ([]int, int) { return []int{1}, 2 }
+func both() (a, b []int) { return []int{1}, []int{2} }
+
+func kind(v any) int { // refused: the interface
+	switch v := v.(type) { // refused: a type switch
+	case int:
+		return v
+	case string:
+		v += "x"
+		return len(v)
+	}
+	return 0
+}
+
+// The translator failed on these once.
+func crashes(s *State, b *web.Browser, e web.Event) {
+	s.Count = kind(1)             // refused: a constant as any
+	s.List = append(pair())       // refused: several results as the arguments of append
+	_ = copy(both())              // refused: several results as the arguments of copy
+	time.Local = time.UTC         // refused: the variable time.Local
+	var p endless                 // refused: refused.endless
+	_ = p == nil                  // refused: refused.endless
+	_, _ = json.Marshal(nested{}) // refused: its own JSON methods
+}
+
+var kept func()
+
+// Another call of the function gets to the variables of this one.
+func caught(n int) int {
+	total := n
+	if n > 2 {
+		kept = func() { total += 10 }
+	}
+	if n == 0 {
+		kept()
+		return 0
+	}
+	total += caught(n - 1) // refused: next to the call on line
+	return total
+}
+
+var held *Point
+
+func through(n int) int {
+	p := Point{X: n}
+	if n == 3 {
+		held = &p
+	}
+	if n == 0 {
+		held.X = 50
+		return 0
+	}
+	p.Y = p.X + through(n-1) // refused: next to the call on line
+	return p.Y
+}
+
+func recursion(s *State, b *web.Browser, e web.Event) { s.Count = caught(4) + through(4) }

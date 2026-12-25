@@ -79,7 +79,7 @@ func (b *builder) checkOrder(parts []*decl) {
 	for _, d := range b.decls {
 		o.direct[d] = places{}
 		for _, x := range d.bodies() {
-			o.direct[d].add(o.changes(x.p, x.node))
+			o.direct[d].add(o.changes(x.p, x.node, func(v *types.Var) bool { return v.Parent() != v.Pkg().Scope() }))
 		}
 	}
 	for _, x := range all {
@@ -183,7 +183,7 @@ func (o *order) functions(x body) {
 			calls[ast.Unparen(n.Fun)] = true
 		case *ast.FuncLit:
 			o.literals = append(o.literals, body{x.p, n.Body})
-			o.values.add(o.changes(x.p, n.Body))
+			o.values.add(o.changes(x.p, n, func(*types.Var) bool { return true }))
 			ast.Inspect(n.Body, func(m ast.Node) bool {
 				switch m := m.(type) {
 				case *ast.CallExpr:
@@ -264,7 +264,11 @@ func elements(t types.Type) place {
 }
 
 // changes returns what the code in n changes, without the functions it calls.
-func (o *order) changes(p *pkg, n ast.Node) places {
+// Each call of a function has variables of its own, so nobody else notices what
+// it does to them. If own is not nil, it tells which those are for the code
+// outside of function literals, and they are left out. Those of a literal are
+// the ones inside it.
+func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 	set := places{}
 	target := func(e ast.Expr) {
 		if e == nil || blank(e) {
@@ -272,6 +276,9 @@ func (o *order) changes(p *pkg, n ast.Node) places {
 		}
 		e = ast.Unparen(e)
 		if v := root(p, e); v != nil {
+			if own != nil && own(v) {
+				return
+			}
 			set[v] = true
 			if !o.pointed(v) {
 				return
@@ -289,6 +296,13 @@ func (o *order) changes(p *pkg, n ast.Node) places {
 	}
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch x := n.(type) {
+		case *ast.FuncLit:
+			if own != nil {
+				set.add(o.changes(p, x.Body, func(v *types.Var) bool { return x.Pos() <= v.Pos() && v.Pos() < x.End() }))
+				return false
+			}
+		case *ast.TypeSwitchStmt:
+			return false // refused, and its variable has a type in each case only
 		case *ast.AssignStmt:
 			for _, l := range x.Lhs {
 				if x.Tok != token.DEFINE || p.info.Defs[l.(*ast.Ident)] == nil {
@@ -495,28 +509,30 @@ func targets(p *pkg, l ast.Expr, itself bool) []operand {
 	return nil
 }
 
+// sequence looks at operands of which Go doesn't say when their values are read.
 func (o *order) sequence(p *pkg, list []operand) {
-	for i, x := range list {
-		var reads places
-		for _, later := range list[i+1:] {
-			changed, call := o.called(p, later.e)
-			if len(changed) == 0 {
-				continue
+	later := map[place]*ast.CallExpr{} // what is changed further right, and the next call that does it
+	for _, x := range slices.Backward(list) {
+		if len(later) > 0 {
+			reads := places{}
+			if x.only {
+				o.way(p, x.e, reads)
+			} else {
+				o.reads(p, x.e, reads)
 			}
-			if reads == nil {
-				reads = places{}
-				if x.only {
-					o.way(p, x.e, reads)
-				} else {
-					o.reads(p, x.e, reads)
-				}
-			}
+			var next *ast.CallExpr
 			for r := range reads {
-				if changed[r] {
-					o.b.fail(x.e.Pos(), "page code can't use this value next to the call on line %d, which can change it: Go doesn't say which comes first, so put one of them in a variable", o.b.prog.position(call.Pos()).Line)
-					break
+				if call := later[r]; call != nil && (next == nil || call.Pos() < next.Pos()) {
+					next = call
 				}
 			}
+			if next != nil {
+				o.b.fail(x.e.Pos(), "page code can't use this value next to the call on line %d, which can change it: Go doesn't say which comes first, so put one of them in a variable", o.b.prog.position(next.Pos()).Line)
+			}
+		}
+		changed, call := o.called(p, x.e)
+		for c := range changed {
+			later[c] = call
 		}
 	}
 }

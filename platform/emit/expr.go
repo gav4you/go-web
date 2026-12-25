@@ -69,10 +69,11 @@ type fn struct {
 	closures bool                // there is a function literal
 	lent     map[*types.Var]bool // variables whose struct still belongs to a list or map
 	kept     map[ast.Expr]string // expressions that were evaluated before their turn
+	looks    map[string]string   // numbers for the texts that are looked into, see look
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
-	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}}
+	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}, looks: map[string]string{}}
 }
 
 func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
@@ -202,7 +203,7 @@ func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 	}
 	if tv.Value != nil {
 		if classOf(t) == noClass {
-			return f.unsupported(e, "a constant as a %s", typeName(t))
+			return f.unsupported(e, "a constant as %s", typeName(t))
 		}
 		return f.constant(e, tv.Value, t)
 	}
@@ -378,7 +379,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		}
 		parts = append(parts, later...)
 		if len(parts) == 0 {
-			return call("new Map")
+			return call("new Map()")
 		}
 		return call("new Map([" + strings.Join(parts, ",") + "])")
 	}
@@ -541,9 +542,13 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
 
 // receiver translates x in the method call x.m().
 func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
-	code := f.expr(x.X)
+	want := s.Obj().(*types.Func).Signature().Recv().Type()
 	t := s.Recv()
 	index := s.Index()
+	if classOf(want) == pointer && len(index) == 1 {
+		return f.address(x.X).at(precAssign)
+	}
+	code := f.expr(x.X)
 	for _, i := range index[:len(index)-1] {
 		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
 			t = p.Elem()
@@ -552,7 +557,6 @@ func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 		code = call(code.at(precCall) + "." + field.Name())
 		t = field.Type()
 	}
-	want := s.Obj().(*types.Func).Signature().Recv().Type()
 	if classOf(want) == pointer || !owned(want) {
 		return code.at(precAssign)
 	}
@@ -573,7 +577,7 @@ func (f *fn) index(x *ast.IndexExpr) js {
 		}
 		return call(f.use("$aat") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case text:
-		return call(f.use("$byte") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+		return call(f.use("$byte") + "(" + f.look(x.X) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case table:
 		m := types.Unalias(t).Underlying().(*types.Map)
 		return call(f.use("$get") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")")
@@ -584,13 +588,24 @@ func (f *fn) index(x *ast.IndexExpr) js {
 	return f.unsupported(x, "an index into %s", typeName(t))
 }
 
+// look translates a text whose bytes are needed, for $utf8. The same text in the
+// same function gets the same number, and others get another one, up to a limit.
+func (f *fn) look(e ast.Expr) string {
+	name := types.ExprString(ast.Unparen(e))
+	if f.looks[name] == "" {
+		f.looks[name] = strconv.Itoa(f.b.looks % 32)
+		f.b.looks++
+	}
+	return f.expr(e).at(precAssign) + "," + f.looks[name]
+}
+
 func (f *fn) slicing(x *ast.SliceExpr) js {
-	name := ""
+	from := ""
 	switch classOf(f.typeOf(x.X)) {
 	case slice:
-		name = "$cut"
+		from = f.use("$cut") + "(" + f.expr(x.X).at(precAssign)
 	case text:
-		name = "$sub"
+		from = f.use("$sub") + "(" + f.look(x.X)
 	default:
 		return f.unsupported(x, "a slice of %s", typeName(f.typeOf(x.X)))
 	}
@@ -601,11 +616,20 @@ func (f *fn) slicing(x *ast.SliceExpr) js {
 	if x.Low != nil {
 		low = f.expr(x.Low).at(precAssign)
 	}
-	code := f.use(name) + "(" + f.expr(x.X).at(precAssign) + "," + low
+	code := from + "," + low
 	if x.High != nil {
 		code += "," + f.expr(x.High).at(precAssign)
 	}
 	return call(code + ")")
+}
+
+// address translates &e for a struct e, and p for a pointer p. Go also looks at
+// the struct in &*p, so that fails if p is nil.
+func (f *fn) address(e ast.Expr) js {
+	if _, ok := ast.Unparen(e).(*ast.StarExpr); ok {
+		return call("(p=>(p.$,p))(" + f.expr(e).at(precAssign) + ")")
+	}
+	return f.expr(e)
 }
 
 func (f *fn) unary(x *ast.UnaryExpr) js {
@@ -621,10 +645,7 @@ func (f *fn) unary(x *ast.UnaryExpr) js {
 		if classOf(f.typeOf(x.X)) != object {
 			return f.unsupported(x, "a pointer to a %s: only pointers to structs work", typeName(f.typeOf(x.X)))
 		}
-		if _, ok := ast.Unparen(x.X).(*ast.StarExpr); ok {
-			return call("(p=>(p.$,p))(" + f.expr(x.X).at(precAssign) + ")") // fails if there is none
-		}
-		return f.expr(x.X)
+		return f.address(x.X)
 	case token.NOT:
 		return js{"!" + f.expr(x.X).at(precUnary), precUnary}
 	case token.ADD:
@@ -792,6 +813,18 @@ func small(v constant.Value) (int64, bool) {
 
 var one = constant.MakeInt64(1)
 
+// lenOf returns the text t if e is len(t) and not a constant.
+func (f *fn) lenOf(e ast.Expr) ast.Expr {
+	x, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || !f.p.info.Types[x.Fun].IsBuiltin() || f.p.info.Types[x].Value != nil {
+		return nil
+	}
+	if id, ok := ast.Unparen(x.Fun).(*ast.Ident); !ok || id.Name != "len" || classOf(f.typeOf(x.Args[0])) != text {
+		return nil
+	}
+	return x.Args[0]
+}
+
 func (f *fn) compare(x *ast.BinaryExpr) js {
 	op := comparisons[x.Op]
 	lt, rt := f.p.info.Types[x.X], f.p.info.Types[x.Y]
@@ -812,6 +845,9 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		t = rt.Type
 	}
 	l, r := f.operand(x.X, t), f.operand(x.Y, t)
+	if e := f.lenOf(x.X); e != nil && rt.Value != nil && constant.Sign(rt.Value) == 0 {
+		l = call(f.expr(e).at(precCall) + ".length") // whether a text is empty needs no look at its letters
+	}
 	switch c := classOf(t); {
 	case c == text && x.Op != token.EQL && x.Op != token.NEQ:
 		a, b := l.at(precAssign), r.at(precAssign)
@@ -854,7 +890,7 @@ func (f *fn) operand(e ast.Expr, t types.Type) js {
 func (f *fn) hasCall(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
-		if x, ok := n.(*ast.CallExpr); ok && !f.p.info.Types[x.Fun].IsType() {
+		if x, ok := n.(*ast.CallExpr); ok && !f.p.info.Types[x.Fun].IsType() && f.p.info.Types[x].Value == nil {
 			found = true
 		}
 		_, literal := n.(*ast.FuncLit)
@@ -1079,12 +1115,15 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	case *ast.SelectorExpr:
 		name = "unsafe." + y.Sel.Name
 	}
+	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+		return f.unsupported(x, "several results as the arguments of %s: put them into variables first", name)
+	}
 	arg := func(i int) js { return f.expr(x.Args[i]) }
 	switch name {
 	case "len":
 		switch classOf(f.typeOf(x.Args[0])) {
 		case text:
-			return call(f.use("$len") + "(" + arg(0).s + ")")
+			return call(f.use("$len") + "(" + f.look(x.Args[0]) + ")")
 		case slice:
 			return call(arg(0).at(precCall) + ".n")
 		case array:
@@ -1130,7 +1169,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		t := f.typeOf(x)
 		switch classOf(t) {
 		case table:
-			return call("new Map")
+			return call("new Map()")
 		case slice:
 			n := arg(1).at(precAssign)
 			c := n

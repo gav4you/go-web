@@ -3,7 +3,7 @@
 // of it before Play.
 export default ({ find, fire, leaving }) => {
 	// What page code hears about, and the other signs that something happens.
-	const names = { playing: "playing", pause: "paused", timeupdate: "time", seeked: "seeked", ended: "ended", progress: "", seeking: "", waiting: "" };
+	const names = { playing: "playing", pause: "paused", timeupdate: "time", seeked: "seeked", ended: "ended", progress: "", seeking: "", waiting: "", play: "" };
 	const tell = (v, name, at, x) => fire(name, { ID: v.id, Num: Math.round(at * 1000), ...x });
 
 	// Where each video was last, and when. Where a file is damaged, browsers may
@@ -11,7 +11,7 @@ export default ({ find, fire, leaving }) => {
 	// than the clock, unless someone skips. So page code only hears of an end that
 	// can be true, and otherwise where the file broke.
 	const places = new Map();
-	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, over: false, held: false, lang: "" };
+	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, over: false, held: false, end: 0, next: null, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 
 	// A browser can wait without an end: for a server that says nothing more, or,
@@ -21,6 +21,7 @@ export default ({ find, fire, leaving }) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
 		place.timer = setTimeout(() => {
+			if (v.ended && place.end > 1) return back(v);
 			if (v.paused || v.ended) return;
 			const at = v.currentTime;
 			if (at == place.seen) {
@@ -89,19 +90,53 @@ export default ({ find, fire, leaving }) => {
 		const { at, from } = places.get(v);
 		return !v.seeking && (again(v, at) ? reach(v) + 1 < v.duration : at > from + 0.5);
 	};
+	// If a video has to play while it still goes back from its end, Safari may stay
+	// where it is, or say at once that it is over again. So the adapter starts it
+	// when it is there.
+	const restart = (v, at = v.currentTime) => {
+		const place = places.get(v);
+		const go = () => {
+			clearTimeout(timer);
+			v.removeEventListener("seeked", go);
+			if (place.next != go) return;
+			place.next = null;
+			play(v);
+			watch(v);
+		};
+		const timer = setTimeout(go, 1000);
+		place.next = go;
+		v.addEventListener("seeked", go);
+		if (at != v.currentTime) v.currentTime = at;
+	};
+	// The browser's own controls don't wait for that. Then Safari mostly goes on by
+	// itself, and otherwise the adapter starts the video a second later.
+	const back = (v) => {
+		const place = places.get(v);
+		clearTimeout(place.timer);
+		place.timer = setTimeout(() => {
+			if (!v.ended) return watch(v);
+			if (place.end++ > 4) return broken(v, "the file is damaged");
+			restart(v, place.from);
+		}, 1000);
+	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
 		place.quiet = 0;
 		if (type == "progress") return;
 		if (type == "playing") place.held = false; // someone pressed Play
-		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
-		if (type == "ended" && !v.ended) return; // it was moved since
+		if (type == "play" && place.end) place.end = 2;
 		const at = v.currentTime;
 		const now = performance.now();
+		const jumped = v.ended && (at - place.at) * 1000 > (now - place.when) * v.playbackRate + 1000;
+		if (jumped && place.end > 1) return back(v);
+		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
+		if (type == "ended" && !v.ended) return; // it was moved since
 		// WebKit on Linux may go to the beginning or the end at once when page code asks
 		// for a place in the damaged part.
 		if (now < place.until && (at < 1 || v.ended) && Math.abs(at - place.asked) > 1) return broken(v, "the file is damaged", place.asked);
-		if (v.ended && type != "seeking" && (at - place.at) * 1000 > (now - place.when) * v.playbackRate + 1000) return broken(v, "the file is damaged");
+		if (jumped && type != "seeking") return broken(v, "the file is damaged");
+		if (v.ended) place.end = 1;
+		else if (type == "timeupdate" && !v.paused && at > place.from + 1) place.end = 0;
 		if (type != "timeupdate") place.from = at;
 		Object.assign(place, { at, seen: at, when: now });
 		if (!place.held) watch(v);
@@ -118,7 +153,8 @@ export default ({ find, fire, leaving }) => {
 		if (!places.has(v)) {
 			places.set(v, { ...start, at: v.currentTime, when: performance.now() });
 			for (const type in names) v.addEventListener(type, follow);
-			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
+			// After an error, WebKit on Linux no longer knows where the video was.
+			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime || places.get(v).at));
 			// The browser's own controls switch captions, too, and a phone does it
 			// because of its settings.
 			v.textTracks.addEventListener("change", () => {
@@ -148,15 +184,17 @@ export default ({ find, fire, leaving }) => {
 		},
 		"media.play": (e) => {
 			const v = player(e.ID);
-			places.get(v).held = false;
+			const place = places.get(v);
+			place.held = false;
+			if (place.end && (v.ended || v.seeking)) return restart(v, v.ended ? 0 : undefined);
 			play(v);
 			watch(v);
 		},
 		"media.pause": (e) => {
 			const v = player(e.ID);
 			const place = places.get(v);
-			if (place.held) tell(v, "paused", v.currentTime);
-			place.held = false;
+			if (place.held || place.next) tell(v, "paused", v.currentTime);
+			Object.assign(place, { held: false, next: null });
 			v.pause();
 		},
 		"media.seek": (e) => {

@@ -53,6 +53,7 @@ type builder struct {
 	seen     map[string]bool // messages already reported
 	names    map[string]bool
 	types    map[string][]types.Type // see typeKey
+	looks    int                     // see look
 }
 
 func newBuilder(prog *Program) *builder {
@@ -292,30 +293,20 @@ func reach(roots []*decl) map[*decl]bool {
 	return seen
 }
 
-// path returns the shortest chain of references from one of the roots to d.
-func path(roots []*decl, to func(*decl) bool) []*decl {
+// routes says for everything that the roots need what refers to it, on the
+// shortest way from a root. The roots stand for themselves.
+func routes(roots []*decl) map[*decl]*decl {
 	from := map[*decl]*decl{}
-	queue := append([]*decl(nil), roots...)
 	for _, r := range roots {
 		from[r] = r
 	}
-	for len(queue) > 0 {
-		d := queue[0]
-		queue = queue[1:]
-		if to(d) {
-			chain := []*decl{d}
-			for from[d] != d {
-				d = from[d]
-				chain = append([]*decl{d}, chain...)
-			}
-			return chain
-		}
-		for _, r := range d.refs {
+	for queue := slices.Clone(roots); len(queue) > 0; queue = queue[1:] {
+		for _, r := range queue[0].refs {
 			if from[r] == nil {
-				from[r] = d
+				from[r] = queue[0]
 				queue = append(queue, r)
 			}
 		}
 	}
-	return nil
+	return from
 }

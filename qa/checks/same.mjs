@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists echo both late again both started".split(" ");
-const stops = 35;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long echo both late again both started".split(" ");
+const stops = 38;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name, times = 1) =>
@@ -82,6 +82,29 @@ export default [
 			t.notes.cases = stops;
 		},
 	})),
+	{
+		id: "same-long",
+		area: "Correctness",
+		name: "Going through texts with 400,000 bytes takes seconds and not minutes, in every way: byte by byte, from both ends, cutting words off, and with two texts in turn",
+		run: async (t) => {
+			const page = await conform(t, "auto");
+			await fire(page, "count", 4); // see long.go
+			// Every way that takes a time with the square of the length would take
+			// more than 25 seconds here. All of them together take about 2.
+			const limit = t.world.name == "android" ? 100 : 8;
+			const seconds = [];
+			while (seconds.length < 3 && !(seconds.at(-1) < limit)) {
+				seconds.push(await page.evaluate(() => {
+					const began = performance.now();
+					dispatchEvent(new Event("long"));
+					return Math.round(performance.now() - began) / 1000;
+				}));
+			}
+			t.notes.seconds = seconds;
+			ok(seconds.at(-1) < limit, `this took ${seconds.join(", ")} s`);
+			await t.replay(t.save("conform-long", { page: "conform", steps: await steps(page) }));
+		},
+	},
 	{
 		id: "same-month",
 		area: "Correctness",

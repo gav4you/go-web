@@ -1,11 +1,13 @@
 package emit
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // module writes a module with one page and returns its directory. The files
@@ -143,6 +145,14 @@ func TestErrors(t *testing.T) {
 	if msg := (&Error{Msg: "no place"}).Error(); msg != "no place" {
 		t.Errorf("got %q", msg)
 	}
+	// A symbolic link to the module changes nothing. macOS has one to its
+	// directory for temporary files.
+	link := filepath.Join(t.TempDir(), "link")
+	if no := os.Symlink(dir, link); no != nil {
+		t.Log("not tested here:", no)
+	} else if _, linked := build(link); linked == nil || linked.Error() != err.Error() {
+		t.Errorf("behind a link: got %v", linked)
+	}
 	prog, err := Load(dir, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +162,33 @@ func TestErrors(t *testing.T) {
 	}
 	if _, err := Load(filepath.Join(dir, "nothere"), "."); err == nil {
 		t.Error("a directory that isn't there was loaded")
+	}
+}
+
+// Large tables and many functions take a moment. With a time that grows with the
+// square of their number, the table would take a minute.
+func TestLargePages(t *testing.T) {
+	var functions strings.Builder
+	for i := range 1500 {
+		fmt.Fprintf(&functions, "func f%d() { list[0] += %d; f%d() }\n", i, i, i+1)
+	}
+	for name, code := range map[string]string{
+		"table":     "var list = []int{" + strings.Repeat("1, ", 30000) + "}\n\nfunc init() { list[0]++ }\n",
+		"functions": "var list = []int{0}\n\nfunc init() { f0() }\n\n" + functions.String() + "func f1500() {}\n",
+	} {
+		prog, err := Load(module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Open}\n\n"+code), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		began := time.Now()
+		if _, err := prog.Page("site", "Page", Options{}); err != nil {
+			t.Error(err)
+		}
+		if d := time.Since(began); d > 10*time.Second {
+			t.Errorf("%s: translating it took %v", name, d)
+		} else {
+			t.Logf("%s: %v", name, d)
+		}
 	}
 }
 

@@ -52,7 +52,7 @@ func classOf(t types.Type) class {
 			return table
 		}
 	case *types.Pointer:
-		if classOf(u.Elem()) == object {
+		if _, ok := u.Elem().Underlying().(*types.Struct); ok {
 			return pointer
 		}
 	case *types.Signature:
@@ -73,8 +73,8 @@ func owned(t types.Type) bool {
 	return c == object || c == array
 }
 
-// intKind describes an integer type. Wide types have 64 bits in Go. In
-// JavaScript they are exact up to 2^53, and leaving that range is an error.
+// intKind describes an integer type. Wide types have 64 bits. Not all of their
+// values fit a number in JavaScript, see runtime.go.
 type intKind struct {
 	bits   int
 	signed bool
@@ -179,11 +179,14 @@ func (prog *Program) standard(p *types.Package) bool {
 func (prog *Program) findShared(p *pkg) {
 	var fill func(t types.Type)
 	fill = func(t types.Type) {
-		if n, ok := types.Unalias(t).(*types.Named); ok && classOf(n) == object {
+		if n, ok := types.Unalias(t).(*types.Named); ok {
 			if prog.filled[n] {
 				return
 			}
-			prog.filled[n], prog.shared[n] = true, true
+			prog.filled[n] = true
+			if classOf(n) == object {
+				prog.shared[n] = true
+			}
 		}
 		switch u := types.Unalias(t).Underlying().(type) {
 		case *types.Pointer:

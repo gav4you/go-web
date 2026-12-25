@@ -9,6 +9,8 @@ import (
 	"go/token"
 	"go/types"
 	"regexp"
+	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -90,12 +92,17 @@ type pageTable struct {
 }
 
 // Page translates the web.Page in the package variable path.name.
-func (prog *Program) Page(path, name string, opts Options) (*Output, error) {
+func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error) {
 	t, err := prog.readTable(path, name)
 	if err != nil {
 		return nil, err
 	}
 	b := newBuilder(prog)
+	defer func() {
+		if r := recover(); r != nil {
+			err = prog.errorf(b.now, "the translator itself failed near this place. Please report it: %v\n%s", r, debug.Stack())
+		}
+	}()
 	b.readable = opts.Readable
 	l := &layout{b: b, t: t, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
 	l.collect()
@@ -352,17 +359,25 @@ func (l *layout) startup() {
 				f.line(f.ref(vd) + "=" + f.value(i.Rhs, v.Type()) + ";")
 				continue
 			}
+			code, first := f.several(i.Rhs)
+			if code == "" {
+				f.unsupported(i.Rhs, "this value of several variables")
+				continue
+			}
 			var names, stores []string
-			for _, v := range i.Lhs {
+			for k, v := range i.Lhs {
 				t := f.temp()
 				names = append(names, t)
 				if v.Name() != "_" {
 					vd := b.variable(v)
 					vd.assigned = true
+					if k == 0 && first != nil {
+						t = b.copying(d, first, t)
+					}
 					stores = append(stores, f.ref(vd)+"="+t)
 				}
 			}
-			f.line("let [" + strings.Join(names, ",") + "]=" + f.expr(i.Rhs).at(precAssign) + ";")
+			f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")
 			for _, s := range stores {
 				f.line(s + ";")
 			}
@@ -633,6 +648,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 			s.name(d)
 		}
 	}
+	from := routes(roots)
 	for _, d := range list {
 		if d.kind == adapterDecl || d == l.entry {
 			continue
@@ -649,7 +665,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 		if l.b.readable {
 			out.WriteByte('\n')
 		}
-		m.Parts = append(m.Parts, l.part(d, len(code), roots))
+		m.Parts = append(m.Parts, l.part(d, len(code), from))
 	}
 	return out.String()
 }
@@ -664,7 +680,8 @@ func (l *layout) tidy(code string) string {
 	return breaksRE.ReplaceAllString(code, "")
 }
 
-func (l *layout) part(d *decl, size int, roots []*decl) Part {
+// part describes d, and why it is needed. from comes from routes.
+func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
 	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size}
 	switch d.kind {
 	case funcDecl:
@@ -680,7 +697,14 @@ func (l *layout) part(d *decl, size int, roots []*decl) Part {
 	case startDecl:
 		p.Kind = "start-up code"
 	}
-	chain := path(roots, func(x *decl) bool { return x == d })
+	var chain []*decl
+	for x := d; from[x] != nil; x = from[x] {
+		chain = append(chain, x)
+		if from[x] == x {
+			break
+		}
+	}
+	slices.Reverse(chain)
 	for i, x := range chain {
 		switch {
 		case i == 0 && l.why[x] != "":
@@ -734,7 +758,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		case d.kind == adapterDecl:
 			js := l.adapterCode(d.code)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), roots))
+			m.Parts = append(m.Parts, l.part(d, len(js), routes(roots)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -801,7 +825,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 		if d.kind == adapterDecl {
 			js := l.adapterCode(d.code)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), f.roots))
+			m.Parts = append(m.Parts, l.part(d, len(js), routes(f.roots)))
 		}
 	}
 	m.Code = code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n"

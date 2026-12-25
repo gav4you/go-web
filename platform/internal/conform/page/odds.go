@@ -23,6 +23,7 @@ func handOnFunc() (func() int, int)      { return func() int { return 3 }, 4 }
 func handOnError(n int) (x int, _ error) { return named(n) }
 
 func odds(s *conform.State, b *web.Browser, e web.Event) {
+	atOnce(s)
 	order := ""
 	say := func(name string, n int) int { order += name; return n }
 
@@ -55,6 +56,26 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	for i, c := range [3]rune{'a', c} {
 		s.Int(i, int(c))
 	}
+
+	// Go doesn't look at an array when only its length matters.
+	var nowhere *struct {
+		List [3]int
+		Next *struct{ Grid [2][4]int }
+	}
+	for i := range nowhere.List {
+		s.Int(i)
+	}
+	for range nowhere.Next.Grid {
+		s.Int(len(nowhere.List), len(nowhere.Next.Grid[1]))
+	}
+	for i := range nowhere.Next.Grid[len("ab")-1] {
+		s.Int(i)
+	}
+	next := func() int { order += "l"; return 1 }
+	for i := range [2][3]int{}[next()] {
+		s.Int(i)
+	}
+	s.Int(len(order))
 
 	// switch
 	switch {
@@ -170,6 +191,28 @@ outer:
 	if w := conform.Limits; len(w) == 2 {
 		s.Int(w[0])
 	} else if v := 5; v > n {
+		s.Int(v)
+	}
+}
+
+// atOnce uses values in the expression that makes them.
+func atOnce(s *conform.State) {
+	_, ok := map[string]bool{}["x"]
+	s.Bool(ok, map[string]int{} == nil, make(map[string]int) != nil, (*conform.Point)(nil) == nil, *&conform.Point{X: 1} == conform.Point{X: 1})
+	s.Int(len(map[string]int{}), len(make(map[string]int)), len(map[string]int(nil)), map[string]int{}["a"], map[string]int{"a": 1}["a"])
+	s.Int(len([]int{}), len([]int(nil)), len([2]int{}), len(make([]int, 3)[1:]), len(append([]int{}, 1, 2)), copy([]int{1, 2, 3}, []int{4, 5}))
+	s.Int([]int{1, 2}[1], [3]int{}[1], conform.Point{X: 1, Y: 2}.Y, (&conform.Point{X: 3}).X)
+	s.Int(func() int { return 4 }())
+	s.Int([]conform.Point{{X: 5}}[0].X, [2]conform.Point{{}, {X: 6}}[1].X, map[string]conform.Point{"a": {X: 7}}["a"].X, map[string]*conform.Point{"a": {X: 8}}["a"].X)
+	s.Int(int([]byte("abc")[1]), int("abc"[2]), len("abc"[1:]))
+	s.Text(string([]byte{65, 66}), "abc"[1:2], strings.Join([]string{"a", "b"}, "-"), strings.Split("c d", " ")[1])
+	clear(map[string]int{})
+	delete(map[string]int{}, "a")
+	for k := range map[string]int{} {
+		s.Text(k)
+	}
+	for k, v := range map[string]int{"z": 9} {
+		s.Text(k)
 		s.Int(v)
 	}
 }
