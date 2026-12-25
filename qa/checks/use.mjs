@@ -378,13 +378,13 @@ export default [
 	{
 		id: "mobile",
 		area: "Portability",
-		name: "Simulated phones and a tablet: nothing is wider than the screen, buttons are large enough, and a tap plays inside the page",
+		name: "Simulated phones and a tablet, or a phone: nothing is wider than the screen, buttons are large enough, and a tap plays inside the page",
 		run: async (t) => {
 			const site = await t.site("repo");
 			const engine = t.world.browser.browserType().name();
 			const device = playwright.devices[engine == "webkit" ? "iPhone 15" : "Pixel 7"];
-			const phone = engine == "firefox" ? { viewport: { width: 390, height: 844 }, hasTouch: true } : device;
-			for (const options of [{ viewport: { width: 320, height: 640 } }, phone, { viewport: { width: 820, height: 1180 } }]) {
+			const phone = t.world.browser.phone ? {} : engine == "firefox" ? { viewport: { width: 390, height: 844 }, hasTouch: true } : device;
+			for (const options of t.world.browser.phone ? [phone] : [{ viewport: { width: 320, height: 640 } }, phone, { viewport: { width: 820, height: 1180 } }]) {
 				const context = await t.profile(options);
 				for (const path of ["", "course/1/", "course/2/"]) {
 					const page = await t.page(context, site.url + path);
@@ -394,15 +394,16 @@ export default [
 						small: [...document.querySelectorAll("button, select, input")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < 43.9).map((e) => e.id),
 						text: parseFloat(getComputedStyle(document.body).fontSize) >= 16,
 					}));
-					is(look, { wide: 0, small: [], text: true }, `${path || "home page"} at ${page.viewportSize().width} pixels`);
+					is(look, { wide: 0, small: [], text: true }, `${path || "home page"} at ${await page.evaluate(() => innerWidth)} pixels`);
 				}
+				await context.close();
 			}
 			const page = await t.page(phone, site.url + "course/1/");
 			await page.tap("#play");
 			await plays(page, 0.5);
 			is(await page.evaluate(() => [!!document.fullscreenElement, document.getElementById("video").hasAttribute("playsinline")]), [false, true], "full screen, inside the page");
 			await healthy(page);
-			t.notes.phone = phone.userAgent ?? "390 x 844 pixels with touch";
+			t.notes.phone = await page.evaluate(() => `${innerWidth} x ${innerHeight} pixels, ${navigator.userAgent}`);
 		},
 	},
 ];

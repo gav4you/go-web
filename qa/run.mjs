@@ -2,7 +2,8 @@
 //
 //	node run.mjs                          all checks in Chromium
 //	node run.mjs --browser firefox        chromium, chrome, msedge, firefox, webkit,
-//	                                      or safari on a Mac
+//	                                      safari on a Mac, or android for a phone
+//	                                      that adb can reach
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --out DIR                where to build the sites and write results
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -86,7 +87,7 @@ const one = async (check, first) => {
 };
 // Playing several videos at a time is work. Checks that measure time run alone,
 // after the others.
-const atOnce = flags.workers ?? (world.name == "safari" ? 1 : Math.min(6, 2 * os.availableParallelism() - 2));
+const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : Math.min(6, 2 * os.availableParallelism() - 2));
 const queue = checks.filter((c) => !c.alone);
 await Promise.all(
 	Array.from({ length: Math.max(1, atOnce) }, async () => {
@@ -111,7 +112,7 @@ const count = (kind) => results.filter((r) => r.result == kind).length;
 const report = {
 	browser: world.name,
 	version: world.browser.version(),
-	system: `${os.type()} ${os.release()} ${os.arch()}`,
+	system: world.browser.system ?? `${os.type()} ${os.release()} ${os.arch()}`,
 	processor: `${os.cpus().length} x ${os.cpus()[0]?.model}`,
 	machine: process.env.GITHUB_ACTIONS ? "GitHub Actions, " + process.env.ImageOS : "cloud container",
 	commit: process.env.COMMIT ?? (await run("git", "rev-parse", "HEAD")).trim(),

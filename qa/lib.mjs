@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { launchAndroid } from "./android.mjs";
 import { launchSafari, NotHere } from "./safari.mjs";
 import { serve, sleep } from "./server.mjs";
 
@@ -21,7 +22,7 @@ export async function run(program, ...args) {
 	return stdout;
 }
 
-const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari" };
+const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari", android: "chromium" };
 
 /** Starts a browser, if wanted without WebAssembly or without graphics card. */
 export function launch(name, { wasm = true, gpu = true } = {}) {
@@ -34,6 +35,7 @@ export function launch(name, { wasm = true, gpu = true } = {}) {
 		// Without a graphics card, Chromium draws in software only when asked to.
 		options.args = [gpu ? "--enable-unsafe-swiftshader" : "--disable-gpu"];
 		if (!wasm) options.args.push("--js-flags=--noexpose-wasm");
+		if (name == "android") return launchAndroid(playwright._android, options.args);
 	} else if (engine == "firefox") {
 		// Firefox draws in software only when told to.
 		options.firefoxUserPrefs = { "javascript.options.wasm": wasm, "webgl.disabled": !gpu, "webgl.force-enabled": gpu };
@@ -101,6 +103,7 @@ export class Test {
 	async site(name, options = {}) {
 		const site = await serve({ dir: join(this.world.out, "sites", name), base: this.world.bases[name] ?? "/repo/", ...options });
 		this.open.push(site);
+		await this.world.browser.reach?.(site);
 		return site;
 	}
 
@@ -119,6 +122,7 @@ export class Test {
 		});
 		const site = await serve({ to, base: "/repo/" });
 		this.open.push(site);
+		await this.world.browser.reach?.(site);
 		return site;
 	}
 

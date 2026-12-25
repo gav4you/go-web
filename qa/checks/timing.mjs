@@ -31,6 +31,7 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 		sites: [mode + "-1"],
 		name: `Time with ${name}, ${mode == "auto" ? "automatic loading" : "one bundle"}`,
 		run: async (t) => {
+			if (t.world.browser.emulated) return "an emulated phone doesn't show how long things take";
 			const runs = [];
 			const busy = await calm();
 			for (let i = 0; i < 5; i++) {
