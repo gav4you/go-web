@@ -21,5 +21,4 @@ type State struct {
 	Asked bool   // the list is on its way
 	List  []course.Entry
 	Texts []string // what each entry is searched by
-	Items int      // number of results on the page
 }

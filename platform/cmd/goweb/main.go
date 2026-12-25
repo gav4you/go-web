@@ -123,9 +123,6 @@ func run(args []string, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		for i := range s.Courses { // captions come with the lesson data
-			s.LessonData(s.Courses[i])
-		}
 		return listen(*addr, s.Options.Base, api.Handler(s, new(api.Store)), out)
 	case "preview":
 		dir := flags.String("out", "", "directory of the export")

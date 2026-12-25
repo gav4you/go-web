@@ -28,7 +28,10 @@ func Play(s *lesson.State, b *web.Browser, e web.Event) {
 	lesson.Say(b, s.Setup.Words.Loading)
 	b.Enable("play", false)
 	b.Show("cancel", true)
-	b.Fetch("lesson", s.Setup.Lesson, patience)
+	if !s.Asked {
+		s.Asked = true
+		b.Fetch("lesson", s.Setup.Lesson, patience)
+	}
 }
 
 func start(s *lesson.State, b *web.Browser) {
@@ -39,9 +42,7 @@ func start(s *lesson.State, b *web.Browser) {
 
 // Arrived gets the lesson's data and hands the files to the browser's player.
 func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
-	if s.Phase != lesson.Loading {
-		return
-	}
+	s.Asked = false
 	b.Show("cancel", false)
 	if !e.OK {
 		reason := e.Body
@@ -75,6 +76,7 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		b.SetAttr(id, "type", f.Type)
 		b.SetAttr(id, "src", f.URL)
 	}
+	media.Load(b, "video")
 	s.Ready = true
 	b.Show("poster", false)
 	b.Show("video", true)
@@ -88,6 +90,9 @@ func fail(s *lesson.State, b *web.Browser, reason string) {
 	b.Enable("play", true)
 	lesson.Offer(s, b)
 }
+
+// Move takes the video to a place that was chosen outside of it.
+func Move(s *lesson.State, b *web.Browser, e web.Event) { media.Seek(b, "video", s.At) }
 
 // Playing runs when the picture moves.
 func Playing(s *lesson.State, b *web.Browser, e web.Event) {
@@ -106,15 +111,16 @@ func Refused(s *lesson.State, b *web.Browser, e web.Event) {
 	lesson.Offer(s, b)
 }
 
-// Paused keeps the exact place.
+// Paused keeps the exact place. The video can also be paused before its first
+// picture, when it isn't at that place yet.
 func Paused(s *lesson.State, b *web.Browser, e web.Event) {
-	if s.Phase != lesson.Playing {
+	if s.Phase != lesson.Playing && s.Phase != lesson.Loading {
 		return
 	}
-	s.Phase = lesson.Paused
-	if e.Num < s.Setup.Length {
+	if s.Phase == lesson.Playing && e.Num < s.Setup.Length && e.Num != s.Now.Position {
 		lesson.Change(s, b, e.Num, s.Now.Done)
 	}
+	s.Phase = lesson.Paused
 	lesson.Say(b, s.Setup.Words.Paused)
 	b.Show("play", true)
 	b.Enable("play", true)
@@ -136,7 +142,7 @@ func Time(s *lesson.State, b *web.Browser, e web.Event) {
 // Seeked keeps a place that was chosen by hand.
 func Seeked(s *lesson.State, b *web.Browser, e web.Event) {
 	mark(s, b, e.Num)
-	if s.Phase == lesson.Paused && e.Num != s.At {
+	if s.Phase == lesson.Paused && e.Num != s.At && e.Num <= s.Setup.Length {
 		lesson.Change(s, b, e.Num, s.Now.Done)
 		lesson.Offer(s, b)
 	}

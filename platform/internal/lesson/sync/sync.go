@@ -27,7 +27,9 @@ func Send(s *lesson.State, b *web.Browser, e web.Event) {
 	s.Sending = true
 	s.Now.Version = s.Base + 1
 	lesson.Store(s, b)
-	b.SetText("server", s.Setup.Words.Sending)
+	if e.ID != "" { // someone pressed a button, so say that it did something
+		b.SetText("server", s.Setup.Words.Sending)
+	}
 	b.Show("send", false)
 	body, _ := json.Marshal(s.Now)
 	b.Put("stored", s.Setup.Progress, string(body), patience)
@@ -39,7 +41,7 @@ func Stored(s *lesson.State, b *web.Browser, e web.Event) {
 	s.Sending = false
 	var now course.Progress
 	err := json.Unmarshal([]byte(e.Body), &now)
-	known := err == nil && now.Course == s.Setup.Course
+	known := err == nil && now.Course == s.Setup.Course && now.Version > s.Base
 	w := s.Setup.Words
 	switch {
 	case known && e.OK && now.Key == s.Now.Key:
@@ -76,6 +78,7 @@ func Theirs(s *lesson.State, b *web.Browser, e web.Event) {
 	s.At = s.Theirs.Position
 	s.Unsent = false
 	lesson.Store(s, b)
+	lesson.Move(s, b)
 	lesson.Offer(s, b)
 	b.SetText("server", s.Setup.Words.Sent)
 }

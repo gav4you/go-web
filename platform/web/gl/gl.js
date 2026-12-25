@@ -2,9 +2,8 @@
 // Close. One triangle covers it, and the shader from Go fills the pixels.
 export default ({ find, fire }) => {
 	const open = {};
-	const close = (e) => {
-		const s = open[e.ID];
-		if (!s) return;
+	const close = (e, s = open[e.ID]) => {
+		if (!s || s != open[e.ID]) return;
 		delete open[e.ID];
 		s.sizes.disconnect();
 		s.canvas.remove();
@@ -29,7 +28,7 @@ export default ({ find, fire }) => {
 			const tell = (OK, Body) => open[e.ID] == s && fire("surface", { ID: e.ID, OK, Body });
 			const fail = (why) => {
 				tell(false, why);
-				close(e);
+				close(e, s);
 			};
 			const gl = (s.gl = canvas.getContext("webgl2", { antialias: false, alpha: false }));
 			if (!gl) return fail("no WebGL 2");
@@ -57,6 +56,6 @@ export default ({ find, fire }) => {
 			s.values = e.List.toJSON();
 			draw(s);
 		},
-		"gl.close": close,
+		"gl.close": (e) => close(e),
 	};
 };

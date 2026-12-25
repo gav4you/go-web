@@ -54,7 +54,8 @@ type File struct {
 }
 
 // Site is everything that a site serves, except for the pages of the courses and
-// their lesson data, which are made one by one.
+// their lesson data, which are made one by one. It doesn't change once it is
+// made, so a server can use it for many requests at a time.
 type Site struct {
 	Options Options
 	Files   map[string]*File
@@ -67,7 +68,7 @@ type Site struct {
 	modules map[string]string // the "goweb" element without the key, by page
 	posters map[string]string
 	catalog string
-	tracks  map[string]*File // captions by their text
+	tracks  map[string]string // the address of captions by their text
 }
 
 // shared is what every page needs.
@@ -98,7 +99,7 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 	if len(courses) < 1 {
 		return nil, fmt.Errorf("a site needs at least one course")
 	}
-	s := &Site{Options: opts, Files: map[string]*File{}, Courses: courses, modules: map[string]string{}, posters: map[string]string{}, tracks: map[string]*File{}}
+	s := &Site{Options: opts, Files: map[string]*File{}, Courses: courses, modules: map[string]string{}, posters: map[string]string{}, tracks: map[string]string{}}
 	s.shared.Base = base
 	if s.pages, err = template.New("").Funcs(template.FuncMap{"clock": course.Clock, "direction": course.Direction}).ParseFS(files, "files/*.html"); err != nil {
 		return nil, err
@@ -128,6 +129,13 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 	}
 	var catalog course.Catalog
 	for _, c := range s.Courses {
+		for _, lang := range content.Languages {
+			// Courses with the same captions share one file.
+			text := content.Captions(c, lang.Code)
+			if s.tracks[text] == "" {
+				s.tracks[text] = s.url(s.fixed("media/"+c.Clip.Name+"-"+lang.Code+".vtt", "text/vtt; charset=utf-8", []byte(text), "Play"))
+			}
+		}
 		catalog.Courses = append(catalog.Courses, course.Entry{ID: c.ID, Lang: c.Lang, Title: c.Title, Summary: c.Summary})
 	}
 	data, err := json.Marshal(catalog)
@@ -263,26 +271,13 @@ func (s *Site) LessonData(c course.Course) *File {
 		l.Sources = append(l.Sources, course.File{URL: s.posters[c.Clip.Name+ext], Type: kinds[ext]})
 	}
 	for _, lang := range content.Languages {
-		f := s.captions(c, lang.Code)
-		l.Captions = append(l.Captions, course.Track{URL: s.url(f), Lang: lang.Code, Label: lang.Name})
+		l.Captions = append(l.Captions, course.Track{URL: s.tracks[content.Captions(c, lang.Code)], Lang: lang.Code, Label: lang.Name})
 	}
 	data, err := json.Marshal(l)
 	if err != nil {
 		panic(err) // strings and numbers can always be written
 	}
 	return NewFile("", "application/json", data, "Play")
-}
-
-// captions adds the captions of a course. Courses with the same captions share
-// one file.
-func (s *Site) captions(c course.Course, lang string) *File {
-	text := content.Captions(c, lang)
-	f := s.tracks[text]
-	if f == nil {
-		f = s.fixed("media/"+c.Clip.Name+"-"+lang+".vtt", "text/vtt; charset=utf-8", []byte(text), "Play")
-		s.tracks[text] = f
-	}
-	return f
 }
 
 // lessonView is what the template of a course page gets.

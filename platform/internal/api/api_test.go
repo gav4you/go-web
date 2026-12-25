@@ -22,14 +22,7 @@ var site = sync.OnceValues(func() (*client.Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := client.New(prog, client.Options{Base: "/app/", Courses: 3, Native: true})
-	if err != nil {
-		return nil, err
-	}
-	for _, c := range s.Courses {
-		s.LessonData(c)
-	}
-	return s, nil
+	return client.New(prog, client.Options{Base: "/app/", Courses: 3, Native: true})
 })
 
 func handler(t *testing.T) http.Handler {

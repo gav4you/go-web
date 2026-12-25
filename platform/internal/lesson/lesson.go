@@ -71,6 +71,7 @@ type State struct {
 	Setup Setup
 	Visit string // names this visit, to give every change a key of its own
 	Phase Phase
+	Asked bool // the lesson's data is on its way
 	Ready bool // the video has its files
 	At    int  // position in milliseconds
 	Line  int  // the line of the transcript that is marked, or -1
@@ -103,8 +104,10 @@ type Saved struct {
 // Say shows a message to the person. Screen readers read it out.
 func Say(b *web.Browser, message string) { b.SetText("status", message) }
 
-// Change records a new position, here and for the server.
+// Change records a new position, here and for the server. A file can be a few
+// milliseconds longer than its lesson.
 func Change(s *State, b *web.Browser, at int, done bool) {
+	at = min(at, s.Setup.Length)
 	s.Changes++
 	s.At = at
 	s.Now = course.Progress{
@@ -129,6 +132,13 @@ func Store(s *State, b *web.Browser) {
 	}
 	data, _ := json.Marshal(Saved{Progress: s.Now, Unsent: s.Unsent, Base: s.Base})
 	b.Save(string(data))
+}
+
+// Move takes the video to s.At, if it is there.
+func Move(s *State, b *web.Browser) {
+	if s.Ready {
+		b.Fire("move")
+	}
 }
 
 // Offer puts the right words on the Play button.

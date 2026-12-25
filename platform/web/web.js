@@ -150,7 +150,11 @@ export default (p) => {
 	};
 
 	const effects = {
-		text: (e) => (find(e.ID).textContent = e.Text),
+		// The same text again would make screen readers repeat it.
+		text: (e) => {
+			const x = find(e.ID);
+			if (x.textContent != e.Text) x.textContent = e.Text;
+		},
 		value: (e) => (find(e.ID).value = e.Text),
 		attr: (e) => (e.On ? find(e.ID).setAttribute(e.Name, e.Text) : find(e.ID).removeAttribute(e.Name)),
 		show: (e) => (find(e.ID).hidden = !e.On),

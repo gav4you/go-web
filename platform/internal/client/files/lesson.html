@@ -21,7 +21,7 @@
 <button id="play" class="main" type="button" disabled>{{.Words.Play}}</button>
 <button id="cancel" type="button" hidden>{{.Text.Cancel}}</button>
 <button id="clear" type="button" hidden>{{.Text.Clear}}</button>
-<label>{{.Text.Captions}} <select id="captions" disabled><option value="">{{.Text.Off}}</option>{{range .Languages}}<option value="{{.Code}}" lang="{{.Code}}">{{.Name}}</option>{{end}}</select></label>
+<label>{{.Text.Captions}} <select id="captions" autocomplete="off" disabled><option value="">{{.Text.Off}}</option>{{range .Languages}}<option value="{{.Code}}" lang="{{.Code}}">{{.Name}}</option>{{end}}</select></label>
 </div>
 <p id="status" role="status"></p>
 <div class="bar"><span id="server" role="status"></span>
@@ -50,7 +50,7 @@
 <div class="bar">
 <button id="earlier" type="button">{{.Text.Earlier}}</button>
 <button id="later" type="button">{{.Text.Later}}</button>
-<label>{{.Text.Day}} <input id="day" type="range" min="0" max="29" value="0"></label>
+<label>{{.Text.Day}} <input id="day" type="range" min="0" max="29" value="0" autocomplete="off"></label>
 <button id="close-scene" type="button">{{.Text.Close}}</button>
 </div>
 <p class="lead">{{.Text.Help}}</p>

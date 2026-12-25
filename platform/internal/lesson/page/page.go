@@ -26,6 +26,7 @@ var Page = web.Page[lesson.State]{
 
 		{Name: "play", On: "click", ID: "play", Do: player.Play},
 		{Name: "lesson", Do: player.Arrived},
+		{Name: "move", Do: player.Move},
 		{Name: "refused", Do: player.Refused},
 		{Name: "playing", On: "playing", ID: "video", Do: player.Playing},
 		{Name: "paused", On: "pause", ID: "video", Do: player.Paused},
@@ -112,6 +113,7 @@ func Elsewhere(s *lesson.State, b *web.Browser, e web.Event) {
 	}
 	s.Now = saved.Progress
 	s.At = s.Now.Position
+	lesson.Move(s, b)
 	lesson.Offer(s, b)
 	lesson.Say(b, s.Setup.Words.Elsewhere)
 }
@@ -165,6 +167,7 @@ func Cancel(s *lesson.State, b *web.Browser, e web.Event) {
 	b.Cancel("play")
 	b.Cancel("jump")
 	b.Cancel("lesson")
+	s.Asked = false
 	s.Phase = lesson.Idle
 	lesson.Say(b, s.Setup.Words.Canceled)
 	b.Show("cancel", false)
@@ -182,6 +185,7 @@ func Clear(s *lesson.State, b *web.Browser, e web.Event) {
 		s.At = 0
 		b.Forget()
 	}
+	lesson.Move(s, b)
 	lesson.Offer(s, b)
 	lesson.Say(b, s.Setup.Words.Cleared)
 	b.Focus("play")
