@@ -784,10 +784,25 @@ func (f *fn) counting(x *ast.ForStmt) string {
 	if !ok || len(init.Lhs) != len(init.Rhs) {
 		return ""
 	}
-	for i, l := range init.Lhs {
-		if f.target(l) == v && !f.small(init.Rhs[i]) {
-			return ""
+	switch init.Tok {
+	case token.DEFINE:
+	case token.ASSIGN:
+		if f.closures || v.Parent() == v.Pkg().Scope() {
+			return "" // another function may change it during the loop
 		}
+	default:
+		return ""
+	}
+	small := false
+	for i, l := range init.Lhs {
+		if f.target(l) == v {
+			if small = f.small(init.Rhs[i]); !small {
+				return ""
+			}
+		}
+	}
+	if !small || f.modifies(cond, v) {
+		return ""
 	}
 	up := inc.Tok == token.INC && (cond.Op == token.LSS || cond.Op == token.LEQ)
 	down := inc.Tok == token.DEC && (cond.Op == token.GTR || cond.Op == token.GEQ) && kindOf(v.Type()).signed

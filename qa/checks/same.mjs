@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older echo both late again both started".split(" ");
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters echo both late again both started".split(" ");
 const stops = 38;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);

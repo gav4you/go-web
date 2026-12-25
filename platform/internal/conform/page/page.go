@@ -51,6 +51,7 @@ var Page = web.Page[conform.State]{
 		{Name: "lists", On: "lists", Do: lists},
 		{Name: "long", On: "long", Do: long},
 		{Name: "older", On: "older", Do: older},
+		{Name: "counters", On: "counters", Do: counters},
 
 		{Name: "late", On: "late", Do: late.Late},
 		{Name: "again", On: "again", Do: late.Again},
