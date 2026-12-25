@@ -8,7 +8,7 @@
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
 | **Date** | 25 December 2026 |
-| **Next** | Q-16 |
+| **Next** | Q-27 |
 
 A visitor can't tell a broken page from a slow one. So the lab asks that people are told within five seconds.
 In the morning, a page whose code didn't arrive said nothing at all, as
