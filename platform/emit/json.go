@@ -16,30 +16,39 @@ import (
 // function f that records what is wrong. Like in Go, a wrong part is left out,
 // the rest is still read, and the first mistake is the error.
 //
-// JSON.parse can't tell 1.0 from 1, but Go doesn't take 1.0 as an integer. So
-// numbers with a point or an exponent are parsed separately, into the list f.n,
-// and in the text their position in the list plus one half stands for them.
+// JSON.parse says less than the text does. It can't tell 1.0 from 1, but Go
+// doesn't take 1.0 as an integer. It rounds long integers. It only keeps the last
+// value of a name that an object has twice, where Go reads all of them, one after
+// the other. And it moves names that are integers to the front, where Go lets the
+// later one of "1" and "01" win. So $read looks at each part of the text first.
+// Numbers with a point or an exponent go to the list f.n as text, and long ones
+// as a BigInt. In the text their position in the list plus one half stands for
+// them. If the order of names matters, all of them get different numbers in
+// front, and f.k is set.
 
 func init() {
 	for name, code := range map[string]string{
 		"$rbool":  `const $rbool=(v,o,f)=>v===!!v?v:v===null?o:f("bool",v,o)`,
 		"$rtext":  `const $rtext=(v,o,f)=>typeof v=="string"?$str(v):v===null?o:f("string",v,o)`,
-		"$rfloat": `const $rfloat=(v,o,f)=>{if(v===null)return o;const x=Number.isInteger(v)?v:f.n[v-.5];return Number.isFinite(x)?x:f("float64",v,o)}`,
+		"$rnum":   `const $rnum=(v,f)=>typeof v!="number"?"":Number.isInteger(v)?v:f.n[v-.5]`,
+		"$rfloat": `const $rfloat=(v,o,f)=>{if(v===null)return o;const x=$rnum(v,f);return x!==""&&Number.isFinite(Number(x))?Number(x):f("float64",v,o)}`,
 		// To Go, -0 is no unsigned integer.
-		"$rint": `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isSafeInteger(v)||v<a||v>b||!a&&Object.is(v,-0)?f("an integer",v,o):v+0`,
+		"$rint": `const $rint=(a,b)=>(v,o,f)=>{if(v===null)return o;const x=$rnum(v,f);return typeof x=="string"||x<a||x>b||!a&&Object.is(x,-0)?f("an integer",v,o):typeof x=="bigint"?$wrap(x,!a):x+0}`,
 		// Like Go, $rlist reads into the elements that are there, up to the
 		// capacity, and into a longer copy after that.
 		"$rlist": `const $rlist=(r,z,w,dup)=>(v,o,f)=>{if(v===null)return $nil;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return $list([]);let{a,o:s,c}=o;v.forEach((x,i)=>{if(i==c){a=$items(new $Slice(a,s,i,i),dup);s=0;c=$room(c+1,c,w)}const y=a[s+i];a[s+i]=r(x,y===undefined?z():y,f)});return new $Slice(a,s,v.length,c)}`,
 		"$rfix":  `const $rfix=(r,z,set)=>(v,o,f)=>v===null?o:Array.isArray(v)?o.map((x,i)=>i<v.length?r(v[i],x,f):set?(set(x,z()),x):z()):f("an array",v,o)`,
-		"$rmap":  `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k(n,f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
-		"$rkey":  `const $rkey=(a,b)=>(n,f)=>(a?/^[-+]?[0-9]+$/:/^[0-9]+$/).test(n)&&Number.isSafeInteger(+n)&&+n>=a&&+n<=b?+n+0:f("an integer key",n)`,
+		"$rmap":  `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k($name(n,f),f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
+		"$rkey":  `const $rkey=(a,b)=>(n,f)=>{const x=(a?/^[-+]?[0-9]+$/:/^[0-9]+$/).test(n)&&BigInt(n);return x!==false&&x>=a&&x<=b?$wrap(x,!a):f("an integer key",n)}`,
+		"$name":  `const $name=(n,f)=>f.k?n.slice(n.indexOf(":")+1):n`,
 		"$rptr":  `const $rptr=(r,z)=>(v,o,f)=>v===null?null:r(v,o||z(),f)`,
 		// Names of fields may differ in case. Later ones win.
-		"$robj": `const $robj=t=>(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);for(const k in v){const e=t[Object.hasOwn(t,k)?k:Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))];if(e)o[e[0]]=e[1](v[k],o[e[0]],f)}return o}`,
+		"$robj": `const $robj=t=>(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);for(const i in v){const k=$name(i,f),e=t[Object.hasOwn(t,k)?k:Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))];if(e)o[e[0]]=e[1](v[i],o[e[0]],f)}return o}`,
 		"$fold": `const $fold=s=>s.replace(/\u0131/g,"?").toUpperCase().toLowerCase()`,
 		// $read puts what the text says into the struct o and returns an error or
-		// null.
-		"$read": `const $read=(s,o,r)=>{let e=null,[v,bad]=$parse(s);if(bad)return bad;const f=(t,x,k)=>(e||=$error("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);f.n=[];const t=s.replace(/"(?:[^"\\]+|\\.)*"|[-+.\w]+/g,m=>/^-?\d.*[.eE]/.test(m)?f.n.push(+m)-.5:m);if(f.n.length)v=JSON.parse(t);r(v,o,f);return e}`,
+		// null. Go doesn't read more than 10,000 levels.
+		"$read": `const $read=(s,o,r)=>{try{JSON.parse(s)}catch{return $error("invalid JSON")}let e=null,most=0;const f=(t,x,k)=>(e||=$error("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);let v=$scan(s,f,x=>most=Math.max(most,x));if(most>1e4)return $error("exceeded max depth");if(f.k)v=$scan(s,f);r(v,o,f);return e}`,
+		"$scan": `const $scan=(s,f,deep)=>{const token=/["{}[\]]|-?\d[-+.\w]*/g,colon=/\s*:/y,open=[];let out="",at=0,n=0,m,k=false;const put=(i,j,x)=>{out+=s.slice(at,i)+x;at=j};f.n=[];while(m=token.exec(s)){const c=m[0],i=m.index;let j=token.lastIndex;if(c=='"'){for(let odd=1;odd;){j=s.indexOf('"',j)+1;let b=j-2;while(s[b]=="\\")b--;odd=(j-b)%2}token.lastIndex=colon.lastIndex=j;if(colon.test(s))if(f.k)put(i,i+1,'"'+n+++":");else{const x=JSON.parse(s.slice(i,j)),l=open.at(-1);k||=l.has(x)||/^([-+]|0\d)/.test(x);l.add(x)}}else if(c=="{"||c=="[")deep?.(open.push(new Set));else if(c=="}"||c=="]")open.pop();else if(/[.eE]/.test(c))put(i,j,f.n.push(c)-.5);else if(c.length>15)put(i,j,f.n.push(BigInt(c))-.5)}f.k||=k;return JSON.parse(out+s.slice(at))}`,
 
 		"$wbool":  `const $wbool=v=>""+v`,
 		"$wtext":  `const $wtext=v=>$print(v)`,
@@ -121,21 +130,18 @@ func hasMethods(t types.Type) bool {
 	return false
 }
 
-// intRange returns the smallest and the largest integer of a type that a
-// browser keeps exactly.
+// intRange returns the smallest and the largest integer of a type.
 func intRange(k intKind) (string, string) {
-	low, high := int64(0), int64(1<<53-1)
-	if !k.wide() {
-		high = 1<<k.bits - 1
-	}
+	low, high := int64(0), uint64(1)<<k.bits-1
 	if k.signed {
-		if !k.wide() {
-			high = 1<<(k.bits-1) - 1
-			low--
-		}
-		low -= high
+		high >>= 1
+		low = -int64(high) - 1
 	}
-	return strconv.FormatInt(low, 10), strconv.FormatInt(high, 10)
+	n := ""
+	if k.wide() {
+		n = "n"
+	}
+	return strconv.FormatInt(low, 10) + n, strconv.FormatUint(high, 10) + n
 }
 
 // reader returns the code of a reader for type t, for use in d.

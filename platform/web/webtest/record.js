@@ -6,6 +6,8 @@
 		switch (typeof v) {
 			case "number":
 				return Number.isFinite(v) && !Object.is(v, -0) ? v : Object.is(v, -0) ? "-0" : String(v);
+			case "bigint":
+				return v + "n";
 			case "string":
 				if (v.isWellFormed && !v.isWellFormed()) throw Error("the page holds half a character");
 				return v;

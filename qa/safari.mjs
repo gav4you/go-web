@@ -103,6 +103,7 @@ class Context {
 		Object.assign(this, { browser, viewport });
 	}
 	setDefaultTimeout() {}
+	setDefaultNavigationTimeout() {}
 	setOffline() {
 		throw new NotHere("Safari's driver can't take the network away");
 	}

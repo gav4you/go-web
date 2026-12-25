@@ -99,4 +99,81 @@ func targets(s *conform.State, b *web.Browser, e web.Event) {
 	n, grid[n][n] = 2, 5
 	grid[0], grid[1] = grid[1], grid[0]
 	s.Int(grid[0][1], grid[1][1], grid[2][1])
+	updates(s)
+}
+
+// steps writes down what is called.
+type steps struct{ text string }
+
+func (o *steps) say(name string, n int) int { o.text += name; return n }
+
+func (o *steps) name(text string) string { o.text += text; return text }
+
+// updates changes places that are found once, although they are read and
+// stored.
+func updates(s *conform.State) {
+	order := &steps{}
+	list := []int{10, 20, 30, 40}
+	list[order.say("a", 1)] += order.say("b", 5)
+	list[order.say("c", 2)]++
+	list[order.say("d", 1)+order.say("e", 2)] <<= order.say("f", 2)
+	list[len(list)-4]--
+	i := 7
+	list[i%4] -= i
+	list[i/4]++
+	list[-i+8] *= 3
+	s.Int(list...)
+
+	counts := map[string]int{}
+	for _, word := range []string{"b", "a", "b"} {
+		counts[order.name(word)+"!"]++
+		counts[word+word] += order.say("g", 2)
+	}
+	s.Int(counts["a!"], counts["b!"], counts["aa"], counts["bb"], len(counts))
+	groups := map[int][]string{}
+	texts := map[int]string{}
+	for n := range 7 {
+		groups[n%3] = append(groups[n%3], order.name("h"))
+		texts[n%3] += "x"
+	}
+	s.Int(len(groups[0]), len(groups[1]), len(groups[2]))
+	s.Text(texts[0], texts[1], texts[2])
+
+	first, second := &box{I: 1}, &box{I: 2}
+	first.Next = second
+	pick := func(p *box) *box { return p.Next }
+	pick(first).I += order.say("i", 10)
+	pick(first).I++
+	pick(first).Next = &box{I: 5}
+	pick(first).Next.I *= 7
+	s.Int(first.I, second.I, second.Next.I)
+	grid := [][]float64{{1, 2}, {3, 4}}
+	small := [2][3]int8{{100, 1, 2}, {3, 4, 5}}
+	for i := range 4 {
+		grid[i/2][i%2] += 0.5
+		grid[(i+1)%2][i/2] /= 2
+		small[i%2][i/2] += 60
+		small[1-i%2][2]++
+	}
+	s.Float(grid[0][0], grid[0][1], grid[1][0], grid[1][1])
+	for _, row := range small {
+		for _, x := range row {
+			s.Int(int(x))
+		}
+	}
+	items := map[string]*item{"a": {N: 1, S: "s"}}
+	items[order.name("a")].N += 2
+	items[order.name("a")].S += order.name("t")
+	s.Int(items["a"].N)
+	s.Text(items["a"].S)
+	deep := map[string]map[int]int{"x": {}}
+	for i := 0; i < 5; deep[order.name("x")][i%2] += i {
+		i++
+	}
+	for i := 0; i < 5; list[order.say("j", i)%4]++ {
+		i++
+	}
+	s.Int(deep["x"][0], deep["x"][1])
+	s.Int(list...)
+	s.Text(order.text)
 }

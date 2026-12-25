@@ -34,6 +34,43 @@ type point struct {
 	Y float64 `json:"y"`
 }
 
+type tree struct {
+	Next *tree `json:"n"`
+	List []tree
+}
+
+// depths reads long and deep texts.
+func depths(s *conform.State) {
+	for _, n := range []int{9999, 10000, 10001, 30000} {
+		var r record
+		err := json.Unmarshal([]byte(`{"id":1,"x":`+strings.Repeat("[", n-1)+strings.Repeat("]", n-1)+"}"), &r)
+		s.Bool(err == nil)
+		s.Int(r.ID)
+	}
+	var t tree
+	err := json.Unmarshal([]byte(strings.Repeat(`{"n":`, 1000)+"null"+strings.Repeat("}", 1000)), &t)
+	n := 0
+	for t := &t; t != nil; t = t.Next {
+		n++
+	}
+	s.Bool(err == nil)
+	s.Int(n)
+	for _, part := range []string{"a\\n", `\\`, `\"`, "a", "é", "0.5", " ", `\u05d0`} {
+		var r record
+		err := json.Unmarshal([]byte(`{"id":1.0,"name":"`+strings.Repeat(part, 200000)+`"}`), &r)
+		s.Bool(err == nil)
+		s.Int(len(r.Name), r.ID, len(strings.TrimSpace(r.Name+"x"+r.Name)))
+	}
+	var many struct{ Floats []float64 }
+	err = json.Unmarshal([]byte(`{"floats":[`+strings.Repeat("0.5,", 100000)+"0.25]}"), &many)
+	sum := 0.0
+	for _, x := range many.Floats {
+		sum += x
+	}
+	s.Bool(err == nil)
+	s.Float(sum)
+}
+
 func reading(s *conform.State, b *web.Browser, e web.Event) {
 	for _, text := range []string{
 		`{}`, `null`, ` {"id" : 5 } `, `{"id":-7,"name":"é\u05d0\ud83d\ude00\n","ratio":1.5e3,"on":true}`,
@@ -48,6 +85,11 @@ func reading(s *conform.State, b *web.Browser, e web.Event) {
 		`{"name":"\ud800"}`, `{"name":"\ud800x\udc00"}`, `{"name":"\u0000\u001f\u007f\u2028"}`, `{"ratio":-0.0}`, `{"ratio":-0}`, `{"id":-0}`,
 		`{"ratio":0.1}`, `{"ratio":123456789012345678}`, `{"ratio":1E-7}`, `{"ratio":5.0,"name":"5.0 \"6.0\" 1e5","id":4}`, `{"id":5.0,"on":true}`, `{"id":1e2}`, `{"ratio":1e400}`, `{"ratio":-1.0E+2,"tags":["1.5",2.5,"3"],"point":{"y":0.5e1}}`,
 		`{"ratio":1` + strings.Repeat("0", 400) + `}`, `{"id":1` + strings.Repeat("0", 400) + `}`, `{"small":25.0}`, `{"small":-0}`, `{"unsigned":-0}`, `{"signs":{"+1":1,"-0":2,"1":3}}`, `{"\u0131d":3}`, `{"\u017fmall":3}`, `{"NAME":"a","Tags":["b"]}`, `{"numbers":{"1.0":"a","01":"b","-0":"c"}}`,
+		`{"numbers":{"01":"a","1":"b"}}`, `{"numbers":{"1":"a","01":"b"}}`, `{"numbers":{"+1":"a","2":"b","1":"c"}}`, `{"numbers":{"3":"a","0":"b","-0":"c","3":"d"}}`,
+		`{"id":1,"id":2}`, `{"id":1,"id":"x"}`, `{"id":"x","id":2,"name":"a"}`, `{"point":{"x":1},"point":{"y":2}}`, `{"point":{"x":1},"Point":null}`, `{"list":[{"x":1},{"x":2}],"list":[{"y":3}]}`, `{"next":{"id":1},"next":{"name":"n"}}`, `{"next":{"id":1},"next":null,"next":{"name":"n"}}`, `{"table":{"a":1,"a":"x","a":3}}`, `{"table":{"a":1},"table":{"b":2}}`, `{"table":{"a":1},"table":null}`, `{"a\u0062":1,"ab":2,"id":3}`,
+		`{"ratio":1.5,"id":"0.5"}`, `{"ratio":1.5,"point":{"y":"0.5","x":2}}`, `{"ratio":"0.5","point":{"y":1.5}}`, `{"tags":["0.5"],"ratio":2.5}`, `{"ratio":[0.5],"id":1}`,
+		`{"id":9223372036854775807}`, `{"id":-9223372036854775808}`, `{"id":9223372036854775808}`, `{"unsigned":18446744073709551615}`, `{"unsigned":18446744073709551616}`, `{"id":0,"ratio":18446744073709551616}`, `{"numbers":{"9007199254740993":"a","9007199254740992":"b"}}`, `{"numbers":{"9223372036854775808":"a"}}`,
+		`{"name":"\\"}`, `{"name":"\\\""}`, `{"name":"\"","id":1.0}`, `{"name":"a\\","id" : 1.0}`, `{"name":"{[1.5,\"b\": 2","id":1}`, "{\"id\"\t:\n1 , \"name\"  :\"x\"}", `{"a:b":1,"a:b":2,"id":5}`, `{"":1,"":2,"id":6}`, `{"__proto__":{"id":1},"id":7,"id":8}`, `{"table":{"__proto__":4,"constructor":5}}`,
 		``, ` `, `{`, `}`, `[]`, `"x"`, `5`, `{"id":}`, `{"id":1,}`, `{'id':1}`, `{"id":01}`, `{"id":+1}`, `{"id":.5}`, `{"id":1.}`, `{"id":1}x`, `{"id":1} {}`, `nul`, `NaN`, `{"id":NaN}`, "{\"name\":\"a\nb\"}", `{"name":"\x"}`, `{"name":"\u12"}`, `[1,2`, "\ufeff{}", `{"id":1}//`, `{"a":1 "b":2}`, "\u00a0{}", `{"id":0x10}`, `{"name":"tab	"}`,
 	} {
 		var r record
@@ -84,6 +126,13 @@ func reading(s *conform.State, b *web.Browser, e web.Event) {
 	err = json.Unmarshal([]byte(`{"at":[{"y":7}]}`), &c)
 	s.Bool(err == nil)
 	s.Int(one.X, two.X, c.At[0].X, c.At[2].X)
+	near := map[string]point{"a": {1, 2}, "b": {3, 4}}
+	places := struct{ Near map[string]point }{near}
+	err = json.Unmarshal([]byte(`{"near":{"a":{"y":5},"c":{"x":6}}}`), &places)
+	s.Bool(err == nil)
+	s.Int(near["a"].X, near["b"].X, near["c"].X, len(near))
+	s.Float(near["a"].Y)
+	depths(s)
 	r.List = append(r.List, point{X: 5})
 	list = r.List
 	err = json.Unmarshal([]byte(`{"list":[{"y":1},{"y":2}]}`), &r)

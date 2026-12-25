@@ -31,8 +31,8 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
  * request: wait is a promise or a number of milliseconds, status replaces the
  * answer by an error, lose is "request" or "answer" and closes the connection
  * before or after the request is handled, and change is a function that alters
- * the body. After stop bytes nothing is sent until the promise hold is kept, and
- * after cut bytes the connection closes then.
+ * the body. Bytes of the file from number stop on are sent when the promise hold
+ * is kept. At byte number cut the connection closes then.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages by their path.
@@ -97,6 +97,7 @@ export async function serve({ dir, base = "/", to }) {
 	const send = async (request, response, entry, answer, { stop = Infinity, cut = Infinity, hold }) => {
 		const { status, headers, type, tag, encoding } = answer;
 		let { body } = answer;
+		let first = 0; // the place of the body in the file
 		const head = { ...headers };
 		for (const name of ["connection", "transfer-encoding", "content-length"]) delete head[name];
 		if (!headers) {
@@ -117,7 +118,8 @@ export async function serve({ dir, base = "/", to }) {
 				if (range && +range[1] < body.length) {
 					const end = Math.min(range[2] ? +range[2] : Infinity, body.length - 1);
 					head["Content-Range"] = `bytes ${range[1]}-${end}/${body.length}`;
-					body = body.subarray(+range[1], end + 1);
+					first = +range[1];
+					body = body.subarray(first, end + 1);
 					answer = { status: 206 };
 				}
 			}
@@ -129,11 +131,11 @@ export async function serve({ dir, base = "/", to }) {
 		response.writeHead(answer.status, head);
 		if (request.method == "HEAD") return response.end();
 		const size = 16384;
-		const halt = Math.min(stop, cut);
+		const halt = Math.max(0, Math.min(stop, cut) - first);
 		for (let at = 0; !response.destroyed; ) {
 			if (at == halt) {
 				await hold;
-				if (halt == cut) return response.destroy();
+				if (cut < stop) return response.destroy();
 			}
 			if (at >= body.length) break;
 			const part = body.subarray(at, at < halt ? Math.min(at + size, halt) : at + size);

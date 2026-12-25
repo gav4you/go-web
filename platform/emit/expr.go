@@ -162,15 +162,15 @@ func (f *fn) constant(e ast.Expr, v constant.Value, t types.Type) js {
 		}
 		return call(quote(s))
 	case integer:
-		n, exact := constant.Int64Val(constant.ToInt(v))
+		code := constant.ToInt(v).ExactString()
 		const most = 1<<53 - 1
-		if !exact || n > most || n < -most {
-			return f.unsupported(e, "the integer %s: a browser is only exact up to %d", v, int64(most))
+		if n, exact := constant.Int64Val(constant.ToInt(v)); !exact || n > most || n < -most {
+			code += "n" // a BigInt, see runtime.go
 		}
-		if n < 0 {
-			return js{strconv.FormatInt(n, 10), precUnary}
+		if code[0] == '-' {
+			return js{code, precUnary}
 		}
-		return call(strconv.FormatInt(n, 10))
+		return call(code)
 	case floating:
 		x, _ := constant.Float64Val(constant.ToFloat(v))
 		if isFloat32(t) {
@@ -637,23 +637,17 @@ func (f *fn) unary(x *ast.UnaryExpr) js {
 			}
 			return js{"-" + v, precUnary}
 		}
-		return f.wrap(binary(call("0"), "-", precAdd, f.expr(x.X)), kindOf(t), true)
+		return f.arith(x, token.SUB, t, call("0"), f.expr(x.X), nil)
 	case token.XOR:
-		return f.wrap(binary(js{"-1", precUnary}, "-", precAdd, f.expr(x.X)), kindOf(t), !kindOf(t).signed)
+		return f.arith(x, token.SUB, t, js{"-1", precUnary}, f.expr(x.X), nil)
 	}
 	return f.unsupported(x, "the operator %s", x.Op)
 }
 
-// wrap brings the exact result of an integer operation into the range of its
-// type. check says whether a wide result can leave the exact range.
-func (f *fn) wrap(v js, k intKind, check bool) js {
+// wrap brings the exact result of an operation on integers with at most 32 bits
+// into the range of their type.
+func wrap(v js, k intKind) js {
 	switch {
-	case k.wide() && !check:
-		return v
-	case k.wide() && k.signed:
-		return call(f.use("$int") + "(" + v.s + ")")
-	case k.wide():
-		return call(f.use("$uint") + "(" + v.s + ")")
 	case k.bits == 32 && k.signed:
 		return binary(v, "|", precBitOr, call("0"))
 	case k.bits == 32:
@@ -663,6 +657,23 @@ func (f *fn) wrap(v js, k intKind, check bool) js {
 		return binary(binary(v, "<<", precShift, n), ">>", precShift, n)
 	}
 	return binary(v, "&", precBitAnd, call(strconv.Itoa(1<<k.bits-1)))
+}
+
+// wide calls a piece of the runtime that calculates with 64 bits.
+func (f *fn) wide(name string, k intKind, operands ...js) js {
+	var list []string
+	for _, x := range operands {
+		list = append(list, x.at(precAssign))
+	}
+	if !k.signed {
+		list = append(list, "1")
+	}
+	return call(f.use(name) + "(" + strings.Join(list, ",") + ")")
+}
+
+var wideOps = map[token.Token]string{
+	token.ADD: "$add", token.SUB: "$dif", token.MUL: "$mul", token.QUO: "$div", token.REM: "$mod",
+	token.AND: "$and", token.OR: "$or", token.XOR: "$xor", token.AND_NOT: "$clr", token.SHL: "$shl", token.SHR: "$shr",
 }
 
 var comparisons = map[token.Token]string{token.EQL: "===", token.NEQ: "!==", token.LSS: "<", token.LEQ: "<=", token.GTR: ">", token.GEQ: ">="}
@@ -703,46 +714,42 @@ func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst cons
 		return f.unsupported(n, "the operator %s on %s", op, typeName(t))
 	}
 	k := kindOf(t)
+	if k.wide() {
+		return f.wide(wideOps[op], k, l, r)
+	}
 	nonzero := konst != nil && constant.Sign(konst) != 0
 	args := func(name string) js {
 		return call(f.use(name) + "(" + l.at(precAssign) + "," + r.at(precAssign) + ")")
 	}
 	switch op {
 	case token.ADD:
-		return f.wrap(binary(l, "+", precAdd, r), k, true)
+		return wrap(binary(l, "+", precAdd, r), k)
 	case token.SUB:
-		return f.wrap(binary(l, "-", precAdd, r), k, true)
+		return wrap(binary(l, "-", precAdd, r), k)
 	case token.MUL:
 		if k.bits == 32 {
 			v := call("Math.imul(" + l.at(precAssign) + "," + r.at(precAssign) + ")")
 			if k.signed {
 				return v
 			}
-			return f.wrap(v, k, false)
+			return wrap(v, k)
 		}
-		return f.wrap(binary(l, "*", precMul, r), k, true)
+		return wrap(binary(l, "*", precMul, r), k)
 	case token.QUO:
 		if nonzero {
 			v := js{"Math.trunc(" + binary(l, "/", precMul, r).s + ")+0", precAdd}
-			if k.wide() || constant.Sign(konst) > 0 {
+			if constant.Sign(konst) > 0 {
 				return v
 			}
-			return f.wrap(v, k, false)
+			return wrap(v, k)
 		}
-		v := args("$div")
-		if k.wide() {
-			return v
-		}
-		return f.wrap(v, k, false)
+		return wrap(args("$div"), k)
 	case token.REM:
 		if nonzero {
 			return js{binary(l, "%", precMul, r).s + "+0", precAdd}
 		}
 		return args("$mod")
 	case token.AND, token.OR, token.XOR, token.AND_NOT:
-		if k.wide() {
-			return args(map[token.Token]string{token.AND: "$and", token.OR: "$or", token.XOR: "$xor", token.AND_NOT: "$clr"}[op])
-		}
 		var v js
 		switch op {
 		case token.AND:
@@ -757,17 +764,14 @@ func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst cons
 		if k.signed {
 			return v
 		}
-		return f.wrap(v, k, false)
+		return wrap(v, k)
 	case token.SHL:
-		if k.wide() {
-			return args("$shl")
-		}
 		if c, ok := small(konst); ok && c < int64(k.bits) {
-			return f.wrap(binary(l, "<<", precShift, r), k, false)
+			return wrap(binary(l, "<<", precShift, r), k)
 		}
-		return f.wrap(args("$lsh"), k, false)
+		return wrap(args("$lsh"), k)
 	case token.SHR:
-		if c, ok := small(konst); !ok || c > 31 || k.wide() {
+		if c, ok := small(konst); !ok || c > 31 {
 			return args("$shr")
 		}
 		if k.signed {
@@ -874,23 +878,29 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		a, b := kindOf(from), kindOf(t)
 		v := f.expr(e)
 		if b.wide() {
-			if b.signed || !a.signed {
+			if a.signed == b.signed || !a.signed && !a.wide() {
 				return v
 			}
-			return call(f.use("$uint") + "(" + v.s + ")")
+			return f.wide("$as", b, v)
 		}
-		if a.bits < b.bits && (b.signed || !a.signed) || a == b {
+		if a.wide() {
+			v = call(f.use("$low") + "(" + v.s + ")")
+		} else if a.bits < b.bits && (b.signed || !a.signed) || a == b {
 			return v
 		}
-		return f.wrap(v, b, false)
+		return wrap(v, b)
 	case to == integer && src == floating:
-		v := call("Math.trunc(" + f.expr(e).s + ")")
 		k := kindOf(t)
 		if k.wide() {
-			return f.wrap(v, k, true)
+			return f.wide("$whole", k, f.expr(e))
 		}
 		a, b := intRange(k)
-		return call(f.use("$fit") + "(" + v.s + "," + a + "," + b + ")")
+		return call(f.use("$fit") + "(Math.trunc(" + f.expr(e).s + ")," + a + "," + b + ")")
+	case to == floating && src == integer && kindOf(from).wide():
+		if isFloat32(t) {
+			return call(f.use("$single") + "(" + f.expr(e).s + ")")
+		}
+		return call("Number(" + f.expr(e).s + ")")
 	case to == floating && (src == integer || src == floating):
 		if isFloat32(t) && !(src == floating && isFloat32(from)) {
 			return call("Math.fround(" + f.expr(e).s + ")")
@@ -1089,25 +1099,33 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			return js{s, precAssign}
 		}
 		elem := elemOf(t)
-		if x.Ellipsis.IsValid() {
-			var more string
-			if classOf(f.typeOf(x.Args[1])) == text {
-				more = f.use("$bytes") + "(" + arg(1).s + ")"
-			} else {
-				more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
+		var more string
+		switch {
+		case !x.Ellipsis.IsValid():
+			var list []string
+			for _, a := range x.Args[1:] {
+				list = append(list, f.value(a, elem))
 			}
-			return call(f.use("$append") + "(" + s + "," + more + "," + f.b.size(elem) + f.b.duplicate(f.d, elem) + ")")
+			more = "[" + strings.Join(list, ",") + "]"
+		case classOf(f.typeOf(x.Args[1])) == text:
+			more = f.use("$bytes") + "(" + arg(1).s + ")"
+		default:
+			more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
 		}
-		var list []string
-		for _, a := range x.Args[1:] {
-			list = append(list, f.value(a, elem))
+		more += "," + f.b.size(elem) + f.b.duplicate(f.d, elem)
+		if f.b.pointed(elem) {
+			more += "," + f.b.setting(f.d, elem)
 		}
-		return call(f.use("$append") + "(" + s + ",[" + strings.Join(list, ",") + "]," + f.b.size(elem) + f.b.duplicate(f.d, elem) + ")")
+		return call(f.use("$append") + "(" + s + "," + more + ")")
 	case "copy":
 		if classOf(f.typeOf(x.Args[1])) == text {
 			return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + f.use("$list") + "(" + f.use("$bytes") + "(" + arg(1).s + ")))")
 		}
-		return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + arg(1).at(precAssign) + f.b.duplicate(f.d, elemOf(f.typeOf(x.Args[0]))) + ")")
+		elem := elemOf(f.typeOf(x.Args[0]))
+		if f.b.pointed(elem) {
+			return call(f.use("$move") + "(" + arg(0).at(precAssign) + "," + arg(1).at(precAssign) + "," + f.b.setting(f.d, elem) + ")")
+		}
+		return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + arg(1).at(precAssign) + f.b.duplicate(f.d, elem) + ")")
 	case "make":
 		t := f.typeOf(x)
 		switch classOf(t) {
@@ -1144,6 +1162,9 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			var list []string
 			for _, a := range x.Args {
 				list = append(list, f.operand(a, t).at(precAssign))
+			}
+			if c == integer && kindOf(t).wide() {
+				return call(f.use(map[string]string{"min": "$least", "max": "$most"}[name]) + "(" + strings.Join(list, ",") + ")")
 			}
 			return call("Math." + name + "(" + strings.Join(list, ",") + ")")
 		} else if c == text {

@@ -186,14 +186,24 @@ func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 
 // differ compares two JSON texts and describes the first difference.
 func differ(browser json.RawMessage, native string) string {
-	var a, b any
-	if err := json.Unmarshal(browser, &a); err != nil {
+	a, err := parse(string(browser))
+	if err != nil {
 		return "the browser's side is not JSON: " + err.Error()
 	}
-	if err := json.Unmarshal([]byte(native), &b); err != nil {
+	b, err := parse(native)
+	if err != nil {
 		return "Go's side is not JSON: " + err.Error()
 	}
 	return compare("", a, b)
+}
+
+// parse reads JSON and keeps every digit of its numbers.
+func parse(text string) (any, error) {
+	var v any
+	d := json.NewDecoder(strings.NewReader(text))
+	d.UseNumber()
+	err := d.Decode(&v)
+	return v, err
 }
 
 func compare(at string, a, b any) string {
@@ -232,10 +242,22 @@ func compare(at string, a, b any) string {
 			}
 		}
 		return ""
-	default:
-		if a == b {
+	case string:
+		// The recorder writes a BigInt like this.
+		if n, ok := b.(json.Number); ok && x == n.String()+"n" {
 			return ""
 		}
+	case json.Number:
+		if y, ok := b.(json.Number); ok && strings.ContainsAny(x.String()+y.String(), ".eE") {
+			f, _ := x.Float64()
+			g, _ := y.Float64()
+			if f == g {
+				return ""
+			}
+		}
+	}
+	if reflect.DeepEqual(a, b) {
+		return ""
 	}
 	return fmt.Sprintf("%s is %.200s in the browser and %.200s in Go", at, show(a), show(b))
 }

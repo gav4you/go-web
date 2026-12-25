@@ -148,13 +148,12 @@ tables.times = table(
 const same = find(chromium, "same-auto").notes;
 const grid = find(chromium, "same-grid").notes;
 const steps = (r) => ["trace-static", "trace-native"].map((id) => find(r, id)?.notes?.steps ?? 0).reduce((a, b) => a + b);
-const older = reports.filter((r) => find(r, "same-grid")?.notes?.newer).map((r) => `${number(find(r, "same-grid").notes.newer)} characters in ${r.title}`);
 tables.same = `* ${number(same.values)} values from page code in the style of ordinary programs, in three forms of the build.
 * ${number(grid.cases)} cases of ${number(grid.functions)} small functions, one for each operation, type and kind of place, with the
   values that are most likely to go wrong. In ${number(grid.stops)} cases Go stops, and so does the page. In
   ${number(Object.values(grid.limits).reduce((a, b) => a + b))} cases the page stops at one of the limits that
   [the guide](../platform/emit/README.md#where-a-browser-differs-from-go) names, where Go goes on.
-* The other case of every Unicode character. ${older.length ? `Browsers that know an older version of Unicode than Go differ in: ${older.join(", ")}.` : "No browser differed."}
+* The other case of every Unicode character.
 * The steps of real lessons, recorded in the browser and repeated by native Go: ${reports.map((r) => `${r.title} ${steps(r)}`).join(", ")}.`;
 
 const pages = join(flags.from, "pages-check");

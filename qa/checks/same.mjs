@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds echo both late again both started".split(" ");
-const stops = 41;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists echo both late again both started".split(" ");
+const stops = 35;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name, times = 1) =>
@@ -13,9 +13,9 @@ const fire = (page, name, times = 1) =>
 const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
 const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
 
-const conform = async (t, build) => {
+const conform = async (t, build, ...scripts) => {
 	const site = await t.site("conform", { base: "/" });
-	const page = await (await t.profile({ record: true })).newPage();
+	const page = await (await t.profile({ record: true, scripts })).newPage();
 	page.problems = [];
 	page.on("pageerror", (e) => page.problems.push(e.message));
 	page.on("console", (m) => m.type() == "error" && page.problems.push(m.text()));
@@ -82,6 +82,30 @@ export default [
 			t.notes.cases = stops;
 		},
 	})),
+	{
+		id: "same-month",
+		area: "Correctness",
+		name: "A timer of 30 days runs after 30 days: browsers count up to 24.8 days, and run a longer timer at once",
+		run: async (t) => {
+			// Long timers wait in a list until the check lets them run.
+			const page = await conform(t, "auto", () => {
+				const real = globalThis.setTimeout;
+				const long = (globalThis.long = []);
+				globalThis.setTimeout = (f, ms, ...args) => (ms > 1e6 ? long.push([f, ms]) : real(f, ms, ...args));
+			});
+			await fire(page, "month");
+			const day = 24 * 60 * 60 * 1000;
+			const times = () => page.evaluate(() => globalThis.long.map(([, ms]) => ms));
+			const counts = async () => (await steps(page)).filter(([name]) => name == "count").length;
+			is(await times(), [2 ** 31 - 1, 2 ** 31 - 1], "the timers");
+			is(await counts(), 0, "actions at once");
+			await page.evaluate(() => globalThis.long[0][0]());
+			is((await times())[2], 30 * day - (2 ** 31 - 1), "what is left of 30 days");
+			is(await counts(), 0, "actions after 24.8 days");
+			await page.evaluate(() => globalThis.long[2][0]());
+			is(await counts(), 1, "actions after 30 days");
+		},
+	},
 	...["static", "native"].map((kind) => ({
 		id: "trace-" + kind,
 		area: "Correctness",

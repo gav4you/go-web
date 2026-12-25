@@ -47,6 +47,8 @@ var Page = web.Page[conform.State]{
 		{Name: "room", On: "room", Do: room},
 		{Name: "empties", On: "empties", Do: empties},
 		{Name: "odds", On: "odds", Do: odds},
+		{Name: "digits", On: "digits", Do: digits},
+		{Name: "lists", On: "lists", Do: lists},
 
 		{Name: "late", On: "late", Do: late.Late},
 		{Name: "again", On: "again", Do: late.Again},
@@ -54,6 +56,7 @@ var Page = web.Page[conform.State]{
 		{Name: "echo", On: "echo", Do: says},
 		{Name: "echoed", Do: echoed},
 
+		{Name: "month", On: "month", Do: month},
 		{Name: "count", On: "count", Do: count},
 		{Name: "stop", On: "stop", Do: stops.Stop},
 	},
@@ -64,6 +67,13 @@ func Open(s *conform.State, b *web.Browser, start web.Start) {
 	s.Count++
 	s.Text(start.Data)
 	b.SetText("out", "open")
+}
+
+// month asks for an action after 30 days. A browser's timer only has room for
+// 24.8 days.
+func month(s *conform.State, b *web.Browser, e web.Event) {
+	b.After("count", 30*24*60*60*1000)
+	b.After("stop", 1<<62)
 }
 
 func count(s *conform.State, b *web.Browser, e web.Event) { s.Count++ }

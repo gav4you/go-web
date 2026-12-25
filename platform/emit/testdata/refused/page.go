@@ -147,8 +147,6 @@ again: // refused: a label here
 	switch s.Point {           // refused: a switch on
 	case Point{}:
 	}
-	s.List[next(s)] += next(s) // refused: put the parts with calls in variables first
-	s.List[next(s)]++          // refused: put the parts with calls in variables first
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
@@ -165,10 +163,7 @@ func library(s *State, b *web.Browser, e web.Event) {
 }
 
 func constants(s *State, b *web.Browser, e web.Event) {
-	const big = 1 << 60
-	s.Count = big      // refused: a browser is only exact up to
-	s.Count = -1 << 63 // refused: a browser is only exact up to
-	bad := "\xff"      // refused: not valid UTF-8
+	bad := "\xff" // refused: not valid UTF-8
 	_ = bad
 	bad = "\ufffd\xff" // refused: not valid UTF-8
 	x := float32(1)

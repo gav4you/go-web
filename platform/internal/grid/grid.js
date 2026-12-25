@@ -3,29 +3,23 @@
 export default async (page) => {
 	// Where page code may stop earlier than Go, or stop at all. The guide in package
 	// emit says why.
-	const limits = ["too large for exact arithmetic", "wraps around in Go", "doesn't fit the integer type", "not valid UTF-8", "slicing past the length"];
-	const found = { functions: 0, cases: 0, stops: 0, limits: {}, newer: 0, differences: [], different: 0 };
+	const limits = ["doesn't fit the integer type", "not valid UTF-8", "slicing past the length"];
+	const found = { functions: 0, cases: 0, stops: 0, limits: {}, differences: [], different: 0 };
 	const bits = new DataView(new ArrayBuffer(8));
 	// The same values as in package native. Anything of another type gets its name.
 	const note = ({ Kind, Int, Float, Text, Bool }) => {
 		const type = typeof [Int, Float, Text, Bool][Kind];
+		// Only an integer that doesn't fit a number may be a BigInt.
+		if (Kind == 0 && type == "bigint") return (Number.isSafeInteger(Number(Int)) ? "small integer " : "integer ") + Int;
 		if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
-		if (Kind == 0) return Object.is(Int, -0) ? "integer -0" : Number.isSafeInteger(Int) ? Int : "integer " + Int;
+		if (Kind == 0) return Object.is(Int, -0) ? "integer -0" : Number.isSafeInteger(Int) ? Int : "rounded integer " + Int;
 		if (Kind == 2) return "text " + Text;
 		if (Kind == 3) return Bool;
 		bits.setFloat64(0, Float);
 		return "float " + (Number.isNaN(Float) ? "7ff8000000000000" : bits.getBigUint64(0).toString(16).padStart(16, "0"));
 	};
 	try {
-		const { cases, unassigned } = await (await fetch("go.json")).json();
-		// Which characters have another case depends on the version of Unicode. So they
-		// may differ where Go or the browser doesn't know one of them yet.
-		const strange = (x) => [...x].some((c) => /\p{Cn}/u.test(c) || unassigned.some(([from, to]) => from <= c.codePointAt(0) && c.codePointAt(0) <= to));
-		const newer = (a, b) => {
-			const [here, there] = [new Set(a), new Set(b)];
-			const only = [...here.symmetricDifference(there)];
-			return only.every(strange) && only.length;
-		};
+		const { cases } = await (await fetch("go.json")).json();
 		const { state, browser, actions, event } = page;
 		const none = state.Notes;
 		let rest = performance.now();
@@ -48,8 +42,6 @@ export default async (page) => {
 					if (stops) found.stops++;
 				} else if (begins && limit) {
 					found.limits[limit] = (found.limits[limit] ?? 0) + 1;
-				} else if (name == "unicode" && !why && newer(got, want)) {
-					found.newer += newer(got, want);
 				} else {
 					found.different++;
 					if (found.differences.length < 50) found.differences.push(`${name} ${number}: Go ${JSON.stringify(want)}${stops ? " and stops" : ""}, here ${JSON.stringify(got)} ${why}`);

@@ -9,6 +9,13 @@ const kept = async (site) => {
 	return JSON.parse(/id="goweb-data">(.*?)<\/script>/s.exec(page)[1]).stored;
 };
 
+/** Waits until the server has the place where a video stands. */
+const arrives = async (site, page) => {
+	const place = Math.round((await time(page)) * 1000);
+	await eventually(() => `having the place ${place} on the server after ${JSON.stringify(saves(site))}`, async () => (await kept(site)).position == place);
+	return place;
+};
+
 const lost = [
 	["request", "Saving the place gets lost on the way to the server", { lose: "request" }, 0],
 	["answer", "The server saves the place, but its answer gets lost", { lose: "answer" }, 1],
@@ -40,6 +47,7 @@ export default [
 			await other.click("#play");
 			await plays(other, place / 1000 + 0.2);
 			await pause(other);
+			await arrives(site, other);
 			await says(other, "server", /^Your place is saved on the server$/);
 			await healthy(other);
 			t.notes.saves = saves(site).length;
@@ -77,7 +85,7 @@ export default [
 			// A browser may repeat a request by itself when the connection breaks. It
 			// is the same change then, so the server counts it once.
 			ok(first.every((s) => s.key == first[0].key), "different changes were sent: " + JSON.stringify(first));
-			is((await kept(site)).version, id == "error" ? 1 : before, "changes on the server");
+			is((await kept(site)).version, before, "changes on the server");
 			await sleep(1500);
 			is(saves(site).length, first.length, "saves without a press");
 			broken = false;
@@ -129,8 +137,7 @@ export default [
 			await a.click("#line-1 button");
 			await plays(a, 5.2);
 			await pause(a);
-			await says(a, "server", /^Your place is saved on the server$/);
-			const theirs = (await kept(site)).position;
+			const theirs = await arrives(site, a);
 			await b.click("#line-3 button");
 			await plays(b, 16.2);
 			await says(b, "server", `^The server has another place for this lesson: ${clock(theirs / 1000)}$`);
@@ -140,11 +147,10 @@ export default [
 			if (choice == "mine") {
 				await says(b, "server", /^Your place is saved on the server$/);
 				await pause(b);
-				await sleep(300);
-				is((await kept(site)).position, Math.round((await time(b)) * 1000), "the place on the server");
+				await arrives(site, b);
 			} else {
 				// The video that plays goes there, too.
-				await until(b, "going to the other place", (at) => document.getElementById("video").currentTime < at, theirs / 1000 + 3);
+				await until(b, "going to the other place", (at) => Math.abs(qa.began - at) < 1, theirs / 1000);
 				await plays(b, theirs / 1000 + 0.3);
 			}
 			is([await shown(b, "mine"), await shown(b, "theirs")], [false, false], "the buttons are shown");

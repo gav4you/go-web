@@ -210,17 +210,23 @@ func (o *order) functions(x body) {
 	})
 }
 
-// callee returns the page function that e names, or nil.
-func (o *order) callee(p *pkg, e ast.Expr) *decl {
+// named returns the function or method that e names, or nil.
+func named(p *pkg, e ast.Expr) *types.Func {
+	var id *ast.Ident
 	switch x := ast.Unparen(e).(type) {
 	case *ast.Ident:
-		if fn, ok := p.info.Uses[x].(*types.Func); ok {
-			return o.b.byObj[fn]
-		}
+		id = x
 	case *ast.SelectorExpr:
-		if fn, ok := p.info.Uses[x.Sel].(*types.Func); ok {
-			return o.b.byObj[fn]
-		}
+		id = x.Sel
+	}
+	fn, _ := p.info.Uses[id].(*types.Func)
+	return fn
+}
+
+// callee returns the page function that e names, or nil.
+func (o *order) callee(p *pkg, e ast.Expr) *decl {
+	if fn := named(p, e); fn != nil {
+		return o.b.byObj[fn]
 	}
 	return nil
 }
@@ -320,10 +326,8 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 		}
 		return set
 	}
-	if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
-		if fn, ok := p.info.Uses[s.Sel].(*types.Func); ok && fn.FullName() == "encoding/json.Unmarshal" {
-			inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
-		}
+	if fn := named(p, x.Fun); fn != nil && fn.FullName() == "encoding/json.Unmarshal" {
+		inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
 	}
 	return set
 }
@@ -402,20 +406,8 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 // value reports whether a call goes to a function that is only known when the
 // page runs.
 func (o *order) value(p *pkg, x *ast.CallExpr) bool {
-	if tv := p.info.Types[x.Fun]; tv.IsBuiltin() || tv.IsType() {
-		return false
-	}
-	var fn types.Object
-	switch f := ast.Unparen(x.Fun).(type) {
-	case *ast.Ident:
-		fn = p.info.Uses[f]
-	case *ast.SelectorExpr:
-		fn = p.info.Uses[f.Sel]
-	case *ast.FuncLit:
-		return true
-	}
-	_, static := fn.(*types.Func)
-	return !static
+	tv := p.info.Types[x.Fun]
+	return !tv.IsBuiltin() && !tv.IsType() && named(p, x.Fun) == nil
 }
 
 // check looks for reads to the left of a call that changes what is read.

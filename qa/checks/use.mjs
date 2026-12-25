@@ -1,7 +1,7 @@
 // How the site works for the person who uses it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { healthy, is, launch, match, ok, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, healthy, is, launch, match, ok, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
 const journey = async (t, context, site) => {
@@ -16,7 +16,7 @@ const journey = async (t, context, site) => {
 	is(Math.round(place * 1000), (await stored(page)).progress.position, "the stored place");
 	await page.click("#play");
 	await plays(page, place + 0.3);
-	ok((await time(page)) < place + 5, "the video went on somewhere else");
+	await beganAt(page, place);
 	return page;
 };
 
@@ -187,14 +187,11 @@ export default [
 			await plays(page, 0.5);
 			// Rounded, because newer browsers fit it to the pixels of the screen.
 			is(await page.evaluate(() => [document.activeElement.id, Math.round(parseFloat(getComputedStyle(document.activeElement).outlineOffset))]), ["video", -3], "the focus after Play, and its frame inside the picture");
-			let before = await time(page);
-			await page.keyboard.press("ArrowRight");
-			await until(page, "skipping forward", (at) => document.getElementById("video").currentTime > at + 4, before);
-			await plays(page, before + 5.2);
-			before = await time(page);
-			await page.keyboard.press("ArrowLeft");
-			await until(page, "skipping back", (at) => document.getElementById("video").currentTime < at - 3, before);
-			await plays(page);
+			for (const [key, way] of [["ArrowRight", 1], ["ArrowLeft", -1]]) {
+				await page.keyboard.press(key);
+				await until(page, "skipping with " + key, (way) => qa.skips.at(-1) * way > 3, way);
+				await plays(page, (await page.evaluate(() => qa.began)) + 0.2);
+			}
 			await pause(page);
 
 			await go("open-scene");
@@ -269,13 +266,14 @@ export default [
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/3/");
 			await page.click("#line-2 button");
+			const marked = (id) => until(page, `marking only ${id}`, (id) => [...document.querySelectorAll("#transcript [aria-current]")].map((x) => x.id).join() == id, id);
+			await marked("line-2");
 			await plays(page, 10.1);
-			ok((await time(page)) < 14, "the video started somewhere else");
-			const marked = () => page.evaluate(() => [...document.querySelectorAll("#transcript [aria-current]")].map((x) => x.id));
-			is(await marked(), ["line-2"], "marked lines");
+			await beganAt(page, 10);
 			await page.click("#line-0 button");
-			await until(page, "going back", () => document.getElementById("video").currentTime < 4 && document.querySelector("#line-0[aria-current]"));
-			is(await marked(), ["line-0"], "marked lines");
+			await marked("line-0");
+			await plays(page);
+			await beganAt(page, 0);
 			await healthy(page);
 		},
 	},

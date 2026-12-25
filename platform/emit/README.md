@@ -10,7 +10,7 @@ around it. When anything is refused, no file is written.
 | | |
 |---|---|
 | Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, `error` |
-| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, `break` and `continue` with labels on loops, `return` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, `break` and `continue`, with labels where needed, `return` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Built in | `append`, `clear` (maps), `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic` |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
@@ -31,40 +31,47 @@ gives the zero value, and an index out of range is an error: what you know from 
   assertions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps
   with other keys, and types from the standard library, except plain numbers such as
   `time.Duration`.
-* **Statements:** `goto`, labels on anything but loops, `switch` on structs, `range` over functions
-  or into existing variables, left sides that depend on each other, and expressions where Go leaves
-  open which part runs first.
+* **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs, `range`
+  over functions or into existing variables, and expressions where Go leaves open which part runs
+  first.
+* **Start-up code:** two packages that don't import each other, if one changes something at the
+  start that the other can get to. Go doesn't say which of them starts first. An import does.
 * **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices, `clear` on a slice.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
   `float32`, and names with characters other than letters, digits, `_` and `-`.
-* **Libraries:** every standard function that is not in the table, cgo, assembly, and modules that
-  ask for Go 1.21 or older, where loops meant something else.
+* **Libraries:** every standard function that is not in the table, cgo, assembly, and modules or
+  files that ask for Go 1.21 or older, where loops meant something else.
 
 `testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
 
 ## Where a browser differs from Go
 
-JavaScript has no 64-bit integers without a large cost, and its strings can't hold every byte. Page
-code stops with an error in these cases. It never goes on with a different answer:
+A JavaScript number is exact for integers up to 2⁵³ − 1. Where a 64-bit integer goes beyond that,
+page code goes on with a `BigInt`. So `int`, `int64`, `uint` and `uint64` give the same results as in
+Go, also when they wrap around. But such large numbers are slow: one operation takes about 50
+nanoseconds, where others take less than 3.
 
-* an `int`, `int64`, `uint` or `uint64` beyond 2⁵³ − 1 either way,
-* an unsigned 64-bit integer below zero, which wraps around in Go,
-* a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
+A JavaScript string can't hold every byte, and a browser has less room than Go. Page code stops with
+an error in these cases. It never goes on with a different answer:
+
 * a string cut in the middle of a character, or made from bytes that are not valid UTF-8,
-* a slice extended past its length.
+* a slice extended past its length,
+* a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
+* calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
+  10,000, where Go goes on for millions.
 
 These differences remain:
 
-* An integer beyond 2⁵³ − 1 in a text or in JSON doesn't fit. `strconv.Atoi` and `json.Unmarshal`
-  return an error for it, as they do in Go beyond 2⁶³ − 1.
-* The texts of errors from `encoding/json` differ, and those from `strconv` can when they repeat an
-  unusual character. Whether there is an error only differs in the cases above and below.
-* If a JSON object has the same key twice, only the last one counts. Go reads the first one, too: it
-  reports an error in it, and merges the two if they are objects themselves.
-* Upper and lower case follow the browser's version of Unicode, which can be newer or older than
-  that of Go. Only characters that one of them doesn't know yet can differ.
-* `range` over a map gives the keys in the order in which they were added, and `append` makes room in
-  steps of its own. Go promises neither.
+* `range` over a map gives the keys in the order in which they were added. Go gives them in a
+  different order each time.
+* `append` makes the same room as Go 1.27, which shows when two slices share their elements. Go
+  promises none of it, and sometimes chooses otherwise for slices of up to 32 bytes.
+* Go may round `x*y + z` once instead of twice on computers with ARM processors. Browsers always
+  round twice, as Go does on Intel and AMD.
+* The words of errors from `encoding/json` differ. An error from `strconv.Atoi` that repeats a
+  character of a newer Unicode version than the browser's may show its number instead. Whether there
+  is an error is the same.
+* An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 
 Two tests look for more of these. `../internal/grid` tries every operation that page code can use,
 with every type, at every place and with the values that are most likely to go wrong. `../internal/conform`

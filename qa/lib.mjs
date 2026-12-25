@@ -63,7 +63,7 @@ export function match(got, pattern, what) {
 // every worker, and notes when a click showed its first result and the first
 // picture of the video.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], skips: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => {
@@ -93,6 +93,14 @@ const watch = () => {
 		// The first Play adds the video.
 		new MutationObserver(([{ addedNodes: [video] }]) => {
 			video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").at(-1)}: ${video.error?.message}`), true);
+			// Where it was moved to, and where it began to play, however late a check looks.
+			let at = 0;
+			let starts = false;
+			const begins = () => ((seen.began = video.currentTime), (starts = false));
+			video.addEventListener("timeupdate", () => (at = video.currentTime));
+			video.addEventListener("seeking", () => (seen.skips.push(video.currentTime - at), begins()));
+			video.addEventListener("play", () => (starts = true));
+			video.addEventListener("playing", () => starts && begins());
 			const frame = () => (seen.marks.frame ??= performance.now());
 			const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => (frame(), next())) : video.addEventListener("playing", frame));
 			next();
@@ -143,6 +151,9 @@ export class Test {
 		const context = onDisk ? await playwright.webkit.launchPersistentContext("", options) : await browser.newContext(options);
 		this.open.push(context);
 		context.setDefaultTimeout(15000);
+		// The first page of a browser that just started can take long on a busy
+		// computer. The notes say so then.
+		context.setDefaultNavigationTimeout(60000);
 		await context.addInitScript(watch);
 		if (record) await context.addInitScript(recorder);
 		for (const script of scripts) await context.addInitScript(script);
@@ -161,8 +172,11 @@ export class Test {
 		// a virtual Mac can't draw in 3D. The page shows pictures then.
 		page.on("console", (m) => m.type() == "error" && !/^(Button failed to load, iconName|WebGL: context lost)/.test(m.text()) && page.problems.push(m.text()));
 		this.step = "opening " + url;
+		const start = performance.now();
 		await page.goto(url);
 		await ready(page);
+		const seconds = Math.round((performance.now() - start) / 1000);
+		if (seconds > 5) (this.notes.slow ??= []).push(`${seconds} s for ${url.replace(/^\w+:\/\/[^/]+/, "")}`);
 		return page;
 	}
 
@@ -196,9 +210,10 @@ export async function until(page, what, f, arg, timeout = 15000) {
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
 			const text = ["play", "status", "server", "count", "scene-status"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video });
+			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").at(-1)} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
+		if (await Promise.race([page.evaluate(f, arg), sleep(5000)]).catch(() => false)) throw Error(`${what} took longer than ${timeout / 1000} s: ${now}`);
 		throw Error(`${what} did not happen in ${timeout / 1000} s: ${now}${page.problems?.length ? " " + page.problems.join("; ") : ""}`);
 	}
 }
@@ -235,6 +250,11 @@ export const plays = (page, seconds = 0.1) =>
 	);
 
 export const time = (page) => page.evaluate(() => document.getElementById("video").currentTime);
+/** Checks where the video began to play, or was moved to since. */
+export const beganAt = async (page, seconds) => {
+	const began = await page.evaluate(() => qa.began);
+	ok(began > seconds - 0.5 && began < seconds + 1, `the video began at ${began} s, and not at ${seconds} s`);
+};
 /** Writes a time in seconds as the pages do. */
 export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 export const pause = async (page) => {

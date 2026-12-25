@@ -1,6 +1,6 @@
 // Package stops holds code that must stop the page. Go panics in some of these
-// cases. In the others Go would go on with a number that a browser can't hold
-// exactly, or with text that is not text.
+// cases. In the others Go goes on: with bytes that are not text, with a number
+// that it doesn't promise, or with more nested calls than a browser has room for.
 package stops
 
 import (
@@ -15,7 +15,7 @@ import (
 const Panics = 26
 
 // Cases counts all cases.
-const Cases = 41
+const Cases = 35
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -25,7 +25,6 @@ func Stop(s *conform.State, b *web.Browser, e web.Event) {
 func run(s *conform.State, n int) {
 	list := []int{1, 2, 3}
 	zero := s.Count - n
-	big := 1<<53 - 1
 	three := zero + 3
 	switch n {
 	case 1:
@@ -96,37 +95,29 @@ func run(s *conform.State, n int) {
 		var p *struct{}
 		*p = struct{}{}
 	case 27:
-		s.Int(big + 1)
-	case 28:
-		s.Int(big * 3)
-	case 29:
-		s.Int(-big - 2)
-	case 30:
-		s.Int(1 << (three * 20))
-	case 31:
-		s.Int(int(uint(zero) - 1))
-	case 32:
-		s.Int(int(uint(zero - 5)))
-	case 33:
 		s.Text("é"[:1])
-	case 34:
+	case 28:
 		s.Text(string([]byte{0xff}))
-	case 35:
+	case 29:
 		s.Int(list[:1][:3]...)
-	case 36:
+	case 30:
 		s.Int(int(1e300 * float64(three)))
-	case 37:
-		s.Count = big
-		s.Count++
-	case 38:
-		x := big
-		x += three
-		s.Int(x)
-	case 39:
+	case 31:
 		s.Int(int(int8(127.5 + float64(three))))
-	case 40:
+	case 32:
 		s.Int(int(uint32(float64(zero) - 1)))
-	case 41:
+	case 33:
 		s.Int(int(int16(float64(zero) / float64(zero))))
+	case 34:
+		s.Int(int(uint64(float64(zero) - 1)))
+	case 35:
+		s.Int(depth(1_000_000))
 	}
+}
+
+func depth(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return 1 + depth(n-1)
 }

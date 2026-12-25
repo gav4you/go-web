@@ -57,12 +57,13 @@ func (t integer) holds(text string) bool {
 	if err != nil {
 		panic(err)
 	}
-	n, _ := constant.Int64Val(constant.ToInt(v.Value))
-	low, high := -1<<(t.bits-1), 1<<(t.bits-1)-1
-	if !t.signed {
-		low, high = 0, 1<<min(t.bits, 62)-1
+	low, bits := int64(0), t.bits
+	if t.signed {
+		low, bits = -1<<(t.bits-1), t.bits-1
 	}
-	return int(n) >= low && int(n) <= high
+	n := constant.ToInt(v.Value)
+	high := constant.Shift(constant.MakeInt64(1), token.SHL, uint(bits))
+	return constant.Compare(n, token.GEQ, constant.MakeInt64(low)) && constant.Compare(n, token.LSS, high)
 }
 
 // The names of the operators in the names of the functions.
@@ -88,7 +89,7 @@ func two(t string) []string { return []string{"x", "X" + t, "y", "X" + t} }
 
 func listInteger(t integer) {
 	name := t.name
-	small := []string{"0", "1", "2", "3", "7", "8", "10", "100", "127", "128", "255", "256", "65535", "65536", "1<<31 - 1", "1 << 31", "1<<32 - 1", "1 << 32", "1<<53 - 1", "-1", "-2", "-7", "-128", "-1 << 31", "-(1 << 32)"}
+	small := []string{"0", "1", "2", "3", "7", "8", "10", "100", "127", "128", "255", "256", "65535", "65536", "1<<31 - 1", "1 << 31", "1<<32 - 1", "1 << 32", "1<<53 - 1", "1 << 53", "1<<60 + 1", "1<<63 - 1", "1 << 63", "1<<64 - 1", "-1", "-2", "-7", "-128", "-1 << 31", "-(1 << 32)", "-1 << 53", "-1 << 63"}
 	for _, op := range []string{"+", "-", "*", "/", "%", "&", "|", "^", "&^"} {
 		add(words[op]+"_"+name, two(name), `s.I(int(x OP y))`, name, op)
 		add(words[op]+"_set_"+name, two(name), `
@@ -211,14 +212,11 @@ func listInteger(t integer) {
 			s.I(int(i))
 		}`, name)
 	add("marshal_"+name, one(name), marshal, name)
-	texts, body := "Large", strings.NewReplacer("NOTE", "s.I(int", "END", ")").Replace(unmarshal)
-	if t.bits == 64 {
-		texts = "JSON"
-	}
+	body := strings.NewReplacer("NOTE", "s.I(int", "END", ")").Replace(unmarshal)
 	if name == "uint8" {
 		body = strings.Replace(body, "B []TYPE", "B []int", 1) // page code can't use []byte in JSON
 	}
-	add("unmarshal_"+name, []string{"x", texts}, body, name)
+	add("unmarshal_"+name, []string{"x", "Large"}, body, name)
 }
 
 const keys = `

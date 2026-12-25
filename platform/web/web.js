@@ -63,6 +63,7 @@ export default (p) => {
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		for (const e of list) {
 			if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
+			e.Num = Number(e.Num); // more than 2^53 is a BigInt in translated code
 			effects[e.Op](e);
 		}
 	};
@@ -122,6 +123,19 @@ export default (p) => {
 		f.busy = false;
 	};
 
+	// later runs f after some milliseconds, and returns how to stop that. A browser
+	// counts up to 2^31-1 of them, about 25 days, and runs anything later at once.
+	const later = (f, ms) => {
+		let timer;
+		const wait = () => {
+			const now = Math.min(ms, 2 ** 31 - 1);
+			ms -= now;
+			timer = setTimeout(ms ? wait : f, now);
+		};
+		wait();
+		return () => clearTimeout(timer);
+	};
+
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -144,12 +158,12 @@ export default (p) => {
 		const abort = new AbortController();
 		const wanted = hold(e.ID, () => abort.abort());
 		let slow = false;
-		const timer = setTimeout(() => {
+		const stop = later(() => {
 			slow = true;
 			abort.abort();
 		}, e.Num);
 		const reply = (x) => {
-			clearTimeout(timer);
+			stop();
 			if (wanted()) fire(e.ID, x);
 		};
 		fetch(e.Name, { ...init, signal: abort.signal })
@@ -187,8 +201,7 @@ export default (p) => {
 		cancel: (e) => drop(e.ID),
 		fire: (e) => fire(e.ID, {}),
 		after: (e) => {
-			const timer = setTimeout(() => wanted() && fire(e.ID, {}), e.Num);
-			const wanted = hold(e.ID, () => clearTimeout(timer));
+			const wanted = hold(e.ID, later(() => wanted() && fire(e.ID, {}), e.Num));
 		},
 	};
 

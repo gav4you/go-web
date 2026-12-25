@@ -1,5 +1,5 @@
 // Things that go wrong between the browser and the server, and in the browser.
-import { clock, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, clock, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 const player = /lesson-player-/;
 const data = /\/data\/course-1-/;
@@ -40,7 +40,7 @@ const other = async (t, page, from) => {
 	if (!(await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')))) return "this browser can't play the other format";
 	await page.click("#play");
 	await plays(page, position / 1000 + 1);
-	ok((await time(page)) < position / 1000 + 5, "it started somewhere else");
+	await beganAt(page, position / 1000);
 	match(await page.evaluate(() => document.getElementById("video").currentSrc), /\.mp4/, "the file that plays");
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 };
@@ -211,13 +211,7 @@ export default [
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
 			const rest = later();
-			let first = true;
-			site.fault = (entry) => {
-				if (!film.test(entry.path)) return;
-				const stop = first ? 120000 : 0;
-				first = false;
-				return { stop, hold: rest.promise };
-			};
+			site.fault = (entry) => (film.test(entry.path) ? { stop: 120000, hold: rest.promise } : undefined);
 			await page.click("#play");
 			if (moved) {
 				await plays(page, 1.5);
@@ -264,13 +258,7 @@ export default [
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
-			let held = false;
-			site.fault = (entry) => {
-				if (!film.test(entry.path)) return;
-				const first = !held;
-				held = true;
-				return { cut: first ? 120000 : 0, hold: new Promise(() => {}) };
-			};
+			site.fault = (entry) => (film.test(entry.path) ? { stop: 120000, hold: new Promise(() => {}) } : undefined);
 			await page.click("#play");
 			await plays(page, 2.5);
 			// Nothing arrives for 15 seconds after the last picture.
@@ -282,7 +270,7 @@ export default [
 			site.fault = undefined;
 			await page.click("#play");
 			await plays(page, position / 1000 + 1);
-			ok((await time(page)) < position / 1000 + 5, "it started somewhere else");
+			await beganAt(page, position / 1000);
 			await healthy(page);
 		},
 	},
@@ -311,13 +299,17 @@ export default [
 			await page.click("#play");
 			// Safari looks at the whole file first, and then doesn't start it, without
 			// a word. The page notices that after 15 seconds.
-			await until(page, "a message, or the other format", () => /^The video stopped loading|the video can't be played$/.test(document.getElementById("status").textContent) || /mp4/.test(document.getElementById("video")?.currentSrc), undefined, 45000);
+			const stopped = /^The video stopped loading|the video can't be played$/;
+			await until(page, "a message, or the other format", (stopped) => {
+				const v = document.getElementById("video");
+				return RegExp(stopped).test(document.getElementById("status").textContent) || (/mp4/.test(v?.currentSrc) && !v.paused && v.currentTime > 0.1);
+			}, stopped.source, 45000);
 			// A browser that notices the damage before the first picture takes the other
-			// file by itself.
-			if (/mp4/.test(await page.evaluate(() => document.getElementById("video").currentSrc))) {
+			// file by itself, and the page has nothing to say.
+			if (!stopped.test(await text(page, "status"))) {
 				t.notes.how = "the browser took the other format before it started";
-				ok((await time(page)) < 5, "it started somewhere else");
-				return plays(page, 1);
+				await plays(page, 1);
+				return beganAt(page, 0);
 			}
 			return other(t, page);
 		},

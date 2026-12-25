@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"unicode"
 
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/grid/values"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
@@ -15,18 +14,12 @@ import (
 
 // Run runs every case and writes the results as JSON for grid.js. "cases" holds a
 // list for each function, with a list for each of its cases. That starts with
-// whether the case stopped, and goes on with its notes. "unassigned" are the
-// characters that this version of Go doesn't know yet, as pairs of the first and
-// the last one.
+// whether the case stopped, and goes on with its notes.
 func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error {
 	w := bufio.NewWriter(to)
 	out := json.NewEncoder(w)
 	out.SetEscapeHTML(false)
-	w.WriteString(`{"unassigned":`)
-	if err := out.Encode(unassigned()); err != nil {
-		return err
-	}
-	w.WriteString(`,"cases":{`)
+	w.WriteString(`{"cases":{`)
 	for i, a := range page.Actions {
 		if i > 0 {
 			w.WriteString(",")
@@ -43,20 +36,6 @@ func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error 
 	}
 	w.WriteString("}}\n")
 	return w.Flush()
-}
-
-func unassigned() (list [][2]rune) {
-	for c := range rune(unicode.MaxRune + 1) {
-		if !unicode.Is(unicode.Cn, c) {
-			continue
-		}
-		if last := len(list) - 1; last >= 0 && list[last][1] == c-1 {
-			list[last][1] = c
-		} else {
-			list = append(list, [2]rune{c, c})
-		}
-	}
-	return list
 }
 
 func stops(f func()) (stopped bool) {

@@ -2,6 +2,7 @@ package emit
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -114,7 +115,9 @@ func (f *fn) stmt(s ast.Stmt) {
 			f.line(code + ";")
 		}
 	case *ast.IncDecStmt:
-		f.line(f.incDec(x) + ";")
+		for _, code := range f.incDec(x) {
+			f.line(code + ";")
+		}
 	case *ast.ReturnStmt:
 		f.ret(x)
 	case *ast.IfStmt:
@@ -222,8 +225,7 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 		return f.define(x, x.Lhs, x.Rhs)
 	case token.ASSIGN:
 	default:
-		op, _ := assignOps[x.Tok]
-		return []string{f.update(x, x.Lhs[0], op, x.Rhs[0])}
+		return f.update(x, x.Lhs[0], assignOps[x.Tok], x.Rhs[0])
 	}
 	if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
 		return f.unpack(x, x.Lhs, x.Rhs[0], false)
@@ -231,7 +233,7 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 	if len(x.Lhs) == 1 {
 		return f.assignOne(x.Lhs[0], x.Rhs[0])
 	}
-	out := f.hold(x, x.Lhs)
+	out := f.hold(x.Lhs, f.changes(x))
 	var stores []string
 	for i, r := range x.Rhs {
 		if blank(x.Lhs[i]) {
@@ -245,17 +247,20 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 	return append(out, stores...)
 }
 
-// hold prepares an assignment to several places. Go finds all of them before it
+func (f *fn) changes(n ast.Node) places { return (&order{b: f.b}).changes(f.p, n) }
+
+// hold prepares an assignment. Go finds all places on the left side before it
 // evaluates the right side, and before it changes the first one. What can be
-// different later, or does something, is evaluated and kept.
-func (f *fn) hold(stmt ast.Node, lhs []ast.Expr) []string {
+// different later, or does something, is evaluated and kept. changed is what the
+// assignment changes. It is nil for one that reads its left side, too: there all
+// is kept that must not be evaluated twice.
+func (f *fn) hold(lhs []ast.Expr, changed places) []string {
 	o := &order{b: f.b}
-	changed := o.changes(f.p, stmt)
 	var code []string
 	keep := func(e ast.Expr) {
 		reads := places{}
 		o.reads(f.p, e, reads)
-		if f.hasCall(e) || reads.meets(changed) {
+		if f.hasCall(e) || reads.meets(changed) || changed == nil && !f.steady(e) {
 			name := f.temp()
 			code = append(code, "let "+name+"="+f.expr(e).at(precAssign))
 			f.kept[e] = name
@@ -402,7 +407,7 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 
 // unpack translates an assignment from one expression with several results.
 func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []string {
-	held := f.hold(n, lhs)
+	held := f.hold(lhs, f.changes(n))
 	var code string
 	var kinds []types.Type
 	owner := false // the first result still belongs to a map
@@ -495,21 +500,14 @@ func (f *fn) steady(e ast.Expr) bool {
 		return true
 	case *ast.SelectorExpr:
 		return f.p.info.Selections[x] == nil || f.steady(x.X)
-	case *ast.StarExpr:
-		return f.steady(x.X)
-	case *ast.IndexExpr:
-		return f.steady(x.X) && f.steady(x.Index)
 	}
 	return false
 }
 
 // update translates l op= r. Whether a call in r can change l is checked in
 // order.go.
-func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) string {
-	if !f.steady(l) {
-		f.unsupported(n, "%s= here: put the parts with calls in variables first", op)
-		return ""
-	}
+func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string {
+	code := f.hold([]ast.Expr{l}, nil)
 	t := f.typeOf(l)
 	left := f.expr(l)
 	var right js
@@ -519,9 +517,9 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) string {
 		right = f.valueJS(r, t)
 	}
 	if c := classOf(t); (c == text && op == token.ADD || c == floating && !isFloat32(t)) && f.plainTarget(l) {
-		return left.s + op.String() + "=" + right.at(precAssign)
+		return append(code, left.s+op.String()+"="+right.at(precAssign))
 	}
-	return f.store(l, f.arith(n, op, t, left, right, f.p.info.Types[r].Value).at(precAssign))
+	return append(code, f.store(l, f.arith(n, op, t, left, right, f.p.info.Types[r].Value).at(precAssign)))
 }
 
 // plainTarget reports whether l is written as a JavaScript name or property.
@@ -536,17 +534,13 @@ func (f *fn) plainTarget(l ast.Expr) bool {
 	return field
 }
 
-func (f *fn) incDec(x *ast.IncDecStmt) string {
+func (f *fn) incDec(x *ast.IncDecStmt) []string {
 	op := token.ADD
 	if x.Tok == token.DEC {
 		op = token.SUB
 	}
-	if !f.steady(x.X) {
-		f.unsupported(x, "%s here: put the parts with calls in variables first", x.Tok)
-		return ""
-	}
-	t := f.typeOf(x.X)
-	return f.store(x.X, f.arith(x, op, t, f.expr(x.X), call("1"), one).at(precAssign))
+	code := f.hold([]ast.Expr{x.X}, nil)
+	return append(code, f.store(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
 }
 
 func (f *fn) ret(x *ast.ReturnStmt) {
@@ -652,11 +646,12 @@ func (f *fn) initStmt(s ast.Stmt) {
 // clause translates a simple statement to one expression, for the third part of
 // a for statement.
 func (f *fn) clause(s ast.Stmt) string {
+	var code []string
 	switch x := s.(type) {
 	case nil:
 		return ""
 	case *ast.IncDecStmt:
-		return f.incDec(x)
+		code = f.incDec(x)
 	case *ast.ExprStmt:
 		return f.expr(x.X).s
 	case *ast.AssignStmt:
@@ -668,14 +663,14 @@ func (f *fn) clause(s ast.Stmt) string {
 			}
 			return "[" + strings.Join(names, ",") + "]=[" + strings.Join(values, ",") + "]"
 		}
-		code := f.assign(x)
-		if len(code) > 1 {
-			return "(()=>{" + strings.Join(code, ";") + "})()"
-		}
-		return strings.Join(code, "")
+		code = f.assign(x)
+	default:
+		f.unsupported(s, "channels") // nothing else can be here
 	}
-	f.unsupported(s, "channels") // nothing else can be here
-	return ""
+	if len(code) > 1 {
+		return "(()=>{" + strings.Join(code, ";") + "})()"
+	}
+	return strings.Join(code, "")
 }
 
 // plainVars returns the names of the variables in lhs, or nil if there is
@@ -736,7 +731,8 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 //
 //	for i := 0; i < n; i++
 //
-// where the condition keeps i in the exact range, and "" for other loops.
+// where i starts as a small number and would take years to become a large one,
+// and "" for other loops.
 func (f *fn) counting(x *ast.ForStmt) string {
 	inc, ok := x.Post.(*ast.IncDecStmt)
 	if !ok {
@@ -747,12 +743,38 @@ func (f *fn) counting(x *ast.ForStmt) string {
 	if !ok || v == nil || classOf(v.Type()) != integer || !kindOf(v.Type()).wide() || f.target(cond.X) != v || f.modifies(x.Body, v) {
 		return ""
 	}
+	init, ok := x.Init.(*ast.AssignStmt)
+	if !ok || len(init.Lhs) != len(init.Rhs) {
+		return ""
+	}
+	for i, l := range init.Lhs {
+		if f.target(l) == v && !f.small(init.Rhs[i]) {
+			return ""
+		}
+	}
 	up := inc.Tok == token.INC && (cond.Op == token.LSS || cond.Op == token.LEQ)
 	down := inc.Tok == token.DEC && (cond.Op == token.GTR || cond.Op == token.GEQ) && kindOf(v.Type()).signed
 	if !up && !down {
 		return ""
 	}
 	return f.local(v) + inc.Tok.String()
+}
+
+// small reports whether e is certainly an integer with few digits: a constant,
+// a length, or a sum of such.
+func (f *fn) small(e ast.Expr) bool {
+	if v := f.p.info.Types[e].Value; v != nil {
+		n, exact := constant.Int64Val(constant.ToInt(v))
+		return exact && n > -1<<31 && n < 1<<31
+	}
+	switch x := ast.Unparen(e).(type) {
+	case *ast.BinaryExpr:
+		return (x.Op == token.ADD || x.Op == token.SUB) && f.small(x.X) && f.small(x.Y)
+	case *ast.CallExpr:
+		id, ok := ast.Unparen(x.Fun).(*ast.Ident)
+		return ok && f.p.info.Uses[id] == types.Universe.Lookup("len")
+	}
+	return false
 }
 
 // modifies reports whether the code in n assigns to the variable v or to a part
@@ -879,7 +901,11 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 			first = append(first, "let "+f.local(value)+"="+list+"["+k+"].codePointAt(0)")
 		}
 	case table:
-		m := f.expr(x.X).at(precOr + 1)
+		m := f.expr(x.X)
+		from := m.at(precOr+1) + "||[]"
+		if f.grows(x.Body, t) {
+			from = f.use("$each") + "(" + m.at(precAssign) + ")"
+		}
 		elem := types.Unalias(t).Underlying().(*types.Map).Elem()
 		k, v := "", ""
 		if key != nil {
@@ -889,7 +915,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 			v = f.temp()
 			element(elem, v)
 		}
-		head = "for(let [" + k + "," + v + "] of " + m + "||[])"
+		head = "for(let [" + k + "," + v + "] of " + from + ")"
 	default:
 		f.unsupported(x, "range over %s", typeName(t))
 		return
@@ -902,6 +928,37 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 	f.block(x.Body.List)
 	f.indent--
 	f.line("}")
+}
+
+// grows reports whether the code in n may add entries to maps of type t. A
+// function of the page that it calls may do that, too.
+func (f *fn) grows(n ast.Node, t types.Type) bool {
+	found := false
+	adds := func(l ast.Expr) {
+		if x, ok := ast.Unparen(l).(*ast.IndexExpr); ok && elements(f.typeOf(x.X)) == elements(t) {
+			found = true
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				adds(l)
+			}
+		case *ast.IncDecStmt:
+			adds(x.X)
+		case *ast.CallExpr:
+			if tv := f.p.info.Types[x.Fun]; tv.IsType() || tv.IsBuiltin() {
+				break
+			}
+			fn := named(f.p, x.Fun)
+			if fn == nil || !f.b.prog.standard(fn.Pkg()) || (&order{b: f.b}).builtin(f.p, x)[elements(t)] {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
 }
 
 func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {

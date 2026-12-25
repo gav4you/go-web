@@ -9,17 +9,12 @@ import (
 )
 
 func integers(s *conform.State, b *web.Browser, e web.Event) {
-	list := []int{0, 1, -1, 2, -2, 7, -7, 10, 1000003, -1000003, 1 << 31, -(1 << 31), 1<<31 - 1, 1<<40 + 3, -(1<<40 + 3), 1<<53 - 1, -(1<<53 - 1)}
+	list := []int{0, 1, -1, 2, -2, 7, -7, 10, 1000003, -1000003, 1 << 31, -(1 << 31), 1<<31 - 1, 1<<40 + 3, -(1<<40 + 3), 1<<53 - 1, -(1<<53 - 1), 1 << 53, 1<<53 + 1, -(1 << 53), 1<<62 + 1, math.MaxInt64, math.MinInt64, math.MinInt64 + 1}
 	for _, x := range list {
 		s.Int(-x, +x, ^x)
 		for _, y := range list {
 			s.Bool(x < y, x <= y, x == y, x != y, x > y, x >= y)
-			if x < 1<<50 && x > -(1<<50) && y < 1<<50 && y > -(1<<50) {
-				s.Int(x+y, x-y)
-			}
-			if x < 1<<21 && x > -(1<<21) && y < 1<<31 && y > -(1<<31) {
-				s.Int(x * y)
-			}
+			s.Int(x+y, x-y, x*y)
 			if y != 0 {
 				s.Int(x/y, x%y)
 			}
@@ -93,20 +88,14 @@ func small(s *conform.State, b *web.Browser, e web.Event) {
 }
 
 func bits(s *conform.State, b *web.Browser, e web.Event) {
-	list := []int{0, 1, -1, 5, -5, 255, -256, 1 << 30, 1 << 31, 1<<32 + 5, -(1<<32 + 5), 1<<45 + 1<<7, -(1<<45 + 1<<7), 1<<52 - 1, -(1<<52 - 1)}
+	list := []int{0, 1, -1, 5, -5, 255, -256, 1 << 30, 1 << 31, 1<<32 + 5, -(1<<32 + 5), 1<<45 + 1<<7, -(1<<45 + 1<<7), 1<<52 - 1, -(1<<52 - 1), 1<<60 + 1, math.MaxInt64, math.MinInt64}
 	for _, x := range list {
 		for _, y := range list {
-			s.Int(x&y, x|y, x^y, x&^y)
-			if x >= 0 && y >= 0 {
-				p, q := uint(x), uint(y)
-				s.Int(int(p&q), int(p|q), int(p^q), int(p&^q))
-			}
+			p, q := uint(x), uint(y)
+			s.Int(x&y, x|y, x^y, x&^y, int(p&q), int(p|q), int(p^q), int(p&^q))
 		}
-		for k := range 6 {
-			s.Int(x >> (k * 11))
-			if x < 1<<31 && x > -(1<<31) {
-				s.Int(x << k)
-			}
+		for k := range 7 {
+			s.Int(x>>(k*11), x<<(k*11), int(uint(x)>>(k*11)))
 		}
 	}
 }
