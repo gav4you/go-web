@@ -63,7 +63,7 @@ export function match(got, pattern, what) {
 // every worker, and notes when a click showed its first result and the first
 // picture of the video.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], skips: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => {
@@ -93,6 +93,10 @@ const watch = () => {
 		// The first Play adds the video.
 		new MutationObserver(([{ addedNodes: [video] }]) => {
 			video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").at(-1)}: ${video.error?.message}`), true);
+			// The last things that happened, for a check that fails.
+			for (const type of ["loadedmetadata", "play", "playing", "waiting", "stalled", "seeking", "seeked", "pause", "ended", "emptied"]) {
+				video.addEventListener(type, () => (seen.events = [...seen.events.slice(-24), `${Math.round(performance.now())} ${type} ${video.currentTime.toFixed(2)} ${video.readyState}`]));
+			}
 			// Where it was moved to, and where it began to play, however late a check looks.
 			let at = 0;
 			let starts = false;
@@ -212,7 +216,7 @@ export async function until(page, what, f, arg, timeout = 15000) {
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
 			const text = ["play", "status", "server", "count", "scene-status"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").at(-1)} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video });
+			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").at(-1)} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video, events: globalThis.qa?.events });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
 		if (await Promise.race([page.evaluate(f, arg), sleep(5000)]).catch(() => false)) throw Error(`${what} took longer than ${timeout / 1000} s: ${now}`);
