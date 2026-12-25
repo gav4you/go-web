@@ -282,7 +282,7 @@ go run ./cmd/goweb report                            # what each page downloads,
 go run ./internal/replay check ../evidence/traces/*/*.json
 ```
 
-From `go-web-platform/qa`, with Node 20 or newer. Only these tests need it:
+From `go-web-platform/qa`, with Node 22 or newer. Only these tests need it:
 
 ```sh
 npm ci

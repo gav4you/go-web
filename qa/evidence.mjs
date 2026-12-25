@@ -16,8 +16,8 @@ const evidence = join(platform, "..", "evidence");
 const read = (...path) => JSON.parse(readFileSync(join(...path)));
 
 const order = ["chromium", "chrome", "msedge", "firefox", "webkit", "safari", "iphone", "android"];
-const names = { chromium: "Chromium", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", webkit: "WebKit", safari: "Safari" };
-const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS" };
+const names = { chromium: "Chromium", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", webkit: "WebKit", safari: "Safari", iphone: "Safari", android: "Chrome" };
+const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", 35: "Android 15, emulated", 37.2: "Android 17, emulated" };
 
 // The recordings of the comparison with Go are large and the same everywhere, so
 // the count in the report has to do.
@@ -67,7 +67,14 @@ tables.areas = table(
 const signs = { passed: "yes", failed: "**no**", "not tested": "not tested" };
 tables.checks = table(["Area", "Check", ...reports.map((r) => r.title)], ...checks.map((c) => [c.area, c.name, ...reports.map((r) => signs[find(r, c.id)?.result] ?? "")]));
 
-const list = (kind) => reports.flatMap((r) => r.checks.filter(kind).map((c) => `- ${r.title}, ${c.id}: ${(c.result == "passed" ? c.firstTry : c.why).replace(/\s+/g, " ").slice(0, 300)}`)).join("\n") || "None.";
+// One line for each reason, with all the checks that it applies to.
+const list = (kind) =>
+	reports
+		.flatMap((r) => {
+			const why = Object.groupBy(r.checks.filter(kind), (c) => (c.result == "passed" ? c.firstTry : c.why).replace(/\s+/g, " ").slice(0, 300));
+			return Object.entries(why).map(([reason, found]) => `- ${r.title}, ${found.map((c) => c.id).join(", ")}: ${reason}`);
+		})
+		.join("\n") || "None.";
 tables.untested = list((c) => c.result == "not tested");
 tables.second = list((c) => c.result == "passed" && c.firstTry);
 tables.failed = list((c) => c.result == "failed");
