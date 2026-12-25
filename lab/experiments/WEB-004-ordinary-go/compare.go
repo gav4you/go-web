@@ -81,10 +81,13 @@ func main() {
 }
 `
 
+// folderOf is where the test with this number is.
+func folderOf(i int) string { return fmt.Sprintf("t%04d", i) }
+
 // compare runs every test both ways. The module in dir is there already, and so are its go.mod and
 // the packages that the tests share.
 func (p *platform) compare(dir string, tests []*test) error {
-	folder := func(i int) string { return fmt.Sprintf("t%04d", i) }
+	folder := folderOf
 	ask := func(i int) page {
 		return page{"site/" + folder(i) + "/page", "Page", filepath.Join(dir, folder(i), "page.mjs")}
 	}

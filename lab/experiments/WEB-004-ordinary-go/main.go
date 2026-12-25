@@ -4,7 +4,7 @@
 //
 //	go run .                 fail if anything is wrong, or if page code can do less than in programs.txt
 //	go run . -update         write programs.txt and result.txt
-//	go run . -only language  only one part: language, library, tests, loops, modules or older
+//	go run . -only language  only one part: language, library, tests, folders, loops, modules, functions or older
 //	go run . -v              also name each refused program and the reasons
 //	go run . -goweb DIR      ask the platform in DIR, such as another copy of the repository
 package main
@@ -21,7 +21,7 @@ import (
 
 func main() {
 	update := flag.Bool("update", false, "write the results instead of comparing with them")
-	only := flag.String("only", "", "only this part: language, library, tests, loops, modules or older")
+	only := flag.String("only", "", "only this part: language, library, tests, folders, loops, modules, functions or older")
 	all := flag.Bool("v", false, "name each refused program and the reasons")
 	goweb := flag.String("goweb", filepath.Join("..", "..", ".."), "the Go Web Platform's repository")
 	flag.Parse()
@@ -66,8 +66,10 @@ func (r *result) run(goweb, only string) error {
 		{"language", r.language},
 		{"library", r.library},
 		{"tests", r.tests},
+		{"folders", r.folders},
 		{"loops", r.loops},
 		{"modules", r.modules},
+		{"functions", r.functions},
 		{"older", r.older},
 	} {
 		if only != "" && only != part.name {
@@ -282,7 +284,7 @@ func (r *result) compare() error {
 		}
 		return slices.Index([]string{crashed, wrong, refused, limited, right}, result)
 	}
-	bad, better, parts := 0, 0, map[string]bool{}
+	bad, better, known, parts := 0, 0, 0, map[string]bool{}
 	fmt.Println()
 	for _, p := range r.programs {
 		parts[p.part] = true
@@ -290,6 +292,8 @@ func (r *result) compare() error {
 		delete(before, key{p.part, p.name})
 		was, is := points(p.part, old), points(p.part, p.result)
 		switch {
+		case p.part == "functions" && old == crashed:
+			known++
 		case p.part != "older" && (p.result == wrong || p.result == crashed):
 			fmt.Printf("%s: %s, %s\n", p.result, p.part, p.name)
 			bad++
@@ -300,11 +304,18 @@ func (r *result) compare() error {
 			better++
 		}
 	}
-	for k, old := range before { // functions of modules that page code can't use any more
-		if k.part == "modules" && parts[k.part] && old == right {
+	for k, old := range before {
+		switch {
+		case !parts[k.part]:
+		case k.part == "modules" && old == right:
 			fmt.Printf("WORSE: %s, page code can't use %s any more\n", k.part, k.name)
 			bad++
+		case k.part == "functions":
+			better++ // the translator doesn't fail with it any more
 		}
+	}
+	if known > 0 {
+		fmt.Printf("The translator still fails with %d functions, as in programs.txt.\n", known)
 	}
 	switch {
 	case bad > 0:

@@ -80,9 +80,11 @@ func asPackage(file string, text []byte) (string, error) {
 	if err := format.Node(&b, set, f); err != nil {
 		return "", err
 	}
-	b.WriteString("\n\nvar GoWebOut string\n\nfunc GoWebRun() {\n\tgoWebMain()\n\tGoWebOut = \"done\"\n}\n")
+	b.WriteString(goWebRun)
 	return b.String(), nil
 }
+
+const goWebRun = "\n\nvar GoWebOut string\n\nfunc GoWebRun() {\n\tgoWebMain()\n\tGoWebOut = \"done\"\n}\n"
 
 // quiet replaces the statements that print or leave. What they would have printed is still calculated.
 func quiet(list []ast.Stmt) {
