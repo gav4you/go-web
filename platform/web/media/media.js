@@ -3,28 +3,38 @@
 // of it before Play.
 export default ({ find, fire }) => {
 	// Where a file is damaged, browsers may jump to its end and say that it is
-	// over. But the position can't move faster than the clock. So page code only
-	// hears of an end that can be true, and otherwise where the file broke.
+	// over. But a position can't move faster than the clock, and not at all while
+	// the video waits. So page code only hears of an end that can be true, and
+	// otherwise where the file broke.
 	const places = new WeakMap();
+	const broken = (v, body) => fire("broken", { ID: v.id, OK: false, Num: Math.round(places.get(v).at * 1000), Body: body });
 	const follow = (x) => {
 		const v = x.target;
 		const place = places.get(v);
 		if (!place) return;
 		const now = performance.now();
-		if (v.ended && x.type != "seeking" && (v.currentTime - place.at) * 1000 > (now - place.since) * v.playbackRate + 1000) {
+		const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
+		if (v.ended && x.type != "seeking" && (v.currentTime - place.at) * 1000 > played + 1000) {
 			x.stopImmediatePropagation();
-			fire("broken", { ID: v.id, OK: false, Num: Math.round(place.at * 1000), Body: "the file is damaged" });
-		} else Object.assign(place, { at: v.currentTime, since: now });
+			broken(v, "the file is damaged");
+		} else Object.assign(place, { at: v.currentTime, since: ["seeking", "waiting", "pause"].includes(x.type) ? 0 : now });
 	};
-	for (const kind of ["seeking", "seeked", "playing", "timeupdate", "pause", "ended"]) addEventListener(kind, follow, true);
+	for (const kind of ["seeking", "seeked", "waiting", "playing", "timeupdate", "pause", "ended"]) addEventListener(kind, follow, true);
 
 	return {
 		"media.load": (e) => {
 			const v = find(e.ID);
-			places.set(v, { at: 0, since: performance.now() });
-			// The browser tries one file after the other. If none works, only the last
-			// <source> hears of it.
-			v.querySelector("source:last-of-type")?.addEventListener("error", () => fire("broken", { ID: e.ID, OK: false, Body: "no file can be played" }));
+			places.set(v, { at: 0, since: 0 });
+			// The browser tries one file after the other, and only the <source> hears that
+			// its file doesn't work. If a file breaks while it plays, Firefox does the
+			// same, and would start the next one from the beginning.
+			const files = v.querySelectorAll("source");
+			files.forEach((s, i) =>
+				s.addEventListener("error", () => {
+					if (places.get(v).at) broken(v, "the file is damaged");
+					else if (i == files.length - 1) broken(v, "no file can be played");
+				}),
+			);
 			v.load();
 		},
 		"media.play": (e) =>
