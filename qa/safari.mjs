@@ -146,6 +146,9 @@ class Page {
 	reload() {
 		return this.call("POST", "/refresh", {});
 	}
+	goBack() {
+		return this.call("POST", "/back", {});
+	}
 	url() {
 		return this.call("GET", "/url");
 	}

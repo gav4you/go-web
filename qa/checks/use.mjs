@@ -1,7 +1,7 @@
 // How the site works for the person who uses it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { healthy, is, launch, match, ok, pause, playwright, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { healthy, is, launch, match, ok, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
 const journey = async (t, context, site) => {
@@ -82,7 +82,32 @@ export default [
 		},
 	},
 	{
+		id: "static-leave",
+		area: "Experience",
+		name: "Leaving a lesson while it plays keeps the exact place: with a link, by loading the page again, and by going back",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const context = await t.profile({ scripts: [() => addEventListener("pagehide", () => (sessionStorage.left = document.getElementById("video")?.currentTime), true)] });
+			const page = await t.page(context, site.url);
+			let place = 0;
+			for (const leave of [() => page.click("header a"), () => page.reload(), () => page.goBack()]) {
+				await page.goto(site.url + "course/1/");
+				await ready(page);
+				const key = await page.evaluate(() => JSON.parse(document.getElementById("goweb").textContent).key);
+				await page.click("#play");
+				await plays(page, place + 0.6);
+				await leave();
+				await until(page, "the next page", () => sessionStorage.left);
+				const [left, kept] = await page.evaluate((key) => [+sessionStorage.left, JSON.parse(localStorage[key]).progress.position / 1000], key);
+				await page.evaluate(() => (sessionStorage.left = ""));
+				ok(left >= place + 0.6 && Math.abs(kept - left) < 0.05, `left at ${left} s, and ${kept} s are kept`);
+				place = kept;
+			}
+		},
+	},
+	{
 		id: "wasm-off",
+		alone: true, // this starts a second browser
 		area: "Native and static",
 		name: "Everything works in a browser whose WebAssembly is switched off, and a page that needs it does not (control)",
 		run: async (t) => {

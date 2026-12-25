@@ -192,8 +192,13 @@ export default (p) => {
 		},
 	};
 
+	// An adapter can put a function into leaving. When someone leaves the page, it
+	// runs before the page's own action for that.
+	const leaving = [];
+	addEventListener("pagehide", () => leaving.forEach((f) => f()));
+
 	const add = (list) => {
-		for (const make of list) Object.assign(effects, make({ find, fire, text }));
+		for (const make of list) Object.assign(effects, make({ find, fire, text, leaving }));
 	};
 	add(p.adapters);
 

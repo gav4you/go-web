@@ -87,8 +87,9 @@ uses:
 | `../internal/grid/grid.js` | Runs the cases of the first test above. No site contains it. |
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
-code. Its default export takes `{ find, fire, text }` and returns an object that has a function for
-each `Effect.Op` that the package sends. `web/media` is a short example.
+code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a
+function for each `Effect.Op` that the package sends. `web/media` is an example, and
+`internal/conform/echo` a very short one.
 
 ## How the code is divided
 

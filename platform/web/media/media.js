@@ -1,7 +1,7 @@
 // The browser adapter of package media. The browser downloads, decodes and
 // shows video and sound. The page's preload="none" keeps it from fetching any
 // of it before Play.
-export default ({ find, fire }) => {
+export default ({ find, fire, leaving }) => {
 	// What page code hears about, and the other signs that something happens.
 	const names = { playing: "playing", pause: "paused", timeupdate: "time", seeked: "seeked", ended: "ended", progress: "", seeking: "", waiting: "" };
 	const tell = (v, name, at, x) => fire(name, { ID: v.id, Num: Math.round(at * 1000), ...x });
@@ -10,7 +10,7 @@ export default ({ find, fire }) => {
 	// jump to its end and say that it is over. But a position can't move faster
 	// than the clock, unless someone skips. So page code only hears of an end that
 	// can be true, and otherwise where the file broke.
-	const places = new WeakMap();
+	const places = new Map();
 	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, over: false, held: false, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 
@@ -107,6 +107,10 @@ export default ({ find, fire }) => {
 		if (!place.held) watch(v);
 		if (names[type]) tell(v, names[type], at);
 	};
+
+	// Browsers say four times a second where a video is, and less often when they
+	// are busy. When someone leaves the page, page code hears the exact place first.
+	leaving.push(() => places.forEach((_, v) => v.paused || follow({ target: v, type: "timeupdate" })));
 
 	// player finds a video or sound, and follows it from the first time on.
 	const player = (id) => {

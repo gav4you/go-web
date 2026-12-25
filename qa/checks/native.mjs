@@ -28,8 +28,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 3);
 			await page.goto(site.url); // leaves while it plays
-			// Browsers say where a video is four times a second.
-			await eventually(() => "storing the last moment after " + JSON.stringify(saves(site)), () => saves(site).at(-1)?.position >= 2700);
+			await eventually(() => "storing the last moment after " + JSON.stringify(saves(site)), () => saves(site).at(-1)?.position >= 3000);
 			await sleep(500);
 			const list = saves(site);
 			ok(list.every((s, i) => s.status == 200 && s.version == i + 1), "saves: " + JSON.stringify(list));

@@ -195,8 +195,8 @@ export async function until(page, what, f, arg, timeout = 15000) {
 		if (!/Timeout/.test(e.message)) throw e;
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
-			const text = ["status", "server", "count", "scene-status"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, errors: globalThis.qa?.video });
+			const text = ["play", "status", "server", "count", "scene-status"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
+			return JSON.stringify({ text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
 		throw Error(`${what} did not happen in ${timeout / 1000} s: ${now}${page.problems?.length ? " " + page.problems.join("; ") : ""}`);

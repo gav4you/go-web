@@ -311,7 +311,14 @@ export default [
 			await page.click("#play");
 			// Safari looks at the whole file first, and then doesn't start it, without
 			// a word. The page notices that after 15 seconds.
-			await says(page, "status", /^The video stopped loading|the video can't be played$/, 45000);
+			await until(page, "a message, or the other format", () => /^The video stopped loading|the video can't be played$/.test(document.getElementById("status").textContent) || /mp4/.test(document.getElementById("video")?.currentSrc), undefined, 45000);
+			// A browser that notices the damage before the first picture takes the other
+			// file by itself.
+			if (/mp4/.test(await page.evaluate(() => document.getElementById("video").currentSrc))) {
+				t.notes.how = "the browser took the other format before it started";
+				ok((await time(page)) < 5, "it started somewhere else");
+				return plays(page, 1);
+			}
 			return other(t, page);
 		},
 	},
