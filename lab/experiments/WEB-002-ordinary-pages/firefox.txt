@@ -24,8 +24,7 @@ What a visitor does
   fails    a question before unsaved text is lost
              the text is lost without a question
   works    a field that the browser fills again after Back
-  fails    a form with a field that is called id
-             [object HTMLInputElement] 42
+  works    a form with a field that is called id
   works    a form with fields that are called submit, elements, reset and so on
   fails    a field that stands outside of its form
              the page doesn't hear of it
@@ -97,8 +96,7 @@ What happens to a page
   works    its code never arrives
   works    a new release comes while somebody fills in its form
   works    two clicks before its code has arrived
-  fails    a form is sent before its code has arrived
-             the browser sends it to the page's own address, and what was written is gone
+  works    a form is sent before its code has arrived
   works    translated by the browser
   works    left and opened again with Back
   works    open in two tabs
@@ -120,7 +118,7 @@ What happens to a page
   works    it asks the server again and again, but not in a hidden tab
   works    the connection goes away and comes back
 
-37 work, 32 fail, 3 are refused when they are built. All of them work when they are made by hand.
+39 work, 30 fail, 3 are refused when they are built. All of them work when they are made by hand.
 
 Well-known test apps, made with Go Web
   7GUIs, temperature converter: 3 of 3 right

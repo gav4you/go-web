@@ -153,7 +153,7 @@ func build() (map[string]page, error) {
 					later[m.Name] = f
 				}
 			}
-			tags := code.New(opening, later)
+			tags := code.New(opening, later, o.Forms...)
 			p.Head = string(tags.Head())
 			end, err := tags.Body("page "+name, "DATA")
 			if err != nil {

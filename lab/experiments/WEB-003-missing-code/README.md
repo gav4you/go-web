@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | If a page, its code or its data doesn't arrive, or arrives damaged, does the visitor hear about it within five seconds, and does it work when they try again? |
-| **Answer** | Yes, in all 44 cases and in all three browsers |
+| **Answer** | Yes, in all 53 cases and in all three browsers |
 | **Evidence** | Level 3: a small website with these accidents in Chrome 159 and Firefox 162 on Linux, and in Safari 27.2 on a Mac. A page without its messages had to come out as silent, and did |
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -23,23 +23,31 @@ Safari.
 Nobody wrote one down before the first run, although the lab's first rule asks for it. That run was with
 commit `7a039e5`, and gave the same result as this one, apart from one case in Safari, see below.
 
+For a server's rules that ask for Trusted Types, written before their first run: the page works, apart from its
+second try for code that got lost.
+
 ## Test
 
 `go run .` builds a small shop with the platform's own command, `goweb build`, in the way that its guide
 describes. The page has a button, a form whose code comes later, and a button that asks for a price. A server
-then lets one file after the other get lost, in 13 ways:
+then lets one file after the other get lost, in 14 ways:
 
 | What happens to a file | |
 |---|---|
 | It arrives late or not at all | The connection breaks, once or always. No answer comes. It needs 7 seconds |
 | Only half of it arrives | And then nothing more, or the connection breaks |
-| The server says no | It's gone (404), or an error (500) |
+| The server says no | It's gone (404), or an error (500), once or always |
 | Something else arrives | Nothing in it. One character more. The wrong type. A page to sign in, as in a hotel, from the same website or another one |
 
 That happens to the code that opens the page, to code that comes later, and to data. The page itself can only
-stop in the middle, because with everything else the browser shows a page of its own. Three more cases are a
-page in a frame with `sandbox`, and rules of the server (`Content-Security-Policy`) that allow only the
-website's own files, or no code at all.
+stop in the middle, because with everything else the browser shows a page of its own.
+
+Nine more cases are a page in a frame with `sandbox`, and rules of the server (`Content-Security-Policy`):
+
+- those that the guide names, `script-src 'self'` with the digests of `page.Policy()`, for both kinds of code,
+- the same with [Trusted Types](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API),
+- rules that only trust scripts with a nonce, without and with `strict-dynamic`,
+- the website's own files without the digests, and no code at all.
 
 Then the program looks at the page as a visitor sees it, every 50 milliseconds. Either the page works, or it
 says that something is wrong. If it still says nothing after 25 seconds, that counts as **silent**. After each
@@ -56,16 +64,23 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 | | Cases | Works at once | Says so in time | Silent |
 |---|---|---|---|---|
 | The page itself | 2 | | 2 | 0 |
-| The code that opens the page | 13 | 1 | 12 | 0 |
-| Code that comes later | 13 | 1 | 12 | 0 |
-| Data | 13 | 3 | 10 | 0 |
-| Other conditions | 3 | 1 | 2 | 0 |
+| The code that opens the page | 14 | 2 | 12 | 0 |
+| Code that comes later | 14 | 1 | 13 | 0 |
+| Data | 14 | 3 | 11 | 0 |
+| Other conditions | 9 | 6 | 3 | 0 |
 
 After each of them, the page works when somebody tries it again. [result.txt](result.txt) has all cases.
 
-- **What works at once** is a connection that breaks only once, because the page asks again by itself. Data
+- **After a connection that breaks once**, every browser asks again by itself, and the page doesn't hear of it.
+- **After an error that comes once**, the page asks again by itself for the code that opens it. For everything
+  else, the visitor hears of it and presses again.
+- **Changed code never runs.** One character more is enough, and the page says that something is missing. Data
   with a space at the end, or with the wrong type, is still the same data.
-- **Changed code never runs.** One character more is enough, and the page says that something is missing.
+- **The rules that the guide names work**, also with Trusted Types. But with those, the browser forbids the second
+  try for the code that opens the page, so one error 500 is enough for the message.
+- **A website whose rules only trust a nonce** can't use Go Web, because the tags that the platform writes have
+  none. With `strict-dynamic` it works by chance: the browser refuses the code at first, and lets the second try
+  through.
 
 ### Safari and a page with few words
 
@@ -92,6 +107,9 @@ until something is drawn.
   that is gone from one that arrived damaged.
 
 ## What follows
+
+This fails when a visitor hears less than in [result.txt](result.txt). When they hear more, `go run . -update`
+writes the new result.
 
 To ask another copy of the platform, one browser, or only some of the accidents:
 

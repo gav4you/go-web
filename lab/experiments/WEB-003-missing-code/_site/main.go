@@ -58,5 +58,6 @@ func write() error {
 		code.ServeHTTP(w, httptest.NewRequest("GET", address, nil))
 		site[address] = w.Body.String()
 	}
+	site["policy"] = page.Policy() // not an address, because those start with /
 	return json.NewEncoder(os.Stdout).Encode(site)
 }

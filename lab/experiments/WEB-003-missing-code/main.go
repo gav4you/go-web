@@ -2,7 +2,7 @@
 // files get lost in every way that we could think of, and looks whether the page tells its visitor. It uses
 // Chrome, Firefox and Safari, and needs Node.js 24. Firefox needs geckodriver.
 //
-//	go run .                compare every browser that is here with result.txt
+//	go run .                fail if the visitor hears less than in result.txt, in any browser that is here
 //	go run . -update        write result.txt, with one of them
 //	go run . -browser NAME  only chrome, firefox or safari
 //	go run . -program FILE  this program is the browser, together with -browser
@@ -19,7 +19,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -57,7 +59,7 @@ func run(work, goweb string, browsers []string, program, only string, update boo
 	if err != nil {
 		return err
 	}
-	different := []string{}
+	worse := 0
 	for _, name := range browsers {
 		cmd := exec.Command("node", "run.mjs", site, name, program, only)
 		cmd.Stderr = os.Stderr
@@ -76,6 +78,9 @@ func run(work, goweb string, browsers []string, program, only string, update boo
 		if only != "" {
 			continue
 		}
+		if !strings.Contains(string(out), "when its code is gone: SILENT\n") {
+			return fmt.Errorf("%s: a page that can't tell anything has to come out as silent. This test finds nothing", name)
+		}
 		if update {
 			return write("result.txt", string(out))
 		}
@@ -83,29 +88,70 @@ func run(work, goweb string, browsers []string, program, only string, update boo
 		if err != nil {
 			return err
 		}
-		if exact(string(recorded)) != exact(string(out)) {
-			different = append(different, name)
+		down, up := compare(string(recorded), string(out))
+		for _, what := range down {
+			fmt.Printf("WORSE than in result.txt: %s\n", what)
+		}
+		for _, what := range up {
+			fmt.Printf("Better than in result.txt: %s\n", what)
+		}
+		switch worse += len(down); {
+		case len(down) > 0:
+		case len(up) > 0:
+			fmt.Print("\nNothing is worse than in result.txt. Write the new result with -update.\n\n")
+		default:
+			fmt.Print("This is the same as in result.txt.\n\n")
 		}
 	}
-	if len(different) > 0 {
-		return fmt.Errorf("this is NOT the recorded result, in %s", strings.Join(different, " and "))
-	}
-	if only == "" {
-		fmt.Println("This is the recorded result.")
+	if worse > 0 {
+		return fmt.Errorf("after %d accidents, the visitor hears less than before", worse)
 	}
 	return nil
 }
 
-// exact is the text without the lines that start with ~, because they change with the browser.
-func exact(text string) string {
-	var out strings.Builder
-	for line := range strings.Lines(strings.ReplaceAll(text, "\r\n", "\n")) {
-		if !strings.HasPrefix(line, "~ ") {
-			out.WriteString(line)
+var accident = regexp.MustCompile(`^  (.{41})(.*)`)
+
+// compare says after which accidents visitors are worse off than in the recorded text, and after which better.
+// The platform gets better all the time, so only the first is a mistake.
+func compare(recorded, now string) (worse, better []string) {
+	old, names := points(recorded)
+	current, more := points(now)
+	for _, name := range names {
+		if current[name] < old[name] {
+			worse = append(worse, name)
 		}
 	}
-	return out.String()
+	for _, name := range more {
+		if current[name] > old[name] {
+			better = append(better, name)
+		}
+	}
+	return worse, better
 }
+
+// points says for each accident how well the page serves its visitor then, and more is better.
+func points(text string) (map[string]int, []string) {
+	p, names, place := map[string]int{}, []string{}, ""
+	for line := range strings.Lines(text) {
+		line = strings.TrimRight(line, "\r\n")
+		m := accident.FindStringSubmatch(line)
+		if m == nil {
+			place = line
+			continue
+		}
+		name := place + ", " + strings.TrimSpace(m[1])
+		names = append(names, name)
+		// Whatever isn't in this list is silence, or a page that doesn't recover.
+		p[name] = 1 + slices.IndexFunc([]*regexp.Regexp{late, told, works}, func(r *regexp.Regexp) bool { return r.MatchString(m[2]) })
+	}
+	return p, names
+}
+
+var (
+	late  = regexp.MustCompile(`^it says so after \d+ seconds$`)
+	told  = regexp.MustCompile(`^it says so$`)
+	works = regexp.MustCompile(`^it works$`)
+)
 
 // build makes the website in dir, with the platform of the repository goweb, and returns its files.
 func build(dir, goweb string) (string, error) {

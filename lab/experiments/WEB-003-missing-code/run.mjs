@@ -20,6 +20,7 @@ const accidents = {
 	"stops in the middle": { half: true },
 	"breaks off in the middle": { half: true, lose: true },
 	"is gone (404)": { status: 404, body: "Not found" },
+	"gets an error once (500)": { status: 500, body: "Something went wrong", once: true },
 	"gets an error (500)": { status: 500, body: "Something went wrong" },
 	"arrives empty": { body: "" },
 	"arrives with a change": { change: true },
@@ -31,20 +32,21 @@ const accidents = {
 let place, accident; // what happens now, and to which file
 let policy, elsewhere;
 let loads = 0; // each page gets new addresses for its files, so that none comes from the browser's cache
-const types = { js: "text/javascript", css: "text/css", json: "application/json" };
+const kinds = { js: "text/javascript", css: "text/css", json: "application/json" };
 const server = createServer(async (request, response) => {
 	const pathname = new URL(request.url, "http://localhost").pathname.replace(/^\/\d+\//, "/");
 	if (pathname == "/frame") return response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html><title>Frame</title><iframe sandbox="allow-scripts" src="/" width="600" height="400"></iframe>`);
 	let body = site[pathname];
 	if (body == undefined) return response.writeHead(404).end();
-	if (pathname == "/") body = body.replaceAll("/static/", `/${++loads}/static/`);
+	// Rules can name the digest of what stands in the page, so nothing may change in it then.
+	if (pathname == "/" && !policy?.includes(site.policy)) body = body.replaceAll("/static/", `/${++loads}/static/`);
 	const a = place?.test(pathname) ? accident : {};
 	if (a.once) place = undefined;
 	if (a.silent) return;
 	if (a.wait) await sleep(a.wait);
 	if (a.lose && !a.half) return request.socket.destroy();
 	if (a.change) body += " ";
-	const headers = { "Content-Type": `${a.type || types[pathname.split(".")[1]] || "text/html"}; charset=utf-8`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+	const headers = { "Content-Type": `${a.type || kinds[pathname.split(".")[1]] || "text/html"}; charset=utf-8`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 	if (a.elsewhere) headers.Location = elsewhere;
 	if (policy && pathname == "/") headers["Content-Security-Policy"] = policy;
 	const bytes = Buffer.from(a.body ?? body);
@@ -149,11 +151,21 @@ for (const [name, { file, use, again, works }] of Object.entries(places)) {
 }
 
 // Where a page can be opened, and what a server can forbid.
+const under = (rules, { use, works }) => async () => { policy = rules; const t = await use(); return [t, await look(t, works, 25)]; };
+const [opening, later] = [places["The code that opens the page"], places["Code that comes later"]];
 const self = "default-src 'self'";
+const guide = `${self}; script-src 'self' ${site.policy}`;
+const types = `${guide}; require-trusted-types-for 'script'`;
 const conditions = {
 	"in a frame with sandbox": async () => { const t = await ready("frame"); return [t, await t.inFrame((f) => look(f, counts, 25))]; },
-	"rules that allow the website's own files": async () => { policy = self; const t = await open(); return [t, await look(t, counts, 25)]; },
-	"rules that forbid all code": async () => { policy = self + "; script-src 'none'"; const t = await open(); return [t, await look(t, async () => false, 25)]; },
+	"rules that allow the website's own files": under(self, opening),
+	"the rules that the guide names": under(guide, opening),
+	"the same, for code that comes later": under(guide, later),
+	"the same with Trusted Types": under(types, opening),
+	"and with those, code that comes later": under(types, later),
+	"rules that only trust a nonce": under(`script-src 'nonce-n' ${site.policy}`, opening),
+	"the same with strict-dynamic": under(`script-src 'nonce-n' 'strict-dynamic' ${site.policy}`, opening),
+	"rules that forbid all code": under(`${self}; script-src 'none'`, { use: open, works: async () => false }),
 };
 const some = Object.entries(conditions).filter(([what]) => !only || what.includes(only));
 if (some.length) console.log("\nOther conditions");
