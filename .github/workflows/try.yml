@@ -9,38 +9,17 @@ concurrency:
   cancel-in-progress: true
 jobs:
   try:
-    name: ${{ matrix.browser }}, ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, browser: webkit }
-          - { os: ubuntu-latest, browser: firefox }
-          - { os: windows-latest, browser: firefox }
-          - { os: macos-26-intel, browser: webkit }
-          - { os: macos-15-intel, browser: safari }
+    name: files of the disk in Safari
+    runs-on: macos-15-intel
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: qa
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - if: ${{ !contains(fromJSON('["msedge", "safari"]'), matrix.browser) }}
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      - if: ${{ matrix.browser == 'safari' }}
-        run: sudo safaridriver --enable
-      - run: node run.mjs --browser ${{ matrix.browser }} --only stops,mistakes,fail-disk,fail-old,fail-opening,landing,order,fields,same-long,keys,parts --repeat 2 --out ${{ runner.temp }}/qa
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: ${{ matrix.browser }}-${{ matrix.os }}
-          path: ${{ runner.temp }}/qa/*.json
+      - run: sudo safaridriver --enable
+      - run: node disk-try.mjs
