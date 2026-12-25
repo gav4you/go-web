@@ -73,7 +73,7 @@ func (t *typ) under() *typ {
 func (t *typ) empty() bool {
 	switch t.kind {
 	case array:
-		return t.elem.empty()
+		return t.size == 0 || t.elem.empty()
 	case structure:
 		return !slices.ContainsFunc(t.fields, func(f field) bool { return !f.t.empty() })
 	}
