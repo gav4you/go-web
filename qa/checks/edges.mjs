@@ -82,9 +82,10 @@ export default [
 						await presses(page, "Enter");
 						is(await page.evaluate(() => [clicked, location.hash]), [["press", "press", "there"], "#there"], "what was pressed");
 						is(await page.evaluate(() => gowebSteps.length), 1, "steps before the first key that no element needs");
-						await page.focus("#left");
+						await page.evaluate(() => (right.checked = true)); // in WebKit, an arrow stops at the first choice
+						await page.focus("#right");
 						await presses(page, "ArrowLeft", "a");
-						is(await page.evaluate(() => right.checked), true, "the choice");
+						is(await page.evaluate(() => left.checked), true, "the choice");
 						await page.focus("#press");
 						await presses(page, "a");
 						await page.focus("#there");
@@ -191,15 +192,17 @@ export default [
 					scripts: [
 						() =>
 							document.addEventListener("readystatechange", () => {
-								if (document.readyState == "interactive" && top == self) for (const id of ["inner", "none", "title"]) document.getElementById(id).click();
+								if (document.readyState != "interactive" || top != self) return;
+								field.value = "typed";
+								for (const id of ["inner", "none", "title", "field"]) document.getElementById(id).click();
 							}),
 					],
 					// Later clicks reach the same actions in the same order, from the innermost
 					// element to the window.
 					act: async (page) => {
-						for (const id of ["inner", "none", "title"]) await page.click("#" + id);
+						for (const id of ["inner", "none", "title", "field"]) await page.click("#" + id);
 					},
-					shows: Array(2).fill("inner button seven ok 0 |outer button seven ok 0 |anywhere button seven ok 0 |outer buttons  ok 0 |anywhere   ok 0 |anywhere   ok 0 ").join("|"),
+					shows: Array(2).fill("inner button seven ok 0 |outer button seven ok 0 |anywhere button seven ok 0 |outer buttons  ok 0 |anywhere   ok 0 |anywhere   ok 0 |anywhere field typed ok 0 ").join("|"),
 				},
 				Fields: {
 					scripts: [early],

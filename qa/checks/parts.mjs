@@ -18,7 +18,7 @@ const pages = {
 	Add: { check: async (page) => is(await page.evaluate(() => list.innerHTML), '<li id="old">old</li><li id="item">new</li>', "the list") },
 	Empty: { check: async (page) => is(await page.evaluate(() => list.childNodes.length), 0, "items of the list") },
 	Save: { check: async (page) => is(await page.evaluate((key) => localStorage[key], key), "kept", "what is stored") },
-	Forget: { stored: "before", check: async (page) => is(await page.evaluate((key) => localStorage[key], key), undefined, "what is stored") },
+	Forget: { stored: "before", check: async (page) => is(await page.evaluate((key) => localStorage.getItem(key), key), null, "what is stored") },
 	Saved: { stored: "before", shows: "before" },
 	PassedOn: { stored: "before", shows: "before" },
 	Fetch: { shows: "reply reply.json  ok 200 hello", sends: ["GET"] },

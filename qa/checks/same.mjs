@@ -160,7 +160,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 16.5);
 			await page.evaluate(() => (document.getElementById("video").currentTime = 23.5));
-			await says(page, "status", /finished/, 20000);
+			await says(page, "status", /finished/);
 			await page.click("#clear");
 			if (kind == "native") await says(page, "server", /saved on the server/);
 			await keep(page, "second-visit", "lesson");

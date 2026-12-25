@@ -79,7 +79,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.4);
 			await pause(page);
-			await says(page, "server", /^Your place is saved in this browser, but not on the server yet\. ./, 20000);
+			await says(page, "server", /^Your place is saved in this browser, but not on the server yet\. ./);
 			t.notes.says = await text(page, "server");
 			const first = saves(site);
 			// A browser may repeat a request by itself when the connection breaks. It
@@ -112,7 +112,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.2);
 			await pause(page);
-			await says(page, "server", /not on the server yet/, 20000);
+			await says(page, "server", /not on the server yet/);
 			const before = saves(site).length;
 			fault = { wait: 300 };
 			await page.evaluate(() => {

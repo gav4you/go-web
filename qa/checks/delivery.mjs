@@ -43,7 +43,7 @@ export default [
 				await page.click("#play");
 				await plays(page, 1.5);
 				await page.evaluate(() => (document.getElementById("video").currentTime = 23.6));
-				await says(page, "status", /finished/, 20000);
+				await says(page, "status", /finished/);
 				await page.click("#play");
 				await plays(page, 0.5);
 				const second = requests(site);
