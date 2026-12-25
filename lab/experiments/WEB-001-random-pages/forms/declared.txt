@@ -3,6 +3,25 @@ type P struct{ x, y int }
 type EP struct{ *P }
 type EV struct{ P }
 type EE struct { EP; k int }
+type EK struct { k int; P; t string }
+type EH struct { P; x int }
+type EO struct{ P }
+type VV struct { EV; k int }
+type VP struct { EP; k int }
+type PV struct { *EV; k int }
+type PP struct { *EP; k int }
+type Re struct{ z int }
+type ET struct { P; Re }
+type Li []int
+type EL struct { Li; k int }
+type Ar [2]int
+type EA struct{ Ar }
+type Ma map[string]int
+type EM struct{ Ma }
+type Ca int
+type EC struct{ Ca }
+type Fu func(int) int
+type EF struct{ Fu }
 type J struct{ X, Y int }
 type N struct { p P; l []int; m map[string]int; a [3]int; q *P; s string; g func(int) int; in struct{ v, w int } }
 func (p P) sum() int { return p.x + p.y }
@@ -18,6 +37,13 @@ func setP(p *P) { p.x = 7 }
 func setMap(m map[string]int) { m["a"] = 7 }
 func drop(m map[string]int) { delete(m, "a") }
 func (p P) self() P { return p }
+func (e EO) sum() int { return 100 + e.P.sum() }
+func (r Re) twice() int { return 2 * r.z }
+func (l Li) head() int { if len(l) == 0 { return 0 }; return l[0] }
+func (a Ar) last() int { return a[1] }
+func (m Ma) at(k string) int { return m[k] }
+func (c Ca) next() int { return int(c) + 1 }
+func (f Fu) call(k int) int { return f(k) }
 func (p *P) self2() *P { return p }
 func same(p *P) *P { return p }
 func giveP() P { return p }

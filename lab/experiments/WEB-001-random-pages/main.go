@@ -6,6 +6,7 @@
 //	go run . -page FILE              only the page in this file
 //	go run . -forms                  every form of a value next to a call that changes it, and nothing random
 //	go run . -copies                 every way to copy a struct or an array, and then to change one of the two
+//	go run . -embedded               all pairs of things that can happen to a struct that embeds something
 //
 // With -shrink, a page that fails gets as small as possible. With -mistakes 10, it puts every tenth small
 // mistake into Go Web, one at a time, and says which of them the random pages notice.
@@ -24,11 +25,11 @@ import (
 )
 
 type options struct {
-	goweb, page   string
-	seed          uint64
-	pages, nth    int
-	shrink        bool
-	forms, copies bool
+	goweb, page             string
+	seed                    uint64
+	pages, nth              int
+	shrink                  bool
+	forms, copies, embedded bool
 }
 
 func main() {
@@ -39,6 +40,7 @@ func main() {
 	flag.StringVar(&o.page, "page", "", "only the page in this file, such as testdata/copy-pointer.go")
 	flag.BoolVar(&o.forms, "forms", false, "every form of a value next to a call that changes it, and nothing random")
 	flag.BoolVar(&o.copies, "copies", false, "every way to copy a struct or an array, and nothing random")
+	flag.BoolVar(&o.embedded, "embedded", false, "all pairs of things that can happen to a struct that embeds something, and nothing random")
 	flag.BoolVar(&o.shrink, "shrink", false, "make the pages that fail smaller")
 	flag.IntVar(&o.nth, "mistakes", 0, "put every nth small mistake into Go Web, and say which ones the random pages notice")
 	flag.Parse()
@@ -92,6 +94,8 @@ func run(o options) (bool, error) {
 		return compareForms(c, p, o.shrink)
 	case o.copies:
 		return compareCopies(c, p, o.shrink)
+	case o.embedded:
+		return comparePairs(c, p, "embedded", o.shrink)
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, o.shrink)
 	if err != nil {
@@ -101,12 +105,17 @@ func run(o options) (bool, error) {
 		return c.samples(o.seed+uint64(i*batch), min(batch, o.pages-i*batch))
 	}, c.without, o.shrink)
 	fmt.Print(count([]string{fmt.Sprint(len(first), " small pages"), fmt.Sprint(len(random), " random ones")}, first, random))
+	fmt.Print(takenOut(random))
+	return ok && right, err
+}
+
+// takenOut says how much of some pages Go Web refused.
+func takenOut(answers []answer) string {
 	lines, cut := 0, 0
-	for _, a := range random {
+	for _, a := range answers {
 		lines, cut = lines+a.lines, cut+a.cut
 	}
-	fmt.Printf("Go Web refused %.1f%% of the lines of the random pages, and they were taken out before the comparison.\n", 100*float64(cut)/float64(max(lines, 1)))
-	return ok && right, err
+	return fmt.Sprintf("Go Web refused %.1f%% of the lines of these %d pages, and they were taken out before the comparison.\n", 100*float64(cut)/float64(max(lines, 1)), len(answers))
 }
 
 // notices returns an error if an old version with some of the mistakes seems to be right, because then this

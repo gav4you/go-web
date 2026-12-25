@@ -13,7 +13,7 @@ import (
 
 // The tables that forms puts together. Their columns have two or more spaces between them.
 //
-//go:embed forms copies
+//go:embed forms copies embedded
 var tables embed.FS
 
 // readTable reads a table. It leaves out empty lines and comments.
@@ -163,6 +163,15 @@ func compareCopies(c *checker, p platform, small bool) (bool, error) {
 	return compareLists(c, p, small, c.without, list{"pages with copies", pages})
 }
 
+// comparePairs does the same with everything that can happen to the values in a folder.
+func comparePairs(c *checker, p platform, dir string, small bool) (bool, error) {
+	pages, err := c.pairs(dir)
+	if err != nil {
+		return false, err
+	}
+	return compareLists(c, p, small, c.without, list{"pages with pairs", pages})
+}
+
 type list struct {
 	title string
 	pages []sample
@@ -182,6 +191,9 @@ func compareLists(c *checker, p platform, small bool, repair func(string, ...int
 		titles, all, ok = append(titles, fmt.Sprint(len(answers), " ", l.title)), append(all, answers), ok && right
 	}
 	fmt.Print(count(titles, all...))
+	if repair != nil {
+		fmt.Print(takenOut(slices.Concat(all...)))
+	}
 	return ok, nil
 }
 
@@ -285,7 +297,7 @@ var b0 = true
 // replace puts something else in the place of names.
 func replace(code string, pairs ...string) string {
 	for i := 0; i < len(pairs); i += 2 {
-		code = regexp.MustCompile(`\b`+pairs[i]+`\b`).ReplaceAllLiteralString(code, pairs[i+1])
+		code = regexp.MustCompile(`\b`+pairs[i]+`\b`).ReplaceAllString(code, pairs[i+1])
 	}
 	return code
 }
