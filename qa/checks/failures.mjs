@@ -406,8 +406,12 @@ export default [
 				};
 			});
 			await finish();
-			// Someone who pauses it right after it started wants just that.
-			await play((v) => v.pause());
+			// Someone who pauses it right after it started wants just that, also when the
+			// browser is still on its way back to the beginning.
+			await play((v) => {
+				v.pause();
+				setTimeout(() => v.dispatchEvent(new Event("seeked")), 30);
+			});
 			await says(page, "status", /^Paused$/, 5000);
 			await sleep(1500);
 			ok(await page.evaluate(() => document.getElementById("video").paused), "it went on after a pause");

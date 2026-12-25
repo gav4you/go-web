@@ -114,6 +114,7 @@ export default ({ find, fire, leaving }) => {
 	const begin = (v, at) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
+		clearTimeout(place.stop);
 		if (++place.again > 6) return broken(v, "the file is damaged");
 		const go = () => {
 			clearTimeout(timer);
@@ -129,9 +130,10 @@ export default ({ find, fire, leaving }) => {
 		if (!v.seeking || v.currentTime != at) v.currentTime = at;
 	};
 	// soon looks again after a while, because a browser may go on by itself.
-	const soon = (v, wait, f) => {
-		clearTimeout(places.get(v).timer);
-		places.get(v).timer = setTimeout(() => (v.ended ? begin(v, places.get(v).from) : f()), wait);
+	const soon = (v, timer, wait, f) => {
+		const place = places.get(v);
+		clearTimeout(place[timer]);
+		place[timer] = setTimeout(() => (v.ended ? begin(v, place.from) : f()), wait);
 	};
 
 	const follow = ({ target: v, type }) => {
@@ -149,10 +151,11 @@ export default ({ find, fire, leaving }) => {
 			else if (type == "ended" && (!v.ended || far(v))) return begin(v, place.from);
 			else if (far(v)) {
 				place.missed ||= type == "playing";
-				return soon(v, 1000, () => watch(v));
+				return soon(v, "timer", 1000, () => watch(v));
 			} else if (type == "pause" && !v.ended) {
-				// Someone paused it, or "ended" comes next.
-				return soon(v, 100, () => {
+				// Someone paused it, or "ended" comes next. Others, such as "seeked", may
+				// come in between.
+				return soon(v, "stop", 100, () => {
 					place.again = 0;
 					if (v.paused) follow({ target: v, type });
 				});
@@ -201,6 +204,7 @@ export default ({ find, fire, leaving }) => {
 		"media.load": (e) => {
 			const v = player(e.ID);
 			clearTimeout(places.get(v).timer);
+			clearTimeout(places.get(v).stop);
 			Object.assign(places.get(v), start, { when: performance.now() });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
