@@ -1,0 +1,49 @@
+# Only for a trial on this branch: how often do these tests fail for no reason?
+name: Try
+
+on:
+  push:
+    branches: [claude/project-thread-1i5e5x]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: lab
+
+jobs:
+  repeat:
+    name: ${{ matrix.experiment }}, ${{ matrix.machine }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { experiment: WEB-002, machine: ubuntu-latest, runs: 10 }
+          - { experiment: WEB-003, machine: ubuntu-latest, runs: 5 }
+          - { experiment: WEB-002, machine: macos-15-intel, runs: 5 }
+          - { experiment: WEB-003, machine: macos-15-intel, runs: 3 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: go run . run -n ${{ matrix.runs }} ${{ matrix.experiment }}
+      - name: Safari and a page with few words
+        if: ${{ !cancelled() && matrix.experiment == 'WEB-003' && runner.os == 'macOS' }}
+        working-directory: lab/experiments/WEB-003-missing-code
+        run: |
+          sed -i '' '/^<p>We bake/,/<\/p>$/d' _site/page.html
+          cat _site/page.html
+          go run . -browser safari -only "The page itself"
