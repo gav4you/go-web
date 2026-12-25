@@ -110,11 +110,6 @@ func TestBadModules(t *testing.T) {
 		files         []string
 		want          string
 	}{
-		{"old Go", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"old\"\n", "old/go.mod", "module old\n\ngo 1.21\n", "old/old.go", "package old\n"}, "needs go 1.22 or newer"},
-		{"old loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for i := 0; i < 1; i++ { } }\n"}, "old.go:3:1: a //go:build line with go1.18 means that loops share their variable"},
-		{"old range", "1.26", []string{"page.go", start + page, "old.go", "//go:build !go1.99 || go1.21\n\npackage site\n"}, ""},
-		{"old range loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.21\n\npackage site\n\nfunc f() { for i := range []int{1} { _ = i } }\n"}, "means that loops share their variable"},
-		{"old file without a loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for { } }\n"}, ""},
 		{"cgo", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"site/c\"\n", "c/c.go", "package c\n\nimport \"C\"\n"}, "build constraints exclude all Go files"},
 		{"syntax", "1.26", []string{"page.go", start + page + "func {"}, "syntax error"},
 		{"no such package", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"nothere\"\n"}, "nothere"},
@@ -126,6 +121,60 @@ func TestBadModules(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := build(module(t, c.version, c.files...))
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// Before Go 1.22, all rounds of a loop shared its variables. That is still so in
+// modules and files that ask for an older Go, or for none. Page code can't use a
+// loop there if a function or a pointer keeps such a variable.
+func TestOldLoops(t *testing.T) {
+	const (
+		counter  = "for i := 0; i < 3; i++ { keep(func() int { return i }) }"
+		elements = "for _, v := range []int{1, 2} { keep(func() int { return v }) }"
+		pointer  = "for _, v := range []T{{1}, {2}} { p := &v; keep(func() int { return p.N }) }"
+		part     = "for v := (U{}); v.T.N < 2; v.T.N++ { p := &v.T; keep(func() int { return p.N }) }"
+		method   = "for i, v := range []T{{1}, {2}} { v.Add(i) }"
+		plain    = "for i, j := 0, 1; i < 3; i++ { i := i; keep(func() int { return i }); keep(nil); _ = j }"
+		structs  = "for _, v := range []T{{1}, {2}} { v := v; keep(func() int { return v.N }) }"
+	)
+	for _, c := range []struct{ name, module, file, loop, want string }{
+		{"new", "go 1.22\n", "", counter, ""},
+		{"module", "go 1.21\n", "", counter, "old/old.go:4:12: page code can't use this loop: its file is for Go 1.21 or older, where all rounds share the variable i; give each round a copy (i := i), or ask for go 1.22"},
+		{"module without a version", "", "", counter, "all rounds share the variable i"},
+		{"file", "go 1.26\n", "//go:build go1.18\n", counter, "all rounds share the variable i"},
+		{"new file in an old module", "go 1.18\n", "//go:build go1.22\n", counter, ""},
+		{"any version", "go 1.26\n", "//go:build !go1.99 || go1.21\n", counter, ""},
+		{"range", "go 1.21\n", "", elements, "all rounds share the variable v"},
+		{"pointer", "go 1.21\n", "", pointer, "all rounds share the variable v"},
+		{"pointer to a part", "go 1.21\n", "", part, "all rounds share the variable v"},
+		{"method", "go 1.21\n", "", method, "all rounds share the variable v"},
+		{"copies", "go 1.21\n", "", plain, ""},
+		{"copies of structs", "go 1.21\n", "", structs, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := build(module(t, "1.26", "old/go.mod", "module old\n"+c.module, "old/old.go", c.file+`
+package old
+
+func F() { `+c.loop+` }
+
+func keep(f func() int) { list = append(list, f) }
+
+var list []func() int
+
+type T struct{ N int }
+
+func (t *T) Add(n int) { t.N += n }
+
+type U struct{ T T }
+`, "page.go", strings.Replace(start, "import", "import \"old\"\nimport", 1)+`
+var Page = web.Page[S]{Open: F}
+
+func F(s *S, b *web.Browser, start web.Start) { old.F() }
+`))
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("got %v, want %q", err, c.want)
 			}

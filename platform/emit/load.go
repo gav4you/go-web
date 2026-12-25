@@ -9,6 +9,7 @@ package emit
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"go/version"
 	"io"
 	"os"
 	"os/exec"
@@ -51,6 +53,9 @@ type pkg struct {
 	funcs   map[*types.Func]*ast.FuncDecl
 	inits   []*ast.FuncDecl
 	adapter string // JavaScript that goes with the package, or ""
+	// old holds the files for Go 1.21 or older, where all rounds of a loop share
+	// its variables.
+	old map[*token.File]bool
 }
 
 // listed is the part of go list's answer that is used.
@@ -169,12 +174,13 @@ type importFunc func(path string) (*types.Package, error)
 func (f importFunc) Import(path string) (*types.Package, error) { return f(path) }
 
 func (prog *Program) check(l *listed, std types.Importer) error {
-	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}}
-	switch {
-	case len(l.SFiles) > 0:
+	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, old: map[*token.File]bool{}}
+	if len(l.SFiles) > 0 {
 		return fmt.Errorf("%s contains assembly, which can't run in a browser", l.ImportPath)
-	case l.Module != nil && l.Module.GoVersion != "" && olderThan(l.Module.GoVersion, 1, 22):
-		return fmt.Errorf("%s: module %s says go %s; page code needs go 1.22 or newer, because loops share their variable before that", l.ImportPath, l.Module.Path, l.Module.GoVersion)
+	}
+	lang := ""
+	if l.Module != nil {
+		lang = "go" + cmp.Or(l.Module.GoVersion, "1.16") // what a module without a version gets
 	}
 	for _, name := range l.GoFiles {
 		file := filepath.Join(l.Dir, name)
@@ -187,9 +193,6 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			return err
 		}
 		p.files = append(p.files, f)
-		if f.GoVersion != "" && olderThan(strings.TrimPrefix(f.GoVersion, "go"), 1, 22) && hasLoop(f) {
-			return prog.errorf(f.Pos(), "a //go:build line with %s means that loops share their variable, as they did before Go 1.22; page code can't use that", f.GoVersion)
-		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
 				name, ok := strings.CutPrefix(c.Text, "//goweb:adapter ")
@@ -216,9 +219,12 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Implicits:  map[ast.Node]types.Object{},
 		Instances:  map[*ast.Ident]types.Instance{},
+		// The version of a file is that of its module, or of its //go:build line.
+		FileVersions: map[*ast.File]string{},
 	}
 	conf := types.Config{
-		Sizes: prog.sizes,
+		GoVersion: lang,
+		Sizes:     prog.sizes,
 		Importer: importFunc(func(path string) (*types.Package, error) {
 			if q := prog.pkgs[path]; q != nil {
 				return q.types, nil
@@ -232,6 +238,9 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 	}
 	p.types = tp
 	for _, f := range p.files {
+		if v := p.info.FileVersions[f]; v != "" && version.Compare(v, "go1.22") < 0 {
+			p.old[prog.fset.File(f.FileStart)] = true
+		}
 		for _, d := range f.Decls {
 			fd, ok := d.(*ast.FuncDecl)
 			if !ok {
@@ -248,31 +257,6 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 	}
 	prog.pkgs[p.path] = p
 	return nil
-}
-
-// hasLoop reports whether f has a loop that declares variables.
-func hasLoop(f *ast.File) bool {
-	found := false
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.ForStmt:
-			found = found || x.Init != nil
-		case *ast.RangeStmt:
-			found = found || x.Tok == token.DEFINE
-		}
-		return !found
-	})
-	return found
-}
-
-// olderThan reports whether a go version such as "1.21.3" is older than
-// major.minor.
-func olderThan(version string, major, minor int) bool {
-	var a, b int
-	if n, _ := fmt.Sscanf(version, "%d.%d", &a, &b); n < 2 {
-		return false
-	}
-	return a < major || a == major && b < minor
 }
 
 func (prog *Program) position(pos token.Pos) token.Position {

@@ -710,8 +710,10 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 			init = append(init, v)
 		}
 		for _, l := range a.Lhs {
+			v := f.target(l)
+			f.oneForAll(x, v)
 			// Go copies structs and arrays for the next round, too.
-			if v := f.target(l); v != nil && owned(v.Type()) && (f.closures || f.b.pointed(v.Type())) {
+			if v != nil && owned(v.Type()) && (f.closures || f.b.pointed(v.Type())) {
 				post = append(post, f.local(v)+"="+f.b.copying(f.d, v.Type(), f.local(v)))
 			}
 		}
@@ -735,6 +737,31 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 	}
 	f.out.WriteString(f.margin())
 	f.braces(head+";"+cond+";"+strings.Join(post, ",")+")", x.Body.List)
+}
+
+// oneForAll refuses the loop n if all rounds share its variable v, as before Go
+// 1.22, and something can tell the difference: a function or a pointer that
+// keeps the variable for longer than a round.
+func (f *fn) oneForAll(n ast.Stmt, v *types.Var) {
+	if v == nil || !f.p.old[f.b.prog.fset.File(n.Pos())] {
+		return
+	}
+	o := &order{b: f.b, open: map[*types.Var]bool{}}
+	o.pointers(body{f.p, n})
+	kept := o.open[v]
+	ast.Inspect(n, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.FuncLit); ok {
+			ast.Inspect(lit, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				kept = kept || ok && f.p.info.Uses[id] == v
+				return !kept
+			})
+		}
+		return !kept
+	})
+	if kept {
+		f.unsupported(n, "this loop: its file is for Go 1.21 or older, where all rounds share the variable %s; give each round a copy (%[1]s := %[1]s), or ask for go 1.22", v.Name())
+	}
 }
 
 // counting returns i++ or i-- for a loop such as
@@ -840,6 +867,8 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		return f.p.info.Defs[e.(*ast.Ident)].(*types.Var)
 	}
 	key, value := variable(x.Key), variable(x.Value)
+	f.oneForAll(x, key)
+	f.oneForAll(x, value)
 	t := f.typeOf(x.X)
 	var head string
 	var first []string // the first statements of the body

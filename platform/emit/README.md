@@ -42,8 +42,10 @@ gives the zero value, and an index out of range is an error: what you know from 
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
   `float32`, and names with characters other than letters, digits, `_` and `-`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
-  standard library, cgo, assembly, and modules or files that ask for Go 1.21 or older, where loops
-  meant something else.
+  standard library, cgo and assembly.
+* **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
+  version, all rounds of a loop share its variables. A loop there is refused if a function literal
+  or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).
 
 `testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
 
