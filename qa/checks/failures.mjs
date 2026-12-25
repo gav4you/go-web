@@ -229,11 +229,11 @@ export default [
 			const at = await time(page);
 			t.notes.waitedAt = +at.toFixed(1);
 			ok(at < 8, "the video went on without its data to " + at);
+			const since = performance.now();
 			rest.done();
-			// WebKit on Linux jumps on for a moment before it goes back.
-			await sleep(1000);
 			await plays(page, at + 1);
-			ok((await time(page)) < at + 3, "it left something out");
+			const left = (await time(page)) - at - (performance.now() - since) / 1000;
+			ok(left < 0.5, `it left out ${left.toFixed(1)} s`);
 			is(await text(page, "status"), "Playing", "the text");
 			await healthy(page);
 		},

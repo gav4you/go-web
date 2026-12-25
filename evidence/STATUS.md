@@ -318,8 +318,7 @@ The same runs on GitHub: [`go-web-platform.yml`](../../.github/workflows/go-web-
   it stops, and has no accounts.
 - Safari shows a new film up to 1.7 seconds late if a page with another one was closed just before.
 - When the data of a WebM film comes late, Safari goes on with a frozen picture instead of waiting,
-  and WebKit on Linux leaves out as much as it waited. The platform makes Safari wait, and sends the
-  other one back. That one shows a later picture for a moment.
+  and WebKit on Linux leaves out as much as it waited. The platform makes both of them wait.
 - The iPhone that comes with Apple's tools shows the pages, but its driver can't press anything in
   them. So there are no results from an iPhone.
 - GitHub Pages can't set headers. Its files are kept for ten minutes, the ones that never change, too.

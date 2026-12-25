@@ -82,7 +82,8 @@ const late = (site) => {
 	return go;
 };
 const cases = {};
-// The video stands still at 3.87 seconds. The rest comes up to 1.7 seconds later.
+// The video stands still at 3.87 seconds. The rest comes up to 0.6 seconds later
+// the first 12 times, and then after 1.5 to 7 seconds.
 for (let i = 1; i <= 36; i++)
 	cases[(i % 2 ? "late " : "late after a skip ") + i] = async (site, page) => {
 		const go = late(site);
@@ -92,7 +93,7 @@ for (let i = 1; i <= 36; i++)
 		await page.waitForFunction(() => document.getElementById("video")?.currentTime > 1.5, undefined, { timeout: 20000 });
 		if (i % 2 == 0) await page.click("#line-0 button");
 		await page.waitForFunction(() => document.getElementById("video").currentTime > 3.4, undefined, { timeout: 20000, polling: 20 });
-		await sleep(400 + 50 * i);
+		await sleep(400 + (i > 12 ? 250 * (i - 7) : 50 * i));
 		const look = () => page.evaluate(() => ({ time: document.getElementById("video").currentTime, now: performance.now(), says: document.getElementById("status").textContent, lines: globalThis.seen.length, seen: globalThis.seen }));
 		const before = await look();
 		go();
