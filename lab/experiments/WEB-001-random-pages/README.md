@@ -124,7 +124,7 @@ third of the code, but 530 statements on each page and not 92.
 ## What this doesn't show
 
 - **What the pages don't have.** They only have what their generator knows, and
-  [WEB-005](../WEB-005-what-random-pages-miss) says which mistakes they would miss.
+  [WEB-007](../WEB-007-what-random-pages-miss) says which mistakes they would miss.
 - **The browser.** The JavaScript runs in Node.js, which has the engine of Chrome, and without a page around it.
   Firefox and Safari have other engines: Q-24.
 - **What was refused.** Go Web refused 2 of 100 lines of the first pages and 6 of 100 of the better ones, and these
