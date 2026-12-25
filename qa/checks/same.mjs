@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed files echo both late again both started".split(" ");
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed files prints echo both late again both started".split(" ");
 const stops = 44;
 
 const fire = (page, name, times = 1) =>
@@ -57,7 +57,11 @@ export default [
 			is(page.problems, [], "problems in the console");
 			t.notes.steps = await count(page);
 			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.slice(-1)[0][3]).split(",").length);
-			await t.replay(await t.record(page, "conform-" + id, "conform"));
+			// Each line is one text, because browsers put values in place of %s in the first
+			// one of several.
+			const printed = await t.replay(await t.record(page, "conform-" + id, "conform"));
+			is(await page.evaluate(() => globalThis.qa.lines), printed.map((line) => [line]), "what println writes");
+			is(printed.length, 10, "lines that println wrote");
 		},
 	})),
 	{

@@ -13,7 +13,7 @@ import (
 // embed puts the text of a file into each variable that a go:embed comment stands
 // in front of, as if the source had it there. It does so for strings and []byte.
 // Other variables stay as they are, and page code can't use them, see unset.
-func (prog *Program) embed(p *pkg, f *ast.File) error {
+func (prog *Program) embed(l *listed, p *pkg, f *ast.File) error {
 	var specs []*ast.ValueSpec
 	for _, d := range f.Decls {
 		if d, ok := d.(*ast.GenDecl); ok && d.Tok == token.VAR {
@@ -57,6 +57,7 @@ func (prog *Program) embed(p *pkg, f *ast.File) error {
 			if err != nil {
 				return prog.errorf(c.Pos(), "%v", err)
 			}
+			prog.source(l, name, text)
 			if !utf8.Valid(text) {
 				p.unset[v.Names[0].Name] = "go:embed only works for text, and " + name + " is not valid UTF-8. An address of the file, such as in an element img, works for pictures"
 				continue

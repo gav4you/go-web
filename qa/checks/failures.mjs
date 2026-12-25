@@ -523,6 +523,50 @@ export default [
 		},
 	},
 	{
+		id: "fail-hanging",
+		area: "Delivery",
+		name: "The server takes the request for the page's code and never answers: it hears of that after 20 seconds, once, also for a page that another script puts into the document. The page still opens when the code comes",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			let go;
+			const hold = (name) => {
+				const wait = new Promise((done) => (go = done));
+				site.fault = ({ path }) => path.startsWith(`/parts/${name}/page-`) && { wait };
+			};
+			const told = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+			const hears = async (page, name, times) => {
+				await eventually("the server hearing of it", () => told().length >= times);
+				match(told().at(-1), new RegExp(`^The code of the page didn't come within 20 seconds: /parts/${name}/page-[0-9a-f]{16}\\.js\n$`), "what the server heard");
+				go();
+				await until(page, "the page's start", () => document.getElementById("goweb").dataset.run);
+				await page.click("#button");
+				await until(page, "what page code writes", () => document.getElementById("out").textContent);
+				await sleep(1000);
+				is(told().length, times, "how often the server heard of it");
+			};
+			// The 20 seconds are half a second here.
+			const quick = () => {
+				const real = setTimeout;
+				globalThis.setTimeout = (f, ms, ...more) => real(f, ms == 20000 ? 500 : ms, ...more);
+			};
+			const page = await (await t.profile({ scripts: [quick] })).newPage();
+			hold("Click");
+			await page.goto(site.url + "parts/Click/", { waitUntil: "commit" });
+			await hears(page, "Click", 1);
+			hold("Early");
+			await page.evaluate(async () => {
+				const next = new DOMParser().parseFromString(await (await fetch("/parts/Early/")).text(), "text/html");
+				const code = document.createElement("script"); // one that comes from a text doesn't run
+				for (const { name, value } of next.getElementById("goweb-code").attributes) code.setAttribute(name, value);
+				history.pushState("", "", "/parts/Early/");
+				document.body.innerHTML = "";
+				document.body.append(...next.body.childNodes);
+				document.head.append(code);
+			});
+			await hears(page, "Early", 2);
+		},
+	},
+	{
 		id: "fail-old",
 		area: "Experience",
 		name: "A browser that is too old for the page's code: the page says so within five seconds, the server still gets the form that it understands, and what only page code understands isn't sent",
@@ -673,9 +717,12 @@ export default [
 				"the 3D model": ["course/1/", /lesson-scene-/, (page) => page.click("#open-scene"), "scene-status", (page) => until(page, "the model or its picture", () => document.getElementById("phase").textContent)],
 				"the search": ["", /home-search-/, ...search],
 				"the list of courses": ["", /catalog-/, ...search],
+				// The time counts from the click or the letter, and not from one file to the next.
+				"the player's code and then the video": ["course/1/", film, ...play, player],
+				"the search and then the list of courses": ["", /catalog-/, ...search, /home-search-/],
 			};
 			t.notes.seconds = {};
-			for (const [what, [path, pattern, act, id, works]] of Object.entries(cases)) {
+			for (const [what, [path, pattern, act, id, works, before]] of Object.entries(cases)) {
 				// In Safari, all profiles have the same files, except from another address.
 				const site = await t.site("repo");
 				const context = await t.profile();
@@ -685,6 +732,7 @@ export default [
 				// server that, because it soon gives up, and this program can look too late.
 				site.fault = (entry) => {
 					if (/\?told$/.test(entry.path)) arrive.done();
+					if (before?.test(entry.path)) return { wait: sleep(3000) };
 					return pattern.test(entry.path) ? { wait: arrive.promise } : undefined;
 				};
 				await page.evaluate((id) => {
@@ -744,17 +792,19 @@ export default [
 		area: "Delivery",
 		name: "The search or the list of courses doesn't load: the page says so, and typing again works",
 		run: async (t) => {
-			const site = await t.site("repo");
-			const page = await t.page({}, site.url);
-			fail(site, /home-search-/, { status: 500 });
-			await page.locator("#query").pressSequentially("m");
-			await says(page, "count", /^The search did not load: /);
-			fail(site, /catalog-/, { status: 503 });
-			await page.locator("#query").pressSequentially("o");
-			await says(page, "count", /^The list of courses did not load: HTTP 503/);
-			await page.locator("#query").pressSequentially("on");
-			await says(page, "count", /^1 course$/);
-			ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+			for (const [pattern, status, message] of [
+				[/home-search-/, 500, /^The search did not load: /],
+				[/catalog-/, 503, /^The list of courses did not load: HTTP 503/],
+			]) {
+				const site = await t.site("repo");
+				const page = await t.page({}, site.url);
+				fail(site, pattern, { status });
+				await page.locator("#query").pressSequentially("m");
+				await says(page, "count", message);
+				await page.locator("#query").pressSequentially("oon");
+				await says(page, "count", /^1 course$/);
+				ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+			}
 		},
 	},
 	{

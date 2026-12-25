@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -98,7 +99,7 @@ func init() {
 		interface null package private protected public return static super switch
 		this throw true typeof void while with yield arguments eval undefined NaN
 		Infinity Array BigInt Error JSON Map Math Number Object RegExp String Symbol
-		TextDecoder TextEncoder Uint8Array`) {
+		TextDecoder TextEncoder Uint8Array console`) {
 		reserved[n] = true
 	}
 }
@@ -462,9 +463,10 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 		}
 		at++
 	}
-	// Go runs the calls in the order of the source, whatever the indexes say.
+	// Go runs the calls in the order of the source, whatever the indexes say. One is
+	// enough, because it can change what the others read.
 	var names, values []string
-	if calls > 1 && !slices.IsSorted(places) {
+	if calls > 0 && !slices.IsSorted(places) {
 		for _, at := range places {
 			names = append(names, f.temp())
 			values = append(values, list[at])
@@ -861,15 +863,11 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 	}
 	switch c := classOf(t); {
 	case c == text && x.Op != token.EQL && x.Op != token.NEQ:
-		a, b := l.at(precAssign), r.at(precAssign)
+		less := "$less"
 		if x.Op == token.GTR || x.Op == token.LEQ {
-			// a > b is b < a. The operands have no effects that could notice.
-			if f.hasCall(x.X) && f.hasCall(x.Y) {
-				return f.unsupported(x, "%s between two calls: put one result in a variable first", x.Op)
-			}
-			a, b = b, a
+			less = "$more" // a > b is b < a, but a comes first
 		}
-		v := call(f.use("$less") + "(" + a + "," + b + ")")
+		v := call(f.use(less) + "(" + l.at(precAssign) + "," + r.at(precAssign) + ")")
 		if x.Op == token.LEQ || x.Op == token.GEQ {
 			return js{"!" + v.s, precUnary}
 		}
@@ -1042,7 +1040,9 @@ func indexed(e ast.Expr) ast.Expr {
 }
 
 // asks notes the operation of a call of Browser.Do. For the other functions of
-// a Browser that name an action, it checks that the page has this action.
+// a Browser, it refuses what can't be meant, as far as the source shows it: an
+// action that the page doesn't have, a time limit in seconds, or an attribute with
+// another name.
 func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 	switch ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser)."); ask {
 	case "Fetch", "Refetch", "Put", "Post", "PostForm", "Cancel", "Fire", "After":
@@ -1050,11 +1050,37 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
 		}
-		if ask == "Put" || strings.HasPrefix(ask, "Post") {
-			f.d.sends = true
-		}
 		if name != nil && (ask == "Fire" || ask == "After") {
 			f.d.fires = append(f.d.fires, constant.StringVal(name))
+		}
+		sends := ask == "Put" || strings.HasPrefix(ask, "Post")
+		if sends {
+			f.d.sends = true
+		}
+		if ask == "Put" || ask == "Post" {
+			if body := f.p.info.Types[args[2]].Value; body != nil && constant.StringVal(body) != "" && !json.Valid([]byte(constant.StringVal(body))) {
+				f.b.fail(args[2].Pos(), "%s sends JSON, and this isn't JSON. PostForm sends the fields of a form", ask)
+			}
+		}
+		if last := args[len(args)-1]; sends || strings.HasSuffix(strings.ToLower(ask), "fetch") {
+			if ms := f.p.info.Types[last].Value; ms != nil && constant.Compare(ms, token.LSS, constant.MakeInt64(100)) {
+				f.b.fail(last.Pos(), "the time limit is in milliseconds, and no answer comes from a server within %s. 5 seconds are 5000", ms)
+			}
+		}
+		return
+	case "SetAttr", "RemoveAttr":
+		name := f.p.info.Types[args[1]].Value
+		if name == nil {
+			return
+		}
+		attr := strings.ToLower(constant.StringVal(name))
+		if right := attributes[attr]; right != "" {
+			f.b.fail(args[1].Pos(), "the attribute is called %q, and not %s", right, name)
+		}
+		if len(args) > 2 && slices.Contains(switches, attr) {
+			if v := f.p.info.Types[args[2]].Value; v != nil && constant.StringVal(v) == "false" {
+				f.b.fail(args[2].Pos(), "%s is on as soon as it is there, whatever it says. RemoveAttr switches it off", name)
+			}
 		}
 		return
 	case "Do":
@@ -1260,6 +1286,26 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			}
 			return call(f.use("$"+name) + "([" + strings.Join(list, ",") + "])")
 		}
+	case "println":
+		// Of several texts, a browser would replace %s and the like in the first one.
+		line := call(`""`)
+		for i, a := range x.Args {
+			t := f.typeOf(a)
+			part := f.operand(a, t)
+			switch c := classOf(t); {
+			case c == floating && !isFloat32(t):
+				part = call(f.use("$float") + "(" + part.at(precAssign) + ")")
+			case c != text && c != integer && c != boolean:
+				return f.unsupported(a, "println for %s: it shows strings, integers, float64 and bool", typeName(t))
+			}
+			if i > 0 {
+				line = binary(line, "+", precAdd, call(`" "`))
+			}
+			line = binary(line, "+", precAdd, part)
+		}
+		return call("console.log(" + line.at(precAssign) + ")")
+	case "print":
+		return f.unsupported(x, "print here: println writes a line to the browser's console")
 	case "panic":
 		t := f.typeOf(x.Args[0])
 		switch classOf(t) {
@@ -1275,7 +1321,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 // standard translates a call to a function of the standard library.
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	sig := callee.Signature()
-	if len(x.Args) != sig.Params().Len() {
+	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
 		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())
 	}
 	switch callee.FullName() {
@@ -1354,10 +1400,19 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 	switch callee.Pkg().Path() {
 	case "fmt":
 		hint = ": join strings with +, and use strconv.Itoa for numbers"
+		if strings.HasPrefix(callee.Name(), "Print") || strings.HasPrefix(callee.Name(), "Fprint") {
+			hint = ": println writes to the browser's console"
+		}
+	case "log", "log/slog":
+		hint = ": println writes to the browser's console"
 	case "math":
 		hint = ": its result can differ in the last digit between Go and browsers"
 	case "time":
 		hint = ": use Browser.After, or the position in an Event"
+		switch callee.Name() {
+		case "Now", "Since", "Until":
+			hint = ": the time is in Event.Time and Start.Time"
+		}
 	case "net/http":
 		hint = ": use Browser.Fetch or Browser.Put"
 	}

@@ -53,11 +53,29 @@ export default (p) => {
 	//goweb:if fetch put post postform after cancel
 	const pending = new Map();
 	//goweb:end
+	// On the maker's own computer, another file looks at each step. See package build.
+	let steps;
 	const queue = [];
 	let running = false;
 	let stopped = false;
 	// Says that another page has taken its place.
 	let gone = false;
+	// Its listeners end then, so that nothing keeps its variables.
+	const end = new AbortController();
+	const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
+
+	//goweb:if late fetch put post postform
+	// An address is meant for the folder of this page. A script that puts the next
+	// page into the document can change the browser's own address before that.
+	const base = document.baseURI;
+	const full = (address) => {
+		try {
+			return new URL(address, base).href;
+		} catch {
+			return address;
+		}
+	};
+	//goweb:end
 
 	// Go strings hold whole characters only.
 	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
@@ -94,6 +112,7 @@ export default (p) => {
 		f(p.state, p.browser, x);
 		const list = p.take();
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
+		steps?.push([name, list]);
 		for (const e of list) {
 			//goweb:if save forget put post postform
 			// The document belongs to the next page by then.
@@ -164,7 +183,7 @@ export default (p) => {
 	// Nothing is repeated without an event.
 	const load = async (f) => {
 		const [address, integrity] = config.modules[f.name];
-		const url = new URL(address, document.baseURI);
+		const url = new URL(full(address));
 		if (f.tries++) url.searchParams.set("retry", Date.now());
 		const script = document.createElement("script");
 		f.busy = true;
@@ -196,7 +215,7 @@ export default (p) => {
 			// Some servers send their first page for a file that they don't have.
 			let status = 0;
 			clearTimeout(timer);
-			const ask = fetch(address, { method: "HEAD", cache: "no-store" });
+			const ask = fetch(full(address), { method: "HEAD", cache: "no-store" });
 			if (e != limit) await Promise.race([after(3000), ask]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 			run(() => {
 				const waiting = f.waiting.splice(0);
@@ -268,7 +287,7 @@ export default (p) => {
 			done?.();
 			if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 		};
-		fetch(e.Name, { ...init, signal: abort.signal })
+		fetch(full(e.Name), { ...init, signal: abort.signal })
 			.then(async (r) => reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) }))
 			.catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
 	};
@@ -419,7 +438,7 @@ export default (p) => {
 		post: (e) => send(e, "POST"),
 		//goweb:end
 		//goweb:if postform
-		postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text)).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
+		postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text) || {}).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
 		//goweb:end
 		//goweb:if cancel
 		cancel: (e) => {
@@ -446,7 +465,7 @@ export default (p) => {
 	// An adapter can put a function into leaving. When someone leaves the page, it
 	// runs before the page's own action for that.
 	const leaving = [];
-	addEventListener("pagehide", () => leaving.forEach((f) => f()));
+	attach(window, "pagehide", () => leaving.forEach((f) => f()));
 
 	const add = (list) => {
 		for (const make of list) Object.assign(effects, make({ find, fire, text, leaving }));
@@ -570,14 +589,17 @@ export default (p) => {
 			if (x == here) return;
 			here?.removeEventListener(on, hear);
 			here = x;
-			if (!far) here?.addEventListener(on, hear);
+			if (!far && here) attach(here, on, hear);
 		};
 		if (id) {
 			place();
 			if (!here && !(is & 4)) throw Error(`the page has no element ${id}, and the action ${name} isn't Optional`);
+			//goweb:if form
+			if (form && here && here.localName != "form") throw Error(`the element ${id} isn't a form, and the action ${name} needs one`);
+			//goweb:end
 			places.push(place);
 		}
-		if (far || !id) (id ? document : window).addEventListener(on, hear);
+		if (far || !id) attach(id ? document : window, on, hear);
 		//goweb:if on:click on:submit on:keydown on:pagehide
 		if (/^(click|submit|keydown|pagehide)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
 		//goweb:end
@@ -630,10 +652,10 @@ export default (p) => {
 		typed = false;
 		before = t.value;
 	};
-	addEventListener("focusin", settled, true);
-	addEventListener("change", settled, true);
-	addEventListener("input", () => (typed = true), true);
-	addEventListener("focusout", ({ target: t }) => {
+	attach(window, "focusin", settled, true);
+	attach(window, "change", settled, true);
+	attach(window, "input", () => (typed = true), true);
+	attach(window, "focusout", ({ target: t }) => {
 		if (typed && t.value != before) t.dispatchEvent(new CustomEvent("change", { bubbles: true }));
 	}, true);
 	//goweb:end
@@ -642,6 +664,11 @@ export default (p) => {
 	const open = () => {
 		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 		config = JSON.parse(document.getElementById("goweb").textContent);
+		// Without a certificate, only what comes from the same computer counts as secure.
+		if (config.hints && isSecureContext && location.protocol == "http:") {
+			steps = [];
+			import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = 0));
+		}
 		add(p.adapters);
 		p.start();
 		p.actions.forEach(listen);
@@ -660,8 +687,8 @@ export default (p) => {
 		//goweb:if on:input on:change
 		const written = [...look()].filter(([x]) => !came(x));
 		let loaded = new Map();
-		addEventListener("load", () => (loaded = look()));
-		addEventListener("pageshow", () => {
+		attach(window, "load", () => (loaded = look()));
+		attach(window, "pageshow", () => {
 			loaded.forEach((value, x) => value != now(x) && changed(x));
 			loaded.clear();
 		});
@@ -701,5 +728,6 @@ export default (p) => {
 		//goweb:end
 		//goweb:end
 		stopped = true;
+		end.abort();
 	};
 };

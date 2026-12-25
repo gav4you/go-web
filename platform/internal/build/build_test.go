@@ -125,7 +125,7 @@ func TestWrite(t *testing.T) {
 	place(t, outside, "1")
 	write(t, dir, two, 0)
 	after := names(t, dir)
-	if strings.Count(after, " ") != 4 || !strings.Contains(after, "style.css") || !strings.Contains(after, "mine-0123456789abcdef.js") {
+	if strings.Count(after, " ") != 5 || !strings.Contains(after, "style.css") || !strings.Contains(after, "mine-0123456789abcdef.js") {
 		t.Errorf("files: %s", after)
 	}
 	place(t, filepath.Join(dir, asset.ListName), `{"pages": {"page": {"opening": "../page-0123456789abcdef.js", "later": {"a": "style.css"}}}, "earlier": {"style.css": "2026-01-01"}}`)
@@ -302,8 +302,38 @@ func TestWriteInGit(t *testing.T) {
 // run.
 func TestPagesFinds(t *testing.T) {
 	files, list := Files(translate(t, emit.Options{}, "../home/..."))
-	if len(files) != 2*2 || len(list.Pages) != 1 || list.Pages["page"].Later["search"] == "" {
+	if len(files) != 2*2+1 || len(list.Pages) != 1 || list.Pages["page"].Later["search"] == "" {
 		t.Errorf("the packages below home: %v", list.Pages)
+	}
+}
+
+// The list says from which files the code was made, so that a server can tell
+// when they have changed. The code can be the same then.
+func TestFilesSources(t *testing.T) {
+	version := translate(t, emit.Options{}, home)
+	_, list := Files(version)
+	const page = "internal/home/page/page.go"
+	source, err := os.ReadFile("../../" + page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Module != "github.com/gav4you/go-web/platform" || list.Sources[page] != asset.Source(source) || list.Sources["web/web.js"] == "" || list.Sources["internal/home/page/page_test.go"] != "" {
+		t.Errorf("the module %s has the files %v", list.Module, list.Sources)
+	}
+	dir := t.TempDir()
+	write(t, dir, version, 30)
+	name := filepath.Join(dir, asset.ListName)
+	text, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	place(t, name, strings.Replace(string(text), list.Sources[page], "0123456789abcdef", 1))
+	if err := Check(dir, version); err != nil {
+		t.Error(err)
+	}
+	write(t, dir, version, 30)
+	if now, err := os.ReadFile(name); err != nil || !bytes.Equal(now, text) {
+		t.Errorf("the list is %s, want %s (%v)", now, text, err)
 	}
 }
 
@@ -320,15 +350,15 @@ func TestFilesSameName(t *testing.T) {
 	}
 	slices.Sort(got)
 	const path = "github.com/gav4you/go-web/platform/internal/conform/later/"
-	if want := []string{"constructor", path + "one/twin", path + "two/twin"}; !slices.Equal(got, want) || len(files) != 4*2 {
-		t.Errorf("%d files for the packages %q, want 4 with their maps for the page and %q", len(files), got, want)
+	if want := []string{"constructor", path + "one/twin", path + "two/twin"}; !slices.Equal(got, want) || len(files) != 4*2+1 {
+		t.Errorf("%d files for the packages %q, want 4 with their maps, hints.js, and %q", len(files), got, want)
 	}
 }
 
 // Whatever the smallest page downloads, all pages do. This grows a little with
 // many repairs, so somebody has to look at it and raise the limit.
 func TestSmallestPage(t *testing.T) {
-	const most = 4300
+	const most = 4900
 	const parts = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	prog, err := emit.Load(".", parts)
 	if err != nil {
@@ -372,9 +402,17 @@ func TestPagesRefuses(t *testing.T) {
 		{[]string{"../home/search/..."}, "no package in ../home/search/... has a page"},
 		{[]string{"../course/..."}, "no package in ../course/... has a page"},
 		{[]string{"../nothing"}, "nothing"},
+		{[]string{"../../cmd/goweb"}, "../../cmd/goweb has package main, which is a program. Page code needs its own package"},
 	} {
 		if _, err := Pages(".", emit.Options{}, x.patterns...); err == nil || !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%q: %v, want %q", x.patterns, err, x.want)
 		}
+	}
+	// A server embeds the directory that the first build is about to write.
+	dir := t.TempDir()
+	place(t, filepath.Join(dir, "go.mod"), "module shop\n\ngo 1.26\n")
+	place(t, filepath.Join(dir, "main.go"), "package main\n\nimport \"embed\"\n\n//go:embed static\nvar static embed.FS\n\nfunc main() {}\n")
+	if _, err := Pages(dir, emit.Options{}, "."); err == nil || !strings.HasPrefix(err.Error(), ". has package main") {
+		t.Errorf("a server that embeds what isn't there yet: %v", err)
 	}
 }

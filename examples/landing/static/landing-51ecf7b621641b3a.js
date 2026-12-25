@@ -1,16 +1,51 @@
 ((make) => {
-const plain = (address) => {
-const url = new URL(address, document.baseURI);
-url.searchParams.delete("retry");
-return url.href;
-};
+const digest = (address) => String(/-[0-9a-f]{16}\.js/.exec(address));
+const own = digest(import.meta.url);
 const stop = (why) => {
 document.getElementById("goweb-stopped")?.removeAttribute("hidden");
 throw Error(why);
 };
+const shared = (document.goweb = document.goweb || {});
 let run;
 let tell;
 let timer;
+const end = () => {
+if (tell) tell(false);
+tell = undefined;
+};
+const place = "goweb fields";
+const fields = () => {
+const count = {};
+return [...document.querySelectorAll("input,textarea,select option")]
+.filter((x) => !/^(password|hidden|file)$/.test(x.type) && !x.closest("[autocomplete=off]"))
+.map((x) => {
+const { type, id, name } = x.closest("select") || x;
+const key = [type, id, name].join();
+count[key] = (count[key] || 0) + 1;
+return [key + count[key], x, x.localName == "option" ? "Selected" : /^(checkbox|radio)$/.test(type) ? "Checked" : "Value"];
+});
+};
+const again = () => {
+const kept = { at: location.href };
+for (const [key, x, what] of fields()) kept[key] = x[what.toLowerCase()];
+try {
+sessionStorage.setItem(place, JSON.stringify(kept));
+} catch {
+}
+location.reload();
+};
+const fill = () => {
+let kept;
+try {
+kept = JSON.parse(sessionStorage.getItem(place));
+sessionStorage.removeItem(place);
+} catch {}
+if (kept?.at != location.href) return;
+for (const [key, x, what] of fields()) {
+const now = what.toLowerCase();
+if (key in kept && x[now] != kept[key] && x[now] == x["default" + what]) x[now] = kept[key];
+}
+};
 const look = (first) => {
 const [next, another] = document.querySelectorAll("#goweb");
 if (another) {
@@ -19,25 +54,30 @@ return;
 }
 timer = clearTimeout(timer);
 if (tell && next?.dataset.run == run) return tell(true);
-if (tell) tell(false);
-tell = undefined;
+end();
 if (!next) return;
 const early = document.querySelector("[data-turbo-preview],.htmx-settling");
-const only = first && document.querySelectorAll("#goweb-code").length < 2;
-if (early || (!only && plain(next.dataset.code) != plain(import.meta.url))) {
+const mine = digest(next.dataset.code) == own || (first && own == "null");
+if (early || !mine) {
 if (!next.dataset.run) dispatchEvent(new CustomEvent("goweb-early"));
 return;
 }
 if (next.dataset.run) {
-if (document.goweb?.back) return location.reload();
+timer = setTimeout(() => {
+if (shared.back) return again();
 run = next.dataset.run;
 tell = () => {};
 stop("another script has put an old copy in the place of the page");
+});
+return;
 }
+shared.end?.();
+shared.end = end;
 run = next.dataset.run = Math.random();
+if (first) fill();
 tell = make();
 };
-if (document.readyState != "complete" && !document.getElementById("goweb")) stop("the page has no element goweb. What Body returns belongs at the end of its body");
+if (document.readyState != "complete" && shared.at == location.href && !document.getElementById("goweb")) stop("the page has no element goweb. What Body returns belongs at the end of its body");
 new MutationObserver(() => look()).observe(document, { childList: true, subtree: true });
 addEventListener("htmx:afterSettle", () => look());
 look(true);
@@ -51,10 +91,21 @@ policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
 } catch {
 }
 const pending = new Map();
+let steps;
 const queue = [];
 let running = false;
 let stopped = false;
 let gone = false;
+const end = new AbortController();
+const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
+const base = document.baseURI;
+const full = (address) => {
+try {
+return new URL(address, base).href;
+} catch {
+return address;
+}
+};
 const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
 const find = (id) => {
 const e = document.getElementById(id);
@@ -83,6 +134,7 @@ const step = (f, name, x) => {
 f(p.state, p.browser, x);
 const list = p.take();
 if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
+steps?.push([name, list]);
 for (const e of list) {
 if (gone && !/^(save|forget|put|post|postform|fire)$/.test(e.Op)) continue;
 try {
@@ -123,7 +175,7 @@ if (!f.busy) load(f);
 };
 const load = async (f) => {
 const [address, integrity] = config.modules[f.name];
-const url = new URL(address, document.baseURI);
+const url = new URL(full(address));
 if (f.tries++) url.searchParams.set("retry", Date.now());
 const script = document.createElement("script");
 f.busy = true;
@@ -153,7 +205,7 @@ for (const x of f.waiting.splice(0)) fire(x.Name, x);
 } catch (e) {
 let status = 0;
 clearTimeout(timer);
-const ask = fetch(address, { method: "HEAD", cache: "no-store" });
+const ask = fetch(full(address), { method: "HEAD", cache: "no-store" });
 if (e != limit) await Promise.race([after(3000), ask]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 run(() => {
 const waiting = f.waiting.splice(0);
@@ -207,7 +259,7 @@ stop();
 done?.();
 if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 };
-fetch(e.Name, { ...init, signal: abort.signal })
+fetch(full(e.Name), { ...init, signal: abort.signal })
 .then(async (r) => reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) }))
 .catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
 };
@@ -273,7 +325,7 @@ if (x == document.activeElement || x.tabIndex >= 0) return;
 x.tabIndex = -1;
 x.focus();
 },
-postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text)).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
+postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text) || {}).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
 cancel: (e) => {
 known(e.ID);
 drop(e.ID);
@@ -285,7 +337,7 @@ stop = later(() => wanted() && fire(e.ID, {}), e.Num);
 },
 };
 const leaving = [];
-addEventListener("pagehide", () => leaving.forEach((f) => f()));
+attach(window, "pagehide", () => leaving.forEach((f) => f()));
 const add = (list) => {
 for (const make of list) Object.assign(effects, make({ find, fire, text, leaving }));
 };
@@ -333,14 +385,15 @@ const x = document.getElementById(id);
 if (x == here) return;
 here?.removeEventListener(on, hear);
 here = x;
-if (!far) here?.addEventListener(on, hear);
+if (!far && here) attach(here, on, hear);
 };
 if (id) {
 place();
 if (!here && !(is & 4)) throw Error(`the page has no element ${id}, and the action ${name} isn't Optional`);
+if (form && here && here.localName != "form") throw Error(`the element ${id} isn't a form, and the action ${name} needs one`);
 places.push(place);
 }
-if (far || !id) (id ? document : window).addEventListener(on, hear);
+if (far || !id) attach(id ? document : window, on, hear);
 if (/^(click|submit|keydown|pagehide)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
 };
 const early = [];
@@ -366,6 +419,10 @@ restored = false;
 const open = () => {
 dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 config = JSON.parse(document.getElementById("goweb").textContent);
+if (config.hints && isSecureContext && location.protocol == "http:") {
+steps = [];
+import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = 0));
+}
 add(p.adapters);
 p.start();
 p.actions.forEach(listen);
@@ -373,8 +430,8 @@ let Saved = "";
 let Blocked = false;
 const written = [...look()].filter(([x]) => !came(x));
 let loaded = new Map();
-addEventListener("load", () => (loaded = look()));
-addEventListener("pageshow", () => {
+attach(window, "load", () => (loaded = look()));
+attach(window, "pageshow", () => {
 loaded.forEach((value, x) => value != now(x) && changed(x));
 loaded.clear();
 });
@@ -398,6 +455,7 @@ if (here) return places.forEach((f) => f());
 gone = true;
 leaving.forEach((f) => f());
 stopped = true;
+end.abort();
 };
 })({state,browser,event:()=>($c()),take:()=>E($i(browser)),start(){},open:$d,loading:$f,actions:[["example",$e,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$error:M,$get:O,$items:E,$list:F,$panic:P,$read:R,$rmap:T,$robj:U,$room:H,$rtext:V,$str:I,web$Effect$zero:D,web$Event$copy:$b,web$Event$Form:$g,web$Form$Get:$h,web$Browser$Do:C,web$Browser$SetText:$j,web$Browser$SetAttr:J,web$Browser$RemoveAttr:$k,web$Browser$Show:$l,$nil:A}}))(X(),Z())}));
-//# sourceMappingURL=landing-db2feb394fd5c8af.js.map
+//# sourceMappingURL=landing-51ecf7b621641b3a.js.map

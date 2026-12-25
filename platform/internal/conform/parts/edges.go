@@ -308,11 +308,21 @@ var Stuck = page{Open: quiet, Actions: []action{
 // Again stands in a website whose scripts put the next page into the same
 // document. All variables start anew then, although the browser runs the file of
 // this page only once. A timer is still going when somebody leaves, and then the
-// page saves what it has, although it can't show anything any more.
+// page saves and sends what it has, although it can't show anything any more.
 var Again = page{Open: again, Actions: []action{
 	{Name: "press", On: "click", ID: "button", Do: press},
 	{Name: "send", On: "submit", Form: "ask", Do: press},
+	{Name: "typed", On: "input", ID: "text", Do: event},
 	{Name: "tick", Do: tick},
+	{Name: "sent", Do: tick},
+	{Name: "leave", On: "pagehide", Do: keep},
+}}
+
+// Other does the same with a file of its own.
+var Other = page{Open: again, Actions: []action{
+	{Name: "press", On: "click", ID: "button", Do: press},
+	{Name: "tick", Do: tick},
+	{Name: "sent", Do: tick},
 	{Name: "leave", On: "pagehide", Do: keep},
 }}
 
@@ -336,8 +346,12 @@ func tick(s *State, b *web.Browser, e web.Event) { b.SetAttr("out", "title", "ti
 func keep(s *State, b *web.Browser, e web.Event) {
 	b.SetText("out", "gone")
 	b.Save(s.Fields + " " + strconv.Itoa(s.Count))
+	b.Post("sent", "log", s.Fields, 5000)
 	b.Fire("tick")
 }
 
 // Missing waits for clicks on something that isn't in the page.
 var Missing = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID: "nobody", Do: event}}}
+
+// NoForm waits for the fields of a form, and names something else.
+var NoForm = page{Open: quiet, Actions: []action{{Name: "send", On: "submit", Form: "button", Do: event}}}

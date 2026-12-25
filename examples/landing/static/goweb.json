@@ -2,10 +2,17 @@
 	"version": 1,
 	"pages": {
 		"landing": {
-			"opening": "landing-db2feb394fd5c8af.js",
+			"opening": "landing-51ecf7b621641b3a.js",
 			"later": {
 				"form": "landing-form-35cd3184b3ad3d9c.js"
 			}
 		}
+	},
+	"hints": "hints-1dcee1f7db463a06.js",
+	"module": "example.org/landing",
+	"sources": {
+		"landing/form/form.go": "100b61d5864f588a",
+		"landing/landing.go": "bb328381e5e2cc01",
+		"order/order.go": "4dcc0f3f4e166662"
 	}
 }

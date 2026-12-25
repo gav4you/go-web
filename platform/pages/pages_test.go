@@ -112,6 +112,7 @@ func built() fstest.MapFS {
 			"news": {Opening: name("news", "open")},
 		},
 		Earlier: map[string]string{name("shop", "old"): "2026-12-01"},
+		Hints:   name("hints", "hints"),
 	})
 	return fstest.MapFS{
 		asset.ListName:          file(list),
@@ -119,6 +120,7 @@ func built() fstest.MapFS {
 		name("news", "open"):    file([]byte("open")),
 		name("shop", "old"):     file([]byte("old")),
 		name("shop-cart", long): file([]byte(long)),
+		name("hints", "hints"):  file([]byte("hints")),
 		"secret.txt":            file([]byte("nothing to see here")),
 	}
 }

@@ -112,6 +112,13 @@ func postForm(s *State, b *web.Browser, start web.Start) {
 	b.PostForm("reply", "reply.json", web.Form{"name": {"Ann & Bob"}, "many": {"a", "ä\r\n+"}, "none": nil}, 5000)
 }
 
+// PostNothing sends a form without any field.
+var PostNothing = page{Open: postNothing, Actions: []action{{Name: "reply", Do: event}}}
+
+func postNothing(s *State, b *web.Browser, start web.Start) {
+	b.PostForm("reply", "reply.json", nil, 5000)
+}
+
 var After = page{Open: after, Actions: []action{{Name: "later", Do: event}}}
 
 func after(s *State, b *web.Browser, start web.Start) { b.After("later", 20) }

@@ -347,8 +347,11 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 			case "append", "copy", "delete", "clear":
 				t := p.info.TypeOf(x.Args[0])
 				set[elements(t)] = true
-				if s, ok := types.Unalias(t).Underlying().(*types.Slice); ok {
-					parts(set, s.Elem())
+				switch u := types.Unalias(t).Underlying().(type) {
+				case *types.Slice:
+					parts(set, u.Elem())
+				case *types.Map:
+					parts(set, u.Elem()) // those of a missing element are zero
 				}
 			}
 		}
@@ -461,7 +464,7 @@ func (o *order) check(p *pkg, n ast.Node) {
 		case *ast.CallExpr:
 			var list []operand
 			if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && p.info.Selections[s] != nil && !o.value(p, x) {
-				list = append(list, operand{s.X, onPointer(p, s)})
+				list = append(list, operand{s, onPointer(p, s)})
 			} else if o.value(p, x) {
 				list = append(list, operand{x.Fun, false})
 			}
@@ -571,9 +574,19 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 			return
 		}
 		if s, ok := e.(*ast.SelectorExpr); ok && p.info.Selections[s] != nil {
-			if p.info.Selections[s].Kind() != types.FieldVal {
+			if sel := p.info.Selections[s]; sel.Kind() != types.FieldVal {
 				if !onPointer(p, s) {
-					o.reads(p, s.X, set) // a method value keeps a copy
+					o.reads(p, s.X, set)
+				}
+				// A method of a value gets a copy of all that a pointer leads to.
+				recv := sel.Obj().(*types.Func).Signature().Recv().Type()
+				_, wants := types.Unalias(recv).(*types.Pointer)
+				_, has := types.Unalias(sel.Recv()).Underlying().(*types.Pointer)
+				if !wants && (has || len(embedded(sel)) > 0) {
+					for _, f := range between(sel) {
+						set[f] = true
+					}
+					parts(set, recv)
 				}
 				return
 			}
@@ -616,6 +629,9 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 	case *ast.CallExpr:
 		if p.info.Types[x.Fun].IsType() {
 			o.reads(p, x.Args[0], set)
+			if t := p.info.TypeOf(x.Args[0]); classOf(t) == slice {
+				set[elements(t)] = true // a text gets all of them
+			}
 		} else if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && p.info.Types[x.Fun].IsBuiltin() && (id.Name == "len" || id.Name == "min" || id.Name == "max") {
 			for _, a := range x.Args {
 				o.reads(p, a, set)
@@ -654,7 +670,12 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 		if s == nil {
 			return
 		}
-		set.add(embedded(s))
+		if ptrs := embedded(s); len(ptrs) > 0 {
+			set.add(ptrs)
+			if v := root(p, x.X); v != nil {
+				set[v] = true // they are parts of it
+			}
+		}
 		if _, ok := types.Unalias(s.Recv()).Underlying().(*types.Pointer); ok {
 			o.reads(p, x.X, set)
 		} else {

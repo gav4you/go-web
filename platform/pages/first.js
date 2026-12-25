@@ -1,7 +1,7 @@
 // The small script that Head puts into a page. A document needs it once, also
 // when another script puts the next page into it, as Turbo and HTMX do.
 if (!document.goweb) {
-	document.goweb = {};
+	document.goweb = { at: location.href };
 	// Such a script can show an old copy of a page to whoever goes back.
 	addEventListener("popstate", () => (document.goweb.back = true), true);
 
@@ -9,14 +9,25 @@ if (!document.goweb) {
 	// The server hears of the first thing that goes wrong with a page's code: it
 	// stopped, this browser can't read it, or it doesn't come.
 	let told;
-	addEventListener("error", ({ target: t, message, filename, lineno, colno, error }) => {
-		const lost = t.id == "goweb-code" && t.tries > 1;
-		if (told == location.href || !(lost || /-[0-9a-f]{16}\.js/.test(filename))) return;
+	const tell = (what, stack = "") => {
+		if (told == location.href) return;
 		told = location.href;
-		const what = lost ? "The code of the page didn't come: " + t.src : String(error || message);
-		const stack = (error && error.stack) || (lost ? "" : filename + ":" + lineno + ":" + colno);
 		navigator.sendBeacon(document.getElementById("goweb-code").dataset.report, (stack.includes(what) ? stack : what + "\n" + stack).slice(0, 10000));
+	};
+	addEventListener("error", ({ target: t, message, filename, lineno, colno, error }) => {
+		if (t.id == "goweb-code" && t.tries > 1) tell("The code of the page didn't come: " + t.src);
+		if (/-[0-9a-f]{16}\.js/.test(filename)) tell(String(error || message), (error && error.stack) || filename + ":" + lineno + ":" + colno);
 	}, true);
+	// A server can also take a request and never answer. No event tells of that.
+	const watch = () => {
+		const at = location.href;
+		setTimeout(() => {
+			const page = document.getElementById("goweb");
+			if (page && !page.dataset.run && location.href == at) tell("The code of the page didn't come within 20 seconds: " + page.dataset.code);
+		}, 20000);
+	};
+	watch();
+	addEventListener("goweb-early", ({ detail }) => detail || watch());
 	//goweb:end
 
 	// When the page's code doesn't arrive, this asks for it twice more. The

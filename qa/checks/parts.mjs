@@ -27,6 +27,7 @@ const pages = {
 	Put: { shows: "reply reply.json  ok 200 hello", sends: ["PUT", "application/json", '{"a":1}'] },
 	Post: { shows: "reply reply.json  ok 200 hello", sends: ["POST", "application/json", '{"a":1}'] },
 	PostForm: { shows: "reply reply.json  ok 200 hello", sends: ["POST", "application/x-www-form-urlencoded;charset=UTF-8", "many=a&many=%C3%A4%0D%0A%2B&name=Ann+%26+Bob"] },
+	PostNothing: { shows: "reply reply.json  ok 200 hello", sends: ["POST"] },
 	Later: {
 		act: async (page) => {
 			const done = (n) => until(page, `the action of ${n} packages`, (n) => document.getElementById("out").textContent.split(": ").length == n + 1, n);

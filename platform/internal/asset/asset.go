@@ -124,6 +124,11 @@ const Version = 1
 type List struct {
 	Version int              `json:"version"`
 	Pages   map[string]Names `json:"pages"` // the code of each page, by the page's name
+	Hints   string           `json:"hints"` // names usual mistakes on the maker's computer
+	// Module is the module that the pages are in, and Sources has the digests of the
+	// files there that they were made from. See Source.
+	Module  string            `json:"module"`
+	Sources map[string]string `json:"sources"`
 	// Earlier has files that newer ones replaced, and since which day. A page that
 	// has been open since then may still ask for them.
 	Earlier map[string]string `json:"earlier,omitempty"`
@@ -134,6 +139,12 @@ type Names struct {
 	Opening string            `json:"opening"`
 	Later   map[string]string `json:"later,omitempty"` // by the names in web.Load.Feature
 	Forms   []string          `json:"forms,omitempty"` // the ids of the forms that only page code can send
+}
+
+// Source returns the digest of a source file. Git can change the ends of its lines.
+func Source(data []byte) string {
+	sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	return hex.EncodeToString(sum[:8])
 }
 
 // Files returns the names of all files of the page.

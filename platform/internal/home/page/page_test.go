@@ -49,18 +49,27 @@ func text(s *webtest.Session[home.State], id string) string {
 func TestLoading(t *testing.T) {
 	s := open(t)
 	for _, c := range []struct {
-		load web.Load
-		want string
+		load    web.Load
+		want    string
+		fetches bool
 	}{
-		{web.Load{}, "Loading the search"},
-		{web.Load{Slow: true}, "Loading the search takes longer than usual"},
-		{web.Load{Failed: true, Reason: "offline"}, "The search did not load: offline. Type again to try once more."},
-		{web.Load{Failed: true, Gone: true, Reason: "offline"}, "There is a newer version of this page. Load it again to search."},
+		{web.Load{}, "Loading the search", true},
+		{web.Load{}, "Loading the search", false}, // the next letter
+		{web.Load{Slow: true}, "Loading the search", false},
+		{web.Load{Failed: true, Reason: "offline"}, "The search did not load: offline. Type again to try once more.", false},
+		{web.Load{}, "Loading the search", true},
+		{web.Load{Failed: true, Gone: true, Reason: "offline"}, "There is a newer version of this page. Load it again to search.", false},
 	} {
-		s.Loading(c.load)
-		if got := text(s, "count"); got != c.want {
-			t.Errorf("%+v: %q, want %q", c.load, got, c.want)
+		// The list comes at the same time as the search's code.
+		_, fetches := webtest.Find(s.Loading(c.load), "fetch", "catalog")
+		if got := text(s, "count"); got != c.want || fetches != c.fetches {
+			t.Errorf("%+v: %q, want %q, and it fetches the list: %v, want %v", c.load, got, c.want, fetches, c.fetches)
 		}
+	}
+	s.Loading(web.Load{})
+	s.Fire("slow", web.Event{OK: true})
+	if got := text(s, "count"); got != "Loading the search takes longer than usual" {
+		t.Errorf("got %q", got)
 	}
 }
 

@@ -49,14 +49,14 @@ const (
 var small = map[string]web.Page[parts.State]{
 	"Elements": parts.Elements, "Value": parts.Value, "Focus": parts.Focus, "Add": parts.Add, "Empty": parts.Empty,
 	"Save": parts.Save, "Forget": parts.Forget, "Saved": parts.Saved, "PassedOn": parts.PassedOn,
-	"Fetch": parts.Fetch, "Put": parts.Put, "Post": parts.Post, "PostForm": parts.PostForm,
+	"Fetch": parts.Fetch, "Put": parts.Put, "Post": parts.Post, "PostForm": parts.PostForm, "PostNothing": parts.PostNothing,
 	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Unknown": parts.Unknown,
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
 	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
-	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
-	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again,
+	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing, "NoForm": parts.NoForm,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual,
 }
 
 func main() {
@@ -192,7 +192,11 @@ func write(dir string) error {
 		if err != nil {
 			return err
 		}
-		return writePage(dir, "parts/"+to, out, "fetch", fields, nonce)
+		content := fields
+		if name == "Usual" {
+			content = usual
+		}
+		return writePage(dir, "parts/"+to, out, "fetch", content, nonce)
 	}
 	for name := range small {
 		if err := part(partsPages, name, name, emit.Auto, ""); err != nil {
@@ -232,6 +236,7 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
+	page.NoHints = name != "parts/Usual" && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -298,6 +303,20 @@ two</textarea>
 <input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p>
 <form id="ask"><input id="asked"></form></div>
 ` + odd
+
+// usual is for the page that makes the usual mistakes.
+const usual = `
+<p><button id="double">A</button> <button id="double">B</button> <progress id="bar" max="7"></progress></p>
+<form id="new"><input id="thing"> <button id="add">Add</button></form>
+<form id="other"><input name="named"> <input class="nameless"> <input id="heard"> <input readonly> <button id="help">Help</button></form>
+<p><input type="checkbox" id="tick"> <input type="number" id="many">
+<select id="choice"><option>one<option>two</select> <textarea id="long"></textarea></p>
+<p id="styled" hidden>Not here</p>
+<p id="flexible">Still here</p>
+<dialog id="dialog" hidden>Not open</dialog>
+<ul id="list"></ul>
+<style>#styled { display: none; } #flexible { display: flex; }</style>
+`
 
 // odd has fields that browsers don't show as the page says, in all possible ways.
 // Its lines are short, so that the page is not wider than the screen of a phone.

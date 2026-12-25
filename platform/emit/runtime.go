@@ -116,6 +116,7 @@ var runtime = map[string]string{
 	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b,n=(b??s).length;j??=n;j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):(i<0||i>j)&&$panic("slice bounds out of range ["+i+":"+j+"]");if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
+	"$more":  `const $more=(a,b)=>$less(b,a)`,
 	"$min":   `const $min=a=>{let m=a[0];for(const x of a)if($less(x,m))m=x;return m}`,
 	"$max":   `const $max=a=>{let m=a[0];for(const x of a)if($less(m,x))m=x;return m}`,
 
@@ -139,6 +140,10 @@ var runtime = map[string]string{
 	"$upper": `const $upper=$case("` + letters(unicode.ToUpper) + `","".toUpperCase)`,
 	"$atoi":  `const $atoi=s=>{const e=t=>$error("strconv.Atoi: parsing "+$quote(s)+": "+t);if(!/^[+-]?[0-9]+$/.test(s))return[0,e("invalid syntax")];const n=+s;if(Number.isSafeInteger(n))return[n+0,null];const b=BigInt(s),w=$wrap(b);return b==w?[w,null]:[b<0?-(2n**63n):2n**63n-1n,e("value out of range")]}`,
 	"$quote": `const $quote=s=>'"'+s.replace(/[^ !#-\[\]-~\p{L}\p{M}\p{N}\p{P}\p{S}]|["\\]/gu,c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return p==34||p==92?"\\"+c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")})+'"'`,
+
+	// println writes a float64 as in Go 1.27: in its shortest form, and with an
+	// exponent for more than six digits before the point.
+	"$float": `const $float=v=>{const s=v.toExponential(),e=+s.slice(s.indexOf("e")+1);return Object.is(v,-0)?"-0":v-v!==0?v!=v?"NaN":v>0?"+Inf":"-Inf":e<-4||e>5?s.replace(/e.(?=\d$)/,"$&0"):""+v}`,
 
 	// Package encoding/json.
 	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd")`,
