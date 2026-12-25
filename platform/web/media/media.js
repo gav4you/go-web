@@ -15,21 +15,17 @@ export default ({ find, fire }) => {
 
 	// A browser can wait without an end: for a server that says nothing more, or,
 	// as Safari does, because of a damaged file. So a video that wants to go on
-	// counts as broken after 15 seconds in which nothing happened. And WebKit on
-	// Linux can say that it plays while it stands still for lack of data, and then
-	// it leaves out what comes late. Sent to the same place again, it waits.
-	const watch = (v, again) => {
+	// counts as broken after 15 seconds in which nothing happened.
+	const watch = (v, second) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
 		place.timer = setTimeout(
 			() => {
 				if (v.paused || v.ended) return;
-				if (!again) {
-					if (v.readyState > 2 && place.at > place.from && v.currentTime == place.at) v.currentTime = place.at;
-					watch(v, true);
-				} else if (v.readyState < 3) broken(v, "nothing arrives");
+				if (second) return v.readyState > 2 || broken(v, "nothing arrives");
+				if (!stuck(v)) watch(v, true);
 			},
-			again ? 14000 : 1000,
+			second ? 14000 : 1000,
 		);
 	};
 
@@ -39,33 +35,27 @@ export default ({ find, fire }) => {
 			if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: v.id, OK: false, Body: x.message });
 		});
 
-	// Safari lets the clock of a WebM file run on when its data is late, with a
-	// frozen picture and no sound. So the video pauses at the end of its data until
-	// there is more, or for 15 seconds, and page code doesn't hear of that pause.
-	// Browsers that wait by themselves may only guess where their data ends. They
-	// show new pictures after it, or were sent there.
+	// Two browsers don't wait when the data of a WebM file is late. In Safari the
+	// clock runs on, with a frozen picture and no sound. In WebKit on Linux it
+	// stands still, and later leaves out as much as it waited. So the video pauses
+	// until there is more, or for 15 seconds, and page code doesn't hear of that.
 	const reach = (v) => {
 		let end = Infinity;
 		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = v.buffered.end(i);
 		return end;
 	};
-	const late = (v) => {
+	const hold = (v, at) => {
 		const place = places.get(v);
-		const end = reach(v);
-		if (v.paused || v.seeking || end < place.from || v.currentTime < end + 0.1 || !(end + 1 < v.duration)) return (place.over = false);
-		if (place.over) return hold(v, end);
-		place.over = true;
-		v.requestVideoFrameCallback?.(() => (place.over = false));
-	};
-	const hold = (v, end) => {
-		const place = places.get(v);
+		const start = reach(v);
+		let end = start;
 		let since = performance.now();
 		const more = () => {
 			if (!place.held) return;
 			const now = reach(v);
 			if (now > end) [end, since] = [now, performance.now()];
 			if (performance.now() - since > 15000) broken(v, "nothing arrives");
-			else if (now > v.currentTime + 2 || now + 1 > v.duration) play(v);
+			// Someone may have moved the video back to a place that has its data.
+			else if (now > (v.currentTime < at - 0.2 ? v.currentTime : start) + 2 || now + 1 > v.duration) play(v);
 			else return (place.timer = setTimeout(more, 250));
 			place.held = false;
 		};
@@ -74,8 +64,23 @@ export default ({ find, fire }) => {
 		place.held = true;
 		place.over = false;
 		v.pause();
-		v.currentTime = end - 0.1;
+		v.currentTime = at - 0.1;
 		return true;
+	};
+	// Browsers that wait by themselves may only guess where their data ends. They
+	// show new pictures after it, or were sent there.
+	const late = (v) => {
+		const place = places.get(v);
+		const end = reach(v);
+		if (v.paused || v.seeking || end < place.from || v.currentTime < end + 0.1 || !(end + 1 < v.duration)) return (place.over = false);
+		if (place.over) return hold(v, end);
+		place.over = true;
+		v.requestVideoFrameCallback?.(() => (place.over = false));
+	};
+	// WebKit on Linux only guesses, too. It says that it plays, and had played.
+	const stuck = (v) => {
+		const { at, from } = places.get(v);
+		return v.readyState > 2 && !v.seeking && at > from && at == v.currentTime && reach(v) < Math.min(at + 5, v.duration - 1) && hold(v, at);
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
