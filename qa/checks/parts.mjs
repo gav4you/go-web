@@ -87,15 +87,15 @@ const pages = {
 			await page.click("#second");
 		},
 		shows: [
-			"typed text 10 é & b one\r\ntwo a,c ",
-			"changed text 10 é & b one\r\ntwo a,c ",
-			...["typed one", "changed one", "send form"].map((name, i) => `${name} ${i == 2 ? 12 : 11} é & b one\r\ntwo a,c |one on`),
+			"typed text 11 é & b one\r\ntwo a,c ",
+			"changed text 11 é & b one\r\ntwo a,c ",
+			...["typed one", "changed one", "send form"].map((name) => `${name} 12 é & b one\r\ntwo a,c |one on`),
 		].join("|"),
 		check: async (page, open, site) => {
 			await sleep(300);
 			ok((await page.url()).endsWith("/Form/") && !site.log.some((e) => e.path.endsWith("/never")), "the browser sent the form itself");
 			const [, event] = await page.evaluate(() => gowebSteps.at(-1));
-			const read = Object.entries(JSON.parse(event.Value).Fields).flatMap(([name, list]) => list.map((value) => [name, value]));
+			const read = Object.entries(JSON.parse(event.Value).Fields);
 			// The same form in a page whose code has nothing to do with it.
 			const plain = await open("Elements");
 			await plain.fill("#text", "é & b");
@@ -103,9 +103,9 @@ const pages = {
 			await plain.click("#second");
 			const sent = () => site.log.find((e) => e.path.endsWith("/never"))?.sent;
 			await eventually("the browser sending the form", sent);
-			const native = [...new URLSearchParams(sent())].filter(([name]) => name != "file");
-			const sort = (list) => list.map((x) => x.join("=")).sort();
-			is(sort(read), sort(native), "the fields, and what the browser sends without page code");
+			const native = new URLSearchParams(sent());
+			native.delete("file");
+			is(read.sort(), [...new Set(native.keys())].map((name) => [name, native.getAll(name)]).sort(), "the fields, and what the browser sends without page code");
 		},
 	},
 };

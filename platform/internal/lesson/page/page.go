@@ -131,11 +131,19 @@ func Leave(s *lesson.State, b *web.Browser, e web.Event) {
 // Loading runs while code for a feature is on its way, and when it failed.
 func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 	w := s.Setup.Words
+	failed := w.Failed + " " + load.Reason
+	if load.Gone {
+		failed = w.Newer
+	}
 	switch load.Feature {
 	case "sync":
 		if load.Failed {
 			s.Held = true
-			b.SetText("server", w.Unsent+" "+load.Reason)
+			if load.Gone {
+				b.SetText("server", w.Unsent+" "+w.Newer)
+			} else {
+				b.SetText("server", w.Unsent+" "+load.Reason)
+			}
 			b.Show("send", true)
 		} else if load.Slow {
 			b.SetText("server", w.Unsent)
@@ -144,7 +152,7 @@ func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 	case "scene":
 		switch {
 		case load.Failed:
-			b.SetText("scene-status", w.Failed+" "+load.Reason)
+			b.SetText("scene-status", failed)
 		case load.Slow:
 			b.SetText("scene-status", w.Loading+". "+w.Slow)
 		default:
@@ -156,7 +164,7 @@ func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 		b.Cancel("lesson")
 		s.Asked = false
 		s.Phase = lesson.Failed
-		lesson.Say(b, w.Failed+" "+load.Reason)
+		lesson.Say(b, failed)
 		b.Show("cancel", false)
 		b.Enable("play", true)
 		lesson.Offer(s, b)

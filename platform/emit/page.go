@@ -79,6 +79,7 @@ func (m *Module) need(a action) {
 type action struct {
 	name, on, id, keys string
 	form               bool // id is that of a form, and its fields come along
+	native             bool // the browser may send the form itself
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -123,20 +124,36 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 	return l.build(opts.Mode)
 }
 
-// readTable reads a web.Page from the source.
-func (prog *Program) readTable(path, name string) (*pageTable, error) {
+// HasPage reports whether a package has a variable with this name that is a
+// web.Page.
+func (prog *Program) HasPage(path, name string) bool {
+	_, _, err := prog.page(path, name)
+	return err == nil
+}
+
+func (prog *Program) page(path, name string) (*types.Var, *types.Named, error) {
 	p := prog.pkgs[path]
 	if p == nil {
-		return nil, fmt.Errorf("package %s was not loaded", path)
+		return nil, nil, fmt.Errorf("package %s was not loaded", path)
 	}
 	v, _ := p.types.Scope().Lookup(name).(*types.Var)
 	if v == nil {
-		return nil, fmt.Errorf("%s has no variable %s", path, name)
+		return nil, nil, fmt.Errorf("%s has no variable %s", path, name)
 	}
 	n, ok := types.Unalias(v.Type()).(*types.Named)
 	if !ok || n.Obj().Pkg() == nil || n.Obj().Pkg().Path() != WebPath || n.Obj().Name() != "Page" {
-		return nil, prog.errorf(v.Pos(), "%s has to be a web.Page", name)
+		return nil, nil, prog.errorf(v.Pos(), "%s has to be a web.Page", name)
 	}
+	return v, n, nil
+}
+
+// readTable reads a web.Page from the source.
+func (prog *Program) readTable(path, name string) (*pageTable, error) {
+	v, n, err := prog.page(path, name)
+	if err != nil {
+		return nil, err
+	}
+	p := prog.pkgs[path]
 	lit, ok := ast.Unparen(p.initializer(v)).(*ast.CompositeLit)
 	if !ok {
 		return nil, prog.errorf(v.Pos(), "%s has to be written as a web.Page literal", name)
@@ -183,6 +200,13 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 				*to = constant.StringVal(value)
 			}
 		}
+		if e := fields["Native"]; e != nil {
+			value := p.info.Types[e].Value
+			if value == nil {
+				return nil, prog.errorf(e.Pos(), "Native has to be a constant")
+			}
+			a.native = constant.BoolVal(value)
+		}
 		if a.fn, err = prog.named(p, entry, fields["Do"]); err != nil {
 			return nil, err
 		}
@@ -201,6 +225,8 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q has both ID and Form", a.name)
 		case a.on == "submit" && form == "":
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
+		case a.on != "submit" && a.native:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
 		}
@@ -325,6 +351,44 @@ func (l *layout) collect() {
 	l.startup()
 	b.drain()
 	b.checkOrder(l.starts)
+	for _, a := range t.actions {
+		if (a.on == "input" || a.on == "change") && l.repeats(l.fns[a.name]) {
+			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
+		}
+	}
+}
+
+// repeats reports whether a function, or an action that it starts, changes
+// something on the server and nothing on the way looks at Event.Restored.
+func (l *layout) repeats(d *decl) bool {
+	sends := false
+	seen := map[*decl]bool{}
+	for next := []*decl{d}; len(next) > 0; {
+		d, next = next[0], next[1:]
+		if d == nil || seen[d] {
+			continue
+		}
+		seen[d] = true
+		looks := false
+		if d.src != nil {
+			ast.Inspect(d.src, func(n ast.Node) bool {
+				if x, ok := n.(*ast.SelectorExpr); ok && x.Sel.Name == "Restored" {
+					o := d.pkg.info.Uses[x.Sel]
+					looks = looks || o != nil && o.Pkg() != nil && o.Pkg().Path() == WebPath
+				}
+				return true
+			})
+		}
+		if looks {
+			return false
+		}
+		sends = sends || d.sends
+		next = append(next, d.refs...)
+		for _, name := range d.fires {
+			next = append(next, l.fns[name])
+		}
+	}
+	return sends
 }
 
 // startup collects the code that Go runs before main: the values of package
@@ -769,6 +833,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		if a.form {
 			row = append(row, "1")
 		}
+		if a.native {
+			row = append(row, "1")
+		}
 		for len(row) > 2 && row[len(row)-1] == `""` {
 			row = row[:len(row)-1]
 		}
@@ -882,10 +949,11 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
 func (l *layout) adapterCode(js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "saved": l.saved()}
+	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved()}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
 		uses["form"] = uses["form"] || a.form
+		uses["native"] = uses["native"] || a.native
 	}
 	use := func(name string) bool {
 		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") {

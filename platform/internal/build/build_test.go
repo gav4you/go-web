@@ -1,10 +1,16 @@
 package build
 
 import (
+	"bytes"
+	"maps"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gav4you/go-web/platform/emit"
 	"github.com/gav4you/go-web/platform/internal/asset"
@@ -13,15 +19,16 @@ import (
 
 const home, lesson = "../home/page", "../lesson/page"
 
-func translate(t *testing.T, opts emit.Options, patterns ...string) map[string][]byte {
+func translate(t *testing.T, opts emit.Options, patterns ...string) []Page {
 	t.Helper()
 	list, err := Pages(".", opts, patterns...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Files(list)
+	return list
 }
 
+// names returns the names of all files in a directory.
 func names(t *testing.T, dir string) string {
 	t.Helper()
 	list, err := os.ReadDir(dir)
@@ -35,65 +42,91 @@ func names(t *testing.T, dir string) string {
 	return strings.Join(all, " ")
 }
 
-func TestWrite(t *testing.T) {
-	top := t.TempDir()
-	dir := filepath.Join(top, "new", "static")
-	put := func(path, text string) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+func place(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
 	}
+}
 
-	files := translate(t, emit.Options{}, home)
-	if len(files) != 3 { // the page, its search, and the list
-		t.Fatalf("%d files", len(files))
+func write(t *testing.T, dir string, version []Page, days int) *asset.List {
+	t.Helper()
+	list, err := Write(dir, version, days)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := Check(dir, files); err == nil || !strings.Contains(err.Error(), "Run goweb build") {
-		t.Errorf("before the first build: %v", err)
+	if err := Check(dir, version); err != nil {
+		t.Error(err)
 	}
-	for range 2 {
-		if err := Write(dir, files); err != nil {
-			t.Fatal(err)
-		}
-		if err := Check(dir, files); err != nil {
-			t.Error(err)
-		}
-	}
+	return list
+}
+
+// kept checks that a server gives out the files of these versions and of no
+// other. The first one is the one that new pages get.
+func kept(t *testing.T, dir string, want ...[]Page) {
+	t.Helper()
 	set, err := pages.Read(os.DirFS(dir), "/static/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err := set.Page("page"); err != nil || !strings.Contains(string(p.Head()), "/static/page-") {
-		t.Errorf("head: %s, %v", p.Head(), err)
+	all := map[string]bool{asset.ListName: true}
+	for i, version := range want {
+		files, _ := Files(version)
+		for name, data := range files {
+			all[name] = true
+			w := httptest.NewRecorder()
+			set.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+name, nil))
+			if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), data) {
+				t.Errorf("version %d: status %d for %s", i, w.Code, name)
+			}
+		}
+	}
+	page, err := set.Page("page")
+	if first := want[0][0].Code.Modules[0].Code; err != nil || !strings.Contains(string(page.Head()), asset.New("page.js", "", []byte(first), "").Fix().Path) {
+		t.Errorf("a new page gets something else: %v\n%s", err, page.Head())
+	}
+	if got := names(t, dir); got != strings.Join(slices.Sorted(maps.Keys(all)), " ") {
+		t.Errorf("files: %s\nwant: %v", got, slices.Sorted(maps.Keys(all)))
+	}
+}
+
+func TestWrite(t *testing.T) {
+	top := t.TempDir()
+	dir := filepath.Join(top, "new", "static")
+	one, two, three := translate(t, emit.Options{}, home), translate(t, emit.Options{Mode: emit.Bundle}, home), translate(t, emit.Options{Readable: true}, home)
+	if err := Check(dir, one); err == nil || !strings.Contains(err.Error(), "Run goweb build") {
+		t.Errorf("before the first build: %v", err)
+	}
+	for range 2 {
+		write(t, dir, one, 30)
+		kept(t, dir, one)
+	}
+	if err := Check(dir, two); err == nil {
+		t.Error("the directory fits another version")
 	}
 
-	// The next build removes what it doesn't need, and nothing else.
-	before := names(t, dir)
-	put(filepath.Join(dir, "style.css"), "p{}")
-	put(filepath.Join(dir, "mine-0123456789abcdef.js"), "1")
-	next := translate(t, emit.Options{Mode: emit.Bundle}, home)
-	if err := Check(dir, next); err == nil {
-		t.Error("the directory fits another build")
-	}
-	if err := Write(dir, next); err != nil {
-		t.Fatal(err)
-	}
-	after := names(t, dir)
-	if strings.Count(after, " ") != 3 || !strings.Contains(after, "style.css") || !strings.Contains(after, "mine-0123456789abcdef.js") || !strings.Contains(after, asset.ListName) {
-		t.Errorf("before: %s\nafter: %s", before, after)
-	}
-	if err := Check(dir, next); err != nil {
-		t.Error(err)
-	}
+	// Without git, every build may have been a release.
+	write(t, dir, two, 30)
+	write(t, dir, three, 30)
+	kept(t, dir, three, two, one)
+	write(t, dir, one, 30)
+	kept(t, dir, one, two, three)
+	write(t, dir, one, 0)
+	kept(t, dir, one)
 
-	// A list that someone changed can't make it remove files elsewhere.
+	// Everything else in the directory stays as it is, even if someone writes its
+	// name into the list.
+	place(t, filepath.Join(dir, "style.css"), "p{}")
+	place(t, filepath.Join(dir, "mine-0123456789abcdef.js"), "1")
 	outside := filepath.Join(top, "new", "page-0123456789abcdef.js")
-	put(outside, "1")
-	put(filepath.Join(dir, asset.ListName), `{"page": {"opening": "../page-0123456789abcdef.js", "later": {"a": "style.css"}}}`)
-	if err := Write(dir, next); err != nil {
-		t.Fatal(err)
+	place(t, outside, "1")
+	write(t, dir, two, 0)
+	after := names(t, dir)
+	if strings.Count(after, " ") != 3 || !strings.Contains(after, "style.css") || !strings.Contains(after, "mine-0123456789abcdef.js") {
+		t.Errorf("files: %s", after)
 	}
+	place(t, filepath.Join(dir, asset.ListName), `{"pages": {"page": {"opening": "../page-0123456789abcdef.js", "later": {"a": "style.css"}}}, "earlier": {"style.css": "2026-01-01"}}`)
+	write(t, dir, two, 0)
 	if _, err := os.Stat(outside); err != nil {
 		t.Error(err)
 	}
@@ -101,13 +134,139 @@ func TestWrite(t *testing.T) {
 		t.Errorf("before: %s\nafter: %s", after, now)
 	}
 
-	// A directory with something else in place of the list stays as it is.
-	put(filepath.Join(dir, asset.ListName), "[]")
-	if err := Write(dir, files); err == nil || !strings.Contains(err.Error(), "is not from goweb build") {
-		t.Errorf("a list from elsewhere: %v", err)
+	// Git changes the ends of lines on Windows.
+	files, _ := Files(two)
+	for name, data := range files {
+		place(t, filepath.Join(dir, name), strings.ReplaceAll(string(data), "\n", "\r\n"))
 	}
-	if now := names(t, dir); now != after {
-		t.Errorf("before: %s\nafter: %s", after, now)
+	if err := Check(dir, two); err != nil {
+		t.Error(err)
+	}
+	if set, err := pages.Read(os.DirFS(dir), "/static/"); err != nil {
+		t.Error(err)
+	} else {
+		for name, data := range files {
+			w := httptest.NewRecorder()
+			if set.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+name, nil)); !bytes.Equal(w.Body.Bytes(), data) {
+				t.Errorf("%s has other bytes", name)
+			}
+		}
+	}
+
+	// A directory with something else in place of the list stays as it is.
+	for _, text := range []string{"[]", "{}", `{"page": {"opening": "page.js"}}`} {
+		place(t, filepath.Join(dir, asset.ListName), text)
+		if _, err := Write(dir, one, 30); err == nil || !strings.Contains(err.Error(), "is not from goweb build") {
+			t.Errorf("the list %s: %v", text, err)
+		}
+		if now := names(t, dir); now != after {
+			t.Errorf("before: %s\nafter: %s", after, now)
+		}
+	}
+}
+
+// What git has as its last commit counts as released, and builds in between don't.
+func TestWriteInGit(t *testing.T) {
+	top := t.TempDir()
+	dir := filepath.Join(top, "site", "static")
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = top
+		out, err := cmd.CombinedOutput()
+		if err != nil && args[0] != "merge" {
+			t.Fatalf("git %q: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	commit := func() {
+		t.Helper()
+		git("add", "-A")
+		git("commit", "-q", "-m", "a release")
+	}
+	list := filepath.Join(dir, asset.ListName)
+	read := func() string {
+		t.Helper()
+		text, err := os.ReadFile(list)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	var v [5][]Page
+	for i, opts := range []emit.Options{{}, {Mode: emit.Bundle}, {Readable: true}, {Mode: emit.Bundle, Readable: true}} {
+		v[i] = translate(t, opts, home)
+	}
+	v[4] = translate(t, emit.Options{Browser: "export default 1;"}, home)
+
+	git("init", "-q", "-b", "main")
+	write(t, dir, v[0], 30)
+	commit()
+	git("branch", "other")
+	for _, i := range []int{1, 2, 2} {
+		write(t, dir, v[i], 30)
+		kept(t, dir, v[i], v[0])
+	}
+	commit()
+	write(t, dir, v[2], 30)
+	if now := git("status", "--short"); now != "" {
+		t.Errorf("another build changed something:\n%s", now)
+	}
+	write(t, dir, v[1], 30)
+	kept(t, dir, v[1], v[2], v[0])
+
+	// Back to the version before, as if nothing had happened.
+	write(t, dir, v[2], 30)
+	if now := git("status", "--short"); now != "" {
+		t.Errorf("going back changed something:\n%s", now)
+	}
+
+	// Time goes by. As long as the code stays, the files do, too.
+	today := time.Now().UTC().Format(time.DateOnly)
+	place(t, list, strings.ReplaceAll(read(), today, time.Now().UTC().AddDate(0, 0, -30).Format(time.DateOnly)))
+	commit()
+	write(t, dir, v[2], 30)
+	kept(t, dir, v[2], v[0])
+	if now := git("status", "--short"); now != "" {
+		t.Errorf("30 days later:\n%s", now)
+	}
+	write(t, dir, v[3], 31)
+	kept(t, dir, v[3], v[2], v[0])
+	write(t, dir, v[3], 30)
+	kept(t, dir, v[3], v[2])
+
+	// Some empty the directory before each build. A hook of git points elsewhere.
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_DIR", filepath.Join(t.TempDir(), "elsewhere"))
+	write(t, dir, v[3], 30)
+	kept(t, dir, v[3], v[2])
+	os.Unsetenv("GIT_DIR")
+	commit()
+
+	// Two people changed the page code, and git can't merge the lists.
+	git("checkout", "-q", "other")
+	write(t, dir, v[1], 30)
+	commit()
+	git("checkout", "-q", "main")
+	if out := git("merge", "other"); !strings.Contains(out, "CONFLICT") || !strings.Contains(read(), "<<<<<<<") {
+		t.Fatalf("no conflict: %s\n%s", out, read())
+	}
+	write(t, dir, v[4], 30)
+	kept(t, dir, v[4], v[3], v[2], v[1], v[0])
+	commit()
+	if text := read(); strings.Contains(text, "<<<<") || strings.Count(text, today) != 5 { // one file is the same in two versions
+		t.Errorf("the list after the merge: %s", text)
+	}
+}
+
+// A pattern can match packages without a page, and those that no browser could
+// run.
+func TestPagesFinds(t *testing.T) {
+	files, list := Files(translate(t, emit.Options{}, "../home/..."))
+	if len(files) != 2 || len(list.Pages) != 1 || list.Pages["page"].Later["search"] == "" {
+		t.Errorf("the packages below home: %v", list.Pages)
 	}
 }
 
@@ -118,6 +277,8 @@ func TestPagesRefuses(t *testing.T) {
 	}{
 		{[]string{home, lesson}, "have the same name"},
 		{[]string{"../home"}, "has no variable Page"},
+		{[]string{"../home/search/..."}, "no package in ../home/search/... has a page"},
+		{[]string{"../course/..."}, "no package in ../course/... has a page"},
 		{[]string{"../nothing"}, "nothing"},
 	} {
 		if _, err := Pages(".", emit.Options{}, x.patterns...); err == nil || !strings.Contains(err.Error(), x.want) {

@@ -60,6 +60,10 @@ type Action[S any] struct {
 	// Ctrl, Alt or the Windows or Command key don't count, nor those with a name,
 	// such as Enter, together with Shift.
 	Keys string
+	// Native is for a "submit" of a form that the server also understands without
+	// page code. The browser then sends the form itself when the code of the action
+	// can't be downloaded, and after the page has stopped.
+	Native bool
 	// Do is the function to run.
 	Do func(s *S, b *Browser, e Event)
 }
@@ -70,7 +74,7 @@ type Start struct {
 	Saved   string // what Save stored on an earlier visit, or ""
 	Blocked bool   // the browser refuses to store anything
 	Visit   string // a random name for this visit
-	Time    int    // when the page opened, in milliseconds since 1970, see time.UnixMilli
+	Time    int    // when the page opened, in milliseconds since the start of 1970, in UTC
 }
 
 // Load reports on code that is being downloaded.
@@ -78,6 +82,7 @@ type Load struct {
 	Feature string // the name of the Go package being downloaded
 	Slow    bool   // the download goes on, but it has taken four seconds
 	Failed  bool   // it failed. The next event that needs the code tries again
+	Gone    bool   // it failed because the server has no such file any more, so there is a newer version of the page
 	Reason  string // why it failed
 }
 
@@ -87,17 +92,20 @@ type Load struct {
 // number or date that can't be read. Value is "" then for a number or date.
 //
 // When a page opens, its actions for "input" and "change" also get events for
-// the fields that someone filled in before the code was there, or on an earlier
-// visit, when the browser remembers that.
+// the fields that someone filled in before the code was there. The same goes for
+// those that the browser fills in again after Back, or when the page is loaded
+// again. Then Restored is true: the page should show what fits, but not send
+// anything a second time.
 type Event struct {
-	Name   string // the name of the action
-	ID     string // the id of the element, or of the field of a form that changed. For a reply, the address
-	Value  string // the value of a field or button, or the key. For a form, use Form
-	Num    int    // for media, the position in milliseconds
-	OK     bool   // false when something the page asked for failed. For a field, see above
-	Status int    // the HTTP status of a reply, or 0 if there was none
-	Body   string // the body of a reply, or why it failed
-	Time   int    // when it happened, in milliseconds since 1970, see time.UnixMilli
+	Name     string // the name of the action
+	ID       string // the id of the element, or of the field of a form that changed. For a reply, the address
+	Value    string // the value of a field or button, or the key. For a form, use Form
+	Num      int    // for media, the position in milliseconds
+	OK       bool   // false when something the page asked for failed. For a field, see above
+	Restored bool   // nobody changed the field now, but the browser filled it in as on an earlier visit
+	Status   int    // the HTTP status of a reply, or 0 if there was none
+	Body     string // the body of a reply, or why it failed
+	Time     int    // when it happened, in milliseconds since the start of 1970, in UTC
 }
 
 // Form returns the fields of a form. The event has to come from an action with

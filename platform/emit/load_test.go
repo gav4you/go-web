@@ -85,8 +85,15 @@ func TestBadPages(t *testing.T) {
 		{"no event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", ID: "x", Do: Do}}}`, "an element but no event"},
 		{"form and element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Form: "y", Do: Do}}}`, "both ID and Form"},
 		{"submit without a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Do: Do}}}`, "waits for submit, so it needs a Form"},
+		{"native click", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Native: true, Do: Do}}}`, "Native, which only works with submit"},
+		{"native by a variable", `var n = true
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", Form: "x", Native: n, Do: Do}}}`, "Native has to be a constant"},
+		{"sent again after Back", `func Ask(s *S, b *web.Browser, e web.Event) { b.After("b", 1) }
+			func Send(s *S, b *web.Browser, e web.Event) { send(b) }
+			func send(b *web.Browser) { b.Put("c", "x", "", 1) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `page.go:13:64: the action "a" sends something when a field changes`},
 		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", Do}}}`, "written with the names of its fields"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},

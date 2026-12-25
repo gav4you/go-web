@@ -1035,10 +1035,17 @@ func indexed(e ast.Expr) ast.Expr {
 // asks notes the operation of a call of Browser.Do. For the other functions of
 // a Browser that name an action, it checks that the page has this action.
 func (f *fn) asks(callee *types.Func, args []ast.Expr) {
-	switch strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser).") {
+	switch ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser)."); ask {
 	case "Fetch", "Refetch", "Put", "Post", "PostForm", "Cancel", "Fire", "After":
-		if name := f.p.info.Types[args[0]].Value; name != nil && !f.b.actions[constant.StringVal(name)] {
+		name := f.p.info.Types[args[0]].Value
+		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
+		}
+		if ask == "Put" || strings.HasPrefix(ask, "Post") {
+			f.d.sends = true
+		}
+		if name != nil && (ask == "Fire" || ask == "After") {
+			f.d.fires = append(f.d.fires, constant.StringVal(name))
 		}
 		return
 	case "Do":

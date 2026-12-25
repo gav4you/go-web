@@ -8,8 +8,11 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -99,11 +102,53 @@ func Integrity(data []byte) string {
 // ListName is the file in which goweb build writes a List of what it made.
 const ListName = "goweb.json"
 
-// A List has the files with the page code of each page, by the page's name.
-type List map[string]Code
+// A List names the files that goweb build put into a directory.
+type List struct {
+	Pages map[string]Code `json:"pages"` // the code of each page, by the page's name
+	// Earlier has files that newer ones replaced, and since which day. A page that
+	// has been open since then may still ask for them.
+	Earlier map[string]string `json:"earlier,omitempty"`
+}
 
 // Code names the files with the code of a page.
 type Code struct {
 	Opening string            `json:"opening"`
 	Later   map[string]string `json:"later,omitempty"` // by the name of the Go package
+}
+
+// Files returns the names of all files of the page.
+func (c Code) Files() []string {
+	list := []string{c.Opening}
+	for _, name := range c.Later {
+		list = append(list, name)
+	}
+	return list
+}
+
+var fixed = regexp.MustCompile(`^[^/\\]+-([0-9a-f]{16})\.js$`)
+
+// IsCode reports whether a file can be from goweb build, going by its name.
+func IsCode(name string) bool { return fixed.MatchString(name) }
+
+// Read reads a file with page code. The digest in its name has to fit. Git can
+// change the ends of the lines when it writes a file, and does so on Windows. Read
+// changes them back.
+func Read(files fs.FS, name string) ([]byte, error) {
+	data, err := fs.ReadFile(files, name)
+	if err != nil {
+		return nil, err
+	}
+	for _, data := range [][]byte{data, bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))} {
+		if Fits(name, data) {
+			return data, nil
+		}
+	}
+	return nil, fmt.Errorf("%s was changed since goweb build wrote it", name)
+}
+
+// Fits reports whether the digest in the name of a file with page code is right.
+func Fits(name string, data []byte) bool {
+	m := fixed.FindStringSubmatch(name)
+	sum := sha256.Sum256(data)
+	return m != nil && m[1] == hex.EncodeToString(sum[:8])
 }

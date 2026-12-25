@@ -88,7 +88,7 @@ const once = (t, names) => {
 
 const broken = [
 	["module-500", "The player's code gets an error 500", player, { status: 500 }],
-	["module-404", "The player's code is gone", player, { status: 404 }],
+	["module-404", "The player's code is gone, because there is a new version of the website", player, { status: 404 }, /^There is a newer version of this page\. Please load it again\.$/],
 	["module-lost", "The connection breaks before the player's code arrives", player, { lose: "request" }],
 	["module-cut", "The connection breaks in the middle of the player's code", player, { cut: 700 }],
 	["module-changed", "The player's code was changed on the way", player, { change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }],
@@ -100,7 +100,7 @@ const broken = [
 ];
 
 export default [
-	...broken.map(([id, name, pattern, fault]) => ({
+	...broken.map(([id, name, pattern, fault, message = /^The lesson did not load: ./]) => ({
 		id: "fail-" + id,
 		area: "Delivery",
 		name: `${name}: the page says so, and pressing again works`,
@@ -115,7 +115,7 @@ export default [
 			};
 			const page = await t.page({}, site.url + "course/1/");
 			await page.click("#play");
-			await says(page, "status", /^The lesson did not load: ./);
+			await says(page, "status", message);
 			t.notes.seconds = +((performance.now() - first) / 1000).toFixed(1);
 			t.notes.says = await text(page, "status");
 			ok(!(await page.evaluate(() => globalThis.changed)), "changed code ran");
@@ -582,7 +582,7 @@ export default [
 			// After a failure the five seconds begin again.
 			const other = await t.site("conform", { base: "/" });
 			const late = [{ status: 503 }, { wait: new Promise(() => {}) }];
-			other.fault = (entry) => (/late\.js/.test(entry.path) ? late.shift() : undefined);
+			other.fault = (entry) => (/late\.js/.test(entry.path) && entry.method != "HEAD" ? late.shift() : undefined);
 			const again = await (await t.profile({ record: true })).newPage();
 			await again.goto(other.url + "auto/");
 			const news = (what) =>

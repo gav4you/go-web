@@ -46,6 +46,24 @@ func text(s *webtest.Session[home.State], id string) string {
 	return last
 }
 
+func TestLoading(t *testing.T) {
+	s := open(t)
+	for _, c := range []struct {
+		load web.Load
+		want string
+	}{
+		{web.Load{}, "Loading the search"},
+		{web.Load{Slow: true}, "Loading the search takes longer than usual"},
+		{web.Load{Failed: true, Reason: "offline"}, "The search did not load: offline. Type again to try once more."},
+		{web.Load{Failed: true, Gone: true, Reason: "offline"}, "There is a newer version of this page. Load it again to search."},
+	} {
+		s.Loading(c.load)
+		if got := text(s, "count"); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.load, got, c.want)
+		}
+	}
+}
+
 func TestSearch(t *testing.T) {
 	list, err := json.Marshal(catalog(100))
 	if err != nil {

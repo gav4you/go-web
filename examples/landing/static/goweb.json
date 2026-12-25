@@ -1,8 +1,10 @@
 {
-	"landing": {
-		"opening": "landing-ef9dad85aea03f85.js",
-		"later": {
-			"form": "landing-form-6821350a44c45980.js"
+	"pages": {
+		"landing": {
+			"opening": "landing-af388ea8e605b807.js",
+			"later": {
+				"form": "landing-form-6821350a44c45980.js"
+			}
 		}
 	}
 }

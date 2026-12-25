@@ -90,13 +90,17 @@ func built() fstest.MapFS {
 	file := func(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
 	long := strings.Repeat("later;", 100)
 	list, _ := json.Marshal(asset.List{
-		"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}},
-		"news": {Opening: name("news", "open")},
+		Pages: map[string]asset.Code{
+			"shop": {Opening: name("shop", "open"), Later: map[string]string{"cart": name("shop-cart", long)}},
+			"news": {Opening: name("news", "open")},
+		},
+		Earlier: map[string]string{name("shop", "old"): "2026-12-01"},
 	})
 	return fstest.MapFS{
 		asset.ListName:          file(string(list)),
 		name("shop", "open"):    file("open"),
 		name("news", "open"):    file("open"),
+		name("shop", "old"):     file("old"),
 		name("shop-cart", long): file(long),
 		"secret.txt":            file("nothing to see here"),
 	}
@@ -139,6 +143,7 @@ func TestSet(t *testing.T) {
 		status       int
 	}{
 		{"HEAD", "/static/" + cart, 200},
+		{"GET", "/static/" + name("shop", "old"), 200},
 		{"POST", "/static/" + cart, 405},
 		{"GET", "/static/goweb.json", 404},
 		{"GET", "/static/secret.txt", 404},
@@ -165,6 +170,7 @@ func TestReadRefuses(t *testing.T) {
 		{"a broken list", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte("{") }, "goweb.json: "},
 		{"a changed file", "/s/", func(f fstest.MapFS) { f[cart].Data = []byte("other") }, "page shop: " + cart + " was changed"},
 		{"a missing file", "/s/", func(f fstest.MapFS) { delete(f, cart) }, "page shop: "},
+		{"a missing file of an earlier version", "/s/", func(f fstest.MapFS) { delete(f, name("shop", "old")) }, "an earlier version: "},
 		{"a prefix without its slash", "/s", func(fstest.MapFS) {}, "start and end with a slash"},
 		{"a relative prefix", "s/", func(fstest.MapFS) {}, "start and end with a slash"},
 	} {

@@ -129,6 +129,37 @@ export default [
 		},
 	},
 	{
+		id: "landing-newer",
+		area: "Another project",
+		name: "A new version of the website comes while someone fills in the form: the page says so, and the browser sends the form itself. Without a connection nothing is sent, and the page says that, too",
+		run: async (t) => {
+			const [site, page] = await open(t);
+			const code = /landing-form/;
+			site.fault = (entry) => (code.test(entry.path) ? { status: 404 } : undefined);
+			await fill(page);
+			await says(page, "status", /^There is a newer version of this page, but you can still send your answers\.$/);
+			await page.click("#send");
+			await page.waitForURL(/\/orders/);
+			await page.locator("#thanks").waitFor();
+			is(await page.locator("#number").textContent(), "B-0001", "the number");
+			is(orders(site).map((e) => new URLSearchParams(e.sent).get("name")), ["A reader"], "orders");
+
+			site.fault = (entry) => (code.test(entry.path) || entry.method == "POST" ? { lose: "request" } : undefined);
+			await page.goto(site.url);
+			await until(page, "opening the page", () => document.getElementById("order").noValidate);
+			await page.click("#send");
+			await says(page, "status", /^Something did not load: .* nothing was sent\. Please press Send to try again\.$/);
+			await sleep(300);
+			is([await page.evaluate(() => location.pathname), orders(site).length], ["/", 1], "the page, and orders");
+			site.fault = undefined;
+			await fill(page);
+			await page.click("#send");
+			await until(page, "the thanks", () => document.getElementById("thanks").checkVisibility());
+			is([await text(page, "number"), await page.evaluate(() => location.pathname)], ["B-0002", "/"], "the number, and the page");
+			await healthy(page);
+		},
+	},
+	{
 		id: "landing-same",
 		area: "Another project",
 		name: "300 forms with odd answers: the page shows exactly the mistakes that the server finds, with the same price",

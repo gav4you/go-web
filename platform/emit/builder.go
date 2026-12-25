@@ -30,6 +30,8 @@ type decl struct {
 	pkg   *pkg
 	pos   token.Pos
 	src   *ast.FuncDecl // of a function
+	sends bool          // it asks for a request that changes something on the server
+	fires []string      // the actions that it starts
 
 	// For package variables.
 	v        *types.Var

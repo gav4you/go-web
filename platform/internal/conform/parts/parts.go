@@ -34,6 +34,9 @@ func event(s *State, b *web.Browser, e web.Event) {
 	if e.OK {
 		ok = "ok"
 	}
+	if e.Restored {
+		ok += " again"
+	}
 	say(s, b, e.Name, e.ID, e.Value, ok, strconv.Itoa(e.Status), e.Body)
 }
 

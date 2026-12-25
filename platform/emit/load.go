@@ -119,6 +119,46 @@ func (l Errors) Error() string {
 	return b.String()
 }
 
+// Find returns the import paths of the packages that match the patterns and import
+// package web, as each page has to do. Other packages may not even be made for a
+// browser.
+func Find(dir string, patterns ...string) ([]string, error) {
+	list, err := goList(dir, append([]string{"-json=ImportPath,Imports", "--"}, patterns...)...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range list {
+		if slices.Contains(p.Imports, WebPath) {
+			paths = append(paths, p.ImportPath)
+		}
+	}
+	return paths, nil
+}
+
+// goList runs go list for the system for which page code is built, see Load.
+func goList(dir string, args ...string) ([]*listed, error) {
+	cmd := exec.Command("go", append([]string{"list"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	var list []*listed
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		p := new(listed)
+		if err := dec.Decode(p); errors.Is(err, io.EOF) {
+			return list, nil
+		} else if err != nil {
+			return nil, fmt.Errorf("go list: %w", err)
+		}
+		list = append(list, p)
+	}
+}
+
 // Load reads and type-checks the packages that match the patterns, and
 // everything they import. The patterns are those of the go command, relative to
 // dir. Load runs the go command, and nothing else.
@@ -132,25 +172,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"list", "-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)
-	cmd := exec.Command("go", args...)
-	cmd.Dir = root
-	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	list, err := goList(root, append([]string{"-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)...)
 	if err != nil {
-		return nil, fmt.Errorf("go list: %w\n%s", err, bytes.TrimSpace(stderr.Bytes()))
-	}
-	var list []*listed
-	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
-		p := new(listed)
-		if err := dec.Decode(p); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return nil, fmt.Errorf("go list: %w", err)
-		}
-		list = append(list, p)
+		return nil, err
 	}
 
 	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}

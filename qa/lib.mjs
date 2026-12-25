@@ -233,7 +233,7 @@ export async function until(page, what, f, arg, timeout = 60000) {
 		if (!/Timeout/.test(e.message)) throw e;
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
-			const text = ["play", "status", "server", "count", "scene-status"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
+			const text = ["play", "status", "server", "count", "scene-status", "out"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
 			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").at(-1)} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video, events: globalThis.qa?.events });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);

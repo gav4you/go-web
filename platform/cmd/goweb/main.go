@@ -103,6 +103,7 @@ func run(args []string, out io.Writer) error {
 	case "build":
 		dir := flags.String("out", "", "directory to write to")
 		check := flags.Bool("check", false, "write nothing, and fail if the directory doesn't fit the page code")
+		keep := flags.Int("keep", 30, "for how many days to keep the files of the last commit after new ones took their place, because open pages may still ask for them")
 		code()
 		if err := parse(); err != nil {
 			return err
@@ -115,9 +116,10 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 		if *check {
-			return build.Check(*dir, build.Files(pages))
+			return build.Check(*dir, pages)
 		}
-		if err := build.Write(*dir, build.Files(pages)); err != nil {
+		list, err := build.Write(*dir, pages, *keep)
+		if err != nil {
 			return err
 		}
 		for _, p := range pages {
@@ -128,6 +130,9 @@ func run(args []string, out io.Writer) error {
 				}
 				fmt.Fprintf(out, "%-20s %6d bytes, %5d compressed, %s\n", name, len(m.Code), emit.Compressed(m.Code), when)
 			}
+		}
+		if n := len(list.Earlier); n > 0 {
+			fmt.Fprintf(out, "kept for pages that are still open: %d of earlier versions\n", n)
 		}
 		return nil
 	case "export":

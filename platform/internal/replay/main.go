@@ -44,6 +44,7 @@ var small = map[string]web.Page[parts.State]{
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck,
 }
 
 func main() {
@@ -211,7 +212,9 @@ two</textarea>
 <input name="__proto__" value="p">
 <button id="first" name="button" value="first">First</button>
 <button id="second" name="button" value="second">Second</button>
+<input type="hidden" name="button" value="after">
 </form>
+<button id="third" name="button" value="third" form="form">Third</button>
 <h2 id="title">Title</h2>
 <p><a id="link" href="#link">link</a> <input id="number" type="number"></p>
 <iframe id="frame" title="frame" hidden></iframe>
@@ -219,5 +222,19 @@ two</textarea>
 <video id="video" width="100" height="50"></video>
 <div id="region" tabindex="0"><p>region <input id="inside"> <textarea id="lines"></textarea></p>
 <p><button id="press">press</button> <a id="there" href="#there">there</a>
-<input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p></div>
+<input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p>
+<form id="ask"><input id="asked"></form></div>
+` + odd
+
+// odd has fields that browsers don't show as the page says, in all possible ways.
+const odd = `<div id="odd">
+<input type="number" value="abc"> <input type="range"> <input type="range" min="0" max="10" step="4" value="50">
+<input type="color"> <input type="color" value="red"> <input type="date" value="soon"> <input type="time" value="10:00:00.000">
+<input type="datetime-local" value="2026-01-01 10:00:00"> <input type="email" value=" a@b.example "> <input type="nonsense" value="x">
+<input value="two&#10;lines"> <input type="checkbox"> <input type="radio" name="odd" checked> <input type="radio" name="odd" checked>
+<select><option>a<option>b</select> <select><option disabled>a<option>b</select> <select><optgroup disabled><option>a</optgroup><option>b</select>
+<select><option selected>a<option selected>b<option>c</select> <select size="3"><option>a<option>b</select> <select></select>
+<textarea>
+&#13;
+b</textarea></div>
 `

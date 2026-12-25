@@ -100,10 +100,11 @@ func New(opening File, later map[string]File) Page {
 // any other script.
 //
 // The browser gets the digests of all files with page code, so it doesn't run
-// one that was changed. A small script keeps the clicks that come before the code,
-// and asks for the code twice more when it doesn't arrive. If the page has an
-// element with the id "goweb-waiting", it goes away as soon as the code runs. A
-// style sheet can show it after some seconds, to say that something is missing.
+// one that was changed. A small script keeps what people click, type and choose
+// before the code is there, and asks for the code twice more when it doesn't
+// arrive. If the page has an element with the id "goweb-waiting", it goes away as
+// soon as the code runs. A style sheet can show it after some seconds, to say that
+// something is missing.
 func (p Page) Head() template.HTML { return template.HTML(p.head) }
 
 // Policy returns what script-src of a Content-Security-Policy needs besides
@@ -157,19 +158,22 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 	}
 	s := &Set{prefix: prefix, files: map[string]*asset.File{}, pages: map[string]Page{}}
 	file := func(name string) (File, error) {
-		code, err := fs.ReadFile(files, name)
+		code, err := asset.Read(files, name)
 		if err != nil {
 			return File{}, err
 		}
-		f := asset.New("", "text/javascript; charset=utf-8", code, "")
-		if !strings.HasSuffix(name, "-"+f.Digest[:16]+".js") {
-			return File{}, fmt.Errorf("%s was changed since goweb build wrote it", name)
-		}
-		f.Path, f.Fixed = name, true
+		f := asset.New(name, "text/javascript; charset=utf-8", code, "")
+		f.Fixed = true
 		s.files[name] = f
 		return File{Address: prefix + name, Code: code}, nil
 	}
-	for name, p := range list {
+	// Pages that were open when a new version came can still ask for these.
+	for name := range list.Earlier {
+		if _, err := file(name); err != nil {
+			return nil, fmt.Errorf("an earlier version: %w", err)
+		}
+	}
+	for name, p := range list.Pages {
 		opening, err := file(p.Opening)
 		later := map[string]File{}
 		for feature, name := range p.Later {

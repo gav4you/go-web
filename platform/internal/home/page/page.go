@@ -33,6 +33,8 @@ func Open(s *home.State, b *web.Browser, start web.Start) {
 // Loading runs while the search is on its way, and when it failed.
 func Loading(s *home.State, b *web.Browser, load web.Load) {
 	switch {
+	case load.Gone:
+		b.SetText("count", "There is a newer version of this page. Load it again to search.")
 	case load.Failed:
 		b.SetText("count", "The search did not load: "+load.Reason+". Type again to try once more.")
 	case load.Slow:

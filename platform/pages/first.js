@@ -17,12 +17,14 @@
 		}, waits.shift());
 	}, true);
 
-	// Clicks wait for the page's code, which asks for them when it has opened the page.
+	// What people click, type and choose waits for the page's code, which asks for it
+	// when it starts.
 	const early = [];
 	const keep = (e) => early.push(e);
-	addEventListener("click", keep, true);
-	addEventListener("goweb-clicks", ({ detail }) => {
-		removeEventListener("click", keep, true);
+	const kinds = ["click", "input", "change"];
+	for (const on of kinds) addEventListener(on, keep, true);
+	addEventListener("goweb-early", ({ detail }) => {
+		for (const on of kinds) removeEventListener(on, keep, true);
 		early.splice(0).forEach(detail);
 	});
 }

@@ -61,6 +61,9 @@ page with a form that the browser and the server check with the same Go code.
    //go:generate go tool goweb build --out static ./landing
    ```
 
+   The files that a new version replaces stay there for another 30 days, because a page can be open
+   for that long and ask for more of its code. `--keep` changes the number of days.
+
 4. Give the files out, and put two pieces into the template of the page: `.Head` at the end of the
    head and `.Body` at the end of the body.
 
@@ -74,7 +77,8 @@ page with a form that the browser and the server check with the same Go code.
    ```
 
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
-   besides `'self'`.
+   besides `'self'`. A page also has to reach your server with `connect-src`, for example with
+   `'self'`, to ask again when something didn't arrive.
 
 5. Add two messages for the day when something goes wrong, each with the id that the platform looks
    for:
@@ -120,6 +124,10 @@ out what can wait, and lets it wait only if the page starts the same way and get
 
 A function gets the state of the page and the event, and asks the browser for what should happen.
 Because it is ordinary Go, `go test` can run the whole page without a browser.
+
+If your server also understands a form without page code, say so with `Native: true` in the form's
+action for `submit`. The browser then sends the form itself when its code can't be loaded, or when
+the page has stopped. The landing page's order form works that way.
 
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
