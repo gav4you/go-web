@@ -7,10 +7,7 @@ package client
 
 import (
 	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -21,10 +18,12 @@ import (
 	"strings"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/content"
 	"github.com/gav4you/go-web/platform/internal/course"
 	"github.com/gav4you/go-web/platform/internal/home"
 	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/pages"
 )
 
 //go:embed files
@@ -40,30 +39,19 @@ type Options struct {
 	Trace    bool      // report every step of the page code, for tests
 }
 
-// File is one file of the site.
-type File struct {
-	Path    string // relative to the base, such as assets/style-0123456789ab.css
-	Type    string // its media type
-	Data    []byte
-	Zipped  []byte // the same after gzip, or nil if that doesn't help
-	Digest  string // SHA-256 in hexadecimal
-	Trigger string // what makes a browser fetch it
-	Fixed   bool   // the name holds the digest, so the file never changes
-}
-
 // Site is everything that a site serves, except for the pages of the courses and
 // their lesson data, which are made one by one. It doesn't change once it is
 // made, so a server can use it for many requests at a time.
 type Site struct {
 	Options Options
-	Files   map[string]*File
+	Files   map[string]*asset.File
 	Courses []course.Course
 	Lesson  *emit.Output // the page code of a course
 	Home    *emit.Output // the page code of the home page
 
-	pages   *template.Template
+	html    *template.Template
 	shared  shared
-	tags    map[string]*emit.Tags // by page
+	code    map[string]pages.Page
 	posters map[string]string
 	catalog string
 	tracks  map[string]string // the address of captions by their text
@@ -101,9 +89,9 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 	if len(courses) < 1 {
 		return nil, fmt.Errorf("a site needs at least one course")
 	}
-	s := &Site{Options: opts, Files: map[string]*File{}, Courses: courses, tags: map[string]*emit.Tags{}, posters: map[string]string{}, tracks: map[string]string{}}
+	s := &Site{Options: opts, Files: map[string]*asset.File{}, Courses: courses, code: map[string]pages.Page{}, posters: map[string]string{}, tracks: map[string]string{}}
 	s.shared.Base = base
-	if s.pages, err = template.New("").Funcs(template.FuncMap{"clock": course.Clock, "direction": course.Direction}).ParseFS(files, "files/*.html"); err != nil {
+	if s.html, err = template.New("").Funcs(template.FuncMap{"clock": course.Clock, "direction": course.Direction}).ParseFS(files, "files/*.html"); err != nil {
 		return nil, err
 	}
 	style, err := files.ReadFile("files/style.css")
@@ -111,7 +99,7 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 		return nil, err
 	}
 	f := s.fixed("assets/style.css", "text/css; charset=utf-8", minifyCSS(style), "any page opens")
-	s.shared.Style, s.shared.StyleDigest = s.url(f), emit.Integrity(f.Data)
+	s.shared.Style, s.shared.StyleDigest = s.url(f), asset.Integrity(f.Data)
 	icon, err := files.ReadFile("files/icon.svg")
 	if err != nil {
 		return nil, err
@@ -167,14 +155,11 @@ func CleanBase(base string) (string, error) {
 	return base, nil
 }
 
-func (s *Site) url(f *File) string { return s.Options.Base + f.Path }
+func (s *Site) url(f *asset.File) string { return s.Options.Base + f.Path }
 
 // fixed adds a file whose name holds the start of its digest.
-func (s *Site) fixed(name, kind string, data []byte, trigger string) *File {
-	f := NewFile(name, kind, data, trigger)
-	ext := path.Ext(name)
-	f.Path = strings.TrimSuffix(name, ext) + "-" + f.Digest[:16] + ext
-	f.Fixed = true
+func (s *Site) fixed(name, kind string, data []byte, trigger string) *asset.File {
+	f := asset.New(name, kind, data, trigger).Fix()
 	if old := s.Files[f.Path]; old != nil {
 		return old
 	}
@@ -182,43 +167,23 @@ func (s *Site) fixed(name, kind string, data []byte, trigger string) *File {
 	return f
 }
 
-// NewFile describes a file.
-func NewFile(name, kind string, data []byte, trigger string) *File {
-	sum := sha256.Sum256(data)
-	f := &File{Path: name, Type: kind, Data: data, Digest: hex.EncodeToString(sum[:]), Trigger: trigger}
-	switch {
-	case strings.HasPrefix(kind, "text/"), strings.HasPrefix(kind, "application/json"), kind == "image/svg+xml":
-		var b bytes.Buffer
-		w, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
-		w.Write(data)
-		w.Close()
-		if b.Len() < len(data) {
-			f.Zipped = b.Bytes()
-		}
-	}
-	return f
-}
-
-// Compressed returns how many bytes a browser downloads for the file.
-func (f *File) Compressed() int {
-	if f.Zipped != nil {
-		return len(f.Zipped)
-	}
-	return len(f.Data)
-}
-
 // modules adds the modules of a page. The page names the modules that it may
 // need later, so that no module holds the address of another one.
 func (s *Site) modules(name string, out *emit.Output, opens string) {
-	s.tags[name] = out.Tags(func(m *emit.Module) string {
-		file, trigger := name+".js", opens
+	add := func(file, trigger string, m *emit.Module) pages.File {
+		code := []byte(m.Code)
+		return pages.File{Address: s.url(s.fixed("assets/"+file, "text/javascript; charset=utf-8", code, trigger)), Code: code}
+	}
+	later := map[string]pages.File{}
+	for _, m := range out.Modules[1:] {
 		if m.Name == "sync" && !s.Options.Native {
-			return "" // a page on a static host has no server to send to
-		} else if m.Name != "" {
-			file, trigger = name+"-"+m.Name+".js", "first "+byHand(m.Events)
+			continue // a page on a static host has no server to send to
 		}
-		return s.url(s.fixed("assets/"+file, "text/javascript; charset=utf-8", []byte(m.Code), trigger))
-	})
+		later[m.Name] = add(name+"-"+m.Name+".js", "first "+byHand(m.Events), m)
+	}
+	page := pages.New(add(name+".js", opens, out.Modules[0]), later)
+	page.Trace = s.Options.Trace
+	s.code[name] = page
 }
 
 // byHand keeps the events that a person starts. The others, such as the end of a
@@ -262,7 +227,7 @@ func (s *Site) media() error {
 }
 
 // LessonData returns what the player fetches for a course.
-func (s *Site) LessonData(c course.Course) *File {
+func (s *Site) LessonData(c course.Course) *asset.File {
 	l := course.Lesson{Course: c.ID}
 	for _, ext := range []string{".webm", ".mp4"} {
 		l.Sources = append(l.Sources, course.File{URL: s.posters[c.Clip.Name+ext], Type: kinds[ext]})
@@ -274,7 +239,7 @@ func (s *Site) LessonData(c course.Course) *File {
 	if err != nil {
 		panic(err) // strings and numbers can always be written
 	}
-	return NewFile("", "application/json", data, "Play")
+	return asset.New("", "application/json", data, "Play")
 }
 
 // lessonView is what the template of a course page gets.
@@ -290,7 +255,7 @@ type lessonView struct {
 
 // CoursePage returns the page of a course. stored is what the server knows
 // about the person's progress.
-func (s *Site) CoursePage(c course.Course, stored course.Progress) (*File, error) {
+func (s *Site) CoursePage(c course.Course, stored course.Progress) (*asset.File, error) {
 	setup := lesson.Setup{Course: c.ID, Length: c.Clip.Length, Words: words[c.Lang], Stored: stored}
 	setup.Stored.Course = c.ID
 	if c.Scene != "" {
@@ -307,7 +272,7 @@ func (s *Site) CoursePage(c course.Course, stored course.Progress) (*File, error
 		setup.Lesson = s.Options.Base + lessonFile(c, data)
 	}
 	where := "course/" + strconv.Itoa(c.ID) + "/"
-	page, err := s.code("lesson", where, setup)
+	page, err := s.connect("lesson", where, setup)
 	if err != nil {
 		return nil, err
 	}
@@ -319,23 +284,23 @@ func (s *Site) CoursePage(c course.Course, stored course.Progress) (*File, error
 }
 
 // lessonFile is the name of the static lesson data of a course.
-func lessonFile(c course.Course, data *File) string {
+func lessonFile(c course.Course, data *asset.File) string {
 	return "data/course-" + strconv.Itoa(c.ID) + "-" + data.Digest[:16] + ".json"
 }
 
 // StaticLesson returns the lesson data of a course as a file of its own.
-func (s *Site) StaticLesson(c course.Course) *File {
+func (s *Site) StaticLesson(c course.Course) *asset.File {
 	f := s.LessonData(c)
 	f.Path, f.Fixed = lessonFile(c, f), true
 	return f
 }
 
-// code sets the parts of a page that connect it to its code. The key keeps two
-// sites on the same host apart.
-func (s *Site) code(page, where string, data any) (shared, error) {
-	v, t := s.shared, s.tags[page]
-	body, err := t.Body("goweb "+s.Options.Base+where, data, s.Options.Trace)
-	v.Head, v.Body, v.Policy = template.HTML(t.Head), template.HTML(body), t.Policy
+// connect sets the parts of a page that connect it to its code. The key keeps
+// two sites on the same host apart.
+func (s *Site) connect(page, where string, data any) (shared, error) {
+	v, p := s.shared, s.code[page]
+	body, err := p.Body("goweb "+s.Options.Base+where, data)
+	v.Head, v.Body, v.Policy = p.Head(), body, p.Policy()
 	return v, err
 }
 
@@ -354,8 +319,8 @@ type homeCard struct {
 }
 
 // HomePage returns the home page.
-func (s *Site) HomePage() (*File, error) {
-	page, err := s.code("home", "", home.Setup{Catalog: s.catalog, Course: s.Options.Base + "course/", Total: len(s.Courses)})
+func (s *Site) HomePage() (*asset.File, error) {
+	page, err := s.connect("home", "", home.Setup{Catalog: s.catalog, Course: s.Options.Base + "course/", Total: len(s.Courses)})
 	if err != nil {
 		return nil, err
 	}
@@ -367,16 +332,16 @@ func (s *Site) HomePage() (*File, error) {
 }
 
 // MissingPage returns the page for addresses that don't exist.
-func (s *Site) MissingPage() (*File, error) {
+func (s *Site) MissingPage() (*asset.File, error) {
 	return s.render("missing.html", "404.html", s.shared, "an address does not exist")
 }
 
-func (s *Site) render(name, to string, v any, trigger string) (*File, error) {
+func (s *Site) render(name, to string, v any, trigger string) (*asset.File, error) {
 	var b bytes.Buffer
-	if err := s.pages.ExecuteTemplate(&b, name, v); err != nil {
+	if err := s.html.ExecuteTemplate(&b, name, v); err != nil {
 		return nil, err
 	}
-	return NewFile(to, "text/html; charset=utf-8", b.Bytes(), trigger), nil
+	return asset.New(to, "text/html; charset=utf-8", b.Bytes(), trigger), nil
 }
 
 // Course returns the course with a number, or nil.

@@ -39,6 +39,46 @@ The demo is a small site with three made-up courses, one of them in Hebrew. You 
 a film with captions, jump to a line of its text, turn a 3D model of the Moon, close the page and
 go on later where you stopped. With `serve`, the place is also kept on the server.
 
+## In your own project
+
+A Go server can use the platform for a single page or for all of them. Everything else about the
+server stays as it is. [`examples/landing`](examples/landing) is a small complete project: a landing
+page with a form that the browser and the server check with the same Go code.
+
+1. Add the command and the packages to your module:
+
+   ```sh
+   go get -tool github.com/gav4you/go-web/platform/cmd/goweb@main
+   ```
+
+2. Write the code of a page in a package of its own, here `landing`, in a variable `Page`. The next
+   part shows what that looks like.
+
+3. Write this comment into your server, and run `go generate` after each change of the page code. It
+   puts JavaScript into the directory `static`, which you commit like any other generated code:
+
+   ```go
+   //go:generate go tool goweb build --out static ./landing
+   ```
+
+4. Give the files out, and put two pieces into the template of the page: `.Head` at the end of the
+   head and `.Body` at the end of the body.
+
+   ```go
+   code, err := pages.Read(static, "/static/") // static holds the directory, for example embedded
+   mux.Handle("GET /static/", code)
+
+   page, err := code.Page("landing")
+   head := page.Head()
+   body, err := page.Body("landing", data) // data reaches the page's Open function
+   ```
+
+   If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
+   besides `'self'`.
+
+`go tool goweb build --check` tells a test or a build server whether someone forgot step 3. The
+translator is not part of the finished server.
+
 ## Page code
 
 A page is a Go variable that connects elements to functions. This is most of the
@@ -78,18 +118,19 @@ browser differs from Go, and all the JavaScript that is written by hand.
 | --- | --- |
 | [`platform/web`](platform/web) | What page code uses: events, requests to the browser, video, 3D |
 | [`platform/emit`](platform/emit) | The translator from Go to JavaScript modules |
-| [`platform/cmd/goweb`](platform/cmd/goweb) | The command that builds and serves the demo |
+| [`platform/pages`](platform/pages) | Connects the pages of a Go server to their code |
+| [`platform/cmd/goweb`](platform/cmd/goweb) | The command that translates page code, and builds and serves the demo |
 | [`platform/internal`](platform/internal) | The demo itself: courses, pages, API, export and rollback |
+| [`examples/landing`](examples/landing) | A project of its own that uses the platform |
 | [`qa`](qa) | Browser tests. Only these need Node |
 | [`evidence`](evidence) | Results, recordings and open questions |
 
 ## State
 
 This is the first version, built after the plan in
-[`research/implementation/CLAUDE-public.md`](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/CLAUDE-public.md). The `goweb`
-command builds the demo. For pages of your own, a Go program can call the package `emit`, as
-[`internal/client`](platform/internal/client/client.go) does. There is no release yet, and names can
-still change.
+[`research/implementation/CLAUDE-public.md`](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/CLAUDE-public.md) and the
+[landing page test](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/landing-page-test-2026-12-24.md) of 24 December 2026.
+There is no release yet, and names can still change.
 
 The project is under the [Mozilla Public License 2.0](LICENSE). It is part of the
 [Golang Development Project](https://github.com/gav4you/Golang-Development-Project), which has a copy of

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/client"
 	"github.com/gav4you/go-web/platform/internal/content"
 )
@@ -208,7 +209,7 @@ func TestFailureKeepsOldRelease(t *testing.T) {
 			}
 		},
 		"unsafe name": func(s *client.Site) {
-			s.Files["x"] = client.NewFile("../x", "text/plain", []byte("x"), "x")
+			s.Files["x"] = asset.New("../x", "text/plain", []byte("x"), "x")
 		},
 	} {
 		s := release(t, "/", " 2")

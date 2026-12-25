@@ -14,6 +14,8 @@
 // that both do the same.
 package web
 
+import "encoding/json"
+
 //goweb:adapter web.js
 
 // A Page says what runs when a page opens and what runs for each event.
@@ -36,14 +38,18 @@ type Page[S any] struct {
 
 // An Action connects an event to a function.
 type Action[S any] struct {
-	// Name identifies the action in reports, and in replies to Fetch and Send.
+	// Name identifies the action in reports, and in replies to requests.
 	Name string
 	// On is the browser event, such as "click" or "input". It is empty for an
 	// action that only starts through a reply or a timer.
 	On string
-	// ID is the id of the element to listen on. An empty ID listens on the
-	// window.
+	// ID is the id of the element to listen on. Without ID and Form, the action
+	// listens on the window.
 	ID string
+	// Form is the id of a form to listen on, in place of ID. Its events, such as
+	// "submit", "input" and "change", bring all fields along, see Event.Form. The
+	// browser doesn't send the form itself, because the function decides that.
+	Form string
 	// Keys limits a "keydown" action to these keys, separated by spaces. The
 	// browser's own reaction to them is switched off. "Space" is the space bar.
 	Keys string
@@ -69,13 +75,43 @@ type Load struct {
 // Event is something that happened in the browser.
 type Event struct {
 	Name   string // the name of the action
-	ID     string // the id of the element
-	Value  string // the value of a field or button, or the key
+	ID     string // the id of the element, or of the field of a form that changed
+	Value  string // the value of a field or button, or the key. For a form, use Form
 	Num    int    // for media, the position in milliseconds
 	OK     bool   // false when something the page asked for failed
 	Status int    // the HTTP status of a reply, or 0 if there was none
 	Body   string // the body of a reply, or why it failed
 }
+
+// Form returns the fields of a form. The event has to come from an action with
+// a Form.
+func (e Event) Form() Form {
+	var all struct{ Fields Form }
+	if err := json.Unmarshal([]byte(e.Value), &all); err != nil {
+		return nil
+	}
+	return all.Fields
+}
+
+// Form holds the fields of a form by name. A name can have several values, such
+// as boxes that are ticked. Boxes that are not ticked are missing, and so are
+// files. The lines of a long text end with "\r\n".
+//
+// All this is as in url.Values, and as the browser sends a form without page
+// code. So one function can check a form in both places. On the server it gets
+// web.Form(r.PostForm).
+type Form map[string][]string
+
+// Get returns the first value with this name, or "".
+func (f Form) Get(name string) string {
+	if list := f[name]; len(list) > 0 {
+		return list[0]
+	}
+	return ""
+}
+
+// Has reports whether there is a value with this name.
+func (f Form) Has(name string) bool { return len(f[name]) > 0 }
 
 // Effect is one thing page code asks the browser to do.
 type Effect struct {
@@ -159,6 +195,24 @@ func (b *Browser) Refetch(action, url string, timeout int) {
 // action, as with Fetch. It is sent once: page code decides whether to repeat it.
 func (b *Browser) Put(action, url, body string, timeout int) {
 	b.Do(Effect{Op: "put", ID: action, Name: url, Text: body, Num: timeout})
+}
+
+// Post is Put with the POST method. When no reply came, the server may have got
+// the request all the same. So give it something that lets the server notice a
+// second one, such as a key made from Start.Visit.
+func (b *Browser) Post(action, url, body string, timeout int) {
+	b.Do(Effect{Op: "post", ID: action, Name: url, Text: body, Num: timeout})
+}
+
+// PostForm is Post with fields in place of JSON. The server gets them as if the
+// browser had sent the form itself. Only the header Accept is different: then it
+// would ask for text/html.
+func (b *Browser) PostForm(action, url string, form Form, timeout int) {
+	text, err := json.Marshal(form)
+	if err != nil {
+		panic(err)
+	}
+	b.Do(Effect{Op: "postform", ID: action, Name: url, Text: string(text), Num: timeout})
 }
 
 // Cancel drops requests, timers and events that wait for the named action. What

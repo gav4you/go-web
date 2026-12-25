@@ -78,6 +78,7 @@ func (m *Module) need(a action) {
 // action is one entry of the page table.
 type action struct {
 	name, on, id, keys string
+	form               bool // id is that of a form, and its fields come along
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -169,7 +170,8 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, err
 		}
 		a := action{pos: entry.Pos()}
-		for field, to := range map[string]*string{"Name": &a.name, "On": &a.on, "ID": &a.id, "Keys": &a.keys} {
+		form := ""
+		for field, to := range map[string]*string{"Name": &a.name, "On": &a.on, "ID": &a.id, "Keys": &a.keys, "Form": &form} {
 			if e := fields[field]; e != nil {
 				value := p.info.Types[e].Value
 				if value == nil {
@@ -190,8 +192,17 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q has no Do function", a.name)
 		case a.keys != "" && a.on != "keydown" && a.on != "keyup":
 			return nil, prog.errorf(entry.Pos(), "the action %q has Keys, which only work with keydown and keyup", a.name)
-		case a.on == "" && a.id != "":
-			return nil, prog.errorf(entry.Pos(), "the action %q has an ID but no event to wait for", a.name)
+		case a.on == "" && (a.id != "" || form != ""):
+			return nil, prog.errorf(entry.Pos(), "the action %q has an element but no event to wait for", a.name)
+		case a.id != "" && form != "":
+			return nil, prog.errorf(entry.Pos(), "the action %q has both ID and Form", a.name)
+		case a.on == "submit" && form == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
+		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
+			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
+		}
+		if form != "" {
+			a.id, a.form = form, true
 		}
 		seen[a.name] = true
 		t.actions = append(t.actions, a)
@@ -445,6 +456,10 @@ func (l *layout) build(mode Mode) (*Output, error) {
 				late[f] = true
 				reasons[f] = fmt.Sprintf("first use; leaving it out makes the opening %d bytes smaller", without-with)
 			}
+		}
+		// What downloads the others takes space, too.
+		if none := map[*feature]bool{}; Compressed(l.divide(none)[0].Code) <= Compressed(l.divide(late)[0].Code) {
+			late = none
 		}
 	}
 	mods := l.divide(late)
@@ -748,6 +763,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			m.need(a)
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
+		if a.form {
+			row = append(row, "1")
+		}
 		for len(row) > 2 && row[len(row)-1] == `""` {
 			row = row[:len(row)-1]
 		}
@@ -756,7 +774,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, d := range ordered(set) {
 		switch {
 		case d.kind == adapterDecl:
-			js := l.adapterCode(d.code)
+			js := l.adapterCode(d.code, len(owner) > 0)
 			ops = append(ops, js)
 			m.Parts = append(m.Parts, l.part(d, len(js), routes(roots)))
 		case !needed[d]:
@@ -774,7 +792,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	if l.t.loading != nil {
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
-	adapter := l.adapterCode(l.web)
+	adapter := l.adapterCode(l.web, len(owner) > 0)
 	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(adapter), Why: []string{"the page opens"}})
 	b := s.text(l.zeros[1])
 	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"
@@ -787,6 +805,26 @@ func or(a, b string) string {
 		return b
 	}
 	return a
+}
+
+// saved reports whether Open may look at what the browser stored before: it
+// reads more of its web.Start than Data and Visit, or passes it on.
+func (l *layout) saved() bool {
+	open := l.b.byObj[l.t.open]
+	start := l.t.open.Signature().Params().At(2)
+	is := func(n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		return ok && open.pkg.info.Uses[id] == start
+	}
+	found := false
+	ast.Inspect(open.src.Body, func(n ast.Node) bool {
+		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && (x.Sel.Name == "Data" || x.Sel.Name == "Visit") {
+			return false
+		}
+		found = found || n != nil && is(n)
+		return !found
+	})
+	return found
 }
 
 // module writes a module that is downloaded on demand. It is a function that
@@ -823,7 +861,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	}
 	for _, d := range ordered(own) {
 		if d.kind == adapterDecl {
-			js := l.adapterCode(d.code)
+			js := l.adapterCode(d.code, true)
 			ops = append(ops, js)
 			m.Parts = append(m.Parts, l.part(d, len(js), routes(f.roots)))
 		}
@@ -837,12 +875,34 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 //	export default <expression>;
 //
 // with comments on lines of their own, so that this needs no JavaScript parser.
-func (l *layout) adapterCode(js string) string {
+// What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
+// page uses a or b. web.js has the list of names.
+func (l *layout) adapterCode(js string, late bool) string {
+	uses := map[string]bool{"late": late, "form": false, "saved": l.saved()}
+	for _, a := range l.t.actions {
+		uses["on:"+a.on] = true
+		uses["form"] = uses["form"] || a.form
+	}
+	use := func(name string) bool {
+		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") {
+			return on
+		}
+		return l.b.ops[name] || l.b.ops[""]
+	}
+	needed := []bool{true}
 	var out strings.Builder
 	for line := range strings.Lines(js) {
 		line = strings.TrimRight(line, " \t\r\n")
 		trimmed := strings.TrimLeft(line, " \t")
-		if trimmed == "" || strings.HasPrefix(trimmed, "//") {
+		if names, ok := strings.CutPrefix(trimmed, "//goweb:if "); ok {
+			needed = append(needed, needed[len(needed)-1] && slices.ContainsFunc(strings.Fields(names), use))
+			continue
+		}
+		if trimmed == "//goweb:end" {
+			needed = needed[:len(needed)-1]
+			continue
+		}
+		if trimmed == "" || strings.HasPrefix(trimmed, "//") || !needed[len(needed)-1] {
 			continue
 		}
 		if !l.b.readable {

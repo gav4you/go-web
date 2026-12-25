@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/client"
 	"github.com/gav4you/go-web/platform/internal/course"
 )
@@ -81,7 +82,7 @@ func Site(site *client.Site, out string) (*Manifest, error) {
 	}
 	defer w.end()
 	m := &Manifest{Base: site.Options.Base, Courses: len(site.Courses), Adapters: adapters(site)}
-	add := func(f *client.File, err error) error {
+	add := func(f *asset.File, err error) error {
 		if err != nil {
 			return err
 		}

@@ -1,13 +1,15 @@
 // Command replay is the Go side of the browser tests in qa.
 //
 //	replay build DIR      write the test page that checks the translation, in
-//	                      three versions: auto, bundle and readable
+//	                      three versions: auto, bundle and readable, and the
+//	                      small pages of package parts
 //	replay check FILE...  run what a browser recorded again in Go and compare
 //
 // A recorded file is {"page": "lesson", "steps": [...]}, see package webtest.
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,12 +19,28 @@ import (
 
 	"github.com/gav4you/go-web/platform/emit"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
+	"github.com/gav4you/go-web/platform/internal/conform/parts"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
 	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
+	"github.com/gav4you/go-web/platform/pages"
+	"github.com/gav4you/go-web/platform/web"
 	"github.com/gav4you/go-web/platform/web/webtest"
 )
 
-const conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
+const (
+	conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
+	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
+)
+
+// small lists the pages of package parts by the names of their variables.
+var small = map[string]web.Page[parts.State]{
+	"Elements": parts.Elements, "Value": parts.Value, "Focus": parts.Focus, "Add": parts.Add, "Empty": parts.Empty,
+	"Save": parts.Save, "Forget": parts.Forget, "Saved": parts.Saved, "PassedOn": parts.PassedOn,
+	"Fetch": parts.Fetch, "Put": parts.Put, "Post": parts.Post, "PostForm": parts.PostForm,
+	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Unknown": parts.Unknown,
+	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
+	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
+}
 
 func main() {
 	err := errors.New("run replay build DIR or replay check FILE...")
@@ -81,7 +99,11 @@ func checkOne(name string) error {
 	case "home":
 		err = webtest.Replay(home.Page, trace.Steps)
 	default:
-		err = fmt.Errorf("unknown page %q", trace.Page)
+		page, ok := small[trace.Page]
+		if !ok {
+			return fmt.Errorf("%s: unknown page %q", name, trace.Page)
+		}
+		err = webtest.Replay(page, trace.Steps)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
@@ -90,9 +112,9 @@ func checkOne(name string) error {
 	return nil
 }
 
-// build writes the page that checks the translation.
+// build writes the pages that check the translation.
 func build(dir string) error {
-	prog, err := emit.Load(".", conformPage)
+	prog, err := emit.Load(".", conformPage, partsPages)
 	if err != nil {
 		return err
 	}
@@ -101,32 +123,44 @@ func build(dir string) error {
 		if err != nil {
 			return err
 		}
-		to := filepath.Join(dir, name)
-		if err := os.MkdirAll(to, 0o755); err != nil {
+		if err := write(filepath.Join(dir, name), out, nil, ""); err != nil {
 			return err
 		}
-		file := func(m *emit.Module) string {
-			if m.Name == "" {
-				return "./page.js"
-			}
-			return "./" + m.Name + ".js"
-		}
-		for _, m := range out.Modules {
-			if err := os.WriteFile(filepath.Join(to, file(m)), []byte(m.Code), 0o644); err != nil {
-				return err
-			}
-		}
-		tags := out.Tags(file)
-		body, err := tags.Body("conform", nil, true)
+	}
+	for name := range small {
+		out, err := prog.Page(partsPages, name, emit.Options{})
 		if err != nil {
 			return err
 		}
-		page := fmt.Sprintf(html, tags.Head, body)
-		if err := os.WriteFile(filepath.Join(to, "index.html"), []byte(page), 0o644); err != nil {
+		if err := write(filepath.Join(dir, "parts", name), out, "fetch", fields); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// write writes a page with its modules.
+func write(dir string, out *emit.Output, data any, content string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	files := map[string]pages.File{}
+	for _, m := range out.Modules {
+		name := cmp.Or(m.Name, "page") + ".js"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(m.Code), 0o644); err != nil {
+			return err
+		}
+		files[m.Name] = pages.File{Address: "./" + name, Code: []byte(m.Code)}
+	}
+	opening := files[""]
+	delete(files, "")
+	page := pages.New(opening, files)
+	page.Trace = true
+	body, err := page.Body("conform", data)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "index.html"), fmt.Appendf(nil, html, page.Head(), content, body), 0o644)
 }
 
 const html = `<!doctype html>
@@ -134,9 +168,40 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <title>Translation checks</title>
 <link rel="icon" href="data:,">
-%s
-<p id="out"></p>
+%s%s
+<p id="out" class="old"></p>
 <p id="goweb-stopped" hidden>stopped</p>
 %s
 </html>
+`
+
+// fields is what the pages of package parts work with.
+const fields = `
+<p id="buttons"><button id="button" value="seven">A <b id="inner">button</b></button> <i id="none">none</i> <progress id="bar" value="3" max="7"></progress></p>
+<ul id="list"><li id="old">old</li></ul>
+<input id="field" value="old">
+<input id="box" type="checkbox" value="tick">
+<form id="form" method="post" action="never">
+<input name="text" id="text" value="a &amp; b">
+<textarea name="long" id="long">one
+two</textarea>
+<input type="checkbox" name="one" id="one">
+<input type="checkbox" name="many" value="a" checked>
+<input type="checkbox" name="many" value="b" id="many-b">
+<input type="checkbox" name="many" value="c" checked>
+<input type="radio" name="pick" value="x">
+<input type="radio" name="pick" value="y" checked>
+<select name="single"><option>s1<option selected>s2</select>
+<select name="several" multiple><option selected>m1<option>m2<option selected>m3</select>
+<select name="nothing" multiple><option>n1</select>
+<input type="number" name="number" value="12">
+<input type="hidden" name="hidden" value="h">
+<input name="twice" value="1"><input name="twice" value="2">
+<input name="off" value="off" disabled>
+<input value="without a name">
+<input type="file" name="file">
+<input name="__proto__" value="p">
+<button id="first" name="button" value="first">First</button>
+<button id="second" name="button" value="second">Second</button>
+</form>
 `

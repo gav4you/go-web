@@ -82,8 +82,11 @@ func TestBadPages(t *testing.T) {
 		{"no function", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a"}}}`, `the action "a" has no Do function`},
 		{"twice", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}, {Name: "a", Do: Do}}}`, `there are two actions called "a"`},
 		{"keys", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Keys: "a", Do: Do}}}`, "Keys, which only work with keydown"},
-		{"no event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", ID: "x", Do: Do}}}`, "an ID but no event"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", Do}}}`, "written with the names of its fields"},
+		{"no event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", ID: "x", Do: Do}}}`, "an element but no event"},
+		{"form and element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Form: "y", Do: Do}}}`, "both ID and Form"},
+		{"submit without a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Do: Do}}}`, "waits for submit, so it needs a Form"},
+		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
@@ -110,11 +113,6 @@ func TestBadModules(t *testing.T) {
 		files         []string
 		want          string
 	}{
-		{"old Go", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"old\"\n", "old/go.mod", "module old\n\ngo 1.21\n", "old/old.go", "package old\n"}, "needs go 1.22 or newer"},
-		{"old loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for i := 0; i < 1; i++ { } }\n"}, "old.go:3:1: a //go:build line with go1.18 means that loops share their variable"},
-		{"old range", "1.26", []string{"page.go", start + page, "old.go", "//go:build !go1.99 || go1.21\n\npackage site\n"}, ""},
-		{"old range loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.21\n\npackage site\n\nfunc f() { for i := range []int{1} { _ = i } }\n"}, "means that loops share their variable"},
-		{"old file without a loop", "1.26", []string{"page.go", start + page, "old.go", "//go:build go1.18\n\npackage site\n\nfunc f() { for { } }\n"}, ""},
 		{"cgo", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"site/c\"\n", "c/c.go", "package c\n\nimport \"C\"\n"}, "build constraints exclude all Go files"},
 		{"syntax", "1.26", []string{"page.go", start + page + "func {"}, "syntax error"},
 		{"no such package", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"nothere\"\n"}, "nothere"},
@@ -123,9 +121,65 @@ func TestBadModules(t *testing.T) {
 		{"import cycle", "1.26", []string{"page.go", strings.Replace(start, "import (", "", 1) + page, "a/a.go", "package a\nimport _ \"site/b\"", "b/b.go", "package b\nimport _ \"site/a\"", "c.go", "package site\nimport _ \"site/a\""}, "import cycle"},
 		{"adapter path", "1.26", []string{"page.go", start + page + "//goweb:adapter ../x.js\n"}, "one .js file in this directory"},
 		{"adapter missing", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n"}, "x.js"},
+		{"adapter without an end", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n", "x.js", "//goweb:if a\nexport default 0;\n"}, "goweb:if and goweb:end don't match in x.js"},
+		{"adapter without a start", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n", "x.js", "//goweb:end\n//goweb:if a\nexport default 0;\n"}, "goweb:if and goweb:end don't match in x.js"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := build(module(t, c.version, c.files...))
+			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// Before Go 1.22, all rounds of a loop shared its variables. That is still so in
+// modules and files that ask for an older Go, or for none. Page code can't use a
+// loop there if a function or a pointer keeps such a variable.
+func TestOldLoops(t *testing.T) {
+	const (
+		counter  = "for i := 0; i < 3; i++ { keep(func() int { return i }) }"
+		elements = "for _, v := range []int{1, 2} { keep(func() int { return v }) }"
+		pointer  = "for _, v := range []T{{1}, {2}} { p := &v; keep(func() int { return p.N }) }"
+		part     = "for v := (U{}); v.T.N < 2; v.T.N++ { p := &v.T; keep(func() int { return p.N }) }"
+		method   = "for i, v := range []T{{1}, {2}} { v.Add(i) }"
+		plain    = "for i, j := 0, 1; i < 3; i++ { i := i; keep(func() int { return i }); keep(nil); _ = j }"
+		structs  = "for _, v := range []T{{1}, {2}} { v := v; keep(func() int { return v.N }) }"
+	)
+	for _, c := range []struct{ name, module, file, loop, want string }{
+		{"new", "go 1.22\n", "", counter, ""},
+		{"module", "go 1.21\n", "", counter, "old/old.go:4:12: page code can't use this loop: its file is for Go 1.21 or older, where all rounds share the variable i; give each round a copy (i := i), or ask for go 1.22"},
+		{"module without a version", "", "", counter, "all rounds share the variable i"},
+		{"file", "go 1.26\n", "//go:build go1.18\n", counter, "all rounds share the variable i"},
+		{"new file in an old module", "go 1.18\n", "//go:build go1.22\n", counter, ""},
+		{"any version", "go 1.26\n", "//go:build !go1.99 || go1.21\n", counter, ""},
+		{"range", "go 1.21\n", "", elements, "all rounds share the variable v"},
+		{"pointer", "go 1.21\n", "", pointer, "all rounds share the variable v"},
+		{"pointer to a part", "go 1.21\n", "", part, "all rounds share the variable v"},
+		{"method", "go 1.21\n", "", method, "all rounds share the variable v"},
+		{"copies", "go 1.21\n", "", plain, ""},
+		{"copies of structs", "go 1.21\n", "", structs, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := build(module(t, "1.26", "old/go.mod", "module old\n"+c.module, "old/old.go", c.file+`
+package old
+
+func F() { `+c.loop+` }
+
+func keep(f func() int) { list = append(list, f) }
+
+var list []func() int
+
+type T struct{ N int }
+
+func (t *T) Add(n int) { t.N += n }
+
+type U struct{ T T }
+`, "page.go", strings.Replace(start, "import", "import \"old\"\nimport", 1)+`
+var Page = web.Page[S]{Open: F}
+
+func F(s *S, b *web.Browser, start web.Start) { old.F() }
+`))
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("got %v, want %q", err, c.want)
 			}
@@ -276,6 +330,93 @@ var Page = web.Page[S]{Open: Open}
 				t.Errorf("got %v", err)
 			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "the order is not certain")):
 				t.Errorf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A page only gets the parts of the browser adapter that it uses.
+func TestAdapterParts(t *testing.T) {
+	const page = `package site
+
+import "` + WebPath + `"
+
+type S struct{ N int }
+
+func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
+
+func read(s *S, start web.Start) { s.N = len(start.Saved) }
+
+func Open(s *S, b *web.Browser, start web.Start) { `
+	action := func(fields string) string {
+		return `, Actions: []web.Action[S]{{Name: "a", Do: Do` + fields + `}}`
+	}
+	marks := map[string]string{
+		"requests":  "fetch(",
+		"JSON":      "application/json",
+		"fields":    "URLSearchParams",
+		"timers":    "after: (e)",
+		"canceling": "cancel: (e)",
+		"storing":   "localStorage.setItem(config.key",
+		"stored":    "localStorage.getItem(config.key",
+		"elements":  "document.createElement(e.Name)",
+		"focus":     ".focus()",
+		"values":    ".value = e.Text",
+		"form":      "new FormData",
+		"clicks":    `t.closest("[value]")`,
+		"keys":      "e.preventDefault();\n}\n} else",
+		"storage":   "e.newValue",
+		"sight":     "document.visibilityState",
+		"modules":   "import(url)",
+	}
+	for _, c := range []struct{ name, open, actions, want string }{
+		{"nothing", ``, ``, ``},
+		{"text", `b.SetText("x", start.Data+start.Visit)`, ``, ``},
+		{"events", ``, action(`, On: "input", ID: "x"`), ``},
+		{"value", `b.SetValue("x", "y")`, ``, `values`},
+		{"focus", `b.Focus("x")`, ``, `focus`},
+		{"add", `b.Add("x", "li", "y")`, ``, `elements`},
+		{"empty", `b.Empty("x")`, ``, `elements`},
+		{"save", `b.Save("x")`, ``, `storing`},
+		{"forget", `b.Forget()`, ``, `storing`},
+		{"saved", `s.N = len(start.Saved)`, ``, `stored`},
+		{"blocked", `if start.Blocked { s.N++ }`, ``, `stored`},
+		{"passed on", `read(s, start)`, ``, `stored`},
+		{"copied", `x := start; s.N = len(x.Saved)`, ``, `stored`},
+		{"fetch", `b.Fetch("a", "x", 1)`, action(``), `requests`},
+		{"refetch", `b.Refetch("a", "x", 1)`, action(``), `requests`},
+		{"put", `b.Put("a", "x", "", 1)`, action(``), `requests JSON`},
+		{"post", `b.Post("a", "x", "", 1)`, action(``), `requests JSON`},
+		{"post a form", `b.PostForm("a", "x", web.Form{}, 1)`, action(``), `requests JSON fields`},
+		{"after", `b.After("a", 1)`, action(``), `timers`},
+		{"cancel", `b.Cancel("a")`, action(``), `canceling`},
+		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
+		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
+		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests JSON fields timers canceling storing elements focus values`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests JSON fields timers canceling storing elements focus values`},
+		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
+		{"click", ``, action(`, On: "click", ID: "x"`), `clicks`},
+		{"keydown", ``, action(`, On: "keydown", ID: "x", Keys: "Enter"`), `keys`},
+		{"storage", ``, action(`, On: "storage"`), `storage`},
+		{"visibility", ``, action(`, On: "visibilitychange"`), `sight`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := build(module(t, "1.26", "page.go", page+c.open+" }\n\nvar Page = web.Page[S]{Open: Open"+c.actions+"}\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for name, mark := range marks {
+				if strings.Contains(out.Modules[0].Code, mark) {
+					got = append(got, name)
+				}
+			}
+			want := strings.Fields(c.want)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("got the parts %v, want %v", got, want)
 			}
 		})
 	}

@@ -42,8 +42,10 @@ gives the zero value, and an index out of range is an error: what you know from 
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
   `float32`, and names with characters other than letters, digits, `_` and `-`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
-  standard library, cgo, assembly, and modules or files that ask for Go 1.21 or older, where loops
-  meant something else.
+  standard library, cgo and assembly.
+* **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
+  version, all rounds of a loop share its variables. A loop there is refused if a function literal
+  or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).
 
 `testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
 
@@ -87,12 +89,12 @@ native Go. A difference that is not in the lists above is a mistake in this pack
 
 ## What is written in JavaScript by hand
 
-Page code is only Go. These pieces connect it to the browser, and each page downloads only those it
-uses:
+Page code is only Go. These pieces connect it to the browser, and each page downloads only the parts
+that it uses:
 
 | File | What it does |
 |---|---|
-| `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Downloads the modules that come later, with their digests and a time limit. |
+| `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form. Downloads the modules that come later, with their digests and a time limit. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Reports a video that waits as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
@@ -104,6 +106,20 @@ A package can bring its own adapter: a comment `//goweb:adapter file.js` names a
 code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a
 function for each `Effect.Op` that the package sends. `web/media` is an example, and
 `internal/conform/echo` a very short one.
+
+An adapter can have parts that only some pages need:
+
+```js
+//goweb:if fetch put
+const request = (e, init) => { /* ... */ };
+//goweb:end
+```
+
+The lines in between are left out unless the page's code can send one of these operations. For that,
+`Op` has to be written as a constant wherever the page's code makes an `Effect`. If one isn't, every
+part stays. In `web.js`, a few more words stand for what a page can use: `on:click` for an action with
+this event, `form` for one with a form, `saved` for an `Open` that looks at what was stored, and
+`late` for code that comes after the opening.
 
 ## How the code is divided
 
