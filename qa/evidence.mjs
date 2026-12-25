@@ -15,9 +15,9 @@ const { values: flags } = parseArgs({ options: { from: { type: "string" }, run: 
 const evidence = join(platform, "..", "evidence");
 const read = (...path) => JSON.parse(readFileSync(join(...path)));
 
-const order = ["chromium", "chrome", "msedge", "firefox", "webkit", "safari", "iphone", "android"];
-const names = { chromium: "Chromium", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", webkit: "WebKit", safari: "Safari", iphone: "Safari", android: "Chrome" };
-const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", ios: "iPhone, simulated", 35: "Android 15, emulated", 37.2: "Android 17, emulated" };
+const order = ["chromium", "chrome", "msedge", "firefox", "webkit", "safari", "android"];
+const names = { chromium: "Chromium", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", webkit: "WebKit", safari: "Safari", android: "Chrome" };
+const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", 35: "Android 15, emulated", 37.2: "Android 17, emulated" };
 
 // The recordings of the comparison with Go are large and the same everywhere, so
 // the count in the report has to do.

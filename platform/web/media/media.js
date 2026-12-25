@@ -9,9 +9,10 @@ export default ({ find, fire }) => {
 	// Where a file is damaged, browsers may jump to its end and say that it is
 	// over. But a position can't move faster than the clock, and not at all while
 	// the video waits. So page code only hears of an end that can be true, and
-	// otherwise where the file broke.
+	// otherwise where the file broke. WebKit on Linux may also start from the
+	// beginning when page code asks for a place in the damaged part.
 	const places = new WeakMap();
-	const start = { at: 0, from: 0, since: 0, back: -1, quiet: 0, still: false, asked: false, over: false, held: false, lang: "" };
+	const start = { at: 0, from: 0, since: 0, back: -1, quiet: 0, still: false, asked: -1, over: false, held: false, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 
 	// A browser can wait without an end: for a server that says nothing more, or,
@@ -95,9 +96,13 @@ export default ({ find, fire }) => {
 		const at = v.currentTime;
 		const now = performance.now();
 		const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
-		if (v.ended && (type != "seeking" || place.asked) && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
+		if (v.ended && type != "seeking" && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
+		if (type == "seeking") {
+			const { asked } = place;
+			place.asked = -1;
+			if (asked >= 0 && Math.abs(at - asked) > 1) return broken(v, "the file is damaged", asked);
+		}
 		if (type != "timeupdate") place.from = at;
-		if (type == "seeking") place.asked = false;
 		Object.assign(place, { at, still: false, since: ["seeking", "waiting", "pause"].includes(type) ? 0 : now });
 		if (names[type]) tell(v, names[type], at);
 	};
@@ -154,8 +159,10 @@ export default ({ find, fire }) => {
 			const at = e.Num / 1000;
 			const seek = (near) => {
 				if (Math.abs(v.currentTime - at) <= near) return;
+				// Some servers can't send a part of a file. Then a video can't skip.
+				const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
+				Object.assign(places.get(v), { at, since: 0, still: false, asked: can ? at : -1 });
 				v.currentTime = at;
-				Object.assign(places.get(v), { at, since: 0, still: false, asked: true });
 			};
 			// Before the length is known, not every browser remembers a position. The
 			// last one that was asked for runs last. WebKit may play a little by then.

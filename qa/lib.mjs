@@ -22,13 +22,13 @@ export async function run(program, ...args) {
 	return stdout;
 }
 
-const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari", iphone: "safari", android: "chromium" };
+const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari", android: "chromium" };
 
 /** Starts a browser, if wanted without WebAssembly or without graphics card. */
 export function launch(name, { wasm = true, gpu = true } = {}) {
 	const engine = engines[name];
 	if (!engine) throw Error("unknown browser " + name + ", choose one of " + Object.keys(engines).join(", "));
-	if (engine == "safari") return launchSafari(name);
+	if (engine == "safari") return launchSafari();
 	const options = {};
 	if (name != engine) options.channel = name;
 	if (engine == "chromium") {

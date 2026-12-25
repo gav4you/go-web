@@ -2,9 +2,8 @@
 //
 //	node run.mjs                          all checks in Chromium
 //	node run.mjs --browser firefox        chromium, chrome, msedge, firefox, webkit,
-//	                                      safari or iphone (in the Simulator) on a
-//	                                      Mac, or android for a phone that adb can
-//	                                      reach
+//	                                      safari on a Mac, or android for a phone
+//	                                      that adb can reach
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --part 1/2               every second check, for slow machines
 //	node run.mjs --out DIR                where to build the sites and write results
@@ -74,7 +73,7 @@ const one = async (check, first) => {
 	let timer;
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
-		if (check.apart && ["safari", "iphone"].includes(world.name)) throw new NotHere("Safari's driver has one profile for all windows");
+		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
 		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error("took longer than 3 minutes. The last step was " + t.step)), 180000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
@@ -97,7 +96,7 @@ const one = async (check, first) => {
 // Playing several videos at a time is work. Checks that measure time run alone,
 // after the others.
 const cores = os.availableParallelism();
-const atOnce = flags.workers ?? (["safari", "iphone", "android"].includes(world.name) ? 1 : cores < 4 ? cores - 1 : Math.min(6, 2 * cores - 2));
+const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : cores < 4 ? cores - 1 : Math.min(6, 2 * cores - 2));
 const queue = checks.filter((c) => !c.alone);
 await Promise.all(
 	Array.from({ length: Math.max(1, atOnce) }, async () => {
