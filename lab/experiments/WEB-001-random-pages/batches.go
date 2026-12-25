@@ -104,13 +104,17 @@ func (p *platform) build(dir, main string) error {
 	return errors.Join(err1, err2)
 }
 
-// compareAll compares any number of pages, see compare.
+// compareAll compares any number of pages, see compare. Go has to accept all of them. Otherwise the repair would take
+// out what is wrong in them, and the rest would seem to be right.
 func (p platform) compareAll(pages []sample, repair func(string, ...int) string) ([]answer, error) {
 	answers := make([]answer, len(pages))
 	err := each((len(pages)+batch-1)/batch, 3, func(i int) error {
 		first := i * batch
 		var codes []string
 		for _, s := range pages[first:min(first+batch, len(pages))] {
+			if errs := p.c.check(s.code).errs; len(errs) > 0 {
+				return fmt.Errorf("Go doesn't accept the page %s: %w", s.name, errs[0])
+			}
 			codes = append(codes, s.code)
 		}
 		some, err := p.compare(codes, repair)
