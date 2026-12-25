@@ -41,7 +41,8 @@ type Action[S any] struct {
 	// Name identifies the action in reports, and in replies to requests.
 	Name string
 	// On is the browser event, such as "click" or "input". It is empty for an
-	// action that only starts through a reply or a timer.
+	// action that only starts through a reply or a timer. A click that comes before
+	// the page's code is there runs its actions as soon as the page has opened.
 	On string
 	// ID is the id of the element to listen on. Without ID and Form, the action
 	// listens on the window.
@@ -251,7 +252,8 @@ func (b *Browser) PostForm(action, url string, form Form, timeout int) {
 // has not run yet will not run.
 func (b *Browser) Cancel(action string) { b.Do(Effect{Op: "cancel", ID: action}) }
 
-// Fire runs the named action right after the current one.
+// Fire runs the named action after the current one, and after those that wait
+// already.
 func (b *Browser) Fire(action string) { b.Do(Effect{Op: "fire", ID: action}) }
 
 // After runs the named action once, after some milliseconds.

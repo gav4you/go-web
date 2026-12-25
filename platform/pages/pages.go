@@ -37,11 +37,11 @@ import (
 	"github.com/gav4you/go-web/platform/internal/asset"
 )
 
-//go:embed again.js
+//go:embed first.js
 var source string
 
-// again is source without its comments and tabs.
-var again = func() string {
+// early is source without its comments and tabs.
+var early = func() string {
 	var b strings.Builder
 	for line := range strings.Lines(source) {
 		if line = strings.TrimSpace(line); !strings.HasPrefix(line, "//") {
@@ -90,8 +90,8 @@ func New(opening File, later map[string]File) Page {
 		p.policy = allow(string(data)) + " "
 		p.head = `<script type="importmap">` + string(data) + "</script>\n"
 	}
-	p.policy += allow(again)
-	p.head += "<script>" + again + "</script>\n" +
+	p.policy += allow(early)
+	p.head += "<script>" + early + "</script>\n" +
 		`<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"></script>`
 	return p
 }
@@ -100,10 +100,10 @@ func New(opening File, later map[string]File) Page {
 // any other script.
 //
 // The browser gets the digests of all files with page code, so it doesn't run
-// one that was changed. When the code that opens the page doesn't arrive, a small
-// script asks for it twice more. If the page has an element with the id
-// "goweb-waiting", it goes away as soon as the code runs. A style sheet can show
-// it after some seconds, to say that something is missing.
+// one that was changed. A small script keeps the clicks that come before the code,
+// and asks for the code twice more when it doesn't arrive. If the page has an
+// element with the id "goweb-waiting", it goes away as soon as the code runs. A
+// style sheet can show it after some seconds, to say that something is missing.
 func (p Page) Head() template.HTML { return template.HTML(p.head) }
 
 // Policy returns what script-src of a Content-Security-Policy needs besides

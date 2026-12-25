@@ -87,6 +87,19 @@ func number(s *State, b *web.Browser, e web.Event) {
 
 func noNumber(s *State, b *web.Browser, e web.Event) { b.SetValue("number", "") }
 
+// Early has several actions for one click.
+var Early = page{Open: quiet, Actions: []action{
+	{Name: "anywhere", On: "click", Do: event},
+	{Name: "outer", On: "click", ID: "buttons", Do: event},
+	{Name: "inner", On: "click", ID: "button", Do: event},
+}}
+
+// Written writes into a field when it opens. That is no news for it, whatever
+// was there before.
+var Written = page{Open: written, Actions: []action{{Name: "typed", On: "input", ID: "field", Do: event}, {Name: "ticked", On: "input", ID: "box", Do: event}}}
+
+func written(s *State, b *web.Browser, start web.Start) { b.SetValue("field", "new") }
+
 // Fields knows what is in a form, and says which field changed.
 var Fields = page{Open: quiet, Actions: []action{
 	{Name: "typed", On: "input", Form: "form", Do: typed},
@@ -222,6 +235,20 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 	}
 	b.SetAttr("out", "title", "went on")
 }
+
+// Careful makes a mistake while it saves something.
+var Careful = page{Open: quiet, Actions: []action{
+	{Name: "save", On: "click", ID: "button", Do: careful},
+	{Name: "slip", Do: slip},
+	{Name: "reply", Do: event},
+}}
+
+func careful(s *State, b *web.Browser, e web.Event) {
+	b.Put("reply", "reply.json", `"work"`, 5000)
+	b.Fire("slip")
+}
+
+func slip(s *State, b *web.Browser, e web.Event) { panic("on purpose") }
 
 // Missing waits for clicks on something that isn't in the page.
 var Missing = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID: "nobody", Do: event}}}

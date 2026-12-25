@@ -95,7 +95,7 @@ that it uses:
 | File | What it does |
 |---|---|
 | `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. Stops the page after a mistake, and shows the element `goweb-stopped`. |
-| `../pages/again.js` | Stands in the page itself. Asks twice more for the code that opens the page when it didn't arrive. |
+| `../pages/first.js` | Stands in the page itself. Keeps the clicks that come before the code that opens the page, and asks for this code twice more when it doesn't arrive. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |

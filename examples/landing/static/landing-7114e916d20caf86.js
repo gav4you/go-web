@@ -25,7 +25,6 @@ stopped = true;
 setTimeout(() => {
 throw e;
 });
-for (const name of pending.keys()) drop(name);
 document.getElementById("goweb-stopped")?.removeAttribute("hidden");
 }
 }
@@ -192,7 +191,7 @@ x.disabled = !e.On;
 focus: (e) => {
 const x = find(e.ID);
 x.focus();
-if (x == document.activeElement || x.tabIndex >= 0 || !x.getClientRects().length) return;
+if (x == document.activeElement || x.tabIndex >= 0) return;
 x.tabIndex = -1;
 x.focus();
 },
@@ -217,7 +216,7 @@ for (const make of list) Object.assign(effects, make({ find, fire, text, leaving
 const listen = ([name, , on, id, keys, form]) => {
 if (!on) return;
 const here = id ? find(id) : window;
-here.addEventListener(on, (e) => {
+const hear = (e) => {
 const x = { ID: id || "" };
 const t = e.target;
 if (form) {
@@ -232,7 +231,8 @@ x.Value = text(t.value);
 x.OK = t.type == "checkbox" ? t.checked : !t.validity?.badInput;
 }
 fire(name, x);
-});
+};
+here.addEventListener(on, hear);
 };
 const now = (x) => JSON.stringify([x.value, x.checked, [...(x.selectedOptions || [])].map((o) => o.index)]);
 const look = () => new Map([...document.querySelectorAll("input:not([type=image]),select,textarea")].map((x) => [x, now(x)]));
