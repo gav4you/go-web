@@ -1,0 +1,49 @@
+package page
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+)
+
+// Start-up code. Go sorts the variables by what they need, runs init functions
+// after them, and starts imported packages first.
+var (
+	first   = second + 1
+	second  = third()
+	words   = strings.Fields("one two  three")
+	log     []string
+	plain   = map[string]int{"x": 1}
+	x1, x2  = divide(17, 3)
+	_       = note("blank")
+	pointer = &conform.Point{X: first}
+)
+
+func third() int { note("third"); return 40 }
+
+func note(what string) int {
+	log = append(log, what)
+	return len(log)
+}
+
+func init() {
+	note("init " + strconv.Itoa(first))
+	plain["y"] = 2
+}
+
+func init() {
+	note("second init")
+	conform.Shared += 10
+}
+
+func started(s *conform.State, b *web.Browser, e web.Event) {
+	s.Int(first, second, len(words), plain["x"], plain["y"], x1, x2, pointer.X, conform.Shared)
+	s.Int(conform.Next())
+	s.Text(log...)
+	s.Text(words...)
+	log = nil
+	first++
+	s.Int(first)
+}

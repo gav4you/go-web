@@ -171,9 +171,32 @@ func (prog *Program) standard(p *types.Package) bool {
 
 // findShared marks the struct types whose values can be changed through more
 // than one name: when the address of a variable, field or element is taken, or
-// when a field of an element is assigned. Values of other struct types can be
-// replaced instead of being changed in place.
+// when a field of an element is assigned, or when JSON is read into it. Values of
+// other struct types can be replaced instead of being changed in place.
 func (prog *Program) findShared(p *pkg) {
+	var fill func(t types.Type)
+	fill = func(t types.Type) {
+		if n, ok := types.Unalias(t).(*types.Named); ok && classOf(n) == object {
+			if prog.filled[n] {
+				return
+			}
+			prog.filled[n], prog.shared[n] = true, true
+		}
+		switch u := types.Unalias(t).Underlying().(type) {
+		case *types.Pointer:
+			fill(u.Elem())
+		case *types.Slice:
+			fill(u.Elem())
+		case *types.Array:
+			fill(u.Elem())
+		case *types.Map:
+			fill(u.Elem())
+		case *types.Struct:
+			for f := range u.Fields() {
+				fill(f.Type())
+			}
+		}
+	}
 	mark := func(e ast.Expr) {
 		for {
 			e = ast.Unparen(e)
@@ -233,6 +256,12 @@ func (prog *Program) findShared(p *pkg) {
 						mark(x.X)
 					}
 				}
+			case *ast.CallExpr:
+				if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && len(x.Args) == 2 {
+					if fn, ok := p.info.Uses[s.Sel].(*types.Func); ok && fn.FullName() == "encoding/json.Unmarshal" {
+						fill(p.info.TypeOf(x.Args[1]))
+					}
+				}
 			case *ast.AssignStmt:
 				for _, l := range x.Lhs {
 					changed(l)
@@ -250,6 +279,35 @@ func (prog *Program) findShared(p *pkg) {
 func (b *builder) sharedStruct(t types.Type) bool {
 	n, ok := types.Unalias(t).(*types.Named)
 	return !ok || b.prog.shared[n]
+}
+
+// pointed reports whether something may point into a value of type t, so that
+// assigning to a t has to change the existing value.
+func (b *builder) pointed(t types.Type) bool {
+	switch classOf(t) {
+	case object:
+		return b.sharedStruct(t)
+	case array:
+		return b.pointed(types.Unalias(t).Underlying().(*types.Array).Elem())
+	}
+	return false
+}
+
+// setting returns a reference to a function (a, b) that copies the struct or
+// array b into the existing a.
+func (b *builder) setting(d *decl, t types.Type) string {
+	if classOf(t) == object {
+		return b.structHelper(d, t, "set")
+	}
+	key := "set " + types.TypeString(t, nil)
+	h := b.byKey[key]
+	if h == nil {
+		h = b.add(helperDecl, "array$set")
+		b.byKey[key] = h
+		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
+		h.code = "function " + b.ref(h, h) + "(a,b){a.forEach((x,i)=>" + b.setting(h, elem) + "(x,b[i]))}"
+	}
+	return b.ref(d, h)
 }
 
 // structName gives a readable name for the helpers of a struct type.
@@ -353,10 +411,9 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 			case "equal":
 				parts = append(parts, b.comparing(d, f.Type(), "a."+name, "b."+name))
 			case "set":
-				switch {
-				case classOf(f.Type()) == object && b.sharedStruct(f.Type()):
-					parts = append(parts, b.structHelper(d, f.Type(), "set")+"(a."+name+",b."+name+")")
-				default:
+				if b.pointed(f.Type()) {
+					parts = append(parts, b.setting(d, f.Type())+"(a."+name+",b."+name+")")
+				} else {
 					parts = append(parts, "a."+name+"="+b.copying(d, f.Type(), "b."+name))
 				}
 			}

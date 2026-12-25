@@ -1,0 +1,42 @@
+// Package late is downloaded on demand. It shares variables with the opening
+// code, and has some of its own.
+package late
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+)
+
+// calls belongs to this package alone and starts as a constant, so it can
+// arrive with the package.
+var calls = 5
+
+// names is computed when the program starts, so it has to be in the opening.
+var names = strings.Split("a b c", " ")
+
+var table = []conform.Note{{ID: 1, Tags: []string{"plain"}}, {Title: "second"}}
+
+// Late uses variables of both sides.
+func Late(s *conform.State, b *web.Browser, e web.Event) {
+	calls++
+	conform.Shared += calls
+	s.Int(calls, conform.Shared, len(names))
+	s.Int(conform.Next(), conform.Shared)
+	table[0].ID++
+	s.Notes = append(s.Notes, table...)
+	s.Text(strings.Join(names, "+"), strings.ToUpper(strings.Repeat("ab", 2)))
+	names = append(names, strconv.Itoa(calls))
+	b.SetText("out", "late")
+	b.Fire("again")
+}
+
+// Again sees what Late left.
+func Again(s *conform.State, b *web.Browser, e web.Event) {
+	conform.Shared -= 2
+	s.Int(calls, conform.Shared, table[0].ID, len(names))
+	names = nil
+	s.Bool(names == nil, e.OK)
+}

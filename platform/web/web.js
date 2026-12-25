@@ -59,7 +59,7 @@ export default (p) => {
 	const step = (f, name, x) => {
 		f(p.state, p.browser, x);
 		const list = p.take();
-		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: JSON.stringify([name, x, list, p.state]) }));
+		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		for (const e of list) {
 			if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
 			effects[e.Op](e);

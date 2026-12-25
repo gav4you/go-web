@@ -287,6 +287,7 @@ func (l *layout) collect() {
 	}
 	l.startup()
 	b.drain()
+	b.checkOrder()
 }
 
 // startup collects the code that Go runs before main: the values of package

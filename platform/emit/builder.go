@@ -28,6 +28,7 @@ type decl struct {
 	refs  []*decl
 	pkg   *pkg
 	pos   token.Pos
+	src   *ast.FuncDecl // of a function
 
 	// For package variables.
 	value    string // the first value, or "" if start-up code sets it
@@ -136,6 +137,7 @@ func (b *builder) function(fn *types.Func) *decl {
 	b.byObj[fn] = d
 	b.adapter(d)
 	src := p.funcs[fn]
+	d.src = src
 	b.queue = append(b.queue, func() {
 		if src == nil || src.Body == nil {
 			b.fail(fn.Pos(), "%s has no body in Go", fn.Name())

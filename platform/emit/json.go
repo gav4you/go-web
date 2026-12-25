@@ -15,25 +15,30 @@ import (
 // A reader takes the parsed value v, the value o that is there already, and a
 // function f that records what is wrong. Like in Go, a wrong part is left out,
 // the rest is still read, and the first mistake is the error.
+//
+// JSON.parse can't tell 1.0 from 1, but Go doesn't take 1.0 as an integer. So
+// numbers with a point or an exponent are parsed separately, into the list f.n,
+// and in the text their position in the list plus one half stands for them.
 
 func init() {
 	for name, code := range map[string]string{
 		"$rbool":  `const $rbool=(v,o,f)=>v===!!v?v:v===null?o:f("bool",v,o)`,
 		"$rtext":  `const $rtext=(v,o,f)=>typeof v=="string"?$str(v):v===null?o:f("string",v,o)`,
-		"$rfloat": `const $rfloat=(v,o,f)=>typeof v!="number"?v===null?o:f("float64",v,o):Number.isFinite(v)?v:f("float64",v,o)`,
+		"$rfloat": `const $rfloat=(v,o,f)=>{if(v===null)return o;const x=Number.isInteger(v)?v:f.n[v-.5];return Number.isFinite(x)?x:f("float64",v,o)}`,
 		"$rint":   `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isInteger(v)||v<a||v>b?f("an integer",v,o):$int(v)`,
-		"$rlist":  `const $rlist=(r,z)=>(v,o,f)=>o.c?$panic("reading JSON into a slice that was used before is not supported in a browser"):v===null?$nil:Array.isArray(v)?$list(v.map(x=>r(x,z(),f))):f("a slice",v,o)`,
-		"$rfix":   `const $rfix=(r,z,n)=>(v,o,f)=>v===null?o:Array.isArray(v)?Array.from({length:n},(_,i)=>i<v.length?r(v[i],o[i],f):z()):f("an array",v,o)`,
-		"$rmap":   `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k(n,f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
-		"$rkey":   `const $rkey=(a,b)=>(n,f)=>/^[-+]?[0-9]+$/.test(n)&&+n>=a&&+n<=b?$int(+n):f("an integer key",n)`,
-		"$rptr":   `const $rptr=(r,z)=>(v,o,f)=>v===null?null:r(v,o||z(),f)`,
+		// Like Go, $rlist reads into the elements that are there, up to the
+		// capacity, and into a longer copy after that.
+		"$rlist": `const $rlist=(r,z,dup)=>(v,o,f)=>{if(v===null)return $nil;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return $list([]);let{a,o:s,c}=o;v.forEach((x,i)=>{if(i==c){a=$items(new $Slice(a,s,i,i),dup);s=0;c=Math.max(v.length,2*c)}const y=a[s+i];a[s+i]=r(x,y===undefined?z():y,f)});return new $Slice(a,s,v.length,c)}`,
+		"$rfix":  `const $rfix=(r,z,set)=>(v,o,f)=>v===null?o:Array.isArray(v)?o.map((x,i)=>i<v.length?r(v[i],x,f):set?(set(x,z()),x):z()):f("an array",v,o)`,
+		"$rmap":  `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k(n,f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
+		"$rkey":  `const $rkey=(a,b)=>(n,f)=>/^[-+]?[0-9]+$/.test(n)&&+n>=a&&+n<=b?$int(+n):f("an integer key",n)`,
+		"$rptr":  `const $rptr=(r,z)=>(v,o,f)=>v===null?null:r(v,o||z(),f)`,
 		// Names of fields may differ in case. Later ones win.
 		"$robj": `const $robj=t=>(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);for(const k in v){const e=t[Object.hasOwn(t,k)?k:Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))];if(e)o[e[0]]=e[1](v[k],o[e[0]],f)}return o}`,
-		"$fold": `const $fold=s=>s.toUpperCase().toLowerCase()`,
+		"$fold": `const $fold=s=>s.replace(/\u0131/g,"?").toUpperCase().toLowerCase()`,
 		// $read puts what the text says into the struct o and returns an error or
-		// null. JSON.parse can't tell 1.0 from 1, but Go doesn't take 1.0 as an
-		// integer, so a text with such numbers is refused.
-		"$read": `const $read=(s,o,r)=>{let e=null;const[v,bad]=$parse(s);if(bad)return bad;for(const n of s.replace(/"(\\.|[^"\\])*"/g,"").match(/-?[0-9.]+[.eE][-+0-9eE]+/g)||[])if(Number.isInteger(+n))return $error("json: cannot tell whether "+n+" is an integer");r(v,o,(t,x,k)=>(e||=$error("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k));return e}`,
+		// null.
+		"$read": `const $read=(s,o,r)=>{let e=null,[v,bad]=$parse(s);if(bad)return bad;const f=(t,x,k)=>(e||=$error("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);f.n=[];const t=s.replace(/"(?:[^"\\]+|\\.)*"|[-+.\w]+/g,m=>/^-?\d.*[.eE]/.test(m)?f.n.push(+m)-.5:m);if(f.n.length)v=JSON.parse(t);r(v,o,f);return e}`,
 
 		"$wbool":  `const $wbool=v=>""+v`,
 		"$wtext":  `const $wtext=v=>$print(v)`,
@@ -149,11 +154,15 @@ func (f *fn) reader(n ast.Node, d *decl, t types.Type) string {
 		return use("$rint") + "(" + a + "," + b + ")"
 	case slice:
 		if e := elemOf(t); !isByte(e) {
-			return use("$rlist") + "(" + f.reader(n, d, e) + "," + zero(e) + ")"
+			return use("$rlist") + "(" + f.reader(n, d, e) + "," + zero(e) + f.b.duplicate(d, e) + ")"
 		}
 	case array:
-		a := types.Unalias(t).Underlying().(*types.Array)
-		return use("$rfix") + "(" + f.reader(n, d, a.Elem()) + "," + zero(a.Elem()) + "," + strconv.FormatInt(a.Len(), 10) + ")"
+		e := types.Unalias(t).Underlying().(*types.Array).Elem()
+		set := ""
+		if f.b.pointed(e) {
+			set = "," + f.b.setting(d, e)
+		}
+		return use("$rfix") + "(" + f.reader(n, d, e) + "," + zero(e) + set + ")"
 	case table:
 		m := types.Unalias(t).Underlying().(*types.Map)
 		key := ""

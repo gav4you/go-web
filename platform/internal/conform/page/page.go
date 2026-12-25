@@ -1,0 +1,61 @@
+// Package page is the page that checks the translation. Each action listens to
+// a browser event of its own name, which the test sends to the window.
+package page
+
+import (
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/late"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/stops"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+)
+
+// Page lists the checks. Those in package late are downloaded on demand.
+var Page = web.Page[conform.State]{
+	Open:    Open,
+	Loading: Loading,
+	Actions: []web.Action[conform.State]{
+		{Name: "integers", On: "integers", Do: integers},
+		{Name: "small", On: "small", Do: small},
+		{Name: "bits", On: "bits", Do: bits},
+		{Name: "floats", On: "floats", Do: floats},
+		{Name: "texts", On: "texts", Do: texts},
+		{Name: "library", On: "library", Do: library},
+		{Name: "order", On: "order", Do: order},
+		{Name: "slices", On: "slices", Do: slices},
+		{Name: "arrays", On: "arrays", Do: arrays},
+		{Name: "maps", On: "maps", Do: maps},
+		{Name: "structs", On: "structs", Do: structs},
+		{Name: "pointers", On: "pointers", Do: pointers},
+		{Name: "embedded", On: "embedded", Do: embedded},
+		{Name: "closures", On: "closures", Do: closures},
+		{Name: "loops", On: "loops", Do: loops},
+		{Name: "choices", On: "choices", Do: choices},
+		{Name: "several", On: "several", Do: several},
+		{Name: "reading", On: "reading", Do: reading},
+		{Name: "writing", On: "writing", Do: writing},
+		{Name: "started", On: "started", Do: started},
+		{Name: "names", On: "names", Do: names},
+		{Name: "kinds", On: "kinds", Do: kinds},
+		{Name: "nested", On: "nested", Do: nested},
+		{Name: "variadic", On: "variadic", Do: variadic},
+		{Name: "unicode", On: "unicode", Do: unicode},
+
+		{Name: "late", On: "late", Do: late.Late},
+		{Name: "again", On: "again", Do: late.Again},
+
+		{Name: "count", On: "count", Do: count},
+		{Name: "stop", On: "stop", Do: stops.Stop},
+	},
+}
+
+// Open counts, to show that it runs once.
+func Open(s *conform.State, b *web.Browser, start web.Start) {
+	s.Count++
+	s.Text(start.Data)
+	b.SetText("out", "open")
+}
+
+func count(s *conform.State, b *web.Browser, e web.Event) { s.Count++ }
+
+// Loading leaves no trace in the state, because only the browser downloads.
+func Loading(s *conform.State, b *web.Browser, load web.Load) {}

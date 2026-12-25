@@ -1,0 +1,346 @@
+// Package webtest runs a page as ordinary Go, without a browser.
+//
+// A Session does what the browser adapter does with the functions of a page: it
+// runs one at a time and records what each asks for. It doesn't carry requests
+// out. The test plays the browser and fires the events that would follow.
+//
+// Replay takes the steps that a browser recorded, runs them again in Go, and
+// reports where the two differ.
+package webtest
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"math"
+	"reflect"
+	"strings"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+)
+
+// Recorder is a script for a browser under test. It has to run before the page
+// does. The page has to be built with tracing on. The steps are in the global
+// variable gowebSteps, in the form that Replay reads.
+//
+//go:embed record.js
+var Recorder string
+
+// Step is one function of the page that ran.
+type Step struct {
+	Name    string       // the action, or "open" or "loading"
+	Input   any          // a web.Start, web.Load or web.Event
+	Effects []web.Effect // what the function asked for
+	State   string       // the state after it, as JSON
+}
+
+// Session is a page that is open.
+type Session[S any] struct {
+	State *S
+	Steps []Step
+
+	page    web.Page[S]
+	browser web.Browser
+}
+
+// Open opens a page.
+func Open[S any](p web.Page[S], start web.Start) *Session[S] {
+	s := &Session[S]{State: new(S), page: p}
+	s.follow(s.run("open", start))
+	return s
+}
+
+// Fire runs an action, and then the actions that it asks for with Browser.Fire.
+// It returns what the action itself asked for.
+func (s *Session[S]) Fire(name string, e web.Event) []web.Effect {
+	e.Name = name
+	list := s.run(name, e)
+	s.follow(list)
+	return list
+}
+
+// Loading tells the page that code is being downloaded.
+func (s *Session[S]) Loading(l web.Load) []web.Effect {
+	list := s.run("loading", l)
+	s.follow(list)
+	return list
+}
+
+func (s *Session[S]) follow(list []web.Effect) {
+	for _, e := range list {
+		if e.Op == "fire" {
+			s.Fire(e.ID, web.Event{OK: true})
+		}
+	}
+}
+
+// run runs one function of the page.
+func (s *Session[S]) run(name string, input any) []web.Effect {
+	switch x := input.(type) {
+	case web.Start:
+		s.page.Open(s.State, &s.browser, x)
+	case web.Load:
+		if s.page.Loading == nil {
+			return nil
+		}
+		s.page.Loading(s.State, &s.browser, x)
+	case web.Event:
+		s.action(name).Do(s.State, &s.browser, x)
+	}
+	list := s.browser.Take()
+	s.Steps = append(s.Steps, Step{name, input, list, Dump(s.State)})
+	return list
+}
+
+func (s *Session[S]) action(name string) web.Action[S] {
+	for _, a := range s.page.Actions {
+		if a.Name == name {
+			return a
+		}
+	}
+	panic(fmt.Sprintf("the page has no action %q", name))
+}
+
+// Find returns the first request with an operation and an ID.
+func Find(list []web.Effect, op, id string) (web.Effect, bool) {
+	for _, e := range list {
+		if e.Op == op && e.ID == id {
+			return e, true
+		}
+	}
+	return web.Effect{}, false
+}
+
+// Replay runs the steps that a browser recorded as ordinary Go. Every step has
+// to ask for the same things and leave the same state. Each step is an array:
+// [name, input, effects, state].
+func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
+	s := &Session[S]{State: new(S), page: p}
+	var fired []string
+	for i, raw := range steps {
+		var parts []json.RawMessage
+		var name string
+		if err := json.Unmarshal(raw, &parts); err != nil {
+			return err
+		}
+		if len(parts) != 4 {
+			return fmt.Errorf("step %d has %d parts instead of 4", i, len(parts))
+		}
+		if err := json.Unmarshal(parts[0], &name); err != nil {
+			return err
+		}
+		var list []web.Effect
+		switch name {
+		case "open":
+			var x web.Start
+			if err := json.Unmarshal(parts[1], &x); err != nil {
+				return err
+			}
+			list = s.run(name, x)
+		case "loading":
+			var x web.Load
+			if err := json.Unmarshal(parts[1], &x); err != nil {
+				return err
+			}
+			list = s.run(name, x)
+		default:
+			var x web.Event
+			if err := json.Unmarshal(parts[1], &x); err != nil {
+				return err
+			}
+			list = s.run(name, x)
+			for i, n := range fired {
+				if n == name {
+					fired = append(fired[:i], fired[i+1:]...)
+					break
+				}
+			}
+		}
+		if at := differ(parts[2], Dump(append([]web.Effect{}, list...))); at != "" {
+			return fmt.Errorf("step %d (%s): the requests differ: %s", i, name, at)
+		}
+		if at := differ(parts[3], s.Steps[len(s.Steps)-1].State); at != "" {
+			return fmt.Errorf("step %d (%s): the state differs: %s", i, name, at)
+		}
+		for _, e := range list {
+			switch e.Op {
+			case "fire":
+				fired = append(fired, e.ID)
+			case "cancel":
+				for i := len(fired) - 1; i >= 0; i-- {
+					if fired[i] == e.ID {
+						fired = append(fired[:i], fired[i+1:]...)
+					}
+				}
+			}
+		}
+	}
+	if len(steps) == 0 {
+		return fmt.Errorf("no steps were recorded")
+	}
+	if len(fired) > 0 {
+		return fmt.Errorf("Browser.Fire asked for %q, which never ran", fired)
+	}
+	return nil
+}
+
+// differ compares two JSON texts and describes the first difference.
+func differ(browser json.RawMessage, native string) string {
+	var a, b any
+	if err := json.Unmarshal(browser, &a); err != nil {
+		return "the browser's side is not JSON: " + err.Error()
+	}
+	if err := json.Unmarshal([]byte(native), &b); err != nil {
+		return "Go's side is not JSON: " + err.Error()
+	}
+	return compare("", a, b)
+}
+
+func compare(at string, a, b any) string {
+	switch x := a.(type) {
+	case []any:
+		y, ok := b.([]any)
+		if !ok {
+			break
+		}
+		for i := range min(len(x), len(y)) {
+			if d := compare(fmt.Sprintf("%s[%d]", at, i), x[i], y[i]); d != "" {
+				return d
+			}
+		}
+		if len(x) != len(y) {
+			return fmt.Sprintf("%s has %d elements in the browser and %d in Go", at, len(x), len(y))
+		}
+		return ""
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok {
+			break
+		}
+		for k, v := range x {
+			w, ok := y[k]
+			if !ok {
+				return fmt.Sprintf("%s.%s only exists in the browser", at, k)
+			}
+			if d := compare(at+"."+k, v, w); d != "" {
+				return d
+			}
+		}
+		for k := range y {
+			if _, ok := x[k]; !ok {
+				return fmt.Sprintf("%s.%s only exists in Go", at, k)
+			}
+		}
+		return ""
+	default:
+		if a == b {
+			return ""
+		}
+	}
+	return fmt.Sprintf("%s is %.200s in the browser and %.200s in Go", at, show(a), show(b))
+}
+
+func show(v any) string {
+	data, _ := json.Marshal(v)
+	return string(data)
+}
+
+// Dump writes a value as JSON with the names that it has in Go: tags don't
+// count, and private fields are part of it. Numbers that JSON doesn't know are
+// written as text.
+func Dump(v any) string {
+	var b strings.Builder
+	dump(&b, reflect.ValueOf(v))
+	return b.String()
+}
+
+func dump(b *strings.Builder, v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Bool:
+		fmt.Fprint(b, v.Bool())
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		fmt.Fprint(b, v.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		fmt.Fprint(b, v.Uint())
+	case reflect.Float32, reflect.Float64:
+		x := v.Float()
+		switch {
+		case math.IsNaN(x):
+			b.WriteString(`"NaN"`)
+		case math.IsInf(x, 1):
+			b.WriteString(`"Infinity"`)
+		case math.IsInf(x, -1):
+			b.WriteString(`"-Infinity"`)
+		case x == 0 && math.Signbit(x):
+			b.WriteString(`"-0"`)
+		default:
+			b.WriteString(show(x))
+		}
+	case reflect.String:
+		b.WriteString(show(v.String()))
+	case reflect.Slice, reflect.Array:
+		if v.Kind() == reflect.Slice && v.IsNil() {
+			b.WriteString("null")
+			return
+		}
+		b.WriteByte('[')
+		for i := range v.Len() {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			dump(b, v.Index(i))
+		}
+		b.WriteByte(']')
+	case reflect.Map:
+		if v.IsNil() {
+			b.WriteString("null")
+			return
+		}
+		b.WriteByte('{')
+		for i, k := range v.MapKeys() {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(show(fmt.Sprint(k)) + ":")
+			dump(b, v.MapIndex(k))
+		}
+		b.WriteByte('}')
+	case reflect.Struct:
+		b.WriteByte('{')
+		first := true
+		for i := range v.NumField() {
+			if v.Type().Field(i).Name == "_" {
+				continue
+			}
+			if !first {
+				b.WriteByte(',')
+			}
+			first = false
+			b.WriteString(show(v.Type().Field(i).Name) + ":")
+			dump(b, v.Field(i))
+		}
+		b.WriteByte('}')
+	case reflect.Pointer:
+		if v.IsNil() {
+			b.WriteString("null")
+			return
+		}
+		dump(b, v.Elem())
+	case reflect.Interface:
+		// Page code has no interfaces but error, and the text of an error from
+		// the standard library may differ.
+		if v.IsNil() {
+			b.WriteString("null")
+			return
+		}
+		b.WriteString(`"error"`)
+	case reflect.Func:
+		if v.IsNil() {
+			b.WriteString("null")
+			return
+		}
+		b.WriteString(`"func"`)
+	default:
+		b.WriteString(show(v.Kind().String()))
+	}
+}

@@ -35,8 +35,9 @@ type Program struct {
 	root string // positions in messages are relative to this directory
 	pkgs map[string]*pkg
 	// shared holds the struct types whose values may be changed in place
-	// through a pointer, a slice element or a map. See copying.
-	shared map[*types.Named]bool
+	// through a pointer, a slice element or a map. See copying. filled holds
+	// those that JSON is read into.
+	shared, filled map[*types.Named]bool
 }
 
 // pkg is one package that is not part of the standard library.
@@ -138,7 +139,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		list = append(list, p)
 	}
 
-	prog := &Program{fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}}
+	prog := &Program{fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}
 	export := map[string]string{}
 	for _, p := range list {
 		if p.Standard {

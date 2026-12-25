@@ -299,7 +299,7 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 // funcValue translates the name of a function that is not called on the spot.
 func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
 	if f.b.prog.standard(o.Pkg()) {
-		return f.unsupported(x, "%s as a value", o.FullName())
+		return f.standardValue(x, o)
 	}
 	if o.Signature().TypeParams().Len() > 0 {
 		return f.unsupported(x, "the generic function %s", o.Name())
@@ -938,7 +938,7 @@ func indexed(e ast.Expr) ast.Expr {
 // args translates the arguments of a call to a function with signature sig.
 func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
 	params := sig.Params()
-	if len(x.Args) == 1 && params.Len() > 1 || len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
 		if sig.Variadic() {
 			f.unsupported(x, "several results as the arguments of a function with a variable number of them")
 		}
@@ -977,13 +977,13 @@ func isTuple(t types.Type) bool {
 	return ok
 }
 
-// duplicate returns a function that copies elements of type t, or "" if they
-// can be shared because nothing changes them in place.
-func (f *fn) duplicate(t types.Type) string {
-	if !owned(t) || classOf(t) == object && !f.b.sharedStruct(t) {
+// duplicate returns a function that copies elements of type t, as one more
+// argument, or "" if they can be shared because nothing changes them in place.
+func (b *builder) duplicate(d *decl, t types.Type) string {
+	if !owned(t) || classOf(t) == object && !b.sharedStruct(t) {
 		return ""
 	}
-	return ",x=>" + f.b.copying(f.d, t, "x")
+	return ",x=>" + b.copying(d, t, "x")
 }
 
 func (f *fn) builtin(x *ast.CallExpr) js {
@@ -1019,20 +1019,20 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			if classOf(f.typeOf(x.Args[1])) == text {
 				more = f.use("$bytes") + "(" + arg(1).s + ")"
 			} else {
-				more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.duplicate(elem) + ")"
+				more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
 			}
-			return call(f.use("$append") + "(" + s + "," + more + f.duplicate(elem) + ")")
+			return call(f.use("$append") + "(" + s + "," + more + f.b.duplicate(f.d, elem) + ")")
 		}
 		var list []string
 		for _, a := range x.Args[1:] {
 			list = append(list, f.value(a, elem))
 		}
-		return call(f.use("$append") + "(" + s + ",[" + strings.Join(list, ",") + "]" + f.duplicate(elem) + ")")
+		return call(f.use("$append") + "(" + s + ",[" + strings.Join(list, ",") + "]" + f.b.duplicate(f.d, elem) + ")")
 	case "copy":
 		if classOf(f.typeOf(x.Args[1])) == text {
 			return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + f.use("$list") + "(" + f.use("$bytes") + "(" + arg(1).s + ")))")
 		}
-		return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + arg(1).at(precAssign) + f.duplicate(elemOf(f.typeOf(x.Args[0]))) + ")")
+		return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + arg(1).at(precAssign) + f.b.duplicate(f.d, elemOf(f.typeOf(x.Args[0]))) + ")")
 	case "make":
 		t := f.typeOf(x)
 		switch classOf(t) {
@@ -1050,8 +1050,15 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			return call(f.use("$make") + "(" + n + "," + c + ",()=>" + f.b.zero(f.d, elemOf(t)) + ")")
 		}
 	case "new":
-		if f.p.info.Types[x.Args[0]].IsType() && classOf(f.typeOf(x.Args[0])) == object {
-			return call(f.b.zero(f.d, f.typeOf(x.Args[0])))
+		if t := f.typeOf(x.Args[0]); classOf(t) == object {
+			if f.p.info.Types[x.Args[0]].IsType() {
+				return call(f.b.zero(f.d, t))
+			}
+			return call(f.value(x.Args[0], t))
+		}
+	case "clear":
+		if classOf(f.typeOf(x.Args[0])) == table {
+			return call(arg(0).at(precCall) + "?.clear()")
 		}
 	case "delete":
 		m := types.Unalias(f.typeOf(x.Args[0])).Underlying().(*types.Map)
@@ -1064,6 +1071,12 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 				list = append(list, f.operand(a, t).at(precAssign))
 			}
 			return call("Math." + name + "(" + strings.Join(list, ",") + ")")
+		} else if c == text {
+			var list []string
+			for _, a := range x.Args {
+				list = append(list, f.operand(a, t).at(precAssign))
+			}
+			return call(f.use("$"+name) + "([" + strings.Join(list, ",") + "])")
 		}
 	case "panic":
 		t := f.typeOf(x.Args[0])
@@ -1079,12 +1092,37 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 
 // standard translates a call to a function of the standard library.
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
-	name := callee.FullName()
 	sig := callee.Signature()
-	arg := func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }
+	if len(x.Args) != sig.Params().Len() {
+		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())
+	}
+	switch callee.FullName() {
+	case "encoding/json.Unmarshal":
+		return f.unmarshal(x)
+	case "encoding/json.Marshal":
+		return f.marshal(x)
+	}
+	return f.library(x, callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) })
+}
+
+// standardValue translates a function of the standard library that is not
+// called here, but stored or handed on.
+func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
+	const names = "abcd"
+	n := callee.Signature().Params().Len()
+	if n > len(names) || callee.Pkg().Path() == "encoding/json" {
+		return f.unsupported(x, "%s as a value", callee.FullName())
+	}
+	code := f.library(x, callee, func(i int) js { return call(names[i : i+1]) })
+	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + code.at(precAssign), precAssign}
+}
+
+// library translates the use of a library function. arg gives its arguments.
+func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
+	name := callee.FullName()
 	plain := func(fun string) js {
 		var list []string
-		for i := range x.Args {
+		for i := range callee.Signature().Params().Len() {
 			list = append(list, arg(i).at(precAssign))
 		}
 		return call(fun + "(" + strings.Join(list, ",") + ")")
@@ -1129,10 +1167,6 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return plain("Math." + strings.ToLower(callee.Name()))
 	case "math.IsNaN":
 		return plain("Number.isNaN")
-	case "encoding/json.Unmarshal":
-		return f.unmarshal(x)
-	case "encoding/json.Marshal":
-		return f.marshal(x)
 	}
 	hint := ""
 	switch callee.Pkg().Path() {

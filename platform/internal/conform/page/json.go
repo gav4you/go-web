@@ -1,0 +1,129 @@
+package page
+
+import (
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+)
+
+type record struct {
+	ID       int            `json:"id"`
+	Name     string         `json:"name,omitempty"`
+	Ratio    float64        `json:"ratio"`
+	On       bool           `json:"on"`
+	Tags     []string       `json:"tags"`
+	Point    point          `json:"point"`
+	Next     *record        `json:"next,omitempty"`
+	Fixed    [2]int         `json:"fixed"`
+	Table    map[string]int `json:"table,omitempty"`
+	Numbers  map[int]string `json:"numbers"`
+	Skipped  string         `json:"-"`
+	Small    uint8          `json:"small"`
+	NoTag    int
+	private  int
+	List     []point `json:"list,omitempty"`
+	Unsigned uint    `json:"unsigned"`
+}
+
+type point struct {
+	X int     `json:"x"`
+	Y float64 `json:"y"`
+}
+
+func reading(s *conform.State, b *web.Browser, e web.Event) {
+	for _, text := range []string{
+		`{}`, `null`, ` {"id" : 5 } `, `{"id":-7,"name":"é\u05d0\ud83d\ude00\n","ratio":1.5e3,"on":true}`,
+		`{"ID":1,"Name":"case","RATIO":2}`, `{"id":1,"ID":2}`, `{"ID":2,"id":1}`,
+		`{"tags":["a",null,"c"],"point":{"x":1,"y":2.5},"next":{"id":2,"next":{"id":3}}}`,
+		`{"tags":null,"point":null,"next":null,"fixed":null,"table":null,"id":null,"name":null,"on":null,"ratio":null}`,
+		`{"fixed":[1]}`, `{"fixed":[1,2,3]}`, `{"table":{"a":1,"b":2},"numbers":{"1":"one","-2":"two"}}`,
+		`{"numbers":{"x":"bad","3":"three"}}`, `{"small":255}`, `{"small":256}`, `{"small":-1}`, `{"unsigned":-1}`,
+		`{"id":"5"}`, `{"id":5.5}`, `{"id":true,"name":"after"}`, `{"name":5,"id":6}`, `{"on":"true","id":7}`, `{"tags":{},"id":8}`,
+		`{"tags":["a",5,"b"],"id":9}`, `{"point":[],"id":10}`, `{"point":{"x":"no","y":3}}`, `{"list":[{"x":1},{"y":2},{}]}`,
+		`{"unknown":{"deep":[1,2,{"a":null}]},"id":11}`, `{"Skipped":"no","skipped":"no","private":4,"notag":12}`,
+		`{"name":"\ud800"}`, `{"name":"\ud800x\udc00"}`, `{"name":"\u0000\u001f\u007f\u2028"}`, `{"ratio":-0.0}`, `{"ratio":-0}`, `{"id":-0}`,
+		`{"ratio":0.1}`, `{"ratio":123456789012345678}`, `{"ratio":1E-7}`, `{"ratio":5.0,"name":"5.0 \"6.0\" 1e5","id":4}`, `{"id":5.0,"on":true}`, `{"id":1e2}`, `{"ratio":1e400}`, `{"ratio":-1.0E+2,"tags":["1.5",2.5,"3"],"point":{"y":0.5e1}}`,
+		`{"ratio":1` + strings.Repeat("0", 400) + `}`, `{"id":1` + strings.Repeat("0", 400) + `}`, `{"small":25.0}`, `{"\u0131d":3}`, `{"\u017fmall":3}`, `{"NAME":"a","Tags":["b"]}`, `{"numbers":{"1.0":"a","01":"b","-0":"c"}}`,
+		``, ` `, `{`, `}`, `[]`, `"x"`, `5`, `{"id":}`, `{"id":1,}`, `{'id':1}`, `{"id":01}`, `{"id":+1}`, `{"id":.5}`, `{"id":1.}`, `{"id":1}x`, `{"id":1} {}`, `nul`, `NaN`, `{"id":NaN}`, "{\"name\":\"a\nb\"}", `{"name":"\x"}`, `{"name":"\u12"}`, `[1,2`, "\ufeff{}", `{"id":1}//`, `{"a":1 "b":2}`, "\u00a0{}", `{"id":0x10}`, `{"name":"tab	"}`,
+	} {
+		var r record
+		err := json.Unmarshal([]byte(text), &r)
+		s.Bool(err == nil)
+		keep(s, r)
+	}
+	// Reading into something that has values already.
+	r := record{ID: 1, Name: "old", Point: point{X: 3, Y: 4}, Next: &record{ID: 9}, Table: map[string]int{"old": 1}, Fixed: [2]int{7, 8}}
+	same := r.Next
+	err := json.Unmarshal([]byte(`{"name":"new","point":{"y":5},"next":{"name":"n"},"table":{"new":2},"fixed":[1]}`), &r)
+	s.Bool(err == nil, same == r.Next)
+	s.Text(same.Name)
+	keep(s, r)
+	// Go reads into the elements that a slice has already, or had before.
+	r = record{Tags: []string{"a", "b", "c"}, List: []point{{1, 1}, {2, 2}, {3, 3}}}
+	tags, list := r.Tags, r.List
+	third := &r.List[2]
+	for _, text := range []string{
+		`{"tags":["x"],"list":[{"x":9}]}`, `{"tags":["y",null],"list":[{},{"y":8}]}`, `{"list":[null,{"x":7},{"y":6}]}`,
+		`{"tags":["1","2","3","4"],"list":[{"x":10},{"x":11},{"x":12},{"x":13},{"x":14}]}`, `{"tags":["5"],"list":[{"y":20}]}`,
+		`{"tags":[],"list":[]}`, `{"tags":["6"],"list":[{"x":1},{"x":2}]}`, `{"tags":["7",8,"9"],"list":[{"x":"no"},{"x":4}]}`, `{"tags":null,"list":null}`, `{"tags":["z"],"list":[{}]}`,
+	} {
+		err := json.Unmarshal([]byte(text), &r)
+		s.Bool(err == nil)
+		keep(s, r)
+		keep(s, record{Tags: tags, List: list, ID: third.X})
+	}
+	type corners struct {
+		At [3]point `json:"at"`
+	}
+	c := corners{[3]point{{1, 1}, {2, 2}, {3, 3}}}
+	one, two := &c.At[0], &c.At[2]
+	err = json.Unmarshal([]byte(`{"at":[{"y":7}]}`), &c)
+	s.Bool(err == nil)
+	s.Int(one.X, two.X, c.At[0].X, c.At[2].X)
+	r.List = append(r.List, point{X: 5})
+	list = r.List
+	err = json.Unmarshal([]byte(`{"list":[{"y":1},{"y":2}]}`), &r)
+	s.Bool(err == nil)
+	keep(s, record{List: list})
+}
+
+func keep(s *conform.State, r record) {
+	s.Int(r.ID, len(r.Tags), r.Point.X, r.Fixed[0], r.Fixed[1], len(r.Table), len(r.Numbers), int(r.Small), r.NoTag, r.private, len(r.List), int(r.Unsigned), r.Table["a"], r.Table["old"])
+	s.Text(r.Name, r.Skipped, r.Numbers[1], r.Numbers[-2], r.Numbers[3])
+	s.Text(r.Tags...)
+	s.Float(r.Ratio, r.Point.Y)
+	s.Bool(r.On, r.Next == nil, r.Tags == nil, r.Table == nil)
+	for _, p := range r.List {
+		s.Int(p.X)
+		s.Float(p.Y)
+	}
+	if r.Next != nil {
+		keep(s, *r.Next)
+	}
+}
+
+func writing(s *conform.State, b *web.Browser, e web.Event) {
+	write := func(r record) {
+		data, err := json.Marshal(r)
+		s.Bool(err == nil)
+		s.Text(string(data))
+	}
+	write(record{})
+	write(record{ID: -5, Name: "q\"\\/<b>&\u2028\u2029\b\f\n\r\t\u0001\u007fé😀", Ratio: 0.1, On: true, Tags: []string{}, Small: 200, NoTag: 3, private: 4, Skipped: "x", Unsigned: 7})
+	write(record{Tags: []string{"a", ""}, Next: &record{ID: 1, List: []point{{1, 2}, {}}}, Table: map[string]int{"b": 1, "a": 2, "é": 3, "\uffff": 4, "\U00010000": 5}, Numbers: map[int]string{10: "x", 9: "y", -1: "z"}, Fixed: [2]int{1, 2}})
+	for _, x := range []float64{0, 1, -1.5, 1e20, 1e21, 1.5e300, 1e-6, 1e-7, 1.25e-10, 123456789.125, 5e-324, 100} {
+		write(record{Ratio: x})
+	}
+	list, err := json.Marshal([]point{{X: 1}})
+	s.Bool(err == nil)
+	s.Text(string(list))
+	text, _ := json.Marshal("just text")
+	s.Text(string(text))
+	number, _ := json.Marshal(5)
+	s.Text(string(number) + strconv.Itoa(len(number)))
+	ptr, _ := json.Marshal(&point{X: 2})
+	s.Text(string(ptr))
+}

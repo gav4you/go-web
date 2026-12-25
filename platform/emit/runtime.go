@@ -61,6 +61,8 @@ var runtime = map[string]string{
 	"$sub":   `const $sub=(s,i,j=$len(s))=>{const n=$len(s);j<0||j>n?$panic("slice bounds out of range [:"+j+"] with length "+n):i<0||i>j&&$panic("slice bounds out of range ["+i+":"+j+"]");return n==s.length?s.slice(i,j):$text($bytes(s).slice(i,j))}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
+	"$min":   `const $min=a=>a.reduce((x,y)=>$less(y,x)?y:x)`,
+	"$max":   `const $max=a=>a.reduce((x,y)=>$less(x,y)?y:x)`,
 
 	// Errors.
 	"$error": `const $error=m=>({Error:m})`,
@@ -74,10 +76,12 @@ var runtime = map[string]string{
 	"$join":   `const $join=(s,p)=>$items(s).join(p)`,
 	"$index":  `const $index=(s,p)=>{const i=s.indexOf(p);return i<0?i:$len(s.slice(0,i))}`,
 	"$swap":   `const $swap=(s,a,b)=>a?s.split(a).join(b):b+[...s].map(c=>c+b).join("")`,
-	"$case":   `const $case=(s,f)=>$ascii(s)?f(s):[...s].map(c=>{const t=f(c);return [...t].length==1?t:c=="\u0130"?"i":c}).join("")`,
-	"$lower":  `const $lower=s=>$case(s,x=>x.toLowerCase())`,
-	"$upper":  `const $upper=s=>$case(s,x=>x.toUpperCase())`,
-	"$atoi":   `const $atoi=s=>{if(!/^[+-]?[0-9]+$/.test(s))return[0,$error("strconv.Atoi: parsing "+JSON.stringify(s)+": invalid syntax")];return[$int(+s),null]}`,
+	// Browsers turn some letters into two when they change case. Go never does: it
+	// has other capitals for Greek letters with a small iota, and keeps the rest.
+	"$case":  `const $case=(s,f)=>$ascii(s)?f(s):[...s].map(c=>{const t=f(c);if([...t].length<2)return t;if(c=="\u0130")return"i";const x=String.fromCharCode(c.charCodeAt(0)+(c<"\u1fb0"?8:9));return x.toLowerCase()==c?x:c}).join("")`,
+	"$lower": `const $lower=s=>$case(s,x=>x.toLowerCase())`,
+	"$upper": `const $upper=s=>$case(s,x=>x.toUpperCase())`,
+	"$atoi":  `const $atoi=s=>{if(!/^[+-]?[0-9]+$/.test(s))return[0,$error("strconv.Atoi: parsing "+JSON.stringify(s)+": invalid syntax")];return[$int(+s),null]}`,
 
 	// Package encoding/json. $parse returns what JSON.parse returns, or an error.
 	"$parse": `const $parse=s=>{try{return[JSON.parse(s),null]}catch{return[null,$error("invalid JSON")]}}`,

@@ -1,0 +1,92 @@
+// Package stops holds code that must stop the page. Go panics in some of these
+// cases. In the others Go would go on with a number that a browser can't hold
+// exactly, or with text that is not text.
+package stops
+
+import (
+	"errors"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+)
+
+// Panics counts the cases in which Go panics, too. They come first.
+const Panics = 15
+
+// Cases counts all cases.
+const Cases = 27
+
+// Stop runs the case with the number in s.Count.
+func Stop(s *conform.State, b *web.Browser, e web.Event) {
+	run(s, s.Count)
+}
+
+func run(s *conform.State, n int) {
+	list := []int{1, 2, 3}
+	zero := s.Count - n
+	big := 1<<53 - 1
+	three := zero + 3
+	switch n {
+	case 1:
+		s.Int(list[three])
+	case 2:
+		s.Int(list[zero-1])
+	case 3:
+		list[three] = 1
+	case 4:
+		s.Int(5 / zero)
+	case 5:
+		s.Int(5 % zero)
+	case 6:
+		s.Int(list[three-1 : zero]...)
+	case 7:
+		var m map[string]int
+		m["x"] = 1
+	case 8:
+		var p *conform.Point
+		s.Int(p.X)
+	case 9:
+		var err error
+		s.Text(err.Error())
+	case 10:
+		panic("on purpose")
+	case 11:
+		panic(errors.New("an error"))
+	case 12:
+		s.Int(int("abc"[three]))
+	case 13:
+		s.Text("abc"[three+1:])
+	case 14:
+		var f func()
+		f()
+	case 15:
+		s.Int(make([]int, zero-1)...)
+	case 16:
+		s.Int(big + 1)
+	case 17:
+		s.Int(big * 3)
+	case 18:
+		s.Int(-big - 2)
+	case 19:
+		s.Int(1 << (three * 20))
+	case 20:
+		s.Int(int(uint(zero) - 1))
+	case 21:
+		s.Int(int(uint(zero - 5)))
+	case 22:
+		s.Text("é"[:1])
+	case 23:
+		s.Text(string([]byte{0xff}))
+	case 24:
+		s.Int(list[:1][:3]...)
+	case 25:
+		s.Int(int(1e300 * float64(three)))
+	case 26:
+		s.Count = big
+		s.Count++
+	case 27:
+		x := big
+		x += three
+		s.Int(x)
+	}
+}

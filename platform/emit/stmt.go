@@ -278,16 +278,13 @@ func (f *fn) mentions(e ast.Expr, objs map[types.Object]bool) bool {
 // inPlace reports whether assigning to l has to change an existing object,
 // because something else may point to it.
 func (f *fn) inPlace(l ast.Expr, t types.Type) bool {
-	if classOf(t) != object {
-		return false
-	}
 	switch x := ast.Unparen(l).(type) {
 	case *ast.StarExpr:
-		return true
+		return classOf(t) == object
 	case *ast.IndexExpr:
-		return classOf(f.typeOf(x.X)) != table && f.b.sharedStruct(t)
+		return classOf(f.typeOf(x.X)) != table && f.b.pointed(t)
 	}
-	return f.b.sharedStruct(t)
+	return f.b.pointed(t)
 }
 
 // store returns the expression that puts a value into l.
@@ -295,7 +292,7 @@ func (f *fn) store(l ast.Expr, value string) string {
 	l = ast.Unparen(l)
 	t := f.typeOf(l)
 	if f.inPlace(l, t) {
-		return f.b.structHelper(f.d, t, "set") + "(" + f.expr(l).at(precAssign) + "," + value + ")"
+		return f.b.setting(f.d, t) + "(" + f.expr(l).at(precAssign) + "," + value + ")"
 	}
 	switch x := l.(type) {
 	case *ast.Ident:
@@ -469,25 +466,21 @@ func (f *fn) steady(e ast.Expr) bool {
 	return false
 }
 
-// update translates l op= r.
+// update translates l op= r. Whether a call in r can change l is checked in
+// order.go.
 func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) string {
-	if !f.steady(l) || hasCall(r) && f.target(l) == nil {
+	if !f.steady(l) {
 		f.unsupported(n, "%s= here: put the parts with calls in variables first", op)
 		return ""
 	}
 	t := f.typeOf(l)
+	left := f.expr(l)
 	var right js
 	if op == token.SHL || op == token.SHR {
 		right = f.expr(r)
 	} else {
 		right = f.valueJS(r, t)
 	}
-	if hasCall(r) {
-		// Go calls r before it reads l.
-		f.unsupported(n, "%s= with a call on the right: put its result in a variable first", op)
-		return ""
-	}
-	left := f.expr(l)
 	if c := classOf(t); (c == text && op == token.ADD || c == floating && !isFloat32(t)) && f.plainTarget(l) {
 		return left.s + op.String() + "=" + right.at(precAssign)
 	}
@@ -560,8 +553,7 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 
 // dies reports whether nothing can see v after its function returns.
 func (f *fn) dies(v *types.Var) bool {
-	return v.Pkg() != nil && v.Parent() != v.Pkg().Scope() && len(f.sigs) == 1 && !f.closures &&
-		(classOf(v.Type()) != object || !f.b.sharedStruct(v.Type()))
+	return v.Pkg() != nil && v.Parent() != v.Pkg().Scope() && len(f.sigs) == 1 && !f.closures && !f.b.pointed(v.Type())
 }
 
 func (f *fn) ifStmt(x *ast.IfStmt) {
