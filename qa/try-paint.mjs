@@ -14,8 +14,10 @@ mkdirSync(flags.out, { recursive: true });
 const dir = join(platform, "out", "repo");
 const page = readFileSync(join(dir, "course", "1", "index.html"), "utf8").replaceAll("../../", "/repo/");
 const noVideo = page.replace(/<video[^]*?<\/video>/g, "");
+const controls = page.replace('<video id="video"', '<video id="video" controls');
+if (controls == page || noVideo == page) throw Error("the page has changed");
 const noPolicy = page.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\n?/, "");
-const pages = { "/repo/a/": page, "/repo/b/": noVideo, "/repo/c/": "<!doctype html><title>Text</title><p>Text", "/repo/d/": noPolicy };
+const pages = { "/repo/a/": page, "/repo/b/": noVideo, "/repo/c/": "<!doctype html><title>Text</title><p>Text", "/repo/d/": noPolicy, "/repo/e/": controls };
 
 const fresh = async () => {
 	const site = await serve({ dir, base: "/repo/" });
@@ -66,6 +68,7 @@ await visit(one, "/repo/a/"); // starts everything
 const kinds = {
 	"the page, same address": () => visit(one, "/repo/a/"),
 	"the page, new address": async () => visit(await fresh(), "/repo/a/"),
+	"with the browser's controls, new address": async () => visit(await fresh(), "/repo/e/"),
 	"without its video, new address": async () => visit(await fresh(), "/repo/b/"),
 	"only text, new address": async () => visit(await fresh(), "/repo/c/"),
 	"the page, same address, and then play": () => visit(one, "/repo/a/", true),
