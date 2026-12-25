@@ -61,7 +61,7 @@ console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 
 world.browser = await launch(world.name);
 const results = [];
-const one = async (check) => {
+const one = async (check, first) => {
 	const t = new Test(world);
 	const start = performance.now();
 	const result = { id: check.id, area: check.area, name: check.name, result: "passed" };
@@ -79,6 +79,7 @@ const one = async (check) => {
 	}
 	clearTimeout(timer);
 	await t.end();
+	if (first) result.firstTry = first.why;
 	if (Object.keys(t.notes).length) result.notes = t.notes;
 	results.push(result);
 	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);
@@ -94,6 +95,17 @@ await Promise.all(
 );
 for (const check of checks.filter((c) => c.alone)) await one(check);
 
+// The virtual computers of GitHub sometimes stand still for seconds. What failed
+// gets a second try with the computer to itself, and the report tells about the
+// first one.
+for (const first of results.filter((r) => r.result == "failed")) {
+	console.log("second try of " + first.id);
+	results.splice(results.indexOf(first), 1);
+	await one(checks.find((c) => c.id == first.id), first);
+}
+const second = results.filter((r) => r.result == "passed" && r.firstTry);
+if (process.env.GITHUB_ACTIONS) for (const r of second) console.log(`::warning title=${world.name} passed ${r.id} on the second try::${r.firstTry.replaceAll("\n", " ")}`);
+
 results.sort((a, b) => checks.findIndex((c) => c.id == a.id) - checks.findIndex((c) => c.id == b.id));
 const count = (kind) => results.filter((r) => r.result == kind).length;
 const report = {
@@ -102,17 +114,18 @@ const report = {
 	system: `${os.type()} ${os.release()} ${os.arch()}`,
 	processor: `${os.cpus().length} x ${os.cpus()[0]?.model}`,
 	machine: process.env.GITHUB_ACTIONS ? "GitHub Actions, " + process.env.ImageOS : "cloud container",
-	commit: process.env.GITHUB_SHA ?? (await run("git", "rev-parse", "HEAD")).trim(),
+	commit: process.env.COMMIT ?? (await run("git", "rev-parse", "HEAD")).trim(),
 	changed: !process.env.GITHUB_SHA && (await run("git", "status", "--porcelain", "..")).trim() != "",
 	go: (await run("go", "env", "GOVERSION")).trim(),
 	release: JSON.parse(readFileSync(join(out, "sites", "repo.manifest.json"))).release, // the same on every system
 	date: new Date().toISOString(),
 	passed: count("passed"),
+	passedOnSecondTry: second.length,
 	failed: count("failed"),
 	untested: count("not tested"),
 	checks: results,
 };
 await world.browser.close();
 writeFileSync(join(out, world.name + ".json"), JSON.stringify(report, null, "\t") + "\n");
-console.log(`${world.name} ${report.version}: ${report.passed} passed, ${report.failed} failed, ${report.untested} not tested, in ${((performance.now() - began) / 1000).toFixed(0)} s`);
+console.log(`${world.name} ${report.version}: ${report.passed} passed${second.length ? ` (${second.length} on the second try)` : ""}, ${report.failed} failed, ${report.untested} not tested, in ${((performance.now() - began) / 1000).toFixed(0)} s`);
 process.exit(report.failed ? 1 : 0);

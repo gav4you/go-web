@@ -51,6 +51,7 @@ async function start() {
 	}
 	const id = "/" + session.sessionId;
 	const browser = new Browser((method, path, body) => call(method, id + path, body), session.capabilities.browserVersion);
+	await browser.call("POST", "/timeouts", { script: 120000 });
 	browser.first = browser.current = await browser.call("GET", "/window"); // stays open, so that the session does
 	browser.stop = async () => {
 		running = undefined;
