@@ -1,10 +1,14 @@
 {
+	"version": 1,
 	"pages": {
 		"landing": {
-			"opening": "landing-af388ea8e605b807.js",
+			"opening": "landing-2f20378b4132080f.js",
 			"later": {
 				"form": "landing-form-6821350a44c45980.js"
 			}
 		}
+	},
+	"earlier": {
+		"landing-af388ea8e605b807.js": "2026-12-25"
 	}
 }

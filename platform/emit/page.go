@@ -24,6 +24,9 @@ const (
 	Auto Mode = iota
 	// Bundle puts everything into the opening module.
 	Bundle
+	// Divided downloads the functions of every other package when they are first
+	// used, also where that makes the page larger. It is for tests.
+	Divided
 )
 
 // Options change how a page is built, never what it does.
@@ -43,11 +46,14 @@ type Output struct {
 	// Adapters lists the hand-written JavaScript that is part of the modules, by
 	// the import path of its Go package.
 	Adapters []string
+	// Forms has the ids of the forms that only page code can send, because their
+	// action isn't Native.
+	Forms []string
 }
 
 // Module is one JavaScript file.
 type Module struct {
-	Name    string   // the name of a Go package, or "" for the opening module
+	Name    string   // that of its feature, or "" for the opening module
 	Path    string   // its import path
 	Code    string   // JavaScript
 	Actions []string // the actions that need it
@@ -288,7 +294,11 @@ type layout struct {
 }
 
 // feature is a Go package whose functions are only needed for some actions.
+// A feature is a Go package with actions, apart from that of the page. It goes
+// by the package's name, or by its import path if the page has another one with
+// that name.
 type feature struct {
+	name    string
 	pkg     *pkg
 	actions []action
 	roots   []*decl
@@ -347,6 +357,13 @@ func (l *layout) collect() {
 		}
 		g.actions = append(g.actions, a)
 		g.roots = append(g.roots, d)
+	}
+	for _, f := range l.features {
+		same := func(g *feature) bool { return g != f && g.pkg.types.Name() == f.pkg.types.Name() }
+		f.name = f.pkg.types.Name()
+		if slices.ContainsFunc(l.features, same) {
+			f.name = f.pkg.path
+		}
 	}
 	l.startup()
 	b.drain()
@@ -511,7 +528,12 @@ func imports(prog *Program, p, q *pkg) bool {
 func (l *layout) build(mode Mode) (*Output, error) {
 	late := map[*feature]bool{}
 	reasons := map[*feature]string{}
-	if mode == Auto {
+	switch mode {
+	case Divided:
+		for _, f := range l.features {
+			late[f], reasons[f] = true, "first use"
+		}
+	case Auto:
 		for _, f := range l.features {
 			late[f] = true
 		}
@@ -547,6 +569,11 @@ func (l *layout) build(mode Mode) (*Output, error) {
 		}
 	}
 	sort.Strings(out.Adapters)
+	for _, a := range l.t.actions {
+		if a.on == "submit" && !a.native {
+			out.Forms = append(out.Forms, a.id)
+		}
+	}
 	return out, nil
 }
 
@@ -819,7 +846,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, f := range l.features {
 		if late[f] {
 			for _, a := range f.actions {
-				owner[a.name] = f.pkg.types.Name()
+				owner[a.name] = f.name
 			}
 		}
 	}
@@ -902,7 +929,7 @@ func (l *layout) saved() bool {
 // gets the shared parts, so that a second attempt under another address can't
 // run anything twice.
 func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module {
-	m := &Module{Name: f.pkg.types.Name(), Path: f.pkg.path}
+	m := &Module{Name: f.name, Path: f.pkg.path}
 	s := &scope{b: l.b, names: map[*decl]string{}}
 	var taken []string
 	for _, d := range ordered(imports) {

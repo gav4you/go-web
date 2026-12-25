@@ -270,6 +270,24 @@ func TestPagesFinds(t *testing.T) {
 	}
 }
 
+// Two packages of a page can have the same name. Each has a file of its own then.
+func TestFilesSameName(t *testing.T) {
+	pages := translate(t, emit.Options{Mode: emit.Divided}, "../conform/later")
+	files, list := Files(pages)
+	var got []string
+	for name, file := range list.Pages["later"].Later {
+		got = append(got, name)
+		if !strings.Contains(string(files[file]), "the "+map[string]string{"one": "first", "two": "second"}[filepath.Base(filepath.Dir(name))]+" twin") && name != "constructor" {
+			t.Errorf("%s has the wrong file: %s", name, files[file])
+		}
+	}
+	slices.Sort(got)
+	const path = "github.com/gav4you/go-web/platform/internal/conform/later/"
+	if want := []string{"constructor", path + "one/twin", path + "two/twin"}; !slices.Equal(got, want) || len(files) != 4 {
+		t.Errorf("%d files for the packages %q, want 4 for the page and %q", len(files), got, want)
+	}
+}
+
 func TestPagesRefuses(t *testing.T) {
 	for _, x := range []struct {
 		patterns []string

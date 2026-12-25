@@ -181,7 +181,7 @@ func (s *Site) modules(name string, out *emit.Output, opens string) {
 		}
 		later[m.Name] = add(name+"-"+m.Name+".js", "first "+byHand(m.Events), m)
 	}
-	page := pages.New(add(name+".js", opens, out.Modules[0]), later)
+	page := pages.New(add(name+".js", opens, out.Modules[0]), later, out.Forms...)
 	page.Trace = s.Options.Trace
 	s.code[name] = page
 }

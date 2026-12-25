@@ -15,9 +15,12 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"strconv"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/conform/later"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
 	"github.com/gav4you/go-web/platform/internal/conform/parts"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
@@ -31,6 +34,7 @@ const (
 	conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
 	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
+	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
 )
 
 // small lists the pages of package parts by the names of their variables.
@@ -42,7 +46,7 @@ var small = map[string]web.Page[parts.State]{
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
 	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
-	"Early": parts.Early, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
+	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
 	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck,
 }
@@ -103,6 +107,8 @@ func checkOne(name string) error {
 		err = webtest.Replay(lesson.Page, trace.Steps)
 	case "home":
 		err = webtest.Replay(home.Page, trace.Steps)
+	case "Later":
+		err = webtest.Replay(later.Page, trace.Steps)
 	default:
 		page, ok := small[trace.Page]
 		if !ok {
@@ -119,7 +125,7 @@ func checkOne(name string) error {
 
 // build writes the pages that check the translation.
 func build(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, brokenPage)
+	prog, err := emit.Load(".", conformPage, partsPages, brokenPage, laterPage)
 	if err != nil {
 		return err
 	}
@@ -132,19 +138,22 @@ func build(dir string) error {
 			return err
 		}
 	}
-	part := func(path, name, dir string) error {
-		out, err := prog.Page(path, name, emit.Options{})
+	part := func(path, name, dir string, mode emit.Mode) error {
+		out, err := prog.Page(path, name, emit.Options{Mode: mode})
 		if err != nil {
 			return err
 		}
 		return write(dir, out, "fetch", fields)
 	}
 	for name := range small {
-		if err := part(partsPages, name, filepath.Join(dir, "parts", name)); err != nil {
+		if err := part(partsPages, name, filepath.Join(dir, "parts", name), emit.Auto); err != nil {
 			return err
 		}
 	}
-	return part(brokenPage, "Page", filepath.Join(dir, "parts", "Broken"))
+	return errors.Join(
+		part(brokenPage, "Page", filepath.Join(dir, "parts", "Broken"), emit.Auto),
+		part(laterPage, "Page", filepath.Join(dir, "parts", "Later"), emit.Divided),
+	)
 }
 
 // write writes a page with its modules.
@@ -153,8 +162,11 @@ func write(dir string, out *emit.Output, data any, content string) error {
 		return err
 	}
 	files := map[string]pages.File{}
-	for _, m := range out.Modules {
-		name := cmp.Or(m.Name, "page") + ".js"
+	for i, m := range out.Modules {
+		name := path.Base(cmp.Or(m.Name, "page")) + ".js"
+		if m.Name == m.Path { // another package has the same name
+			name = strconv.Itoa(i) + name
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(m.Code), 0o644); err != nil {
 			return err
 		}
@@ -162,7 +174,7 @@ func write(dir string, out *emit.Output, data any, content string) error {
 	}
 	opening := files[""]
 	delete(files, "")
-	page := pages.New(opening, files)
+	page := pages.New(opening, files, out.Forms...)
 	page.Trace = true
 	body, err := page.Body("conform", data)
 	if err != nil {
@@ -210,6 +222,7 @@ two</textarea>
 <input value="without a name">
 <input type="file" name="file">
 <input name="__proto__" value="p">
+<input type="hidden" name="id" value="i">
 <button id="first" name="button" value="first">First</button>
 <button id="second" name="button" value="second">Second</button>
 <input type="hidden" name="button" value="after">

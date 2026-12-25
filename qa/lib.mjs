@@ -7,7 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { launchAndroid } from "./android.mjs";
-import { launchSafari, NotHere } from "./safari.mjs";
+import { launchAlone } from "./alone.mjs";
+import { NotHere } from "./page.mjs";
+import { launchSafari } from "./safari.mjs";
 import { serve, sleep } from "./server.mjs";
 
 export { NotHere, sleep };
@@ -24,8 +26,9 @@ export async function run(program, ...args) {
 
 const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari", android: "chromium" };
 
-/** Starts a browser, if wanted without WebAssembly or without graphics card. */
-export function launch(name, { wasm = true, gpu = true } = {}) {
+/** Starts a browser, if wanted without WebAssembly or without graphics card.
+ * With a program, it is this one, which nobody drives. */
+export function launch(name, { wasm = true, gpu = true, program } = {}) {
 	const engine = engines[name];
 	if (!engine) throw Error("unknown browser " + name + ", choose one of " + Object.keys(engines).join(", "));
 	if (engine == "safari") return launchSafari();
@@ -42,6 +45,7 @@ export function launch(name, { wasm = true, gpu = true } = {}) {
 	} else if (!wasm) {
 		options.env = { ...process.env, JSC_useWebAssembly: "0", __XPC_JSC_useWebAssembly: "0" };
 	}
+	if (program) return launchAlone(program, engine, options);
 	return playwright[engine].launch(options);
 }
 
@@ -97,7 +101,7 @@ const watch = () => {
 		new MutationObserver(() => requestAnimationFrame(() => setTimeout(() => (seen.marks.shown ??= performance.now())))).observe(document.getElementById("status"), { childList: true });
 		// The first Play adds the video.
 		new MutationObserver(([{ addedNodes: [video] }]) => {
-			video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").at(-1)}: ${video.error?.message}`), true);
+			video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").pop()}: ${video.error?.message}`), true);
 			// The last things that happened, for a check that fails.
 			for (const type of ["loadedmetadata", "play", "playing", "waiting", "stalled", "seeking", "seeked", "pause", "ended", "emptied"]) {
 				video.addEventListener(type, () => (seen.events = [...seen.events.slice(-24), `${Math.round(performance.now())} ${type} ${video.currentTime.toFixed(2)} ${video.readyState}`]));
@@ -194,6 +198,11 @@ export class Test {
 		return page;
 	}
 
+	/** Notes which part of a check this browser can't be led through. */
+	leaves(what) {
+		(this.notes.untested ??= []).push(what);
+	}
+
 	/** Keeps something that a browser recorded next to the results. */
 	save(name, data) {
 		const file = join(this.world.out, "traces", this.world.name, name + ".json");
@@ -234,7 +243,7 @@ export async function until(page, what, f, arg, timeout = 60000) {
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
 			const text = ["play", "status", "server", "count", "scene-status", "out"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").at(-1)} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").at(-1), errors: globalThis.qa?.video, events: globalThis.qa?.events });
+			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").pop()} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").pop(), errors: globalThis.qa?.video, events: globalThis.qa?.events });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
 		if (await Promise.race([page.evaluate(f, arg), sleep(5000)]).catch(() => false)) throw Error(`${what} took longer than ${timeout / 1000} s: ${now}`);
@@ -262,9 +271,9 @@ export const says = (page, id, pattern, timeout) => until(page, `#${id} saying $
  * the page's own clock. */
 export const saidAt = async (page, id, pattern) => {
 	await says(page, id, pattern);
-	return page.evaluate(([id, pattern]) => qa.said.findLast((s) => s[1] == id && RegExp(pattern).test(s[2]))[0] / 1000, [id, pattern.source]);
+	return page.evaluate(([id, pattern]) => qa.said.filter((s) => s[1] == id && RegExp(pattern).test(s[2])).pop()[0] / 1000, [id, pattern.source]);
 };
-export const shown = (page, id) => page.evaluate((id) => !!document.getElementById(id)?.checkVisibility(), id);
+export const shown = (page, id) => page.evaluate((id) => document.getElementById(id)?.getClientRects().length > 0, id);
 
 /** Waits until the video plays and has reached a time in seconds. */
 export const plays = (page, seconds = 0.1) =>

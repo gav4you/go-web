@@ -77,8 +77,9 @@ type File struct {
 }
 
 // New returns a page from the file that opens with it and the files that come
-// later, by the name of their Go package. Servers get their pages from Read.
-func New(opening File, later map[string]File) Page {
+// later, by the name of their Go package. forms has the ids of the forms that only
+// page code can send. Servers get their pages from Read.
+func New(opening File, later map[string]File, forms ...string) Page {
 	p := Page{later: map[string]string{}}
 	digests := map[string]string{}
 	for name, f := range later {
@@ -92,7 +93,11 @@ func New(opening File, later map[string]File) Page {
 	}
 	p.policy += allow(early)
 	p.head += "<script>" + early + "</script>\n" +
-		`<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"></script>`
+		`<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"`
+	if len(forms) > 0 {
+		p.head += ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
+	}
+	p.head += "></script>"
 	return p
 }
 
@@ -100,8 +105,8 @@ func New(opening File, later map[string]File) Page {
 // any other script.
 //
 // The browser gets the digests of all files with page code, so it doesn't run
-// one that was changed. A small script keeps what people click, type and choose
-// before the code is there, and asks for the code twice more when it doesn't
+// one that was changed. A small script keeps what people click, type, choose and
+// send before the code is there, and asks for the code twice more when it doesn't
 // arrive. If the page has an element with the id "goweb-waiting", it goes away as
 // soon as the code runs. A style sheet can show it after some seconds, to say that
 // something is missing.
@@ -156,6 +161,9 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 	if err := json.Unmarshal(text, &list); err != nil {
 		return nil, fmt.Errorf("%s: %w", asset.ListName, err)
 	}
+	if list.Version != asset.Version {
+		return nil, fmt.Errorf("the page code is from another version of goweb than this server: please run goweb build again")
+	}
 	s := &Set{prefix: prefix, files: map[string]*asset.File{}, pages: map[string]Page{}}
 	file := func(name string) (File, error) {
 		code, err := asset.Read(files, name)
@@ -184,7 +192,7 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 		if err != nil {
 			return nil, fmt.Errorf("page %s: %w", name, err)
 		}
-		s.pages[name] = New(opening, later)
+		s.pages[name] = New(opening, later, p.Forms...)
 	}
 	return s, nil
 }

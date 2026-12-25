@@ -4,6 +4,8 @@
 //	node run.mjs --browser firefox        chromium, chrome, msedge, firefox, webkit,
 //	                                      safari on a Mac, or android for a phone
 //	                                      that adb can reach
+//	node run.mjs --program FILE           this program, such as an old version, which
+//	                                      nobody drives. --browser says what it is
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --part 1/2               every second check, for slow machines
 //	node run.mjs --repeat 10              every check ten times
@@ -28,6 +30,7 @@ import use from "./checks/use.mjs";
 const { values: flags } = parseArgs({
 	options: {
 		browser: { type: "string", default: "chromium" },
+		program: { type: "string" },
 		only: { type: "string", default: "" },
 		part: { type: "string", default: "1/1" },
 		repeat: { type: "string", default: "1" },
@@ -37,7 +40,7 @@ const { values: flags } = parseArgs({
 });
 const out = resolve(flags.out);
 const exe = process.platform == "win32" ? ".exe" : "";
-const world = { name: flags.browser, out, goweb: join(out, "goweb" + exe), replay: join(out, "replay" + exe), landing: join(out, "landing" + exe), bases: { root: "/" } };
+const world = { name: flags.browser, program: flags.program, out, goweb: join(out, "goweb" + exe), replay: join(out, "replay" + exe), landing: join(out, "landing" + exe), bases: { root: "/" } };
 
 const only = flags.only.split(",").filter(Boolean);
 const [part, of] = flags.part.split("/").map(Number);
@@ -70,7 +73,7 @@ await Promise.all([
 ]);
 console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 
-world.browser = await launch(world.name);
+world.browser = await launch(world.name, world);
 const results = new Map();
 const one = async (check, alone) => {
 	const t = new Test(world);
@@ -82,7 +85,8 @@ const one = async (check, alone) => {
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
 		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
-		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error("took longer than 5 minutes. The last step was " + t.step)), 300000)));
+		const minutes = world.browser.phone ? 15 : 5;
+		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error(`took longer than ${minutes} minutes. The last step was ${t.step}`)), minutes * 60000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
 	} catch (e) {
@@ -98,7 +102,8 @@ const one = async (check, alone) => {
 	if (still > 1) t.notes.stoodStill = +still.toFixed(1);
 	if (still > 1 && result.result == "failed") result.why += `\n           (this program stood still for ${still.toFixed(1)} s in that time)`;
 	await t.end();
-	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);
+	const more = [result.why, ...(t.notes.untested ?? []).map((what) => "not tested: " + what)].filter(Boolean);
+	console.log([`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)`, ...more].join("\n           "));
 	if (alone) return result.result;
 	// One failure is enough: what works most of the time doesn't work.
 	const all = results.get(check.id) ?? { id: check.id, area: check.area, name: check.name, runs: 0, failures: [] };

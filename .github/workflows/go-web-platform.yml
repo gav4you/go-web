@@ -183,7 +183,9 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          for try in 1 2 3; do # the download breaks off sometimes
+            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
+          done
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'

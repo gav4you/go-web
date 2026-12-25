@@ -35,8 +35,9 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
  * is kept. At byte number cut the connection closes then.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
- * bytes per second that all answers share. extra holds pages by their path.
- * inject lists scripts that go into every page, before anything else in it.
+ * bytes per second that all answers share. extra holds pages and other files by
+ * their path. inject lists scripts that go into every page, before anything else
+ * in it, and evaluates allows them to run text as code there.
  */
 export async function serve({ dir, base = "/", to }) {
 	const site = { dir, base, log: [], fault: undefined, delay: 0, rate: 0, maxAge: 600, extra: {} };
@@ -44,7 +45,10 @@ export async function serve({ dir, base = "/", to }) {
 	let free = 0; // when the connection can carry more
 
 	const file = (path, accepts) => {
-		if (site.extra[path]) return { status: 200, type: types[".html"], body: Buffer.from(add(site.inject, site.extra[path])) };
+		if (site.extra[path]) {
+			const type = types[extname(path) || ".html"];
+			return { status: 200, type, body: Buffer.from(add(type == types[".html"] && site.inject, site.extra[path])) };
+		}
 		if (!path.startsWith(base)) return { status: 404, type: "text/plain", body: Buffer.from("no site here") };
 		let name = join(site.dir, path.slice(base.length));
 		let status = 200;
@@ -71,7 +75,8 @@ export async function serve({ dir, base = "/", to }) {
 		return zipped && accepts ? { status, type, body: zipped, tag: `"${tag}-gzip"`, encoding: "gzip" } : { status, type, body, tag: `"${tag}"` };
 	};
 
-	const add = (scripts, page) => (scripts?.length ? page.toString().replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
+	const allow = (policy) => (site.evaluates ? policy.replace("script-src", "script-src 'unsafe-eval'") : policy);
+	const add = (scripts, page) => (scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
 
 	const forward = (request, body) =>
 		new Promise((done, fail) => {
@@ -88,7 +93,7 @@ export async function serve({ dir, base = "/", to }) {
 						body = Buffer.from(add(site.inject, body));
 						const allowed = site.inject.map((s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`);
 						const policy = "content-security-policy";
-						if (headers[policy]) headers[policy] = headers[policy].replace("script-src", ["script-src", ...allowed].join(" "));
+						if (headers[policy]) headers[policy] = allow(headers[policy]).replace("script-src", ["script-src", ...allowed].join(" "));
 					}
 					done({ status, headers, type: headers["content-type"], body });
 				});

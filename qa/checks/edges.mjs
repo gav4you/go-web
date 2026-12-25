@@ -15,7 +15,7 @@ const left = (times) => Array(times).fill("ArrowLeft");
 /** What the page knows about its form, and what is in it. */
 const form = (page) =>
 	page.evaluate(() => {
-		const known = gowebSteps.findLast(([name]) => name == "typed" || name == "changed")?.[1].Value;
+		const known = gowebSteps.filter(([name]) => name == "typed" || name == "changed").pop()?.[1].Value;
 		const there = Object.create(null); // one field is called __proto__
 		for (const [name, value] of new FormData(document.getElementById("form"))) {
 			if (typeof value == "string") (there[name] ??= []).push(value.replace(/\r\n?|\n/g, "\r\n"));
@@ -120,7 +120,9 @@ export default [
 						await page.fill("#field", "");
 						await presses(page, "a", "b", "c", "ArrowLeft", "ArrowLeft", "x", "y");
 						await until(page, "the letters in their order", () => field.value == "AXYBC");
+						await page.focus("#text");
 					},
+					shows: "left field AXYBC ok 0 ",
 				},
 				Price: {
 					act: async (page) => {
@@ -210,7 +212,7 @@ export default [
 	{
 		id: "early",
 		area: "Correctness",
-		name: "What people type, tick, choose and click before the page's code has arrived counts, and typing goes on",
+		name: "What people type, tick, choose, click and send before the page's code has arrived counts, and typing goes on",
 		run: async (t) => {
 			const early = () =>
 				document.addEventListener("readystatechange", () => {
@@ -226,6 +228,17 @@ export default [
 					field.dispatchEvent(new Event("input", { bubbles: true }));
 				});
 			await compare(t, { Input: { scripts: [typed], shows: "input field typed ok 0 " } });
+			const does = (what) => `document.addEventListener("readystatechange", () => document.readyState != "interactive" || top != self || ${what});`;
+			const key = (key) => `field.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`;
+			await compare(t, {
+				Pressed: {
+					scripts: [does("second.click()")],
+					shows: "second,after",
+					check: async (page) => ok(/\/Pressed\/$/.test(await page.url()), "the browser sent the form itself"),
+				},
+				Once: { scripts: [does("[button.click(), button.click()]")], shows: "press button seven ok 0 " },
+				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
+			});
 			await compare(t, {
 				Input: { scripts: [early], shows: "input field early ok again 0 " },
 				Box: { scripts: [early], shows: "box box tick ok again 0 " },
@@ -356,7 +369,7 @@ export default [
 			compare(t, {
 				Draw: {
 					check: async (page) => {
-						const kinds = await page.evaluate(() => ["dot", "hole", "words", "small", "line", "formula", "letter"].map((id) => document.getElementById(id).namespaceURI.split("/").at(-1)));
+						const kinds = await page.evaluate(() => ["dot", "hole", "words", "small", "line", "formula", "letter"].map((id) => document.getElementById(id).namespaceURI.split("/").pop()));
 						is(kinds, ["svg", "svg", "xhtml", "svg", "svg", "MathML", "MathML"], "the kinds of the new elements");
 						is(await page.evaluate(() => [dot.getBBox().width, getComputedStyle(dot).display, getComputedStyle(label).display, list.lastChild.outerHTML]), [10, "inline", "none", "<li></li>"], "the circle, the text that is hidden, and an element without an id");
 					},
@@ -466,8 +479,11 @@ export default [
 				await opened(page);
 				await page.click("#button");
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
-				await page.focus("#field");
-				await presses(page, "End", " ", "x");
+				await page.evaluate(() => {
+					field.focus();
+					field.setSelectionRange(3, 3); // End doesn't move the cursor on a Mac
+				});
+				await presses(page, " ", "x");
 				is(await value(page, "field"), "old x", "the field");
 				await page.click("#second");
 				const sent = () => site.log.find((e) => e.path == `/parts/${name}/never`)?.sent;

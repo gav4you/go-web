@@ -6,7 +6,8 @@ const open = async (t, options = {}) => {
 	const page = await (await t.profile(options)).newPage();
 	page.test = t;
 	page.problems = [];
-	page.on("pageerror", (e) => page.problems.push(e.message));
+	// WebKit also counts a request that failed.
+	page.on("pageerror", (e) => /due to access control checks/.test(e.message) || page.problems.push(e.message));
 	await page.goto(site.url);
 	// The page's code turns the browser's own messages off.
 	if (options.javaScriptEnabled !== false) await until(page, "opening the page", () => document.getElementById("order")?.noValidate);
@@ -36,7 +37,7 @@ export default [
 			const [site, page] = await open(t);
 			const opening = requests(site);
 			is(opening.names, ["home page", "static/landing.js", "style.css"], "requests of the opening");
-			const examples = () => page.evaluate(() => [...document.querySelectorAll(".example")].filter((e) => e.checkVisibility()).map((e) => e.id));
+			const examples = () => page.evaluate(() => [...document.querySelectorAll(".example")].filter((e) => e.offsetHeight).map((e) => e.id));
 			is(await examples(), ["example-recipes"], "the first example");
 			for (const name of ["story", "guide"]) {
 				await page.click("#show-" + name);
@@ -58,7 +59,7 @@ export default [
 			is([await text(page, "price"), await text(page, "status")], ["About €190.16", ""], "price and status");
 			is(orders(site).length, 0, "orders before the form was right");
 			await page.click("#send");
-			await until(page, "the thanks", () => document.getElementById("thanks").checkVisibility());
+			await until(page, "the thanks", () => document.getElementById("thanks").offsetHeight);
 			is([await text(page, "number"), await shown(page, "order"), await page.evaluate(() => document.activeElement.id)], ["B-0001", false, "thanks"], "number, form, focus");
 			is(orders(site).length, 1, "orders");
 			await healthy(page);
@@ -115,7 +116,7 @@ export default [
 			t.notes.toldAfter = +(told - (await page.evaluate(() => qa.marks.click / 1000))).toFixed(1);
 			ok(t.notes.toldAfter < 5, `the page said after ${t.notes.toldAfter} s that the answer is late`);
 			answer();
-			await until(page, "the thanks", () => document.getElementById("thanks").checkVisibility());
+			await until(page, "the thanks", () => document.getElementById("thanks").offsetHeight);
 			is(await text(page, "number"), "B-0001", "the number");
 			site.fault = undefined;
 			// Some browsers repeat a request by themselves when the connection breaks.
@@ -154,9 +155,28 @@ export default [
 			site.fault = undefined;
 			await fill(page);
 			await page.click("#send");
-			await until(page, "the thanks", () => document.getElementById("thanks").checkVisibility());
+			await until(page, "the thanks", () => document.getElementById("thanks").offsetHeight);
 			is([await text(page, "number"), await page.evaluate(() => location.pathname)], ["B-0002", "/"], "the number, and the page");
 			await healthy(page);
+		},
+	},
+	{
+		id: "landing-early",
+		area: "Another project",
+		name: "Someone fills in the form and sends it before the page's code is there: the browser sends it itself",
+		run: async (t) => {
+			if (t.world.name == "safari") return "Safari's driver waits for the page's code before it does anything";
+			const site = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
+			site.fault = (entry) => (/\.js/.test(entry.path) ? { wait: new Promise(() => {}) } : undefined);
+			const page = await (await t.profile()).newPage();
+			await page.goto(site.url, { waitUntil: "commit" });
+			await page.locator("#send").waitFor();
+			await fill(page);
+			await page.click("#send");
+			await page.waitForURL(/\/orders/, { waitUntil: "commit" });
+			await page.locator("#thanks").waitFor();
+			is(await page.locator("#number").textContent(), "B-0001", "the number");
+			is(orders(site).map((e) => new URLSearchParams(e.sent).get("name")), ["A reader"], "orders");
 		},
 	},
 	{

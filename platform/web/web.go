@@ -61,8 +61,9 @@ type Action[S any] struct {
 	// such as Enter, together with Shift.
 	Keys string
 	// Native is for a "submit" of a form that the server also understands without
-	// page code. The browser then sends the form itself when the code of the action
-	// can't be downloaded, and after the page has stopped.
+	// page code. The browser then sends the form itself before the page's code is
+	// there, when the code of the action can't be downloaded, and after the page has
+	// stopped.
 	Native bool
 	// Do is the function to run.
 	Do func(s *S, b *Browser, e Event)
@@ -79,7 +80,7 @@ type Start struct {
 
 // Load reports on code that is being downloaded.
 type Load struct {
-	Feature string // the name of the Go package being downloaded
+	Feature string // the name of the Go package being downloaded, or its import path if the page has two of that name
 	Slow    bool   // the download goes on, but it has taken four seconds
 	Failed  bool   // it failed. The next event that needs the code tries again
 	Gone    bool   // it failed because the server has no such file any more, so there is a newer version of the page
