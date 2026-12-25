@@ -4,9 +4,9 @@ package page
 import (
 	"encoding/json"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/home"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/home/search"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/home"
+	"github.com/gav4you/go-web/platform/internal/home/search"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Page connects the elements of the page to the functions that handle them.

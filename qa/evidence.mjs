@@ -173,7 +173,7 @@ the manifest says (${files.result}), an address that doesn't exist (${missing.re
 results as native Go (${search.result}), and a lesson with nothing else requested (${lesson.result}).`;
 }
 const { commit, go, date } = chromium;
-tables.run = `[Run ${flags.run}](https://github.com/gav4you/Golang-Development-Project/actions/runs/${flags.run}) on ${date.slice(0, 10)}, commit \`${commit.slice(0, 12)}\`, ${go}.`;
+tables.run = `[Run ${flags.run}](https://github.com/gav4you/go-web/actions/runs/${flags.run}) on ${date.slice(0, 10)}, commit \`${commit.slice(0, 12)}\`, ${go}.`;
 
 for (const [file, texts] of [[join(evidence, "STATUS.md"), tables], [join(evidence, "..", "README.md"), readme]]) {
 	let page = readFileSync(file, "utf8");

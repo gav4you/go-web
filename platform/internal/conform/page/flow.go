@@ -3,8 +3,8 @@ package page
 import (
 	"strconv"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 func closures(s *conform.State, b *web.Browser, e web.Event) {

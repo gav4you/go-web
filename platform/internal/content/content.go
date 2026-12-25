@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
+	"github.com/gav4you/go-web/platform/internal/course"
 )
 
 //go:embed media/*.webm media/*.mp4 media/*.webp

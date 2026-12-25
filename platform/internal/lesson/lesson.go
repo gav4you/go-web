@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/course"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Setup is the page's own data. The server or the export writes it.

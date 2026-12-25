@@ -20,7 +20,7 @@
 // or the one that was asked for.
 package media
 
-import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+import "github.com/gav4you/go-web/platform/web"
 
 //goweb:adapter media.js
 

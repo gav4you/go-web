@@ -14,9 +14,9 @@ import (
 	"encoding/json"
 	"syscall/js"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/page"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/internal/lesson/page"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 func main() {

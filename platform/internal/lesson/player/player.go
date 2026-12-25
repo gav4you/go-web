@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/media"
+	"github.com/gav4you/go-web/platform/internal/course"
+	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/web"
+	"github.com/gav4you/go-web/platform/web/media"
 )
 
 const (

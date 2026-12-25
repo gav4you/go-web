@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 var samples = []string{"", "a", "Go", "héllo wörld", "שלום, עולם", "a😀b", "\u0000\t\n\"\\'<&>", "\u2028é\u0301", "Ⅷ ǅ İ ß ſ K", "日本語 テスト", "\uffff\U00010000", "\u0085 x\u00a0\u3000", "a,b,,c", "  two  words  "}

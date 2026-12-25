@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // really is the value of State.Count for which the texts are really long.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/course"
 )
 
 // Report writes what each kind of page downloads, when and why.

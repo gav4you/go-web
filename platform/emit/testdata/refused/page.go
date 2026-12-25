@@ -16,8 +16,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit/testdata/refused/other"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/emit/testdata/refused/other"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{

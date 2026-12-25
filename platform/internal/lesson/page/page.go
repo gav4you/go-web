@@ -5,12 +5,12 @@ package page
 import (
 	"encoding/json"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/player"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/scene"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/sync"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/course"
+	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/internal/lesson/player"
+	"github.com/gav4you/go-web/platform/internal/lesson/scene"
+	"github.com/gav4you/go-web/platform/internal/lesson/sync"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Page connects the elements of the page to the functions that handle them.

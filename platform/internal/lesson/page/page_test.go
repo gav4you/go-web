@@ -13,14 +13,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/api"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/client"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/page"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/webtest"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/api"
+	"github.com/gav4you/go-web/platform/internal/client"
+	"github.com/gav4you/go-web/platform/internal/course"
+	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/internal/lesson/page"
+	"github.com/gav4you/go-web/platform/web"
+	"github.com/gav4you/go-web/platform/web/webtest"
 )
 
 // sites holds the static site and the one of the native server.

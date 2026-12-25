@@ -3,13 +3,13 @@ package page
 import (
 	"testing"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/stops"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/webtest"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/conform/stops"
+	"github.com/gav4you/go-web/platform/web"
+	"github.com/gav4you/go-web/platform/web/webtest"
 )
 
-const path = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/page"
+const path = "github.com/gav4you/go-web/platform/internal/conform/page"
 
 // Every check runs in Go. The browser tests in qa replay the same events and
 // compare the results.

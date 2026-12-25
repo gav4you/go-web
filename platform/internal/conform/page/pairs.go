@@ -1,8 +1,8 @@
 package page
 
 import (
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Nothing in this program points to a two, or changes one inside a list. The

@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/content"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
-	home "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/home/page"
-	lesson "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/page"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/content"
+	"github.com/gav4you/go-web/platform/internal/course"
+	home "github.com/gav4you/go-web/platform/internal/home/page"
+	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
 )
 
 var load = sync.OnceValues(func() (*emit.Program, error) { return emit.Load("../..", Sources...) })

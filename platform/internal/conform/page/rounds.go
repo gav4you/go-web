@@ -1,8 +1,8 @@
 package page
 
 import (
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Each round of a for loop has variables of its own, of whatever type.

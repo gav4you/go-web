@@ -5,8 +5,8 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // digits needs every digit of integers with 64 bits, and their overflow.

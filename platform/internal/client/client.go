@@ -20,11 +20,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/content"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/home"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/content"
+	"github.com/gav4you/go-web/platform/internal/course"
+	"github.com/gav4you/go-web/platform/internal/home"
+	"github.com/gav4you/go-web/platform/internal/lesson"
 )
 
 //go:embed files
@@ -79,8 +79,8 @@ type shared struct {
 }
 
 const (
-	lessonPage = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/page"
-	homePage   = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/home/page"
+	lessonPage = "github.com/gav4you/go-web/platform/internal/lesson/page"
+	homePage   = "github.com/gav4you/go-web/platform/internal/home/page"
 )
 
 // Sources are the packages that hold the pages, for emit.Load.

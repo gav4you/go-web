@@ -1,7 +1,7 @@
 # Status of the first version
 
 This is the evidence for the v0.1 build brief,
-[`research/implementation/CLAUDE-public.md`](../../research/implementation/CLAUDE-public.md).
+[`research/implementation/CLAUDE-public.md`](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/CLAUDE-public.md).
 
 | Stage | State |
 | --- | --- |
@@ -269,7 +269,7 @@ known limits.
 
 ## Run it again
 
-From `go-web-platform/platform`, with Go 1.26 or newer:
+From `platform`, with Go 1.26 or newer:
 
 ```sh
 go vet ./...
@@ -281,7 +281,7 @@ go run ./cmd/goweb report                            # what each page downloads,
 go run ./internal/replay check ../evidence/traces/*/*.json
 ```
 
-From `go-web-platform/qa`, with Node 22 or newer. Only these tests need it:
+From `qa`, with Node 22 or newer. Only these tests need it:
 
 ```sh
 npm ci
@@ -291,7 +291,7 @@ node run.mjs                                         # or --browser firefox, web
 node run.mjs --only delivery                         # a part of the checks
 ```
 
-The same runs on GitHub: [`go-web-platform.yml`](../../.github/workflows/go-web-platform.yml).
+The same runs on GitHub: [`go-web-platform.yml`](../.github/workflows/go-web-platform.yml).
 
 ## Open: what only a real computer can show
 
@@ -327,4 +327,4 @@ The same runs on GitHub: [`go-web-platform.yml`](../../.github/workflows/go-web-
 2. The checks on the test computer and on two phones.
 3. Forms: read a whole form in page code and send it, with the same checks in the browser and on the
    server. This is what the
-   [landing page test](../../research/implementation/landing-page-test-2026-12-24.md) needs next.
+   [landing page test](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/landing-page-test-2026-12-24.md) needs next.

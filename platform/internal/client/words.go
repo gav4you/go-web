@@ -1,6 +1,6 @@
 package client
 
-import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
+import "github.com/gav4you/go-web/platform/internal/lesson"
 
 // Text holds the words that are written into the page and never change.
 type Text struct {

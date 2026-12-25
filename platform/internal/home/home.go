@@ -4,7 +4,7 @@
 // someone starts to search.
 package home
 
-import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
+import "github.com/gav4you/go-web/platform/internal/course"
 
 // Setup is the page's own data.
 type Setup struct {

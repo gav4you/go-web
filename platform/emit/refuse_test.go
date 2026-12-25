@@ -8,7 +8,7 @@ import (
 )
 
 func TestRefused(t *testing.T) {
-	const path = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit/testdata/refused"
+	const path = "github.com/gav4you/go-web/platform/emit/testdata/refused"
 	prog, err := Load(".", "./testdata/refused")
 	if err != nil {
 		t.Fatal(err)

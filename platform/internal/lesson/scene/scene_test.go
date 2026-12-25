@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/webtest"
+	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/web"
+	"github.com/gav4you/go-web/platform/web/webtest"
 )
 
 const names = "New Moon,Waxing crescent,First quarter,Waxing gibbous,Full Moon,Waning gibbous,Last quarter,Waning crescent"

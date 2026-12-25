@@ -16,7 +16,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Recorder is a script for a browser under test. It has to run before the page

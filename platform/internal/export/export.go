@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/client"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
+	"github.com/gav4you/go-web/platform/internal/client"
+	"github.com/gav4you/go-web/platform/internal/course"
 )
 
 // Kept is the number of earlier releases whose files stay available.

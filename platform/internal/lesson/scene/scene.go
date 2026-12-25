@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/gl"
+	"github.com/gav4you/go-web/platform/internal/lesson"
+	"github.com/gav4you/go-web/platform/web"
+	"github.com/gav4you/go-web/platform/web/gl"
 )
 
 const (

@@ -5,7 +5,7 @@
 // through Go or JavaScript.
 package gl
 
-import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+import "github.com/gav4you/go-web/platform/web"
 
 //goweb:adapter gl.js
 

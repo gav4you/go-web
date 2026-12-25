@@ -8,8 +8,8 @@ import (
 	"io"
 	"math"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/grid/values"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/go-web/platform/internal/grid/values"
+	"github.com/gav4you/go-web/platform/web"
 )
 
 // Run runs every case and writes the results as JSON for grid.js. "cases" holds a

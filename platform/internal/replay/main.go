@@ -15,14 +15,14 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	conform "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/page"
-	home "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/home/page"
-	lesson "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/page"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/webtest"
+	"github.com/gav4you/go-web/platform/emit"
+	conform "github.com/gav4you/go-web/platform/internal/conform/page"
+	home "github.com/gav4you/go-web/platform/internal/home/page"
+	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
+	"github.com/gav4you/go-web/platform/web/webtest"
 )
 
-const conformPage = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform/page"
+const conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
 
 func main() {
 	err := errors.New("run replay build DIR or replay check FILE...")

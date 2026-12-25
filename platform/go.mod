@@ -1,3 +1,3 @@
-module github.com/gav4you/Golang-Development-Project/go-web-platform/platform
+module github.com/gav4you/go-web/platform
 
 go 1.26

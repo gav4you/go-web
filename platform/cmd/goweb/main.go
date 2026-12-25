@@ -25,10 +25,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/api"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/client"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/export"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/api"
+	"github.com/gav4you/go-web/platform/internal/client"
+	"github.com/gav4you/go-web/platform/internal/export"
 )
 
 const usage = `goweb builds and serves the course site.

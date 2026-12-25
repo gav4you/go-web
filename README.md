@@ -86,10 +86,11 @@ browser differs from Go, and all the JavaScript that is written by hand.
 ## State
 
 This is the first version, built after the plan in
-[`research/implementation/CLAUDE-public.md`](../research/implementation/CLAUDE-public.md). The `goweb`
+[`research/implementation/CLAUDE-public.md`](https://github.com/gav4you/Golang-Development-Project/blob/main/research/implementation/CLAUDE-public.md). The `goweb`
 command builds the demo. For pages of your own, a Go program can call the package `emit`, as
 [`internal/client`](platform/internal/client/client.go) does. There is no release yet, and names can
 still change.
 
-The folder is a project of its own inside this repository, under the
-[Mozilla Public License 2.0](LICENSE).
+The project is under the [Mozilla Public License 2.0](LICENSE). It is part of the
+[Golang Development Project](https://github.com/gav4you/Golang-Development-Project), which has a copy of
+this repository in `projects/go-web`. Changes belong here: the copy is replaced each time.

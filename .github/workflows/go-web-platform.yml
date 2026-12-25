@@ -1,0 +1,259 @@
+# All tests: Go on three systems, and the pages in eight browsers.
+#
+# In a private repository, GitHub's computers cost money or free minutes, and Macs
+# ten times as much as Linux. So the tests on Macs only run in a public one.
+name: Go Web Platform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the demo on GitHub Pages
+        type: boolean
+        default: false
+      repeat:
+        description: How many times every browser check runs
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REPEAT: ${{ inputs.repeat || 1 }}
+
+jobs:
+  go:
+    name: Go ${{ matrix.go }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub's newer Macs are often all taken, so the tests use Intel ones.
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
+        go: [stable]
+        include:
+          - { os: ubuntu-latest, go: oldstable }
+        exclude:
+          - os: ${{ github.event.repository.private && 'macos-26-intel' || '' }}
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false # there is nothing to download
+      - run: go vet ./...
+      - run: go test -timeout 5m ./...
+
+  browser:
+    name: ${{ matrix.browser }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: chromium }
+          - { os: ubuntu-latest, browser: firefox }
+          - { os: ubuntu-latest, browser: webkit }
+          - { os: windows-latest, browser: chrome }
+          - { os: windows-latest, browser: msedge }
+          - { os: windows-latest, browser: firefox }
+    defaults: &defaults
+      run:
+        working-directory: qa
+    steps: &steps
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Install the browser
+        if: ${{ !contains(fromJSON('["chrome", "msedge", "safari"]'), matrix.browser) }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install what Firefox draws 3D with
+        if: ${{ matrix.browser == 'firefox' && runner.os == 'Linux' }}
+        run: |
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri libgles2
+          echo EGL_PLATFORM=surfaceless >> "$GITHUB_ENV" # there is no screen
+      - name: Let the driver control Safari
+        if: ${{ matrix.browser == 'safari' }}
+        run: sudo safaridriver --enable
+      - run: node run.mjs --browser ${{ matrix.browser }} --repeat ${{ env.REPEAT }} --out ${{ runner.temp }}/qa
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.browser }}-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/qa/*.json
+            ${{ runner.temp }}/qa/traces
+            !${{ runner.temp }}/qa/sites
+
+  mac:
+    name: ${{ matrix.browser }}, ${{ matrix.os }}
+    if: ${{ !github.event.repository.private }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26-intel, browser: webkit }
+          # Safari's driver doesn't work on macos-26-intel. This has the same Safari.
+          - { os: macos-15-intel, browser: safari }
+    defaults: *defaults
+    steps: *steps
+
+  # The Chrome that these versions of Android came with: 124 and 149. The older
+  # one doesn't know the digests in an import map.
+  android:
+    name: android, emulated Android ${{ matrix.api }}, part ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["35", "37.2"]
+        part: [1, 2]
+    defaults:
+      run:
+        working-directory: qa
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Start the phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd" # avdmanager and emulator don't agree without it
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+      - run: node run.mjs --browser android --part ${{ matrix.part }}/2 --repeat "$REPEAT" --out "$RUNNER_TEMP/qa"
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: What the phone says and shows
+        if: failure()
+        run: |
+          tail -30 "$RUNNER_TEMP/emulator.txt"
+          adb exec-out screencap -p > "$RUNNER_TEMP/qa/screen.png"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: android-${{ matrix.api }}-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/qa/*.json
+            ${{ runner.temp }}/qa/*.png
+            ${{ runner.temp }}/qa/traces
+            !${{ runner.temp }}/qa/sites
+
+  pages:
+    name: Files for GitHub Pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Export the demo
+        working-directory: platform
+        # GitHub Pages serves a repository below its name.
+        run: go run ./cmd/goweb export --base "/$REPOSITORY/" --out "$RUNNER_TEMP/demo"
+        env:
+          REPOSITORY: ${{ github.event.repository.name }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/demo
+      - name: Check these files with a server like GitHub's
+        working-directory: qa
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          node live.mjs --dir "$RUNNER_TEMP/demo" --manifest "$RUNNER_TEMP/demo.manifest.json" --out "$RUNNER_TEMP/live"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pages-check
+          path: |
+            ${{ runner.temp }}/demo.manifest.json
+            ${{ runner.temp }}/live/*.json
+            ${{ runner.temp }}/live/traces
+
+  # Nothing is published unless someone starts this workflow by hand on main and
+  # ticks "Publish". All tests have to pass first.
+  publish:
+    name: Publish the demo
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    needs: [go, browser, mac, android, pages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: pages-check
+          path: ${{ runner.temp }}/check
+      - name: Check the public address
+        working-directory: qa
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          node live.mjs --url "$ADDRESS" --manifest "$RUNNER_TEMP/check/demo.manifest.json" --out "$RUNNER_TEMP/live"
+        env:
+          ADDRESS: ${{ steps.deploy.outputs.page_url }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: public-address
+          path: |
+            ${{ runner.temp }}/live/*.json
+            ${{ runner.temp }}/live/traces

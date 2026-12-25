@@ -20,10 +20,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
+	"github.com/gav4you/go-web/platform/emit"
 )
 
-const module = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform"
+const module = "github.com/gav4you/go-web/platform"
 
 //go:embed grid.js
 var driver string

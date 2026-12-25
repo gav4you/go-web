@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/client"
-	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/content"
+	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/client"
+	"github.com/gav4you/go-web/platform/internal/content"
 )
 
 var load = sync.OnceValues(func() (*emit.Program, error) { return emit.Load("../..", client.Sources...) })

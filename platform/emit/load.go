@@ -26,7 +26,7 @@ import (
 )
 
 // WebPath is the import path of the package that page code talks to.
-const WebPath = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+const WebPath = "github.com/gav4you/go-web/platform/web"
 
 // A Program is a set of type-checked packages that pages are built from.
 type Program struct {

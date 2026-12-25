@@ -19,7 +19,7 @@ func module(t *testing.T, version string, files ...string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const name = "github.com/gav4you/Golang-Development-Project/go-web-platform/platform"
+	const name = "github.com/gav4you/go-web/platform"
 	mod := "module site\n\ngo " + version + "\n\nrequire " + name + " v0.0.0\n\nreplace " + name + " => " + filepath.ToSlash(platform) + "\n"
 	if slices.Contains(files, "old/go.mod") {
 		mod += "\nrequire old v0.0.0\n\nreplace old => ./old\n"
