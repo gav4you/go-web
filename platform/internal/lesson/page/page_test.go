@@ -370,14 +370,26 @@ func TestCut(t *testing.T) {
 	for range 2 {
 		check(t, "status", x.text["status"], "The video stopped loading. Your place is kept.")
 		check(t, "button", x.text["play"]+x.attr["play disabled"], "Try againfalse")
+		check(t, "button is hidden", x.hidden["play"], false)
 		check(t, "video is hidden", x.hidden["video"], true)
 		check(t, "stored", x.saved(t).Progress, course.Progress{Course: 1, Position: 3000, Version: 1, Key: "a-1"})
 		// None of what still arrives is about a video that is there.
 		x.press("playing").at("time", 24008).at("paused", 24008).at("ended", 24008).at("broken", 0)
 	}
 	check(t, "player", x.ops(), "load")
+	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/webm video/mp4")
 	x.press("play").answer(t, "lesson")
 	check(t, "player", x.ops(), "load, captions he, seek 3000, play")
+	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/mp4 video/webm")
+
+	// A video that is over long before the lesson is, was cut, too.
+	x.press("playing").at("ended", 9000)
+	check(t, "status", x.text["status"], "The video stopped loading. Your place is kept.")
+	check(t, "done", x.saved(t).Progress.Done, false)
+	x.press("play").answer(t, "lesson")
+	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/webm video/mp4")
+	x.press("playing").at("ended", 23500)
+	check(t, "done", x.saved(t).Progress.Done, true)
 }
 
 // A browser can refuse to play without another press, and the video can be

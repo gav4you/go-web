@@ -15,6 +15,7 @@ import (
 const (
 	saving = 2000 // milliseconds of video between two saves
 	step   = 5000 // milliseconds that an arrow key skips
+	early  = 1000 // milliseconds before the end of the lesson at which a video can't be over
 )
 
 // Play starts the video, or fetches what it needs first.
@@ -68,7 +69,10 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		b.SetAttr(id, "label", t.Label)
 		b.SetAttr(id, "src", t.URL)
 	}
-	for i, f := range l.Sources {
+	for i := range l.Sources {
+		// The browser takes the first file that it can play. If that one stopped in
+		// the middle, the next one goes first now.
+		f := l.Sources[(i+s.Cuts)%len(l.Sources)]
 		id := "source-" + strconv.Itoa(i)
 		b.Add("video", "source", id)
 		b.SetAttr(id, "type", f.Type)
@@ -94,6 +98,7 @@ func wrong(s *lesson.State, b *web.Browser, reason string) {
 func fail(s *lesson.State, b *web.Browser, message string) {
 	s.Phase = lesson.Failed
 	lesson.Say(b, message)
+	b.Show("play", true)
 	b.Enable("play", true)
 	lesson.Offer(s, b)
 }
@@ -183,6 +188,10 @@ func Ended(s *lesson.State, b *web.Browser, e web.Event) {
 	if !s.Ready {
 		return
 	}
+	if e.Num < s.Setup.Length-early {
+		Broken(s, b, e) // the rest of the file is missing
+		return
+	}
 	s.Phase = lesson.Ended
 	lesson.Change(s, b, 0, true)
 	lesson.Say(b, s.Setup.Words.Ended)
@@ -207,6 +216,7 @@ func Broken(s *lesson.State, b *web.Browser, e web.Event) {
 		s.Tries++
 		wrong(s, b, s.Setup.Words.NoVideo)
 	} else {
+		s.Cuts++
 		fail(s, b, s.Setup.Words.Cut)
 	}
 }

@@ -181,6 +181,26 @@ export default [
 		},
 	},
 	{
+		id: "fail-video-damaged",
+		area: "Experience",
+		name: "The video can't be decoded from some place on: the page says so, and the next Play goes on with the other format",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			site.fault = (entry) => /\.webm/.test(entry.path) && { change: (body) => Buffer.concat([body.subarray(0, 80000), Buffer.alloc(body.length - 80000, 0x55)]) };
+			await page.click("#play");
+			await says(page, "status", /^The video stopped loading/, 30000);
+			t.notes.errors = await page.evaluate(() => qa.video);
+			const { position, done } = (await stored(page)).progress;
+			t.notes.stoppedAt = position / 1000;
+			ok(position >= 1000 && position < 12000 && !done, `the place is ${position}, done is ${done}`);
+			if (!(await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')))) return "this browser can't play the other format";
+			await page.click("#play");
+			await plays(page, position / 1000 + 1);
+			match(await page.evaluate(() => document.getElementById("video").currentSrc), /\.mp4/, "the file that plays");
+		},
+	},
+	{
 		id: "fail-offline",
 		area: "Correctness",
 		name: "Play without a connection: the page says so, and pressing again works once it is back",
