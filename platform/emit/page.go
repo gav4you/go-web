@@ -28,6 +28,9 @@ const (
 type Options struct {
 	Mode     Mode
 	Readable bool // keep names and line breaks, for people who read the result
+	// Browser is JavaScript that takes the place of web.js, for tests that want to
+	// call the functions of a page themselves.
+	Browser string
 }
 
 // Output is a page as JavaScript.
@@ -94,7 +97,7 @@ func (prog *Program) Page(path, name string, opts Options) (*Output, error) {
 	}
 	b := newBuilder(prog)
 	b.readable = opts.Readable
-	l := &layout{b: b, t: t, fns: map[string]*decl{}}
+	l := &layout{b: b, t: t, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
 	l.collect()
 	if len(b.errs) > 0 {
 		sort.SliceStable(b.errs, func(i, j int) bool {
@@ -234,6 +237,7 @@ type layout struct {
 	starts   []*decl
 	zeros    [3]string // the state, the Browser and an Event
 	entry    *decl     // stands for the last line of the opening module
+	web      string    // the adapter that connects the page to the browser
 }
 
 // feature is a Go package whose functions are only needed for some actions.
@@ -769,7 +773,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	if l.t.loading != nil {
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
-	adapter := l.adapterCode(l.b.prog.pkgs[WebPath].adapter)
+	adapter := l.adapterCode(l.web)
 	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(adapter), Why: []string{"the page opens"}})
 	b := s.text(l.zeros[1])
 	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"

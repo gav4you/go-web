@@ -49,7 +49,7 @@ code stops with an error in these cases. It never goes on with a different answe
 
 * an `int`, `int64`, `uint` or `uint64` beyond 2⁵³ − 1 either way,
 * an unsigned 64-bit integer below zero, which wraps around in Go,
-* a `float64` that doesn't fit the integer type it is converted to,
+* a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * a string cut in the middle of a character, or made from bytes that are not valid UTF-8,
 * a slice extended past its length.
 
@@ -58,9 +58,9 @@ These differences remain:
 * An integer beyond 2⁵³ − 1 in a text or in JSON doesn't fit. `strconv.Atoi` and `json.Unmarshal`
   return an error for it, as they do in Go beyond 2⁶³ − 1.
 * The texts of errors from `encoding/json` differ, and those from `strconv` can when they repeat an
-  unusual character. Whether there is an error only differs in the case above.
-* If a JSON object has the same key twice, the last one counts. Go merges the two if they are
-  objects themselves.
+  unusual character. Whether there is an error only differs in the cases above and below.
+* If a JSON object has the same key twice, only the last one counts. Go reads the first one, too: it
+  reports an error in it, and merges the two if they are objects themselves.
 * Upper and lower case follow the browser's version of Unicode, which can be newer or older than
   that of Go.
 * `range` over a map gives the keys in the order in which they were added, and `append` makes room in

@@ -42,6 +42,21 @@ export default [
 			await t.replay(t.save("conform-" + build, { page: "conform", steps: all }));
 		},
 	})),
+	{
+		id: "same-grid",
+		area: "Correctness",
+		name: "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names",
+		sites: ["grid"],
+		run: async (t) => {
+			const site = await t.site("grid", { base: "/" });
+			const page = await (await t.profile()).newPage();
+			await page.goto(site.url);
+			await until(page, "running all cases", () => globalThis.grid, undefined, 150000);
+			const { differences, different, ...counts } = await page.evaluate(() => globalThis.grid);
+			Object.assign(t.notes, counts);
+			ok(!different && !differences.length, `${different} cases differ: ${differences.slice(0, 5).join("; ")}`);
+		},
+	},
 	...["auto", "bundle"].map((build) => ({
 		id: "stops-" + build,
 		area: "Correctness",

@@ -2,8 +2,9 @@
 //
 //	node run.mjs                          all checks in Chromium
 //	node run.mjs --browser firefox        chromium, chrome, msedge, firefox, webkit,
-//	                                      safari on a Mac, or android for a phone
-//	                                      that adb can reach
+//	                                      safari or iphone (in the Simulator) on a
+//	                                      Mac, or android for a phone that adb can
+//	                                      reach
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --out DIR                where to build the sites and write results
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -54,6 +55,7 @@ const sites = {
 const wanted = new Set(checks.flatMap((c) => c.sites ?? []).concat("repo", "root", "trace"));
 await Promise.all([
 	run(world.replay, "build", join(out, "sites", "conform")),
+	wanted.has("grid") && run("go", "run", "./internal/grid", join(out, "sites", "grid")),
 	...Object.entries(sites)
 		.filter(([name]) => wanted.has(name))
 		.map(([name, args]) => run(world.goweb, "export", "--base", "/repo/", ...args, "--out", join(out, "sites", name))),
@@ -69,7 +71,7 @@ const one = async (check, first) => {
 	let timer;
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
-		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
+		if (check.apart && ["safari", "iphone"].includes(world.name)) throw new NotHere("Safari's driver has one profile for all windows");
 		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error("took longer than 3 minutes. The last step was " + t.step)), 180000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
@@ -91,7 +93,7 @@ const one = async (check, first) => {
 };
 // Playing several videos at a time is work. Checks that measure time run alone,
 // after the others.
-const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : Math.min(6, 2 * os.availableParallelism() - 2));
+const atOnce = flags.workers ?? (["safari", "iphone", "android"].includes(world.name) ? 1 : Math.min(6, 2 * os.availableParallelism() - 2));
 const queue = checks.filter((c) => !c.alone);
 await Promise.all(
 	Array.from({ length: Math.max(1, atOnce) }, async () => {
