@@ -24,6 +24,7 @@ type platform struct {
 	module string // the name of this module, which stands for PLATFORM in the files below
 	tool   string // the program that translates pages with it
 	args   []string
+	limit  time.Duration // for translating a batch of pages, and for running it
 }
 
 func (p platform) write(name, text string) error {
@@ -35,6 +36,9 @@ const notePath = "example.test/note"
 // batch is how many pages run together. A page is in the package page, and gets a name of the same
 // length here, so that the places in it stay the same.
 const batch = 100
+
+// rounds is how often the translator is asked again about a page, without what it has just refused.
+const rounds = 20
 
 // notePackage is what the pages write down with.
 const notePackage = `package note
@@ -114,6 +118,8 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
+	"time"
 
 	"example.test/note"
 	"PLATFORM/web"
@@ -124,7 +130,19 @@ type result struct {
 	Stopped string
 }
 
+// watch ends the program before a page fills the memory of the whole computer.
+func watch() {
+	for range time.Tick(10 * time.Millisecond) {
+		var now runtime.MemStats
+		if runtime.ReadMemStats(&now); now.HeapAlloc > 1<<30 {
+			fmt.Fprintln(os.Stderr, "it needs more than 1 GB of memory")
+			os.Exit(1)
+		}
+	}
+}
+
 func main() {
+	go watch()
 	out := json.NewEncoder(os.Stdout)
 	for _, page := range pages {
 		var s note.State
@@ -310,16 +328,20 @@ const (
 	refused                // with a reason
 	limit                  // stopped with a message that the guide of the platform lists
 	itself                 // Go gives another answer when it doesn't optimize, and Go Web gives that one
+	lost                   // there is no answer from Go, because the page ends the whole program
 	crashed                // there is no page, because the translator stopped in the middle
 	stopped                // stopped with another message, where Go goes on
 	wrong                  // another answer, and no message
 )
 
 func (v verdict) String() string {
-	return []string{"The same", "Refused", "Stops with a message", "Go is wrong", "The translator crashes", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
+	return []string{"The same", "Refused", "Stops with a message", "Go disagrees with itself", "Too much for Go itself", "The translator crashes", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
 }
 
 var limits = []string{"too large for exact arithmetic", "wraps around in Go", "doesn't fit the integer type", "not valid UTF-8", "slicing past the length"}
+
+// bad says whether Go Web did something wrong.
+func (v verdict) bad() bool { return v >= crashed }
 
 // crash is the beginning of the reason for a page that the translator doesn't survive.
 const crash = "crash: "
@@ -373,9 +395,12 @@ func (p platform) goMod(name string) string {
 // startup finds the page that stopped a Go program while it started, and the reason.
 var startup = regexp.MustCompile(`(?s)\npanic: (.*?)\n.*?\nexample\.test/p(\d+)(?:/\w+)*\.init\b`)
 
+// usual is how long a program may take, if nothing else is said.
+const usual = 5 * time.Minute
+
 // command runs a program in dir and returns what it prints.
-func command(dir, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+func command(dir string, limit time.Duration, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
@@ -396,6 +421,8 @@ type answer struct {
 	why     string
 	code    string // of the page, after the repair
 	real    result // what it does in Go
+	lines   int    // of the page before the repair
+	cut     int    // and how many of them the repair took out
 }
 
 // like says whether two pages seem to fail for the same reason: with the same messages, if any.
@@ -418,6 +445,24 @@ func (a answer) like(b answer) bool {
 // compare runs at most batch pages with Go and with the platform. If there is a function repair, it
 // returns a page without what the platform refuses, or "".
 func (p platform) compare(pages []string, repair func(code string, at ...int) string) ([]answer, error) {
+	pages = slices.Clone(pages)
+	before := make([]int, len(pages))
+	for i, code := range pages {
+		before[i] = strings.Count(code, "\n")
+	}
+	answers, err := p.together(pages, repair)
+	if err != nil {
+		return nil, err
+	}
+	for i := range answers {
+		a := &answers[i]
+		a.lines, a.cut = before[i], before[i]-strings.Count(a.code, "\n")
+	}
+	return answers, nil
+}
+
+// together is what compare does.
+func (p platform) together(pages []string, repair func(code string, at ...int) string) ([]answer, error) {
 	dir, err := os.MkdirTemp("", "WEB-001")
 	if err != nil {
 		return nil, err
@@ -456,7 +501,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 		for _, i := range list {
 			args = append(args, name(i))
 		}
-		if _, err := command(dir, p.tool, append(p.args[:len(p.args):len(p.args)], args...)...); err != nil {
+		if _, err := command(dir, p.limit, p.tool, append(p.args[:len(p.args):len(p.args)], args...)...); err != nil {
 			if n := len(list) / 2; n > 0 { // one of them does it
 				a, err1 := translate(list[:n], repair)
 				b, err2 := translate(list[n:], repair)
@@ -493,7 +538,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 	for i := range list {
 		list[i], names[i] = i, name(i)
 	}
-	for round := 0; repair != nil && round < 8 && len(list) > 0; round++ {
+	for round := 0; repair != nil && round < rounds && len(list) > 0; round++ {
 		if list, err = translate(list, repair); err != nil {
 			return nil, err
 		}
@@ -524,10 +569,10 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 			if err := p.write(filepath.Join(dir, "list.go"), text); err != nil {
 				return nil, err
 			}
-			if _, err := command(dir, "go", "build", "-gcflags="+flags, "-o", "native.exe", "."); err != nil {
+			if _, err := command(dir, usual, "go", "build", "-gcflags="+flags, "-o", "native.exe", "."); err != nil {
 				return nil, err
 			}
-			all, err := results(dir, len(pages), filepath.Join(dir, "native.exe"))
+			all, err := results(dir, p.limit, len(pages), filepath.Join(dir, "native.exe"))
 			if err != nil {
 				// Such a page stops the whole program, so the others have to run without it.
 				if m := startup.FindStringSubmatch(err.Error()); m != nil {
@@ -552,12 +597,25 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 			_, errs[1] = translate(list, nil)
 		}
 		if errs[1] == nil {
-			web, errs[1] = results(dir, len(pages), "node", append([]string{"run.mjs"}, names...)...)
+			web, errs[1] = results(dir, p.limit, len(pages), "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
 		}
 	})
 	group.Wait()
 	if err := errors.Join(errs[:]...); err != nil {
-		return nil, err
+		var end *exec.ExitError
+		if !errors.As(err, &end) || !errors.Is(err, errRun) {
+			return nil, err
+		}
+		// One of the pages ended the whole program, such as one that needs all of the memory.
+		if n := len(pages) / 2; n > 0 {
+			a, err1 := p.together(pages[:n], repair)
+			b, err2 := p.together(pages[n:], repair)
+			return append(a, b...), errors.Join(err1, err2)
+		}
+		if errs[0] != nil {
+			return []answer{{verdict: lost, why: "Go says: " + errs[0].Error(), code: pages[0]}}, nil
+		}
+		return []answer{{verdict: stopped, why: "Go goes on, and Go Web says: " + errs[1].Error(), code: pages[0]}}, nil
 	}
 	answers := make([]answer, len(pages))
 	differ := false
@@ -565,7 +623,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 		a := &answers[i]
 		a.verdict, a.why = judge(real[i], web[i])
 		a.code, a.real = pages[i], real[i]
-		differ = differ || a.verdict > itself
+		differ = differ || a.verdict.bad()
 	}
 	if differ {
 		// Go's own compiler can be wrong, too. Then it usually disagrees with itself.
@@ -573,7 +631,7 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 			return nil, err
 		}
 		for i := range pages {
-			if a := &answers[i]; a.verdict > itself {
+			if a := &answers[i]; a.verdict.bad() {
 				if v, _ := judge(real[i], web[i]); v < itself {
 					a.verdict = itself
 				}
@@ -583,11 +641,14 @@ func (p platform) compare(pages []string, repair func(code string, at ...int) st
 	return answers, nil
 }
 
+// errRun says that a program with pages ended before it was through.
+var errRun = errors.New("the pages were not done")
+
 // results runs a program that prints one result for every page.
-func results(dir string, count int, name string, args ...string) ([]result, error) {
-	out, err := command(dir, name, args...)
+func results(dir string, limit time.Duration, count int, name string, args ...string) ([]result, error) {
+	out, err := command(dir, limit, name, args...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errRun, err)
 	}
 	return parseResults(out, count)
 }

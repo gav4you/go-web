@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 )
@@ -22,19 +23,29 @@ type gen struct {
 	scope   []variable
 	global  int      // how many of them belong to the package
 	here    int      // where the current block begins in scope
+	params  int      // and that of a function, with what it's given, or -1
 	guards  []string // what has to be true so that the current statement can't stop the page
+	limits  []string // and so that values can't grow without an end
 	calls   bool     // the current statement calls a function of the page
 	risk    bool     // the current statement may stop the page
 	loops   []*loop
-	results []variable      // of the current function
-	names   bool            // they have names
-	depth   int             // of statements inside statements
-	last    int             // for new names
-	consts  []string        // without a type
-	shown   map[*typ]string // the functions that write down a value
-	weighed map[*typ]string // the functions that say how large a value is
-	safe    bool            // no statement may stop the page
-	wide    bool            // numbers use all of their 64 bits
+	results []variable              // of the current function
+	names   bool                    // they have names
+	depth   int                     // of statements inside statements
+	last    int                     // for new names
+	consts  []number                // without a type
+	shown   map[*typ]string         // the functions that write down a value
+	heard   map[*typ]string         // the functions that write down a value and return it
+	keep    func([]variable) string // what the next loop does first, with the variables of its first line
+	weighed map[*typ]string         // the functions that say how large a value is
+	safe    bool                    // no statement may stop the page
+	wide    bool                    // numbers use all of their 64 bits
+}
+
+// A number is a constant without a type.
+type number struct {
+	name  string
+	value float64
 }
 
 type variable struct {
@@ -72,7 +83,7 @@ func (g *gen) one(list ...string) string { return list[g.n(len(list))] }
 
 // generate returns the Go code of page number seed, in the package page.
 func generate(seed uint64) string {
-	g := &gen{state: seed * 0x2545f4914f6cdd1d, byName: map[string]*typ{}, shown: map[*typ]string{}, weighed: map[*typ]string{}}
+	g := &gen{state: seed * 0x2545f4914f6cdd1d, params: -1, byName: map[string]*typ{}, shown: map[*typ]string{}, heard: map[*typ]string{}, weighed: map[*typ]string{}}
 	g.wide = g.chance(50)
 	g.makeTypes()
 	g.scope = []variable{{name: "start", t: g.int}}
@@ -197,7 +208,11 @@ func (g *gen) pair() string {
 		g.scope = g.scope[:scope]
 		return ""
 	}
-	return fmt.Sprintf("var %s, %s = %s", a, b, value)
+	s := fmt.Sprintf("var %s, %s = %s", a, b, value)
+	if g.depth > 0 {
+		s += fmt.Sprintf("\n_, _ = %s, %s", a, b)
+	}
+	return s
 }
 
 // constant declares constants. Go calculates with them exactly, however large they get on the way.
@@ -222,9 +237,35 @@ func (g *gen) constant() string {
 		rule := g.one("iota", "iota + 1", "1 << iota", "10 * iota", "2 - iota")
 		return fmt.Sprintf("const (\n%s %s = %s\n%s\n%s\n)", fixed(t), t.name, rule, fixed(t), fixed(t))
 	}
-	value := g.one("1<<70>>68", "7/2", "7/2.0", "1/3.0*3", "'a'+1", "len(\"é\")", "1e3", "(1<<62-1)/(1<<40)", "-7%3", "0.1+0.2", "^5", "1<<3|1", "6.0/4", "5.0")
-	g.consts = append(g.consts, name())
-	return fmt.Sprintf("const %s = %s", g.consts[len(g.consts)-1], value)
+	n := numbers[g.n(len(numbers))]
+	text := n.name
+	n.name = name()
+	g.consts = append(g.consts, n)
+	return fmt.Sprintf("const %s = %s", n.name, text)
+}
+
+// numbers are constants without a type, and their values.
+var numbers = []number{
+	{"1<<70>>68", 4}, {"7/2", 3}, {"7/2.0", 3.5}, {"1/3.0*3", 1}, {"'a'+1", 98}, {"len(\"é\")", 2}, {"1e3", 1000}, {"(1<<62-1)/(1<<40)", 1<<22 - 1},
+	{"-7%3", -1}, {"0.1+0.2", 0.3}, {"^5", -6}, {"1<<3|1", 9}, {"6.0/4", 1.5}, {"5.0", 5},
+}
+
+// constFor returns the name of a constant that can be a value of the type t, or "".
+func (g *gen) constFor(t *typ) string {
+	if len(g.consts) == 0 {
+		return ""
+	}
+	c := g.consts[g.n(len(g.consts))]
+	if t.kind == integer {
+		least, most := 0.0, math.Pow(2, float64(t.bits))
+		if t.signed {
+			least, most = -most/2, most/2
+		}
+		if c.value != math.Trunc(c.value) || c.value < least || c.value >= most {
+			return ""
+		}
+	}
+	return c.name
 }
 
 // signature returns a function without a name.
@@ -294,9 +335,9 @@ func (g *gen) function(name string) {
 
 // body returns the parameters, results and statements of a function.
 func (g *gen) body(in, out []*typ, variadic bool, size int) string {
-	guards, calls, risk, results, names, loops, scope := g.guards, g.calls, g.risk, g.results, g.names, g.loops, len(g.scope)
+	guards, limits, calls, risk, results, names, loops, scope := g.guards, g.limits, g.calls, g.risk, g.results, g.names, g.loops, len(g.scope)
 	defer func() {
-		g.guards, g.calls, g.risk, g.results, g.names, g.loops, g.scope = guards, calls, risk, results, names, loops, g.scope[:scope]
+		g.guards, g.limits, g.calls, g.risk, g.results, g.names, g.loops, g.scope = guards, limits, calls, risk, results, names, loops, g.scope[:scope]
 	}()
 	g.results, g.names, g.loops = nil, g.chance(30), nil
 
@@ -336,6 +377,7 @@ func (g *gen) body(in, out []*typ, variadic bool, size int) string {
 		text += outs(out) + " "
 	}
 	text += "{\nif spent() {\nreturn " + strings.Join(zeros, ", ") + "\n}\n"
+	g.params = scope
 	text += g.block(size)
 	if len(out) > 0 {
 		text += g.leave() + "\n"
@@ -353,7 +395,7 @@ func (g *gen) leave() string {
 		same := func(out []*typ) bool {
 			return slices.EqualFunc(out, g.results, func(t *typ, v variable) bool { return t == v.t })
 		}
-		if e := g.callAny(same, 2); e != "" && len(g.guards) == 0 {
+		if e := g.callAny(same, 2); e != "" && g.free() {
 			return "return " + e
 		}
 	}
@@ -366,11 +408,11 @@ func (g *gen) leave() string {
 
 // sure returns an expression that can't stop the page, where no condition can stand around it.
 func (g *gen) sure(t *typ, depth int) string {
-	guards := g.guards
-	defer func() { g.guards = guards }()
+	guards, limits := g.guards, g.limits
+	defer func() { g.guards, g.limits = guards, limits }()
 	for range 5 {
-		g.guards = nil
-		if e := g.expr(t, depth); len(g.guards) == 0 || g.risky() {
+		g.guards, g.limits = nil, nil
+		if e := g.expr(t, depth); len(g.limits) == 0 && (len(g.guards) == 0 || g.risky()) {
 			return e
 		}
 	}
@@ -387,7 +429,10 @@ func (g *gen) certain(t *typ, depth int) string {
 }
 
 // begin begins a statement.
-func (g *gen) begin() { g.guards, g.calls, g.risk = nil, false, false }
+func (g *gen) begin() { g.guards, g.limits, g.calls, g.risk = nil, nil, false, false }
+
+// free says whether the current statement needs no condition so far.
+func (g *gen) free() bool { return len(g.guards)+len(g.limits) == 0 }
 
 // risky says whether the current statement may stop the page here. A statement that does may not call
 // anything else, because Go doesn't say which of the two comes first.
@@ -402,11 +447,18 @@ func (g *gen) risky() bool {
 // name returns a name for a variable, now and then one that is used already, or one that means
 // something in JavaScript.
 func (g *gen) name() string {
-	if len(g.scope) > 0 && g.chance(3) {
-		return g.scope[g.n(len(g.scope))].name
+	fresh := func(name string) bool {
+		return !slices.ContainsFunc(g.scope[min(g.here, len(g.scope)):], func(v variable) bool { return v.name == name })
+	}
+	if n := min(g.here, len(g.scope)); n > 0 && g.chance(3) {
+		if name := g.scope[g.n(n)].name; fresh(name) {
+			return name
+		}
 	}
 	if g.chance(8) {
-		return g.one("a", "b", "let", "class", "this", "arguments", "eval", "await", "undefined", "NaN", "Object", "Array", "Map", "Math", "Error", "new", "é", "constructor", "state", "page", "max", "len", "copy", "o", "x", "v2")
+		if name := g.one("a", "b", "let", "class", "this", "arguments", "eval", "await", "undefined", "NaN", "Object", "Array", "Map", "Math", "Error", "new", "é", "constructor", "state", "page", "max", "copy", "o", "x", "v2"); fresh(name) {
+			return name
+		}
 	}
 	g.last++
 	return fmt.Sprint("v", g.last)

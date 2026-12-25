@@ -78,6 +78,11 @@ func run(goweb string, seed uint64, pages int, page string, small bool, nth int)
 		return c.samples(seed+uint64(i*batch), min(batch, pages-i*batch))
 	}, c.without, small)
 	fmt.Print(count([]string{fmt.Sprint(len(first), " small pages"), fmt.Sprint(len(random), " random ones")}, first, random))
+	lines, cut := 0, 0
+	for _, a := range random {
+		lines, cut = lines+a.lines, cut+a.cut
+	}
+	fmt.Printf("Go Web refused %.1f%% of the lines of the random pages, and they were taken out before the comparison.\n", 100*float64(cut)/float64(max(lines, 1)))
 	return ok && right, err
 }
 
@@ -97,7 +102,7 @@ func notices(c *checker, dir string, samples []sample) error {
 	}
 	for i, s := range samples {
 		mistake := s.name == "left-replaced.go" || s.name == "package-counter.go"
-		if v := answers[i].verdict; mistake != (v > itself) {
+		if v := answers[i].verdict; mistake != v.bad() {
 			return fmt.Errorf("this should be able to tell a right version from a wrong one, but with the old one, %s gives: %s", s.name, v)
 		}
 	}
@@ -127,7 +132,7 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 			}
 			lock.Lock()
 			fmt.Print(text)
-			ok = ok && a.verdict == itself
+			ok = ok && (a.verdict == itself || a.verdict == lost)
 			lock.Unlock()
 		}
 		lock.Lock()

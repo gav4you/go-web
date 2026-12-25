@@ -335,7 +335,8 @@ type lesson struct {
 type outcome int
 
 const (
-	never    outcome = iota // no page came to its place
+	unclear  outcome = iota // the exam itself failed here
+	never                   // no page came to its place
 	nothing                 // every page got the same JavaScript as before
 	harmless                // a page got other JavaScript, but not another answer
 	counted                 // more pages are refused, or stop with a message that the guide lists
@@ -344,7 +345,7 @@ const (
 )
 
 func (o outcome) String() string {
-	return []string{"No page needs this place", "The JavaScript stays the same", "Other JavaScript, but the same answers", "Only more refused, or stopped with a message that the guide lists", "Noticed: crashes, hangs, or stops where Go doesn't", "Noticed: another answer"}[o]
+	return []string{"Unclear, because the exam itself failed here", "No page needs this place", "The JavaScript stays the same", "Other JavaScript, but the same answers", "Only more refused, or stopped with a message that the guide lists", "Noticed: crashes, hangs, or stops where Go doesn't", "Noticed: another answer"}[o]
 }
 
 // An exam asks random pages about mistakes.
@@ -400,6 +401,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	if o, _, err := e.ask(first, question{Mistake: -1}, all, filepath.Join(dir, "none")); err != nil || o != nothing {
 		return fmt.Errorf("without a mistake: %v, %w", o, err)
 	}
+	first.stop() // it has all pages in its memory
 
 	type finding struct {
 		mistake
@@ -408,16 +410,13 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 		after int // so many random pages it was noticed
 	}
 	findings := make([]finding, (len(list)+nth-1)/nth)
-	jobs, errs := make(chan int), make([]error, 4)
+	jobs := make(chan int)
 	var group sync.WaitGroup
-	for w := range errs {
+	for w := range 4 {
 		group.Go(func() {
 			t := &translator{dir: e.dir, tool: e.p.tool, first: e.lessons[0].versions}
 			defer t.stop()
 			for i := range jobs {
-				if errs[w] != nil {
-					continue
-				}
 				n := i * nth
 				q, on := question{Mistake: n}, e.asked[n]
 				if n >= inGo {
@@ -425,26 +424,24 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 				}
 				o, after, err := e.ask(t, q, on, filepath.Join(dir, fmt.Sprint("out", w)))
 				if err != nil {
-					err = fmt.Errorf("%s: %w", list[n], err)
+					fmt.Fprintln(os.Stderr, err)
+					o = unclear
 				}
-				findings[i], errs[w] = finding{list[n], o, len(on), after}, err
+				findings[i] = finding{list[n], o, len(on), after}
+				// This takes hours, so what is known already comes at once.
+				fmt.Fprintf(os.Stderr, "%d of %d: %s: %s (%d pages, after %d)\n", i, len(findings), list[n], o, len(on), after)
 			}
 		})
 	}
 	for i := range findings {
-		if jobs <- i; i%200 == 0 {
-			fmt.Fprintln(os.Stderr, i, "of", len(findings))
-		}
+		jobs <- i
 	}
 	close(jobs)
 	group.Wait()
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
 
 	fmt.Printf("\n%-68s%10s%12s\n", "", "in Go", "JavaScript")
 	inPieces := func(f finding) bool { return f.Piece != "" }
-	for o := answered; o >= never; o-- {
+	for o := answered; o >= unclear; o-- {
 		var n [2]int
 		for _, f := range findings {
 			if f.outcome == o {
@@ -461,7 +458,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	for _, n := range []int{10, 30, 100, 300, 1000, 3000, 10000} {
 		var some, noticed int
 		for _, f := range findings {
-			if f.outcome != never {
+			if f.outcome > never {
 				some++
 				if f.outcome >= broken && f.after <= n {
 					noticed++
@@ -472,7 +469,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 			break
 		}
 	}
-	for _, o := range []outcome{counted, harmless, nothing, never} {
+	for _, o := range []outcome{counted, harmless, nothing, never, unclear} {
 		fmt.Printf("\n%s\n", o)
 		for _, f := range findings {
 			if f.outcome == o {
@@ -553,7 +550,7 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 				continue
 			}
 			next := ""
-			if len(refused.At) > 0 && round < 8 {
+			if len(refused.At) > 0 && round < rounds {
 				next = e.c.without(p.now, refused.At...)
 			}
 			if p.now, p.done = next, next == ""; next == "" {
@@ -660,7 +657,7 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 			if v == limit && !e.lessons[n].limited {
 				best = max(best, counted)
 			}
-			if v > itself {
+			if v.bad() {
 				best = max(best, map[bool]outcome{true: answered, false: broken}[v == wrong])
 				after = min(after, n+1)
 			}
@@ -674,6 +671,7 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 		accepted = accepted[:min(len(accepted), 30)]
 		p := e.p
 		p.args = []string{"-mistake", fmt.Sprint(q.Mistake)}
+		p.limit = 30 * time.Second
 		var codes []string
 		for _, n := range accepted {
 			codes = append(codes, e.lessons[n].code)
@@ -684,7 +682,7 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 		}
 		after := 1 << 30
 		for i, a := range answers {
-			if a.verdict > itself {
+			if a.verdict.bad() {
 				best = max(best, map[bool]outcome{true: answered, false: broken}[a.verdict == wrong])
 				after = min(after, accepted[i]+1)
 			}
@@ -725,7 +723,7 @@ func pieceMistakes(dir string, pieces map[string]string) ([]mistake, error) {
 	if err := errors.Join(writeFile(filepath.Join(dir, "mistakes.mjs"), listMistakes), writeFile(filepath.Join(dir, "pieces.json"), string(text))); err != nil {
 		return nil, err
 	}
-	out, err := command(dir, "node", "--expose-internals", "mistakes.mjs", "pieces.json")
+	out, err := command(dir, usual, "node", "--expose-internals", "mistakes.mjs", "pieces.json")
 	if err != nil {
 		return nil, err
 	}

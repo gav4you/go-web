@@ -74,7 +74,7 @@ func newPlatform(c *checker, dir, goweb string) (platform, error) {
 	}
 	_, module, _ := strings.Cut(string(text), "module ")
 	module, _, _ = strings.Cut(module, "\n")
-	p := platform{c: c, dir: path, module: strings.TrimSpace(module)}
+	p := platform{c: c, dir: path, module: strings.TrimSpace(module), limit: usual}
 	return p, p.build(filepath.Join(dir, "translate"), translateAll)
 }
 
@@ -86,7 +86,7 @@ func (p *platform) build(dir, main string) error {
 			return err
 		}
 	}
-	_, err := command(dir, "go", "build", "-o", p.tool, ".")
+	_, err := command(dir, usual, "go", "build", "-o", p.tool, ".")
 	return err
 }
 

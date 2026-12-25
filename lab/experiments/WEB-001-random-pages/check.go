@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -127,6 +128,28 @@ func (s source) around(offset int) (c cut, ok bool) {
 	return c, ok
 }
 
+// ends finds the conditions that end what would go on for ever.
+var ends = regexp.MustCompile(`^(d > \d+ \|\| )?(spent|enough|full)\(\)$|^d > \d+ \|\| n > \d+$`)
+
+// vital says whether the page could go on for ever, or fill the memory, without what is at an offset.
+func (s source) vital(offset int) bool {
+	pos, found := s.file.FileStart+token.Pos(offset), false
+	ast.Inspect(s.file, func(n ast.Node) bool {
+		if n == nil || pos < n.Pos() || pos >= n.End() {
+			return false
+		}
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			found = found || slices.Contains([]string{"spent", "enough", "full", "clip"}, n.Name.Name)
+		case *ast.IfStmt:
+			c := s.cut(n.Cond.Pos(), n.Cond.End(), "")
+			found = found || ends.MatchString(s.code[c.from:c.to])
+		}
+		return true
+	})
+	return found
+}
+
 // without returns the page without the statements at these offsets, and without those that Go doesn't
 // accept then. It returns "" if there is no such page.
 func (c *checker) without(code string, offsets ...int) string {
@@ -143,6 +166,9 @@ func (c *checker) without(code string, offsets ...int) string {
 		}
 		var cuts []cut
 		for _, at := range offsets {
+			if s.vital(at) {
+				return ""
+			}
 			if c, ok := s.around(at); ok {
 				cuts = append(cuts, c)
 			}
