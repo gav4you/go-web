@@ -60,7 +60,7 @@ before it counts as closed.
 
 | Question | | What we know |
 |---|---|---|
-| Does accepted code always give the same answer as Go? | **No** | Loops in modules that name no version of Go don't, and 11 of 64 popular modules name none. [EXP-053](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-053-ordinary-go), and with random pages [EXP-052](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-052-random-pages) |
+| Does accepted code always give the same answer as Go? | **No** | Loops in modules that name no version of Go don't, and 11 of 64 popular modules name none. [EXP-053](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-053-ordinary-go), and with random pages [EXP-052](https://github.com/gav4you/Golang-Development-Project/blob/9f463ff728a7d1515ae77073bf426c35a55ec0eb/lab/experiments/EXP-052-random-pages/README.md) |
 | Is everything else refused with a reason? | **Yes** | All 829 of Go's own tests that it refuses get a reason. That morning's version still crashed on 13. EXP-053 |
 | How much of the language works? | Half | 50 of 96 features. Missing are interfaces, generic code, `defer`, goroutines, pointers to numbers and texts, and others. EXP-053 |
 | How much of the standard library? | Little | 21 of the 150 most used functions. EXP-053 |
