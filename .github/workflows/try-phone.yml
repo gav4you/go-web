@@ -1,0 +1,52 @@
+name: Try a phone
+on:
+  push:
+    branches: [try-*]
+permissions:
+  contents: read
+concurrency:
+  group: try-phone-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: qa
+jobs:
+  phone:
+    name: kinds of taps on a phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Start the phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image="system-images;android-35;google_apis;x86_64"
+          for try in 1 2 3; do
+            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
+          done
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+      - run: node run.mjs --browser android --only stops --out "$RUNNER_TEMP/qa"
+        continue-on-error: true
+      - run: tail -c 3000 "$RUNNER_TEMP/qa/mistakes-bundle.txt" "$RUNNER_TEMP/qa/mistakes-auto.txt"
+        continue-on-error: true
+      - run: node phone-try2.mjs "$RUNNER_TEMP/qa"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: phone
+          path: ${{ runner.temp }}/qa/*.txt
+

@@ -1,7 +1,5 @@
 name: Try
-on:
-  push:
-    branches: [try-*]
+on: workflow_dispatch
 permissions:
   contents: read
 concurrency:
