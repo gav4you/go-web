@@ -1,0 +1,422 @@
+package emit
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strconv"
+	"strings"
+)
+
+// class says how values of a type are kept in JavaScript.
+type class uint8
+
+const (
+	noClass  class = iota
+	boolean        // true or false
+	integer        // a number without a fraction, never -0
+	floating       // a number
+	text           // a string of whole Unicode characters
+	object         // a struct: an object that belongs to one variable
+	array          // [N]T: an Array that belongs to one variable
+	slice          // []T: a $Slice, which shares its elements like in Go
+	table          // map[K]V: a Map or null
+	pointer        // *struct: the object it points to, or null
+	function       // a function or null
+	failure        // error: null or an object whose property Error is the text
+)
+
+func classOf(t types.Type) class {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Basic:
+		switch info := u.Info(); {
+		case info&types.IsBoolean != 0:
+			return boolean
+		case info&types.IsInteger != 0 && u.Kind() != types.Uintptr:
+			return integer
+		case info&types.IsFloat != 0:
+			return floating
+		case info&types.IsString != 0:
+			return text
+		}
+	case *types.Struct:
+		return object
+	case *types.Array:
+		return array
+	case *types.Slice:
+		return slice
+	case *types.Map:
+		switch classOf(u.Key()) {
+		case boolean, integer, text:
+			return table
+		}
+	case *types.Pointer:
+		if classOf(u.Elem()) == object {
+			return pointer
+		}
+	case *types.Signature:
+		return function
+	case *types.Interface:
+		if types.Identical(u, errorType.Underlying()) {
+			return failure
+		}
+	}
+	return noClass
+}
+
+var errorType = types.Universe.Lookup("error").Type()
+
+// owned reports whether a value of type t is copied when it is assigned.
+func owned(t types.Type) bool {
+	c := classOf(t)
+	return c == object || c == array
+}
+
+// intKind describes an integer type. Wide types have 64 bits in Go. In
+// JavaScript they are exact up to 2^53, and leaving that range is an error.
+type intKind struct {
+	bits   int
+	signed bool
+}
+
+func (k intKind) wide() bool { return k.bits == 64 }
+
+func kindOf(t types.Type) intKind {
+	switch types.Unalias(t).Underlying().(*types.Basic).Kind() {
+	case types.Int8:
+		return intKind{8, true}
+	case types.Int16:
+		return intKind{16, true}
+	case types.Int32, types.UntypedRune:
+		return intKind{32, true}
+	case types.Uint8:
+		return intKind{8, false}
+	case types.Uint16:
+		return intKind{16, false}
+	case types.Uint32:
+		return intKind{32, false}
+	case types.Uint, types.Uint64:
+		return intKind{64, false}
+	}
+	return intKind{64, true}
+}
+
+func isFloat32(t types.Type) bool {
+	b, ok := types.Unalias(t).Underlying().(*types.Basic)
+	return ok && b.Kind() == types.Float32
+}
+
+// typeName is the name of a type in messages.
+func typeName(t types.Type) string {
+	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
+}
+
+// badType names the part of t that page code can't use, or "" if all of it can
+// be used.
+func (prog *Program) badType(t types.Type) string {
+	return prog.badTypeIn(t, map[types.Type]bool{})
+}
+
+func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
+	t = types.Unalias(t)
+	if seen[t] {
+		return ""
+	}
+	seen[t] = true
+	if n, ok := t.(*types.Named); ok && n.TypeArgs().Len() > 0 {
+		return "the generic type " + typeName(t)
+	}
+	switch classOf(t) {
+	case noClass:
+		switch u := t.Underlying().(type) {
+		case *types.Pointer:
+			return typeName(t) + " (only pointers to structs work)"
+		case *types.Map:
+			return typeName(t) + " (map keys have to be strings, integers or booleans)"
+		case *types.Interface:
+			return "the interface " + typeName(t) + " (only error works)"
+		case *types.Basic:
+			if u.Kind() == types.UntypedNil {
+				return ""
+			}
+		}
+		return typeName(t)
+	case object:
+		if n, ok := t.(*types.Named); ok && prog.standard(n.Obj().Pkg()) {
+			return "the standard library type " + typeName(t)
+		}
+		s := t.Underlying().(*types.Struct)
+		for i := range s.NumFields() {
+			if bad := prog.badTypeIn(s.Field(i).Type(), seen); bad != "" {
+				return bad
+			}
+		}
+	case array:
+		return prog.badTypeIn(t.Underlying().(*types.Array).Elem(), seen)
+	case slice:
+		return prog.badTypeIn(t.Underlying().(*types.Slice).Elem(), seen)
+	case table:
+		return prog.badTypeIn(t.Underlying().(*types.Map).Elem(), seen)
+	case pointer:
+		return prog.badTypeIn(t.Underlying().(*types.Pointer).Elem(), seen)
+	}
+	return ""
+}
+
+// standard reports whether p is part of the standard library.
+func (prog *Program) standard(p *types.Package) bool {
+	return p == nil || prog.pkgs[p.Path()] == nil
+}
+
+// findShared marks the struct types whose values can be changed through more
+// than one name: when the address of a variable, field or element is taken, or
+// when a field of an element is assigned. Values of other struct types can be
+// replaced instead of being changed in place.
+func (prog *Program) findShared(p *pkg) {
+	mark := func(e ast.Expr) {
+		for {
+			e = ast.Unparen(e)
+			if n, ok := types.Unalias(p.info.TypeOf(e)).(*types.Named); ok && classOf(n) == object {
+				prog.shared[n] = true
+			}
+			switch x := e.(type) {
+			case *ast.SelectorExpr:
+				if p.info.Selections[x] == nil || classOf(p.info.TypeOf(x.X)) == pointer {
+					return
+				}
+				e = x.X
+			case *ast.IndexExpr:
+				if classOf(p.info.TypeOf(x.X)) != array {
+					return
+				}
+				e = x.X
+			default:
+				return
+			}
+		}
+	}
+	changed := func(e ast.Expr) {
+		// xs[i].f = v changes an element in place.
+		for {
+			e = ast.Unparen(e)
+			switch x := e.(type) {
+			case *ast.SelectorExpr:
+				if p.info.Selections[x] == nil || classOf(p.info.TypeOf(x.X)) == pointer {
+					return
+				}
+				if _, ok := ast.Unparen(x.X).(*ast.IndexExpr); ok {
+					mark(x.X)
+				}
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			default:
+				return
+			}
+		}
+	}
+	for _, f := range p.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.UnaryExpr:
+				if x.Op == token.AND {
+					if _, ok := ast.Unparen(x.X).(*ast.CompositeLit); !ok {
+						mark(x.X)
+					}
+				}
+			case *ast.SelectorExpr:
+				// x.M() with a pointer receiver takes the address of x.
+				if s := p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal {
+					recv := s.Obj().(*types.Func).Signature().Recv().Type()
+					if classOf(recv) == pointer && classOf(p.info.TypeOf(x.X)) == object {
+						mark(x.X)
+					}
+				}
+			case *ast.AssignStmt:
+				for _, l := range x.Lhs {
+					changed(l)
+				}
+			case *ast.IncDecStmt:
+				changed(x.X)
+			}
+			return true
+		})
+	}
+}
+
+// sharedStruct reports whether values of the struct type t have to be changed
+// in place.
+func (b *builder) sharedStruct(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	return !ok || b.prog.shared[n]
+}
+
+// structName gives a readable name for the helpers of a struct type.
+func structName(t types.Type) string {
+	if n, ok := types.Unalias(t).(*types.Named); ok {
+		if p := n.Obj().Pkg(); p != nil {
+			return p.Name() + "$" + n.Obj().Name()
+		}
+		return n.Obj().Name()
+	}
+	return "struct"
+}
+
+// zero returns the zero value of a type.
+func (b *builder) zero(d *decl, t types.Type) string {
+	switch classOf(t) {
+	case boolean:
+		return "false"
+	case integer, floating:
+		return "0"
+	case text:
+		return `""`
+	case slice:
+		return b.use(d, "$nil")
+	case object:
+		return b.structHelper(d, t, "zero") + "()"
+	case array:
+		a := types.Unalias(t).Underlying().(*types.Array)
+		if owned(a.Elem()) {
+			return fmt.Sprintf("Array.from({length:%d},()=>%s)", a.Len(), b.zero(d, a.Elem()))
+		}
+		return fmt.Sprintf("Array(%d).fill(%s)", a.Len(), b.zero(d, a.Elem()))
+	}
+	return "null"
+}
+
+// copying returns code that copies the value in the expression v.
+func (b *builder) copying(d *decl, t types.Type, v string) string {
+	switch classOf(t) {
+	case object:
+		return b.structHelper(d, t, "copy") + "(" + v + ")"
+	case array:
+		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
+		if owned(elem) {
+			return v + ".map(x=>" + b.copying(d, elem, "x") + ")"
+		}
+		return v + ".slice()"
+	}
+	return v
+}
+
+// comparing returns code that compares two values with ==, or "" if the type
+// can't be compared in page code.
+func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
+	switch classOf(t) {
+	case boolean, integer, floating, text, pointer, failure:
+		return x + "===" + y
+	case object:
+		return b.structHelper(d, t, "equal") + "(" + x + "," + y + ")"
+	case array:
+		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
+		key := "equal " + types.TypeString(t.Underlying(), nil)
+		h := b.byKey[key]
+		if h == nil {
+			h = b.add(helperDecl, "array$equal")
+			b.byKey[key] = h
+			h.code = "function " + b.ref(h, h) + "(a,b){return a.every((x,i)=>" + b.comparing(h, elem, "x", "b[i]") + ")}"
+		}
+		return b.ref(d, h) + "(" + x + "," + y + ")"
+	}
+	return ""
+}
+
+// structHelper returns a reference to a function that works on values of the
+// struct type t: zero, copy, equal, or set, which copies into an existing one.
+func (b *builder) structHelper(user *decl, t types.Type, what string) string {
+	s := types.Unalias(t).Underlying().(*types.Struct)
+	key := what + " " + types.TypeString(s, nil)
+	if what == "set" || what == "zero" {
+		// The key has to tell apart types that differ in what is shared.
+		key += " " + types.TypeString(t, nil)
+	}
+	d := b.byKey[key]
+	if d == nil {
+		d = b.add(helperDecl, structName(t)+"$"+what)
+		b.byKey[key] = d
+		var parts []string
+		for i := range s.NumFields() {
+			f := s.Field(i)
+			name := f.Name()
+			if name == "_" {
+				continue
+			}
+			switch what {
+			case "zero":
+				parts = append(parts, name+":"+b.zero(d, f.Type()))
+			case "copy":
+				if owned(f.Type()) {
+					parts = append(parts, name+":"+b.copying(d, f.Type(), "o."+name))
+				}
+			case "equal":
+				parts = append(parts, b.comparing(d, f.Type(), "a."+name, "b."+name))
+			case "set":
+				switch {
+				case classOf(f.Type()) == object && b.sharedStruct(f.Type()):
+					parts = append(parts, b.structHelper(d, f.Type(), "set")+"(a."+name+",b."+name+")")
+				default:
+					parts = append(parts, "a."+name+"="+b.copying(d, f.Type(), "b."+name))
+				}
+			}
+		}
+		self := b.ref(d, d)
+		switch what {
+		case "zero":
+			d.code = "function " + self + "(){return{" + strings.Join(parts, ",") + "}}"
+		case "copy":
+			d.code = "function " + self + "(o){return{" + strings.Join(append([]string{"...o"}, parts...), ",") + "}}"
+		case "equal":
+			if len(parts) == 0 {
+				parts = []string{"true"}
+			}
+			d.code = "function " + self + "(a,b){return " + strings.Join(parts, "&&") + "}"
+		case "set":
+			d.code = "function " + self + "(a,b){" + strings.Join(parts, ";") + "}"
+		}
+	}
+	return b.ref(user, d)
+}
+
+// quote writes s as a JavaScript string.
+func quote(s string) string {
+	double, single := strings.Count(s, `"`), strings.Count(s, "'")
+	q := byte('"')
+	if double > single {
+		q = '\''
+	}
+	var b strings.Builder
+	b.WriteByte(q)
+	for _, r := range s {
+		switch {
+		case r == rune(q) || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&b, `\x%02x`, r)
+		case r == '\u2028' || r == '\u2029' || r == '\ufeff':
+			fmt.Fprintf(&b, `\u%04x`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte(q)
+	return b.String()
+}
+
+// number writes a floating-point constant.
+func number(v float64) string {
+	s := strconv.FormatFloat(v, 'g', -1, 64)
+	s = strings.Replace(s, "e+0", "e", 1)
+	s = strings.Replace(s, "e+", "e", 1)
+	s = strings.Replace(s, "e-0", "e-", 1)
+	if strings.HasPrefix(s, "0.") {
+		s = s[1:]
+	}
+	return s
+}

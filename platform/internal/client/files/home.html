@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+{{template "head" .}}
+<title>Small courses</title>
+<meta name="description" content="Short lessons with video, made to show a website that is written in Go.">
+<script type="module" src="{{.Script.URL}}" integrity="{{.Script.Digest}}"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the courses</a>
+<main id="main">
+<h1>Small courses</h1>
+<p class="lead">Short lessons with video. The courses are invented. This site shows a website whose pages, player and search are written in Go, and where each page only downloads what it uses.</p>
+<search class="bar">
+<label>Search <input id="query" type="search" autocomplete="off" spellcheck="false" disabled></label>
+<label>Language <select id="lang" disabled><option value="">All</option><option value="en">English</option><option value="he" lang="he">עברית</option></select></label>
+</search>
+<p id="count" role="status"></p>
+<p id="goweb-stopped" role="alert" hidden>This page stopped because of a mistake in its program. Reload the page to continue.</p>
+<ul id="results" class="cards" hidden></ul>
+<div id="first">
+<ul class="cards">
+{{range .Courses}}<li><img src="{{.Poster}}" width="960" height="540" alt="" loading="lazy"><a href="{{$.Base}}course/{{.ID}}/" lang="{{.Lang}}" dir="{{direction .Lang}}">{{.Title}}</a><p lang="{{.Lang}}" dir="{{direction .Lang}}">{{.Summary}}</p></li>
+{{end}}</ul>
+{{if gt .Total (len .Courses)}}<p>These are the first {{len .Courses}} of {{.Total}} courses. Search to find the others.</p>{{end}}
+</div>
+</main>
+<script type="application/json" id="goweb">{{.Config}}</script>
+<script type="application/json" id="goweb-data">{{.Data}}</script>
+</body>
+</html>

@@ -1,0 +1,207 @@
+// Package player plays the video of a lesson. It is downloaded the first time
+// someone presses Play or picks a line of the transcript.
+package player
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web/media"
+)
+
+const (
+	patience = 8000 // milliseconds to wait for the lesson's data
+	saving   = 2000 // milliseconds of video between two saves
+	step     = 5000 // milliseconds that an arrow key skips
+)
+
+// Play starts the video, or fetches what it needs first.
+func Play(s *lesson.State, b *web.Browser, e web.Event) {
+	if s.Ready {
+		start(s, b)
+		return
+	}
+	s.Phase = lesson.Loading
+	lesson.Say(b, s.Setup.Words.Loading)
+	b.Enable("play", false)
+	b.Show("cancel", true)
+	b.Fetch("lesson", s.Setup.Lesson, patience)
+}
+
+func start(s *lesson.State, b *web.Browser) {
+	media.Seek(b, "video", s.At)
+	media.Play(b, "video")
+	b.Focus("video")
+}
+
+// Arrived gets the lesson's data and hands the files to the browser's player.
+func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
+	if s.Phase != lesson.Loading {
+		return
+	}
+	b.Show("cancel", false)
+	if !e.OK {
+		reason := e.Body
+		if e.Status != 0 {
+			reason = "HTTP " + strconv.Itoa(e.Status)
+		}
+		fail(s, b, reason)
+		return
+	}
+	var l course.Lesson
+	if err := json.Unmarshal([]byte(e.Body), &l); err != nil {
+		fail(s, b, err.Error())
+		return
+	}
+	if l.Course != s.Setup.Course || len(l.Sources) == 0 {
+		fail(s, b, "wrong data")
+		return
+	}
+	b.Empty("video")
+	for i, t := range l.Captions {
+		id := "track-" + strconv.Itoa(i)
+		b.Add("video", "track", id)
+		b.SetAttr(id, "kind", "captions")
+		b.SetAttr(id, "srclang", t.Lang)
+		b.SetAttr(id, "label", t.Label)
+		b.SetAttr(id, "src", t.URL)
+	}
+	for i, f := range l.Sources {
+		id := "source-" + strconv.Itoa(i)
+		b.Add("video", "source", id)
+		b.SetAttr(id, "type", f.Type)
+		b.SetAttr(id, "src", f.URL)
+	}
+	s.Ready = true
+	b.Show("poster", false)
+	b.Show("video", true)
+	b.Enable("captions", true)
+	start(s, b)
+}
+
+func fail(s *lesson.State, b *web.Browser, reason string) {
+	s.Phase = lesson.Failed
+	lesson.Say(b, s.Setup.Words.Failed+" "+reason)
+	b.Enable("play", true)
+	lesson.Offer(s, b)
+}
+
+// Playing runs when the picture moves.
+func Playing(s *lesson.State, b *web.Browser, e web.Event) {
+	s.Phase = lesson.Playing
+	lesson.Say(b, s.Setup.Words.Playing)
+	b.Show("play", false)
+	b.Show("clear", false)
+}
+
+// Refused runs when the browser wants another press before it plays.
+func Refused(s *lesson.State, b *web.Browser, e web.Event) {
+	s.Phase = lesson.Paused
+	lesson.Say(b, s.Setup.Words.Refused)
+	b.Show("play", true)
+	b.Enable("play", true)
+	lesson.Offer(s, b)
+}
+
+// Paused keeps the exact place.
+func Paused(s *lesson.State, b *web.Browser, e web.Event) {
+	if s.Phase != lesson.Playing {
+		return
+	}
+	s.Phase = lesson.Paused
+	if e.Num < s.Setup.Length {
+		lesson.Change(s, b, e.Num, s.Now.Done)
+	}
+	lesson.Say(b, s.Setup.Words.Paused)
+	b.Show("play", true)
+	b.Enable("play", true)
+	lesson.Offer(s, b)
+}
+
+// Time follows the video.
+func Time(s *lesson.State, b *web.Browser, e web.Event) {
+	if s.Phase != lesson.Playing {
+		return
+	}
+	mark(s, b, e.Num)
+	s.At = e.Num
+	if d := e.Num - s.Now.Position; d >= saving || d < 0 {
+		lesson.Change(s, b, e.Num, s.Now.Done)
+	}
+}
+
+// Seeked keeps a place that was chosen by hand.
+func Seeked(s *lesson.State, b *web.Browser, e web.Event) {
+	mark(s, b, e.Num)
+	if s.Phase == lesson.Paused && e.Num != s.At {
+		lesson.Change(s, b, e.Num, s.Now.Done)
+		lesson.Offer(s, b)
+	}
+}
+
+// mark marks the line of the transcript that belongs to a position.
+func mark(s *lesson.State, b *web.Browser, at int) {
+	line := -1
+	for i, start := range s.Setup.Lines {
+		if start <= at {
+			line = i
+		}
+	}
+	if line == s.Line {
+		return
+	}
+	if s.Line >= 0 {
+		b.RemoveAttr("line-"+strconv.Itoa(s.Line), "aria-current")
+	}
+	if line >= 0 {
+		b.SetAttr("line-"+strconv.Itoa(line), "aria-current", "true")
+	}
+	s.Line = line
+}
+
+// Ended marks the lesson as done.
+func Ended(s *lesson.State, b *web.Browser, e web.Event) {
+	s.Phase = lesson.Ended
+	lesson.Change(s, b, 0, true)
+	lesson.Say(b, s.Setup.Words.Ended)
+	b.Show("play", true)
+	b.Enable("play", true)
+	lesson.Offer(s, b)
+}
+
+// Broken runs when the browser can't play any of the files.
+func Broken(s *lesson.State, b *web.Browser, e web.Event) {
+	s.Ready = false
+	b.Show("video", false)
+	b.Show("poster", true)
+	fail(s, b, "video")
+}
+
+// Keys skips with the arrow keys.
+func Keys(s *lesson.State, b *web.Browser, e web.Event) {
+	at := s.At + step
+	if e.Value == "ArrowLeft" {
+		at = s.At - step
+	}
+	at = max(0, min(at, s.Setup.Length))
+	s.At = at
+	media.Seek(b, "video", at)
+}
+
+// Captions switches the language of the captions.
+func Captions(s *lesson.State, b *web.Browser, e web.Event) {
+	media.Captions(b, "video", e.Value)
+}
+
+// Jump plays from a line of the transcript.
+func Jump(s *lesson.State, b *web.Browser, e web.Event) {
+	at, err := strconv.Atoi(e.Value)
+	if err != nil || at < 0 || at > s.Setup.Length {
+		return // a click between two lines
+	}
+	s.At = at
+	Play(s, b, e)
+}

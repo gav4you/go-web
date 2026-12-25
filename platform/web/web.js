@@ -1,0 +1,233 @@
+// The browser adapter of package web. It is the only code of a page that
+// touches the document, storage, timers, the network and other modules. goweb
+// puts it into the opening module without these comments.
+//
+// The page object p comes from translated Go code:
+//
+//	state, browser  the page's state and its web.Browser
+//	event()         an empty web.Event
+//	take()          the requests that page code made, as an Array of web.Effect
+//	open, loading   the functions of the same name in the web.Page
+//	actions         [name, function or feature, event, id, keys], one per action
+//	adapters        the adapters that came with the opening module
+//	shared          what on-demand modules need from the opening module
+//
+// Two JSON elements in the page belong to it. "goweb-data" is the page's own
+// data and reaches Open as it is. "goweb" holds key, the name to save under, and
+// modules, which gives each feature its address and digest.
+//
+// Handlers run one at a time, in the order of their events. The requests of a
+// handler are carried out in order before the next one runs. When a handler
+// fails, the page stops, because its state can't be trusted any more: it shows
+// the element "goweb-stopped" and ignores later events.
+export default (p) => {
+	const config = JSON.parse(document.getElementById("goweb").textContent);
+	const actions = new Map(p.actions.map((a) => [a[0], a]));
+	const features = {};
+	const pending = new Map();
+	const queue = [];
+	let running = false;
+	let stopped = false;
+
+	// Go strings hold whole characters only.
+	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder().decode(new TextEncoder().encode(s)));
+
+	const find = (id) => {
+		const e = document.getElementById(id);
+		if (!e) throw Error("the page has no element " + id);
+		return e;
+	};
+
+	const run = (job) => {
+		queue.push(job);
+		if (running) return;
+		running = true;
+		while (queue.length && !stopped) {
+			try {
+				queue.shift()();
+			} catch (e) {
+				stopped = true;
+				console.error(e);
+				for (const name of pending.keys()) drop(name);
+				document.getElementById("goweb-stopped")?.removeAttribute("hidden");
+			}
+		}
+		running = false;
+	};
+
+	// step runs one function of the page and carries out what it asks for.
+	const step = (f, name, x) => {
+		f(p.state, p.browser, x);
+		const list = p.take();
+		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: JSON.stringify([name, x, list, p.state]) }));
+		for (const e of list) {
+			if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
+			effects[e.Op](e);
+		}
+	};
+
+	// fire runs an action, now or when its code has arrived.
+	const fire = (name, x) =>
+		run(() => {
+			const a = actions.get(name);
+			if (!a) return;
+			const event = Object.assign(p.event(), { Name: name, OK: true }, x);
+			if (typeof a[1] != "string") return step(a[1], name, event);
+			const f = (features[a[1]] ||= { name: a[1], waiting: [], tries: 0 });
+			if (f.actions) return step(f.actions[name], name, event);
+			f.waiting.push(event);
+			if (p.loading) step(p.loading, "loading", { Feature: f.name, Failed: false, Reason: "" });
+			if (!f.busy) load(f);
+		});
+
+	// load downloads the code of a feature. The browser checks its digest. A
+	// module that failed keeps failing under the same address in some browsers,
+	// so another attempt uses a new one. Nothing is repeated without an event.
+	const load = async (f) => {
+		const [address, integrity] = config.modules[f.name];
+		const url = new URL(address + (f.tries ? "?retry=" + f.tries : ""), document.baseURI).href;
+		f.tries++;
+		f.busy = true;
+		let timer;
+		try {
+			const late = new Promise((_, no) => (timer = setTimeout(no, 20000, Error("no reply in time"))));
+			const link = document.createElement("link");
+			const checked =
+				link.relList.supports("modulepreload") &&
+				new Promise((yes, no) => {
+					link.rel = "modulepreload";
+					link.integrity = integrity;
+					link.href = url;
+					link.onload = yes;
+					link.onerror = () => no(Error("the download failed"));
+					document.head.append(link);
+				});
+			await Promise.race([checked, late]);
+			const module = (await Promise.race([import(url), late])).default(p.shared);
+			add(module.adapters);
+			f.actions = module.actions;
+			run(() => {
+				for (const x of f.waiting.splice(0)) fire(x.Name, x);
+			});
+		} catch (e) {
+			run(() => {
+				if (f.waiting.splice(0).length && p.loading) step(p.loading, "loading", { Feature: f.name, Failed: true, Reason: e.message });
+			});
+		}
+		clearTimeout(timer);
+		f.busy = false;
+	};
+
+	// hold remembers how to stop something that will fire an action later. The
+	// function it returns says whether that is still wanted, once.
+	const hold = (name, stop) => {
+		const set = pending.get(name) || pending.set(name, new Set()).get(name);
+		set.add(stop);
+		return () => set.delete(stop);
+	};
+
+	const drop = (name) => {
+		for (const stop of pending.get(name) || []) stop();
+		pending.delete(name);
+		for (const f of Object.values(features)) f.waiting = f.waiting.filter((x) => x.Name != name);
+	};
+
+	const request = (e, init) => {
+		const abort = new AbortController();
+		const wanted = hold(e.ID, () => abort.abort());
+		let slow = false;
+		const timer = setTimeout(() => {
+			slow = true;
+			abort.abort();
+		}, e.Num);
+		const reply = (x) => {
+			clearTimeout(timer);
+			if (wanted()) fire(e.ID, x);
+		};
+		fetch(e.Name, { ...init, signal: abort.signal })
+			.then(async (r) => reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) }))
+			.catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
+	};
+
+	const effects = {
+		text: (e) => (find(e.ID).textContent = e.Text),
+		value: (e) => (find(e.ID).value = e.Text),
+		attr: (e) => (e.On ? find(e.ID).setAttribute(e.Name, e.Text) : find(e.ID).removeAttribute(e.Name)),
+		show: (e) => (find(e.ID).hidden = !e.On),
+		enable: (e) => (find(e.ID).disabled = !e.On),
+		focus: (e) => find(e.ID).focus(),
+		add: (e) => (find(e.ID).appendChild(document.createElement(e.Name)).id = e.Text),
+		empty: (e) => find(e.ID).replaceChildren(),
+		save: (e) => {
+			try {
+				localStorage.setItem(config.key, e.Text);
+			} catch (x) {
+				fire("saved", { OK: false, Body: x.message });
+			}
+		},
+		forget: () => {
+			try {
+				localStorage.removeItem(config.key);
+			} catch {}
+		},
+		fetch: (e) => request(e, {}),
+		put: (e) => request(e, { method: "PUT", keepalive: true, body: e.Text, headers: { "Content-Type": "application/json" } }),
+		cancel: (e) => drop(e.ID),
+		fire: (e) => fire(e.ID, {}),
+		after: (e) => {
+			const timer = setTimeout(() => wanted() && fire(e.ID, {}), e.Num);
+			const wanted = hold(e.ID, () => clearTimeout(timer));
+		},
+	};
+
+	const add = (list) => {
+		for (const make of list) Object.assign(effects, make({ find, fire, text }));
+	};
+	add(p.adapters);
+
+	// listen turns a browser event into a web.Event.
+	for (const [name, , on, id, keys] of p.actions) {
+		if (!on) continue;
+		(id ? find(id) : window).addEventListener(on, (e) => {
+			const x = { ID: id || "" };
+			const t = e.target;
+			if (on == "storage") {
+				if (e.key != config.key) return;
+				x.Value = text(e.newValue || "");
+			} else if (e.key) {
+				x.Value = e.key == " " ? "Space" : text(e.key);
+				if (keys) {
+					if (e.ctrlKey || e.metaKey || e.altKey || !keys.split(" ").includes(x.Value)) return;
+					e.preventDefault();
+				}
+			} else if (on == "click") {
+				const b = t.closest("[value]");
+				x.Value = b ? b.value : "";
+				if (b) x.ID = b.id;
+			} else if (on == "submit") {
+				e.preventDefault();
+			} else if (on == "visibilitychange") {
+				x.Value = document.visibilityState;
+			} else if (t.currentTime >= 0) {
+				x.Num = Math.round(t.currentTime * 1000);
+			} else if (typeof t.value == "string") {
+				x.Value = text(t.value);
+				if (t.type == "checkbox") x.OK = t.checked;
+			}
+			fire(name, x);
+		});
+	}
+
+	// Storage can be missing, switched off or full.
+	let Saved = "";
+	let Blocked = false;
+	try {
+		localStorage.setItem("goweb?", "");
+		localStorage.removeItem("goweb?");
+		Saved = text(localStorage.getItem(config.key) || "");
+	} catch {
+		Blocked = true;
+	}
+	const Visit = [...crypto.getRandomValues(new Uint8Array(9))].map((n) => (n % 36).toString(36)).join("");
+	run(() => step(p.open, "open", { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit }));
+};

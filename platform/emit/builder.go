@@ -1,0 +1,299 @@
+package emit
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strconv"
+	"strings"
+)
+
+type declKind uint8
+
+const (
+	funcDecl    declKind = iota // a Go function or method
+	varDecl                     // a Go package variable
+	helperDecl                  // code for a type
+	runtimeDecl                 // a piece of the runtime in runtime.go
+	adapterDecl                 // the JavaScript that comes with a Go package
+	startDecl                   // all start-up code of a package, or the end of the opening module
+)
+
+// decl is one thing that is put into a module as a whole.
+type decl struct {
+	index int
+	kind  declKind
+	name  string // readable and unique, such as player$Play
+	code  string // JavaScript in which other decls are written as references
+	refs  []*decl
+	pkg   *pkg
+	pos   token.Pos
+
+	// For package variables.
+	value    string // the first value, or "" if start-up code sets it
+	assigned bool   // changed after its first value, so it has to exist once
+
+	where map[*decl]token.Pos // where refs come from, to explain a download
+}
+
+// builder translates the code that one page needs.
+type builder struct {
+	prog     *Program
+	readable bool // keep the names from the Go code
+	decls    []*decl
+	byObj    map[types.Object]*decl
+	byKey    map[string]*decl
+	queue    []func()
+	now      token.Pos // the code that is being translated
+	errs     Errors
+	seen     map[string]bool // messages already reported
+	names    map[string]bool
+}
+
+func newBuilder(prog *Program) *builder {
+	return &builder{prog: prog, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}}
+}
+
+func (b *builder) fail(pos token.Pos, format string, args ...any) {
+	e := b.prog.errorf(pos, format, args...)
+	if msg := e.Error(); !b.seen[msg] {
+		b.seen[msg] = true
+		b.errs = append(b.errs, e)
+	}
+}
+
+func (b *builder) add(kind declKind, name string) *decl {
+	for i, base := 2, name; b.names[name]; i++ {
+		name = base + "$" + strconv.Itoa(i)
+	}
+	b.names[name] = true
+	d := &decl{index: len(b.decls), kind: kind, name: name, where: map[*decl]token.Pos{}}
+	b.decls = append(b.decls, d)
+	return d
+}
+
+// ref returns a reference to d for use in the code of user. The name is filled
+// in when it is known which module both are in.
+func (b *builder) ref(user, d *decl) string {
+	if _, known := user.where[d]; !known && user != d {
+		user.where[d] = b.now
+		user.refs = append(user.refs, d)
+	}
+	return "\x00" + strconv.Itoa(d.index) + "\x00"
+}
+
+// resolve replaces the references in code.
+func (b *builder) resolve(code string, name func(*decl) string) string {
+	var out strings.Builder
+	for {
+		i := strings.IndexByte(code, 0)
+		if i < 0 {
+			out.WriteString(code)
+			return out.String()
+		}
+		out.WriteString(code[:i])
+		code = code[i+1:]
+		j := strings.IndexByte(code, 0)
+		n, _ := strconv.Atoi(code[:j])
+		out.WriteString(name(b.decls[n]))
+		code = code[j+1:]
+	}
+}
+
+// use refers to a piece of the runtime.
+func (b *builder) use(user *decl, name string) string {
+	d := b.byKey[name]
+	if d == nil {
+		src, ok := runtime[name]
+		if !ok {
+			panic("emit: no runtime function " + name)
+		}
+		d = b.add(runtimeDecl, name)
+		b.byKey[name] = d
+		d.code = runtimeName.ReplaceAllStringFunc(src, func(n string) string { return b.use(d, n) })
+	}
+	return b.ref(user, d)
+}
+
+// function returns the decl of a Go function, and has it translated.
+func (b *builder) function(fn *types.Func) *decl {
+	if d := b.byObj[fn]; d != nil {
+		return d
+	}
+	p := b.prog.pkgs[fn.Pkg().Path()]
+	name := p.types.Name() + "$"
+	if recv := fn.Signature().Recv(); recv != nil {
+		t := types.Unalias(recv.Type())
+		if ptr, ok := t.(*types.Pointer); ok {
+			t = types.Unalias(ptr.Elem())
+		}
+		if n, ok := t.(*types.Named); ok {
+			name += n.Obj().Name() + "$"
+		}
+	}
+	d := b.add(funcDecl, name+fn.Name())
+	d.pkg, d.pos = p, fn.Pos()
+	b.byObj[fn] = d
+	b.adapter(d)
+	src := p.funcs[fn]
+	b.queue = append(b.queue, func() {
+		if src == nil || src.Body == nil {
+			b.fail(fn.Pos(), "%s has no body in Go", fn.Name())
+			return
+		}
+		f := newFn(b, p, d)
+		d.code = f.declaration(src)
+	})
+	return d
+}
+
+// adapter makes d need the JavaScript that comes with its package.
+func (b *builder) adapter(d *decl) {
+	if d.pkg.adapter == "" || d.pkg.path == WebPath {
+		return
+	}
+	key := "adapter " + d.pkg.path
+	a := b.byKey[key]
+	if a == nil {
+		a = b.add(adapterDecl, d.pkg.types.Name()+"$adapter")
+		a.pkg, a.code = d.pkg, d.pkg.adapter
+		b.byKey[key] = a
+	}
+	b.ref(d, a)
+}
+
+// variable returns the decl of a package variable.
+func (b *builder) variable(v *types.Var) *decl {
+	if d := b.byObj[v]; d != nil {
+		return d
+	}
+	p := b.prog.pkgs[v.Pkg().Path()]
+	d := b.add(varDecl, p.types.Name()+"$"+v.Name())
+	d.pkg, d.pos = p, v.Pos()
+	b.byObj[v] = d
+	if bad := b.prog.badType(v.Type()); bad != "" {
+		b.fail(v.Pos(), "page code can't use %s", bad)
+		return d
+	}
+	b.queue = append(b.queue, func() {
+		init := p.initializer(v)
+		switch {
+		case init == nil:
+			d.value = b.zero(d, v.Type())
+		case p.plain(init):
+			d.value = newFn(b, p, d).value(init, v.Type())
+		default:
+			// Start-up code sets it. Until then it is the zero value, which other
+			// start-up code can see.
+			d.value = b.zero(d, v.Type())
+			d.assigned = true
+		}
+	})
+	return d
+}
+
+func (b *builder) drain() {
+	for len(b.queue) > 0 {
+		next := b.queue[0]
+		b.queue = b.queue[1:]
+		next()
+	}
+}
+
+// initializer returns the expression that gives v its first value, or nil.
+func (p *pkg) initializer(v *types.Var) ast.Expr {
+	for _, i := range p.info.InitOrder {
+		for _, l := range i.Lhs {
+			if l == v {
+				return i.Rhs
+			}
+		}
+	}
+	return nil
+}
+
+// plain reports whether evaluating e at any time gives the same value and does
+// nothing else: it is built from constants, literals and names of functions.
+func (p *pkg) plain(e ast.Expr) bool {
+	if e == nil {
+		return true
+	}
+	if tv := p.info.Types[e]; tv.Value != nil || tv.IsNil() || tv.IsType() {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return p.plain(x.X)
+	case *ast.CompositeLit:
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if _, field := p.info.Types[x].Type.Underlying().(*types.Struct); !field && !p.plain(kv.Key) {
+					return false
+				}
+				el = kv.Value
+			}
+			if !p.plain(el) {
+				return false
+			}
+		}
+		return true
+	case *ast.UnaryExpr:
+		_, lit := ast.Unparen(x.X).(*ast.CompositeLit)
+		return x.Op == token.AND && lit && p.plain(x.X)
+	case *ast.CallExpr:
+		return p.info.Types[x.Fun].IsType() && len(x.Args) == 1 && p.plain(x.Args[0])
+	case *ast.FuncLit:
+		return true
+	case *ast.Ident:
+		_, fn := p.info.Uses[x].(*types.Func)
+		return fn
+	case *ast.SelectorExpr:
+		_, fn := p.info.Uses[x.Sel].(*types.Func)
+		return fn && p.info.Selections[x] == nil
+	}
+	return false
+}
+
+// reach returns everything the roots need.
+func reach(roots []*decl) map[*decl]bool {
+	seen := map[*decl]bool{}
+	todo := append([]*decl(nil), roots...)
+	for len(todo) > 0 {
+		d := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		todo = append(todo, d.refs...)
+	}
+	return seen
+}
+
+// path returns the shortest chain of references from one of the roots to d.
+func path(roots []*decl, to func(*decl) bool) []*decl {
+	from := map[*decl]*decl{}
+	queue := append([]*decl(nil), roots...)
+	for _, r := range roots {
+		from[r] = r
+	}
+	for len(queue) > 0 {
+		d := queue[0]
+		queue = queue[1:]
+		if to(d) {
+			chain := []*decl{d}
+			for from[d] != d {
+				d = from[d]
+				chain = append([]*decl{d}, chain...)
+			}
+			return chain
+		}
+		for _, r := range d.refs {
+			if from[r] == nil {
+				from[r] = d
+				queue = append(queue, r)
+			}
+		}
+	}
+	return nil
+}

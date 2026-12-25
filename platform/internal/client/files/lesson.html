@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="{{.Course.Lang}}" dir="{{direction .Course.Lang}}">
+<head>
+{{template "head" .}}
+<title>{{.Course.Title}}</title>
+<meta name="description" content="{{.Course.Summary}}">
+<script type="module" src="{{.Script.URL}}" integrity="{{.Script.Digest}}"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{.Text.Skip}}</a>
+<header><a href="{{.Base}}">{{.Text.All}}</a></header>
+<main id="main">
+<h1>{{.Course.Title}}</h1>
+<p class="lead">{{.Course.Summary}}</p>
+<section aria-label="{{.Text.Lesson}}">
+<div class="screen">
+<img id="poster" src="{{.Poster}}" width="960" height="540" alt="">
+<video id="video" controls playsinline preload="none" tabindex="0" width="1280" height="720" aria-label="{{.Course.Title}}" hidden></video>
+</div>
+<div class="bar">
+<button id="play" class="main" type="button" disabled>{{.Words.Play}}</button>
+<button id="cancel" type="button" hidden>{{.Text.Cancel}}</button>
+<button id="clear" type="button" hidden>{{.Text.Clear}}</button>
+<label>{{.Text.Captions}} <select id="captions" disabled><option value="">{{.Text.Off}}</option>{{range .Languages}}<option value="{{.Code}}" lang="{{.Code}}">{{.Name}}</option>{{end}}</select></label>
+</div>
+<p id="status" role="status"></p>
+<div class="bar"><span id="server" role="status"></span>
+<button id="send" type="button" hidden>{{.Text.Send}}</button>
+<button id="theirs" type="button" hidden>{{.Text.Theirs}}</button>
+<button id="mine" type="button" hidden>{{.Text.Mine}}</button>
+</div>
+<p id="goweb-stopped" role="alert" hidden>{{.Text.Stopped}}</p>
+<noscript><p>{{.Text.NoScript}} <a href="{{.Video}}">{{.Text.Watch}}</a></p></noscript>
+</section>
+<section>
+<h2>{{.Text.Transcript}}</h2>
+<ol id="transcript">
+{{range $i, $l := .Course.Lines}}<li id="line-{{$i}}"><button type="button" value="{{$l.At}}" aria-label="{{$.Text.From}} {{clock $l.At}}"><bdi dir="ltr">{{clock $l.At}}</bdi></button> <span>{{$l.Text}}</span></li>
+{{end}}</ol>
+</section>
+</main>
+<script type="application/json" id="goweb">{{.Config}}</script>
+<script type="application/json" id="goweb-data">{{.Data}}</script>
+</body>
+</html>

@@ -1,0 +1,1149 @@
+package emit
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"math"
+	"strconv"
+	"strings"
+)
+
+// The precedence levels of JavaScript that are needed to leave out brackets.
+const (
+	precAssign  = 2
+	precCond    = 3
+	precOr      = 4
+	precAnd     = 5
+	precBitOr   = 6
+	precBitXor  = 7
+	precBitAnd  = 8
+	precEqual   = 9
+	precCompare = 10
+	precShift   = 11
+	precAdd     = 12
+	precMul     = 13
+	precUnary   = 15
+	precCall    = 20
+)
+
+// js is a JavaScript expression and how tightly its outermost operator binds.
+type js struct {
+	s    string
+	prec int
+}
+
+func call(s string) js { return js{s, precCall} }
+
+// at returns the expression for a place that needs at least this precedence.
+func (e js) at(prec int) string {
+	if e.prec < prec {
+		return "(" + e.s + ")"
+	}
+	return e.s
+}
+
+func binary(x js, op string, prec int, y js) js {
+	l, r := x.at(prec), y.at(prec+1)
+	if (op == "+" || op == "-") && strings.HasPrefix(r, op) {
+		r = " " + r
+	}
+	if op == "in" || op == "instanceof" {
+		op = " " + op + " "
+	}
+	return js{l + op + r, prec}
+}
+
+// fn translates the body of one function.
+type fn struct {
+	b        *builder
+	p        *pkg
+	d        *decl
+	names    map[types.Object]string
+	taken    map[string]bool
+	next     int
+	out      strings.Builder
+	indent   int
+	sigs     []*types.Signature // the functions around the current code, innermost last
+	named    [][]*types.Var     // their named results
+	closures bool               // there is a function literal
+}
+
+func newFn(b *builder, p *pkg, d *decl) *fn {
+	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}}
+}
+
+func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
+	f.b.fail(n.Pos(), "page code can't use "+format, args...)
+	return js{"null", precCall}
+}
+
+func (f *fn) use(name string) string { return f.b.use(f.d, name) }
+func (f *fn) ref(d *decl) string     { return f.b.ref(f.d, d) }
+
+func (f *fn) typeOf(e ast.Expr) types.Type { return f.p.info.TypeOf(e) }
+
+// reserved holds the names that JavaScript keeps for itself and the browser's
+// own names that translated code uses.
+var reserved = map[string]bool{}
+
+func init() {
+	for _, n := range strings.Fields(`do if in of as is let new try var for get set
+		await async break case catch class const continue debugger default delete else
+		enum export extends false finally function implements import instanceof
+		interface null package private protected public return static super switch
+		this throw true typeof void while with yield arguments eval undefined NaN
+		Infinity Array BigInt Error JSON Map Math Number Object RegExp String Symbol
+		TextDecoder TextEncoder Uint8Array`) {
+		reserved[n] = true
+	}
+}
+
+// short returns the nth short name.
+func short(n int, letters string) string {
+	s := ""
+	for {
+		s = string(letters[n%len(letters)]) + s
+		n = n/len(letters) - 1
+		if n < 0 {
+			return s
+		}
+	}
+}
+
+const lowercase = "abcdefghijklmnopqrstuvwxyz"
+
+// temp returns a new local name.
+func (f *fn) temp() string {
+	for {
+		n := short(f.next, lowercase)
+		if f.b.readable {
+			n = "t" + strconv.Itoa(f.next+1)
+		}
+		f.next++
+		if !reserved[n] && !f.taken[n] {
+			f.taken[n] = true
+			return n
+		}
+	}
+}
+
+// local returns the name of a local variable. No two variables of a function
+// share a name, so the code needs no extra scopes.
+func (f *fn) local(o types.Object) string {
+	n := f.names[o]
+	if n != "" {
+		return n
+	}
+	if f.b.readable {
+		n = o.Name()
+		for i := 2; reserved[n] || f.taken[n]; i++ {
+			n = o.Name() + strconv.Itoa(i)
+		}
+		f.taken[n] = true
+	} else {
+		n = f.temp()
+	}
+	f.names[o] = n
+	return n
+}
+
+// constant writes a constant of type t.
+func (f *fn) constant(e ast.Expr, v constant.Value, t types.Type) js {
+	switch classOf(t) {
+	case boolean:
+		return call(strconv.FormatBool(constant.BoolVal(v)))
+	case text:
+		s := constant.StringVal(v)
+		if !validText(s) {
+			return f.unsupported(e, "a string constant that is not valid UTF-8")
+		}
+		return call(quote(s))
+	case integer:
+		n, exact := constant.Int64Val(constant.ToInt(v))
+		const most = 1<<53 - 1
+		if !exact || n > most || n < -most {
+			return f.unsupported(e, "the integer %s: a browser is only exact up to %d", v, int64(most))
+		}
+		if n < 0 {
+			return js{strconv.FormatInt(n, 10), precUnary}
+		}
+		return call(strconv.FormatInt(n, 10))
+	case floating:
+		x, _ := constant.Float64Val(constant.ToFloat(v))
+		if isFloat32(t) {
+			y, _ := constant.Float32Val(constant.ToFloat(v))
+			x = float64(y)
+		}
+		if math.IsInf(x, 0) {
+			return f.unsupported(e, "the constant %s", v)
+		}
+		if x < 0 {
+			return js{number(x), precUnary}
+		}
+		return call(number(x))
+	}
+	return f.unsupported(e, "a constant of type %s", typeName(t))
+}
+
+func validText(s string) bool {
+	for _, r := range s {
+		if r == '\ufffd' && !strings.Contains(s, "\ufffd") {
+			return false
+		}
+	}
+	return true
+}
+
+// value translates e for a place of type t, where the result belongs to that
+// place: structs and arrays that already belong to another variable are copied.
+func (f *fn) value(e ast.Expr, t types.Type) string { return f.valueJS(e, t).at(precAssign) }
+
+func (f *fn) valueJS(e ast.Expr, t types.Type) js {
+	tv := f.p.info.Types[e]
+	if tv.IsNil() {
+		if classOf(t) == noClass {
+			return f.unsupported(e, "nil as a %s", typeName(t))
+		}
+		return call(f.b.zero(f.d, t))
+	}
+	if tv.Value != nil {
+		if classOf(t) == noClass {
+			return f.unsupported(e, "a constant as a %s", typeName(t))
+		}
+		return f.constant(e, tv.Value, t)
+	}
+	if classOf(t) == failure && classOf(tv.Type) != failure {
+		return f.unsupported(e, "%s as an error: only errors.New makes one", typeName(tv.Type))
+	}
+	if classOf(t) == noClass {
+		return f.unsupported(e, "%s", f.b.prog.badType(t))
+	}
+	x := f.expr(e)
+	if owned(t) && !f.fresh(e) {
+		return call(f.b.copying(f.d, t, x.at(precCall)))
+	}
+	return x
+}
+
+// fresh reports whether the struct or array that e gives belongs to nobody yet.
+func (f *fn) fresh(e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.CallExpr:
+		if f.p.info.Types[x.Fun].IsType() {
+			return f.fresh(x.Args[0])
+		}
+		return true
+	}
+	return false
+}
+
+// expr translates e. The result may still belong to another variable.
+func (f *fn) expr(e ast.Expr) js {
+	if tv := f.p.info.Types[e]; tv.Value != nil {
+		return f.constant(e, tv.Value, tv.Type)
+	}
+	f.b.now = e.Pos()
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return f.expr(x.X)
+	case *ast.Ident:
+		return f.ident(x, f.p.info.Uses[x])
+	case *ast.CompositeLit:
+		return f.composite(x, f.typeOf(x))
+	case *ast.FuncLit:
+		return f.literal(x)
+	case *ast.SelectorExpr:
+		return f.selector(x)
+	case *ast.IndexExpr:
+		return f.index(x)
+	case *ast.SliceExpr:
+		return f.slicing(x)
+	case *ast.StarExpr:
+		return f.expr(x.X)
+	case *ast.UnaryExpr:
+		return f.unary(x)
+	case *ast.BinaryExpr:
+		return f.binary(x)
+	case *ast.CallExpr:
+		return f.call(x)
+	case *ast.TypeAssertExpr:
+		return f.unsupported(e, "a type assertion")
+	case *ast.IndexListExpr:
+		return f.unsupported(e, "generic functions")
+	}
+	return f.unsupported(e, "this expression (%T)", e)
+}
+
+func (f *fn) ident(x *ast.Ident, o types.Object) js {
+	switch o := o.(type) {
+	case *types.Var:
+		if o.Pkg() != nil && o.Parent() == o.Pkg().Scope() {
+			if f.b.prog.standard(o.Pkg()) {
+				return f.unsupported(x, "the variable %s.%s", o.Pkg().Name(), o.Name())
+			}
+			return call(f.ref(f.b.variable(o)))
+		}
+		return call(f.local(o))
+	case *types.Func:
+		return f.funcValue(x, o)
+	case *types.Nil:
+		return call("null")
+	}
+	return f.unsupported(x, "%s here", x.Name)
+}
+
+// funcValue translates the name of a function that is not called on the spot.
+func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
+	if f.b.prog.standard(o.Pkg()) {
+		return f.unsupported(x, "%s as a value", o.FullName())
+	}
+	if o.Signature().TypeParams().Len() > 0 {
+		return f.unsupported(x, "the generic function %s", o.Name())
+	}
+	return call(f.ref(f.b.function(o)))
+}
+
+func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
+	if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+		t = p.Elem() // &T left out inside another literal
+	}
+	if bad := f.b.prog.badType(t); bad != "" {
+		return f.unsupported(x, "%s", bad)
+	}
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Struct:
+		set := map[string]string{}
+		var order []string
+		for i, el := range x.Elts {
+			var field *types.Var
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				field = f.p.info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
+				el = kv.Value
+			} else {
+				field = u.Field(i)
+			}
+			if field.Name() == "_" {
+				continue
+			}
+			set[field.Name()] = f.value(el, field.Type())
+			order = append(order, field.Name())
+		}
+		// Fields keep the order of the type, so that a printed value looks the
+		// same as in Go. Values are evaluated in the order of the source.
+		inOrder, last := true, -1
+		for _, name := range order {
+			i := fieldIndex(u, name)
+			inOrder = inOrder && i > last
+			last = i
+		}
+		if inOrder && 2*len(order) >= u.NumFields() {
+			var parts []string
+			for i := range u.NumFields() {
+				name := u.Field(i).Name()
+				if name == "_" {
+					continue
+				}
+				v, ok := set[name]
+				if !ok {
+					v = f.b.zero(f.d, u.Field(i).Type())
+				}
+				parts = append(parts, name+":"+v)
+			}
+			return call("{" + strings.Join(parts, ",") + "}")
+		}
+		if len(order) == 0 {
+			return call(f.b.zero(f.d, t))
+		}
+		parts := []string{"..." + f.b.zero(f.d, t)}
+		for _, name := range order {
+			parts = append(parts, name+":"+set[name])
+		}
+		return call("{" + strings.Join(parts, ",") + "}")
+	case *types.Slice:
+		return call(f.use("$list") + "(" + f.elements(x, u.Elem(), -1) + ")")
+	case *types.Array:
+		return call(f.elements(x, u.Elem(), int(u.Len())))
+	case *types.Map:
+		var parts []string
+		for _, el := range x.Elts {
+			kv := el.(*ast.KeyValueExpr)
+			parts = append(parts, "["+f.element(kv.Key, u.Key())+","+f.element(kv.Value, u.Elem())+"]")
+		}
+		if len(parts) == 0 {
+			return call("new Map")
+		}
+		return call("new Map([" + strings.Join(parts, ",") + "])")
+	}
+	return f.unsupported(x, "a literal of type %s", typeName(t))
+}
+
+func fieldIndex(s *types.Struct, name string) int {
+	for i := range s.NumFields() {
+		if s.Field(i).Name() == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// element translates an element of a literal, whose type may be left out.
+func (f *fn) element(e ast.Expr, t types.Type) string {
+	if lit, ok := e.(*ast.CompositeLit); ok && lit.Type == nil {
+		return f.composite(lit, t).at(precAssign)
+	}
+	return f.value(e, t)
+}
+
+// elements translates the elements of a slice or array literal to an Array.
+func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
+	var list []string
+	at := 0
+	for _, el := range x.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			n, _ := constant.Int64Val(constant.ToInt(f.p.info.Types[kv.Key].Value))
+			at = int(n)
+			el = kv.Value
+			const most = 1 << 16
+			if at > most {
+				f.unsupported(kv, "a literal with more than %d elements left out", most)
+				return "[]"
+			}
+		}
+		for len(list) <= at {
+			list = append(list, "")
+		}
+		list[at] = f.element(el, elem)
+		at++
+	}
+	if size > len(list)+8 && len(list) == 0 {
+		return f.b.zero(f.d, types.NewArray(elem, int64(size)))
+	}
+	for len(list) < size {
+		list = append(list, "")
+	}
+	for i, s := range list {
+		if s == "" {
+			list[i] = f.b.zero(f.d, elem)
+		}
+	}
+	return "[" + strings.Join(list, ",") + "]"
+}
+
+func (f *fn) literal(x *ast.FuncLit) js {
+	sig := f.typeOf(x).(*types.Signature)
+	f.closures = true
+	outer := f.out.String()
+	f.out.Reset()
+	params := f.enter(sig, x.Type, x.Body)
+	f.block(x.Body.List)
+	f.leave()
+	body := f.out.String()
+	f.out.Reset()
+	f.out.WriteString(outer)
+	return js{"(" + params + ")=>{" + body + f.margin() + "}", precAssign}
+}
+
+func (f *fn) selector(x *ast.SelectorExpr) js {
+	s := f.p.info.Selections[x]
+	if s == nil {
+		return f.ident(x.Sel, f.p.info.Uses[x.Sel])
+	}
+	switch s.Kind() {
+	case types.FieldVal:
+		return f.field(x, s)
+	case types.MethodVal:
+		// The receiver is evaluated once, when the method value is made.
+		m := s.Obj().(*types.Func)
+		if f.b.prog.standard(m.Pkg()) || types.IsInterface(s.Recv()) {
+			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
+		}
+		return call("(r=>(...a)=>" + f.ref(f.b.function(m)) + "(r,...a))(" + f.receiver(x, s) + ")")
+	}
+	m := s.Obj().(*types.Func)
+	if f.b.prog.standard(m.Pkg()) {
+		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
+	}
+	return call(f.ref(f.b.function(m)))
+}
+
+// field translates x.f, also when f belongs to a struct inside x.
+func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
+	code := f.expr(x.X).at(precCall)
+	t := s.Recv()
+	for _, i := range s.Index() {
+		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		st, ok := types.Unalias(t).Underlying().(*types.Struct)
+		if !ok {
+			return f.unsupported(x, "this field")
+		}
+		if n, ok := types.Unalias(t).(*types.Named); ok && f.b.prog.standard(n.Obj().Pkg()) {
+			return f.unsupported(x, "the standard library type %s", typeName(t))
+		}
+		code += "." + st.Field(i).Name()
+		t = st.Field(i).Type()
+	}
+	return call(code)
+}
+
+// receiver translates x in the method call x.m().
+func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
+	code := f.expr(x.X)
+	t := s.Recv()
+	index := s.Index()
+	for _, i := range index[:len(index)-1] {
+		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		field := types.Unalias(t).Underlying().(*types.Struct).Field(i)
+		code = call(code.at(precCall) + "." + field.Name())
+		t = field.Type()
+	}
+	want := s.Obj().(*types.Func).Signature().Recv().Type()
+	if classOf(want) == pointer || !owned(want) {
+		return code.at(precAssign)
+	}
+	if classOf(t) != pointer && len(index) == 1 && f.fresh(x.X) {
+		return code.at(precAssign)
+	}
+	return f.b.copying(f.d, want, code.at(precCall))
+}
+
+func (f *fn) index(x *ast.IndexExpr) js {
+	t := f.typeOf(x.X)
+	switch classOf(t) {
+	case slice:
+		return call(f.use("$at") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+	case array:
+		if f.p.info.Types[x.Index].Value != nil {
+			return call(f.expr(x.X).at(precCall) + "[" + f.expr(x.Index).s + "]")
+		}
+		return call(f.use("$aat") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+	case text:
+		return call(f.use("$byte") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+	case table:
+		m := types.Unalias(t).Underlying().(*types.Map)
+		return call(f.use("$get") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")")
+	}
+	if _, ok := t.(*types.Signature); ok {
+		return f.unsupported(x, "generic functions")
+	}
+	return f.unsupported(x, "an index into %s", typeName(t))
+}
+
+func (f *fn) slicing(x *ast.SliceExpr) js {
+	name := ""
+	switch classOf(f.typeOf(x.X)) {
+	case slice:
+		name = "$cut"
+	case text:
+		name = "$sub"
+	default:
+		return f.unsupported(x, "a slice of %s", typeName(f.typeOf(x.X)))
+	}
+	if x.Slice3 {
+		return f.unsupported(x, "a slice expression with a capacity")
+	}
+	low := "0"
+	if x.Low != nil {
+		low = f.expr(x.Low).at(precAssign)
+	}
+	code := f.use(name) + "(" + f.expr(x.X).at(precAssign) + "," + low
+	if x.High != nil {
+		code += "," + f.expr(x.High).at(precAssign)
+	}
+	return call(code + ")")
+}
+
+func (f *fn) unary(x *ast.UnaryExpr) js {
+	t := f.typeOf(x)
+	switch x.Op {
+	case token.AND:
+		if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok {
+			if classOf(f.typeOf(lit)) != object {
+				return f.unsupported(x, "a pointer to %s", typeName(f.typeOf(lit)))
+			}
+			return f.composite(lit, f.typeOf(lit))
+		}
+		if classOf(f.typeOf(x.X)) != object {
+			return f.unsupported(x, "a pointer to a %s: only pointers to structs work", typeName(f.typeOf(x.X)))
+		}
+		return f.expr(x.X)
+	case token.NOT:
+		return js{"!" + f.expr(x.X).at(precUnary), precUnary}
+	case token.ADD:
+		return f.expr(x.X)
+	case token.SUB:
+		if classOf(t) == floating {
+			v := f.expr(x.X).at(precUnary)
+			if strings.HasPrefix(v, "-") {
+				v = " " + v
+			}
+			return js{"-" + v, precUnary}
+		}
+		return f.wrap(binary(call("0"), "-", precAdd, f.expr(x.X)), kindOf(t), true)
+	case token.XOR:
+		return f.wrap(binary(js{"-1", precUnary}, "-", precAdd, f.expr(x.X)), kindOf(t), !kindOf(t).signed)
+	}
+	return f.unsupported(x, "the operator %s", x.Op)
+}
+
+// wrap brings the exact result of an integer operation into the range of its
+// type. check says whether a wide result can leave the exact range.
+func (f *fn) wrap(v js, k intKind, check bool) js {
+	switch {
+	case k.wide() && !check:
+		return v
+	case k.wide() && k.signed:
+		return call(f.use("$int") + "(" + v.s + ")")
+	case k.wide():
+		return call(f.use("$uint") + "(" + v.s + ")")
+	case k.bits == 32 && k.signed:
+		return binary(v, "|", precBitOr, call("0"))
+	case k.bits == 32:
+		return binary(v, ">>>", precShift, call("0"))
+	case k.signed:
+		n := call(strconv.Itoa(32 - k.bits))
+		return binary(binary(v, "<<", precShift, n), ">>", precShift, n)
+	}
+	return binary(v, "&", precBitAnd, call(strconv.Itoa(1<<k.bits-1)))
+}
+
+var comparisons = map[token.Token]string{token.EQL: "===", token.NEQ: "!==", token.LSS: "<", token.LEQ: "<=", token.GTR: ">", token.GEQ: ">="}
+
+func (f *fn) binary(x *ast.BinaryExpr) js {
+	switch x.Op {
+	case token.LAND:
+		return binary(f.expr(x.X), "&&", precAnd, f.expr(x.Y))
+	case token.LOR:
+		return binary(f.expr(x.X), "||", precOr, f.expr(x.Y))
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		return f.compare(x)
+	case token.SHL, token.SHR:
+		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.expr(x.Y), f.p.info.Types[x.Y].Value)
+	}
+	t := f.typeOf(x)
+	return f.arith(x, x.Op, t, f.valueJS(x.X, t), f.valueJS(x.Y, t), f.p.info.Types[x.Y].Value)
+}
+
+// arith translates an arithmetic operation on operands of type t. konst is the
+// value of the right operand if it is a constant.
+func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst constant.Value) js {
+	switch classOf(t) {
+	case text:
+		return binary(l, "+", precAdd, r)
+	case floating:
+		prec := precMul
+		if op == token.ADD || op == token.SUB {
+			prec = precAdd
+		}
+		v := binary(l, op.String(), prec, r)
+		if isFloat32(t) {
+			return call("Math.fround(" + v.s + ")")
+		}
+		return v
+	case integer:
+	default:
+		return f.unsupported(n, "the operator %s on %s", op, typeName(t))
+	}
+	k := kindOf(t)
+	nonzero := konst != nil && constant.Sign(konst) != 0
+	args := func(name string) js {
+		return call(f.use(name) + "(" + l.at(precAssign) + "," + r.at(precAssign) + ")")
+	}
+	switch op {
+	case token.ADD:
+		return f.wrap(binary(l, "+", precAdd, r), k, true)
+	case token.SUB:
+		return f.wrap(binary(l, "-", precAdd, r), k, true)
+	case token.MUL:
+		if k.bits == 32 {
+			v := call("Math.imul(" + l.at(precAssign) + "," + r.at(precAssign) + ")")
+			if k.signed {
+				return v
+			}
+			return f.wrap(v, k, false)
+		}
+		return f.wrap(binary(l, "*", precMul, r), k, true)
+	case token.QUO:
+		if nonzero {
+			v := js{"Math.trunc(" + binary(l, "/", precMul, r).s + ")+0", precAdd}
+			if k.wide() || constant.Sign(konst) > 0 {
+				return v
+			}
+			return f.wrap(v, k, false)
+		}
+		v := args("$div")
+		if k.wide() {
+			return v
+		}
+		return f.wrap(v, k, false)
+	case token.REM:
+		if nonzero {
+			return js{binary(l, "%", precMul, r).s + "+0", precAdd}
+		}
+		return args("$mod")
+	case token.AND, token.OR, token.XOR, token.AND_NOT:
+		if k.wide() {
+			return args(map[token.Token]string{token.AND: "$and", token.OR: "$or", token.XOR: "$xor", token.AND_NOT: "$clr"}[op])
+		}
+		var v js
+		switch op {
+		case token.AND:
+			v = binary(l, "&", precBitAnd, r)
+		case token.OR:
+			v = binary(l, "|", precBitOr, r)
+		case token.XOR:
+			v = binary(l, "^", precBitXor, r)
+		default:
+			v = binary(l, "&", precBitAnd, js{"~" + r.at(precUnary), precUnary})
+		}
+		if k.signed {
+			return v
+		}
+		return f.wrap(v, k, false)
+	case token.SHL:
+		if k.wide() {
+			return args("$shl")
+		}
+		if c, ok := small(konst); ok && c < int64(k.bits) {
+			return f.wrap(binary(l, "<<", precShift, r), k, false)
+		}
+		return f.wrap(args("$lsh"), k, false)
+	case token.SHR:
+		if c, ok := small(konst); !ok || c > 31 || k.wide() {
+			return args("$shr")
+		}
+		if k.signed {
+			return binary(l, ">>", precShift, r)
+		}
+		return binary(l, ">>>", precShift, r)
+	}
+	return f.unsupported(n, "the operator %s", op)
+}
+
+// small returns the value of a constant number of bits.
+func small(v constant.Value) (int64, bool) {
+	if v == nil {
+		return 0, false
+	}
+	return constant.Int64Val(constant.ToInt(v))
+}
+
+var one = constant.MakeInt64(1)
+
+func (f *fn) compare(x *ast.BinaryExpr) js {
+	op := comparisons[x.Op]
+	lt, rt := f.p.info.Types[x.X], f.p.info.Types[x.Y]
+	if lt.IsNil() || rt.IsNil() {
+		e, t := x.X, lt.Type
+		if lt.IsNil() {
+			e, t = x.Y, rt.Type
+		}
+		if classOf(t) == noClass {
+			return f.unsupported(x, "%s", f.b.prog.badType(t))
+		}
+		return binary(f.expr(e), op, precEqual, call(f.b.zero(f.d, t)))
+	}
+	// The operands have the same type, or one is a constant that takes the type
+	// of the other.
+	t := lt.Type
+	if lt.Value != nil && rt.Value == nil {
+		t = rt.Type
+	}
+	l, r := f.operand(x.X, t), f.operand(x.Y, t)
+	switch c := classOf(t); {
+	case c == text && x.Op != token.EQL && x.Op != token.NEQ:
+		a, b := l.at(precAssign), r.at(precAssign)
+		if x.Op == token.GTR || x.Op == token.LEQ {
+			// a > b is b < a. The operands have no effects that could notice.
+			if hasCall(x.X) && hasCall(x.Y) {
+				return f.unsupported(x, "%s between two calls: put one result in a variable first", x.Op)
+			}
+			a, b = b, a
+		}
+		v := call(f.use("$less") + "(" + a + "," + b + ")")
+		if x.Op == token.LEQ || x.Op == token.GEQ {
+			return js{"!" + v.s, precUnary}
+		}
+		return v
+	case c == object || c == array:
+		v := f.b.comparing(f.d, t, l.at(precAssign), r.at(precAssign))
+		if x.Op == token.NEQ {
+			return js{"!" + v, precUnary}
+		}
+		return call(v)
+	case c == noClass || !types.Comparable(t):
+		return f.unsupported(x, "%s between values of type %s", x.Op, typeName(t))
+	}
+	prec := precCompare
+	if x.Op == token.EQL || x.Op == token.NEQ {
+		prec = precEqual
+	}
+	return binary(l, op, prec, r)
+}
+
+func (f *fn) operand(e ast.Expr, t types.Type) js {
+	if v := f.p.info.Types[e].Value; v != nil {
+		return f.constant(e, v, t)
+	}
+	return f.expr(e)
+}
+
+func hasCall(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if _, ok := n.(*ast.CallExpr); ok {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// convert translates the conversion t(e).
+func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
+	e := x.Args[0]
+	from := f.typeOf(e)
+	if v := f.p.info.Types[e].Value; v != nil && classOf(t) != slice {
+		if classOf(t) == text && classOf(from) == integer {
+			return call(f.use("$rune") + "(" + f.constant(e, v, from).s + ")")
+		}
+		return f.constant(e, v, t)
+	}
+	if f.p.info.Types[e].IsNil() {
+		return f.valueJS(e, t)
+	}
+	to, src := classOf(t), classOf(from)
+	switch {
+	case to == noClass || src == noClass:
+		return f.unsupported(x, "a conversion from %s to %s", typeName(from), typeName(t))
+	case to == integer && src == integer:
+		a, b := kindOf(from), kindOf(t)
+		v := f.expr(e)
+		if b.wide() {
+			if b.signed || !a.signed {
+				return v
+			}
+			return call(f.use("$uint") + "(" + v.s + ")")
+		}
+		if a.bits < b.bits && (b.signed || !a.signed) || a == b {
+			return v
+		}
+		return f.wrap(v, b, false)
+	case to == integer && src == floating:
+		v := call("Math.trunc(" + f.expr(e).s + ")")
+		k := kindOf(t)
+		if k.wide() {
+			return f.wrap(v, k, true)
+		}
+		return f.wrap(call(f.use("$int")+"("+v.s+")"), k, false)
+	case to == floating && (src == integer || src == floating):
+		if isFloat32(t) && !(src == floating && isFloat32(from)) {
+			return call("Math.fround(" + f.expr(e).s + ")")
+		}
+		return f.expr(e)
+	case to == text && src == integer:
+		return call(f.use("$rune") + "(" + f.expr(e).s + ")")
+	case to == text && src == slice:
+		if isByte(elemOf(from)) {
+			return call(f.use("$text") + "(" + f.use("$items") + "(" + f.expr(e).s + "))")
+		}
+		return call(f.use("$items") + "(" + f.expr(e).s + ").map(" + f.use("$rune") + `).join("")`)
+	case to == slice && src == text:
+		if isByte(elemOf(t)) {
+			return call(f.use("$list") + "(" + f.use("$bytes") + "(" + f.operand(e, from).s + "))")
+		}
+		return call(f.use("$list") + "([..." + f.operand(e, from).at(precAssign) + "].map(x=>x.codePointAt(0)))")
+	case to == src && types.ConvertibleTo(from, t):
+		return f.expr(e)
+	}
+	return f.unsupported(x, "a conversion from %s to %s", typeName(from), typeName(t))
+}
+
+func elemOf(t types.Type) types.Type { return types.Unalias(t).Underlying().(*types.Slice).Elem() }
+
+func isByte(t types.Type) bool {
+	b, ok := types.Unalias(t).Underlying().(*types.Basic)
+	return ok && b.Kind() == types.Uint8
+}
+
+func (f *fn) call(x *ast.CallExpr) js {
+	if tv := f.p.info.Types[x.Fun]; tv.IsType() {
+		return f.convert(x, tv.Type)
+	} else if tv.IsBuiltin() {
+		return f.builtin(x)
+	}
+	fun := ast.Unparen(x.Fun)
+	var callee *types.Func
+	recv := ""
+	switch y := fun.(type) {
+	case *ast.Ident:
+		callee, _ = f.p.info.Uses[y].(*types.Func)
+	case *ast.SelectorExpr:
+		callee, _ = f.p.info.Uses[y.Sel].(*types.Func)
+		if s := f.p.info.Selections[y]; s != nil && s.Kind() == types.MethodVal {
+			if types.IsInterface(s.Recv()) {
+				if classOf(s.Recv()) == failure {
+					return call(f.use("$why") + "(" + f.expr(y.X).s + ")")
+				}
+				return f.unsupported(x, "a method of the interface %s", typeName(s.Recv()))
+			}
+			if f.b.prog.standard(callee.Pkg()) {
+				return f.unsupported(x, "%s", callee.FullName())
+			}
+			recv = f.receiver(y, s)
+		} else if s != nil && s.Kind() == types.MethodExpr {
+			callee = nil
+		}
+	case *ast.IndexExpr, *ast.IndexListExpr:
+		if _, ok := f.typeOf(fun).(*types.Signature); ok && classOf(f.typeOf(indexed(fun))) == noClass {
+			return f.unsupported(x, "generic functions")
+		}
+	}
+	sig := f.typeOf(fun).Underlying().(*types.Signature)
+	if callee != nil {
+		if f.b.prog.standard(callee.Pkg()) {
+			return f.standard(x, callee)
+		}
+		if callee.Signature().TypeParams().Len() > 0 {
+			return f.unsupported(x, "the generic function %s", callee.Name())
+		}
+		args := f.args(x, sig)
+		if recv != "" && args != "" {
+			args = recv + "," + args
+		} else {
+			args = recv + args
+		}
+		return call(f.ref(f.b.function(callee)) + "(" + args + ")")
+	}
+	return call(f.expr(fun).at(precCall) + "(" + f.args(x, sig) + ")")
+}
+
+func indexed(e ast.Expr) ast.Expr {
+	switch x := e.(type) {
+	case *ast.IndexExpr:
+		return x.X
+	case *ast.IndexListExpr:
+		return x.X
+	}
+	return e
+}
+
+// args translates the arguments of a call to a function with signature sig.
+func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
+	params := sig.Params()
+	if len(x.Args) == 1 && params.Len() > 1 || len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+		if sig.Variadic() {
+			f.unsupported(x, "several results as the arguments of a function with a variable number of them")
+		}
+		return "..." + f.expr(x.Args[0]).at(precAssign)
+	}
+	var list []string
+	fixed := params.Len()
+	if sig.Variadic() {
+		fixed--
+	}
+	for i, a := range x.Args {
+		if i >= fixed {
+			break
+		}
+		list = append(list, f.value(a, params.At(i).Type()))
+	}
+	if sig.Variadic() {
+		last := params.At(fixed).Type()
+		if x.Ellipsis.IsValid() {
+			list = append(list, f.value(x.Args[fixed], last))
+		} else if len(x.Args) == fixed {
+			list = append(list, f.b.zero(f.d, last))
+		} else {
+			var rest []string
+			for _, a := range x.Args[fixed:] {
+				rest = append(rest, f.value(a, elemOf(last)))
+			}
+			list = append(list, f.use("$list")+"(["+strings.Join(rest, ",")+"])")
+		}
+	}
+	return strings.Join(list, ",")
+}
+
+func isTuple(t types.Type) bool {
+	_, ok := t.(*types.Tuple)
+	return ok
+}
+
+// duplicate returns a function that copies elements of type t, or "" if they
+// can be shared because nothing changes them in place.
+func (f *fn) duplicate(t types.Type) string {
+	if !owned(t) || classOf(t) == object && !f.b.sharedStruct(t) {
+		return ""
+	}
+	return ",x=>" + f.b.copying(f.d, t, "x")
+}
+
+func (f *fn) builtin(x *ast.CallExpr) js {
+	name := ""
+	switch y := ast.Unparen(x.Fun).(type) {
+	case *ast.Ident:
+		name = y.Name
+	case *ast.SelectorExpr:
+		name = "unsafe." + y.Sel.Name
+	}
+	arg := func(i int) js { return f.expr(x.Args[i]) }
+	switch name {
+	case "len":
+		switch classOf(f.typeOf(x.Args[0])) {
+		case text:
+			return call(f.use("$len") + "(" + arg(0).s + ")")
+		case slice:
+			return call(arg(0).at(precCall) + ".n")
+		case array:
+			return call(arg(0).at(precCall) + ".length")
+		case table:
+			return js{"(" + arg(0).at(precCall) + "?.size??0)", precCall}
+		}
+	case "append":
+		t := f.typeOf(x)
+		s := f.value(x.Args[0], t)
+		if len(x.Args) == 1 {
+			return js{s, precAssign}
+		}
+		elem := elemOf(t)
+		if x.Ellipsis.IsValid() {
+			var more string
+			if classOf(f.typeOf(x.Args[1])) == text {
+				more = f.use("$bytes") + "(" + arg(1).s + ")"
+			} else {
+				more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.duplicate(elem) + ")"
+			}
+			return call(f.use("$append") + "(" + s + "," + more + f.duplicate(elem) + ")")
+		}
+		var list []string
+		for _, a := range x.Args[1:] {
+			list = append(list, f.value(a, elem))
+		}
+		return call(f.use("$append") + "(" + s + ",[" + strings.Join(list, ",") + "]" + f.duplicate(elem) + ")")
+	case "copy":
+		if classOf(f.typeOf(x.Args[1])) == text {
+			return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + f.use("$list") + "(" + f.use("$bytes") + "(" + arg(1).s + ")))")
+		}
+		return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + arg(1).at(precAssign) + f.duplicate(elemOf(f.typeOf(x.Args[0]))) + ")")
+	case "make":
+		t := f.typeOf(x)
+		switch classOf(t) {
+		case table:
+			return call("new Map")
+		case slice:
+			n := arg(1).at(precAssign)
+			c := n
+			if len(x.Args) > 2 {
+				c = arg(2).at(precAssign)
+			} else if f.p.info.Types[x.Args[1]].Value == nil {
+				v := f.temp()
+				return call("(" + v + "=>" + f.use("$make") + "(" + v + "," + v + ",()=>" + f.b.zero(f.d, elemOf(t)) + "))(" + n + ")")
+			}
+			return call(f.use("$make") + "(" + n + "," + c + ",()=>" + f.b.zero(f.d, elemOf(t)) + ")")
+		}
+	case "new":
+		if f.p.info.Types[x.Args[0]].IsType() && classOf(f.typeOf(x.Args[0])) == object {
+			return call(f.b.zero(f.d, f.typeOf(x.Args[0])))
+		}
+	case "delete":
+		m := types.Unalias(f.typeOf(x.Args[0])).Underlying().(*types.Map)
+		return call(arg(0).at(precCall) + "?.delete(" + f.value(x.Args[1], m.Key()) + ")")
+	case "min", "max":
+		t := f.typeOf(x)
+		if c := classOf(t); c == integer || c == floating {
+			var list []string
+			for _, a := range x.Args {
+				list = append(list, f.operand(a, t).at(precAssign))
+			}
+			return call("Math." + name + "(" + strings.Join(list, ",") + ")")
+		}
+	case "panic":
+		t := f.typeOf(x.Args[0])
+		switch classOf(t) {
+		case text:
+			return call(f.use("$panic") + "(" + f.operand(x.Args[0], t).at(precAssign) + ")")
+		case failure:
+			return call(f.use("$panic") + "(" + f.use("$why") + "(" + arg(0).s + "))")
+		}
+	}
+	return f.unsupported(x, "%s here", name)
+}
+
+// standard translates a call to a function of the standard library.
+func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
+	name := callee.FullName()
+	sig := callee.Signature()
+	arg := func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }
+	plain := func(fun string) js {
+		var list []string
+		for i := range x.Args {
+			list = append(list, arg(i).at(precAssign))
+		}
+		return call(fun + "(" + strings.Join(list, ",") + ")")
+	}
+	method := func(m string) js {
+		return call(arg(0).at(precCall) + "." + m + "(" + arg(1).at(precAssign) + ")")
+	}
+	switch name {
+	case "strconv.Itoa":
+		return binary(call(`""`), "+", precAdd, arg(0))
+	case "strconv.Atoi":
+		return plain(f.use("$atoi"))
+	case "strings.Contains":
+		return method("includes")
+	case "strings.HasPrefix":
+		return method("startsWith")
+	case "strings.HasSuffix":
+		return method("endsWith")
+	case "strings.Repeat":
+		return method("repeat")
+	case "strings.Index":
+		return plain(f.use("$index"))
+	case "strings.TrimSpace":
+		return plain(f.use("$trim"))
+	case "strings.Fields":
+		return plain(f.use("$fields"))
+	case "strings.Split":
+		return plain(f.use("$split"))
+	case "strings.Join":
+		return plain(f.use("$join"))
+	case "strings.ReplaceAll":
+		return plain(f.use("$swap"))
+	case "strings.ToLower":
+		return plain(f.use("$lower"))
+	case "strings.ToUpper":
+		return plain(f.use("$upper"))
+	case "unicode/utf8.RuneCountInString":
+		return call("[..." + arg(0).at(precAssign) + "].length")
+	case "errors.New":
+		return plain(f.use("$error"))
+	case "math.Sqrt", "math.Abs", "math.Floor", "math.Ceil", "math.Trunc":
+		return plain("Math." + strings.ToLower(callee.Name()))
+	case "math.IsNaN":
+		return plain("Number.isNaN")
+	case "encoding/json.Unmarshal":
+		return f.unmarshal(x)
+	case "encoding/json.Marshal":
+		return f.marshal(x)
+	}
+	hint := ""
+	switch callee.Pkg().Path() {
+	case "fmt":
+		hint = ": join strings with +, and use strconv.Itoa for numbers"
+	case "math":
+		hint = ": its result can differ in the last digit between Go and browsers"
+	case "time":
+		hint = ": use Browser.After, or the position in an Event"
+	case "net/http":
+		hint = ": use Browser.Fetch or Browser.Put"
+	}
+	return f.unsupported(x, "%s%s", name, hint)
+}

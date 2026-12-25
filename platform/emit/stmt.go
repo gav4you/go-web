@@ -1,0 +1,965 @@
+package emit
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+// Statements are written one per line with tabs in front. The short form of a
+// module leaves both out, so every statement ends with a semicolon or a brace.
+
+func (f *fn) margin() string { return "\n" + strings.Repeat("\t", f.indent) }
+
+func (f *fn) line(s string) { f.out.WriteString(f.margin() + s) }
+
+// declaration translates a function or method.
+func (f *fn) declaration(src *ast.FuncDecl) string {
+	sig := f.p.info.Defs[src.Name].(*types.Func).Signature()
+	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
+		f.b.fail(src.Pos(), "page code can't use generic functions")
+		return ""
+	}
+	recv := ""
+	if src.Recv != nil {
+		if bad := f.b.prog.badType(sig.Recv().Type()); bad != "" {
+			f.b.fail(src.Recv.Pos(), "page code can't use %s", bad)
+		}
+		recv = f.param(sig.Recv())
+	}
+	params := f.enter(sig, src.Type, src.Body)
+	if recv != "" && params != "" {
+		recv += ","
+	}
+	f.block(src.Body.List)
+	f.leave()
+	return "function " + f.ref(f.d) + "(" + recv + params + "){" + f.out.String() + "\n}"
+}
+
+func (f *fn) param(v *types.Var) string {
+	if v.Name() == "" || v.Name() == "_" {
+		return f.temp()
+	}
+	return f.local(v)
+}
+
+// enter starts the body of a function and returns its parameters.
+func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) string {
+	var params []string
+	for i := range sig.Params().Len() {
+		v := sig.Params().At(i)
+		if bad := f.b.prog.badType(v.Type()); bad != "" {
+			f.b.fail(v.Pos(), "page code can't use %s", bad)
+		}
+		params = append(params, f.param(v))
+	}
+	var named []*types.Var
+	f.indent++
+	for i := range sig.Results().Len() {
+		v := sig.Results().At(i)
+		if bad := f.b.prog.badType(v.Type()); bad != "" {
+			f.b.fail(v.Pos(), "page code can't use %s", bad)
+			continue
+		}
+		if v.Name() != "" {
+			named = append(named, v)
+			f.line("let " + f.local(v) + "=" + f.b.zero(f.d, v.Type()) + ";")
+		}
+	}
+	f.sigs = append(f.sigs, sig)
+	f.named = append(f.named, named)
+	return strings.Join(params, ",")
+}
+
+func (f *fn) leave() {
+	f.indent--
+	f.sigs = f.sigs[:len(f.sigs)-1]
+	f.named = f.named[:len(f.named)-1]
+}
+
+func (f *fn) block(list []ast.Stmt) {
+	for _, s := range list {
+		f.stmt(s)
+	}
+}
+
+// braces writes a block after head, such as "if(x)".
+func (f *fn) braces(head string, list []ast.Stmt) {
+	f.out.WriteString(head + "{")
+	f.indent++
+	f.block(list)
+	f.indent--
+	f.line("}")
+}
+
+func (f *fn) stmt(s ast.Stmt) {
+	switch x := s.(type) {
+	case *ast.EmptyStmt:
+	case *ast.BlockStmt:
+		f.block(x.List) // every variable has a name of its own, so no braces
+	case *ast.DeclStmt:
+		f.declare(x.Decl.(*ast.GenDecl))
+	case *ast.ExprStmt:
+		f.line(f.start(f.expr(x.X).s) + ";")
+	case *ast.AssignStmt:
+		for _, code := range f.assign(x) {
+			f.line(code + ";")
+		}
+	case *ast.IncDecStmt:
+		f.line(f.incDec(x) + ";")
+	case *ast.ReturnStmt:
+		f.ret(x)
+	case *ast.IfStmt:
+		f.out.WriteString(f.margin())
+		f.ifStmt(x)
+	case *ast.ForStmt:
+		f.forStmt(x, "")
+	case *ast.RangeStmt:
+		f.rangeStmt(x, "")
+	case *ast.SwitchStmt:
+		f.switchStmt(x, "")
+	case *ast.LabeledStmt:
+		label := f.local(f.p.info.Defs[x.Label]) + ":"
+		switch y := x.Stmt.(type) {
+		case *ast.ForStmt:
+			f.forStmt(y, label)
+		case *ast.RangeStmt:
+			f.rangeStmt(y, label)
+		case *ast.SwitchStmt:
+			f.switchStmt(y, label)
+		default:
+			f.unsupported(x, "a label here")
+		}
+	case *ast.BranchStmt:
+		f.branch(x)
+	case *ast.DeferStmt:
+		f.unsupported(x, "defer")
+	case *ast.GoStmt:
+		f.unsupported(x, "go: ask the Browser for something and handle the event instead")
+	case *ast.SelectStmt, *ast.SendStmt:
+		f.unsupported(x, "channels")
+	case *ast.TypeSwitchStmt:
+		f.unsupported(x, "a type switch")
+	default:
+		f.unsupported(x, "this statement (%T)", s)
+	}
+}
+
+// start puts brackets around code that would mean something else at the start
+// of a statement.
+func (f *fn) start(code string) string {
+	if strings.HasPrefix(code, "{") || strings.HasPrefix(code, "function") {
+		return "(" + code + ")"
+	}
+	return code
+}
+
+func (f *fn) declare(d *ast.GenDecl) {
+	if d.Tok != token.VAR {
+		return // constants are written where they are used, and types not at all
+	}
+	for _, s := range d.Specs {
+		s := s.(*ast.ValueSpec)
+		var lhs []ast.Expr
+		for _, n := range s.Names {
+			lhs = append(lhs, n)
+		}
+		if len(s.Values) > 0 {
+			for _, code := range f.define(s, lhs, s.Values) {
+				f.line(code + ";")
+			}
+			continue
+		}
+		for _, n := range s.Names {
+			v, _ := f.p.info.Defs[n].(*types.Var)
+			if n.Name == "_" || v == nil {
+				continue
+			}
+			if bad := f.b.prog.badType(v.Type()); bad != "" {
+				f.unsupported(n, "%s", bad)
+				continue
+			}
+			f.line("let " + f.local(v) + "=" + f.b.zero(f.d, v.Type()) + ";")
+		}
+	}
+}
+
+// target returns the variable that e names, or nil.
+func (f *fn) target(e ast.Expr) *types.Var {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	if v, ok := f.p.info.Defs[id].(*types.Var); ok {
+		return v
+	}
+	v, _ := f.p.info.Uses[id].(*types.Var)
+	return v
+}
+
+func blank(e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && id.Name == "_"
+}
+
+func (f *fn) assign(x *ast.AssignStmt) []string {
+	switch x.Tok {
+	case token.DEFINE:
+		return f.define(x, x.Lhs, x.Rhs)
+	case token.ASSIGN:
+	default:
+		op, _ := assignOps[x.Tok]
+		return []string{f.update(x, x.Lhs[0], op, x.Rhs[0])}
+	}
+	if len(x.Rhs) == 1 && len(x.Lhs) > 1 {
+		return f.unpack(x, x.Lhs, x.Rhs[0], false)
+	}
+	if len(x.Lhs) == 1 {
+		return f.assignOne(x.Lhs[0], x.Rhs[0])
+	}
+	// The left sides may only mention variables that this statement leaves
+	// alone, or the order of the assignments would show.
+	changed := map[types.Object]bool{}
+	for _, l := range x.Lhs {
+		if v := f.target(l); v != nil {
+			changed[v] = true
+		}
+	}
+	for _, l := range x.Lhs {
+		if f.target(l) == nil && f.mentions(l, changed) {
+			f.unsupported(l, "a left side that depends on another one: use separate statements")
+			return nil
+		}
+	}
+	var out, stores []string
+	for i, r := range x.Rhs {
+		if blank(x.Lhs[i]) {
+			out = append(out, f.assignOne(x.Lhs[i], r)...)
+			continue
+		}
+		t := f.typeOf(x.Lhs[i])
+		tmp := f.temp()
+		out = append(out, "let "+tmp+"="+f.value(r, t))
+		stores = append(stores, f.store(x.Lhs[i], tmp))
+	}
+	return append(out, stores...)
+}
+
+func (f *fn) assignOne(l, r ast.Expr) []string {
+	if blank(l) {
+		if !hasCall(r) {
+			return nil
+		}
+		return []string{f.start(f.expr(r).s)}
+	}
+	t := f.typeOf(l)
+	if f.inPlace(l, t) {
+		// The helper copies what has to be copied.
+		if f.p.info.Types[r].IsNil() || f.p.info.Types[r].Value != nil {
+			return []string{f.store(l, f.value(r, t))}
+		}
+		return []string{f.store(l, f.expr(r).at(precAssign))}
+	}
+	return []string{f.store(l, f.value(r, t))}
+}
+
+func (f *fn) mentions(e ast.Expr, objs map[types.Object]bool) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && objs[f.p.info.Uses[id]] {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// inPlace reports whether assigning to l has to change an existing object,
+// because something else may point to it.
+func (f *fn) inPlace(l ast.Expr, t types.Type) bool {
+	if classOf(t) != object {
+		return false
+	}
+	switch x := ast.Unparen(l).(type) {
+	case *ast.StarExpr:
+		return true
+	case *ast.IndexExpr:
+		return classOf(f.typeOf(x.X)) != table && f.b.sharedStruct(t)
+	}
+	return f.b.sharedStruct(t)
+}
+
+// store returns the expression that puts a value into l.
+func (f *fn) store(l ast.Expr, value string) string {
+	l = ast.Unparen(l)
+	t := f.typeOf(l)
+	if f.inPlace(l, t) {
+		return f.b.structHelper(f.d, t, "set") + "(" + f.expr(l).at(precAssign) + "," + value + ")"
+	}
+	switch x := l.(type) {
+	case *ast.Ident:
+		v := f.target(x)
+		if v == nil {
+			break
+		}
+		if v.Parent() == v.Pkg().Scope() {
+			d := f.b.variable(v)
+			d.assigned = true
+			return f.ref(d) + "=" + value
+		}
+		return f.local(v) + "=" + value
+	case *ast.SelectorExpr:
+		return f.expr(x).s + "=" + value
+	case *ast.IndexExpr:
+		name := ""
+		at := f.typeOf(x.X)
+		var i string
+		switch classOf(at) {
+		case slice:
+			name, i = "$set", f.expr(x.Index).at(precAssign)
+		case array:
+			if f.p.info.Types[x.Index].Value != nil {
+				return f.expr(x).s + "=" + value
+			}
+			name, i = "$aset", f.expr(x.Index).at(precAssign)
+		case table:
+			name, i = "$put", f.value(x.Index, types.Unalias(at).Underlying().(*types.Map).Key())
+		default:
+			f.unsupported(x, "an assignment to an element of %s", typeName(at))
+			return ""
+		}
+		return f.use(name) + "(" + f.expr(x.X).at(precAssign) + "," + i + "," + value + ")"
+	}
+	f.unsupported(l, "an assignment to this")
+	return ""
+}
+
+// define translates := and var with values.
+func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
+	if len(rhs) == 1 && len(lhs) > 1 {
+		return f.unpack(n, lhs, rhs[0], true)
+	}
+	var out []string
+	changed := map[types.Object]bool{}
+	for i, l := range lhs {
+		if blank(l) {
+			out = append(out, f.assignOne(l, rhs[i])...)
+			continue
+		}
+		v, fresh := f.p.info.Defs[l.(*ast.Ident)].(*types.Var)
+		if !fresh {
+			// a, b := 1, 2 where a exists already.
+			if f.mentions(rhs[i], changed) {
+				f.unsupported(rhs[i], "this mix of new and existing variables: use separate statements")
+			}
+			out = append(out, f.assignOne(l, rhs[i])...)
+			changed[f.p.info.Uses[l.(*ast.Ident)]] = true
+			continue
+		}
+		if f.mentions(rhs[i], changed) {
+			f.unsupported(rhs[i], "this mix of new and existing variables: use separate statements")
+		}
+		if bad := f.b.prog.badType(v.Type()); bad != "" {
+			f.unsupported(rhs[i], "%s", bad)
+			continue
+		}
+		value := f.value(rhs[i], v.Type())
+		out = append(out, "let "+f.local(v)+"="+value)
+	}
+	return out
+}
+
+// unpack translates an assignment from one expression with several results.
+func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []string {
+	var code string
+	var kinds []types.Type
+	owner := false // the first result still belongs to a map
+	if ix, ok := ast.Unparen(r).(*ast.IndexExpr); ok && classOf(f.typeOf(ix.X)) == table {
+		m := types.Unalias(f.typeOf(ix.X)).Underlying().(*types.Map)
+		kinds = []types.Type{m.Elem(), types.Typ[types.Bool]}
+		code = f.use("$get2") + "(" + f.expr(ix.X).at(precAssign) + "," + f.value(ix.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")"
+		owner = owned(m.Elem())
+	} else if t, ok := f.typeOf(r).(*types.Tuple); ok && t.Len() == len(lhs) {
+		if _, call := ast.Unparen(r).(*ast.CallExpr); call {
+			for i := range t.Len() {
+				kinds = append(kinds, t.At(i).Type())
+			}
+			code = f.expr(r).at(precAssign)
+		}
+	}
+	if code == "" {
+		f.unsupported(n, "this assignment")
+		return nil
+	}
+	names := make([]string, len(lhs))
+	var after, declared []string
+	simple, all := true, true
+	for i, l := range lhs {
+		if blank(l) {
+			continue
+		}
+		v := f.target(l)
+		isNew := define && f.p.info.Defs[l.(*ast.Ident)] != nil
+		switch {
+		case i == 0 && owner:
+			tmp := f.temp()
+			names[i] = tmp
+			declared = append(declared, tmp)
+			value := f.b.copying(f.d, kinds[0], tmp)
+			if isNew {
+				after = append(after, "let "+f.local(v)+"="+value)
+			} else {
+				after = append(after, f.store(l, value))
+			}
+		case isNew:
+			names[i] = f.local(v)
+			declared = append(declared, names[i])
+		case v != nil && v.Parent() != v.Pkg().Scope() && !f.inPlace(l, v.Type()):
+			names[i] = f.local(v)
+			all = false
+		default:
+			tmp := f.temp()
+			names[i] = tmp
+			declared = append(declared, tmp)
+			after = append(after, f.store(l, tmp))
+		}
+		simple = false
+	}
+	if simple { // nothing is kept
+		return []string{code}
+	}
+	for len(names) > 0 && names[len(names)-1] == "" {
+		names = names[:len(names)-1]
+	}
+	pattern := "[" + strings.Join(names, ",") + "]=" + code
+	if all {
+		return append([]string{"let " + pattern}, after...)
+	}
+	out := []string{pattern}
+	if len(declared) > 0 {
+		out = append([]string{"let " + strings.Join(declared, ",")}, out...)
+	}
+	return append(out, after...)
+}
+
+var assignOps = map[token.Token]token.Token{
+	token.ADD_ASSIGN: token.ADD, token.SUB_ASSIGN: token.SUB, token.MUL_ASSIGN: token.MUL,
+	token.QUO_ASSIGN: token.QUO, token.REM_ASSIGN: token.REM, token.AND_ASSIGN: token.AND,
+	token.OR_ASSIGN: token.OR, token.XOR_ASSIGN: token.XOR, token.SHL_ASSIGN: token.SHL,
+	token.SHR_ASSIGN: token.SHR, token.AND_NOT_ASSIGN: token.AND_NOT,
+}
+
+// steady reports whether evaluating e twice gives the same and does nothing
+// else, even when the statement around it assigns to the place that e names.
+func (f *fn) steady(e ast.Expr) bool {
+	if f.p.info.Types[e].Value != nil {
+		return true
+	}
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		return true
+	case *ast.SelectorExpr:
+		return f.p.info.Selections[x] == nil || f.steady(x.X)
+	case *ast.StarExpr:
+		return f.steady(x.X)
+	case *ast.IndexExpr:
+		return f.steady(x.X) && f.steady(x.Index)
+	}
+	return false
+}
+
+// update translates l op= r.
+func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) string {
+	if !f.steady(l) || hasCall(r) && f.target(l) == nil {
+		f.unsupported(n, "%s= here: put the parts with calls in variables first", op)
+		return ""
+	}
+	t := f.typeOf(l)
+	var right js
+	if op == token.SHL || op == token.SHR {
+		right = f.expr(r)
+	} else {
+		right = f.valueJS(r, t)
+	}
+	if hasCall(r) {
+		// Go calls r before it reads l.
+		f.unsupported(n, "%s= with a call on the right: put its result in a variable first", op)
+		return ""
+	}
+	left := f.expr(l)
+	if c := classOf(t); (c == text && op == token.ADD || c == floating && !isFloat32(t)) && f.plainTarget(l) {
+		return left.s + op.String() + "=" + right.at(precAssign)
+	}
+	return f.store(l, f.arith(n, op, t, left, right, f.p.info.Types[r].Value).at(precAssign))
+}
+
+// plainTarget reports whether l is written as a JavaScript name or property.
+func (f *fn) plainTarget(l ast.Expr) bool {
+	switch x := ast.Unparen(l).(type) {
+	case *ast.Ident:
+		v := f.target(x)
+		if v != nil && v.Parent() == v.Pkg().Scope() {
+			f.b.variable(v).assigned = true
+		}
+		return true
+	case *ast.SelectorExpr:
+		return true
+	}
+	return false
+}
+
+func (f *fn) incDec(x *ast.IncDecStmt) string {
+	op := token.ADD
+	if x.Tok == token.DEC {
+		op = token.SUB
+	}
+	if !f.steady(x.X) {
+		f.unsupported(x, "%s here: put the parts with calls in variables first", x.Tok)
+		return ""
+	}
+	t := f.typeOf(x.X)
+	return f.store(x.X, f.arith(x, op, t, f.expr(x.X), call("1"), one).at(precAssign))
+}
+
+func (f *fn) ret(x *ast.ReturnStmt) {
+	sig := f.sigs[len(f.sigs)-1]
+	n := sig.Results().Len()
+	switch {
+	case n == 0:
+		f.line("return;")
+	case len(x.Results) == 0:
+		var list []string
+		for i := range n {
+			list = append(list, f.local(sig.Results().At(i)))
+		}
+		if n == 1 {
+			f.line("return " + list[0] + ";")
+		} else {
+			f.line("return[" + strings.Join(list, ",") + "];")
+		}
+	case len(x.Results) == 1 && n > 1:
+		f.line("return " + f.expr(x.Results[0]).s + ";")
+	default:
+		var list []string
+		for i, r := range x.Results {
+			t := sig.Results().At(i).Type()
+			if v := f.target(r); v != nil && owned(t) && f.dies(v) {
+				list = append(list, f.local(v))
+				continue
+			}
+			list = append(list, f.value(r, t))
+		}
+		if n == 1 {
+			f.line("return " + list[0] + ";")
+		} else {
+			f.line("return[" + strings.Join(list, ",") + "];")
+		}
+	}
+}
+
+// dies reports whether nothing can see v after its function returns.
+func (f *fn) dies(v *types.Var) bool {
+	return v.Pkg() != nil && v.Parent() != v.Pkg().Scope() && len(f.sigs) == 1 && !f.closures &&
+		(classOf(v.Type()) != object || !f.b.sharedStruct(v.Type()))
+}
+
+func (f *fn) ifStmt(x *ast.IfStmt) {
+	if x.Init != nil {
+		f.initStmt(x.Init)
+		f.out.WriteString(f.margin())
+	}
+	f.braces("if("+f.expr(x.Cond).s+")", x.Body.List)
+	switch e := x.Else.(type) {
+	case *ast.BlockStmt:
+		f.braces("else", e.List)
+	case *ast.IfStmt:
+		if e.Init == nil {
+			f.out.WriteString("else ")
+			f.ifStmt(e)
+			return
+		}
+		f.braces("else", []ast.Stmt{e})
+	}
+}
+
+// initStmt writes the statement in front of an if, for or switch.
+func (f *fn) initStmt(s ast.Stmt) {
+	f.stmt(s)
+}
+
+// clause translates a simple statement to one expression, for the third part of
+// a for statement.
+func (f *fn) clause(s ast.Stmt) string {
+	switch x := s.(type) {
+	case nil:
+		return ""
+	case *ast.IncDecStmt:
+		return f.incDec(x)
+	case *ast.ExprStmt:
+		return f.expr(x.X).s
+	case *ast.AssignStmt:
+		if x.Tok != token.DEFINE && len(x.Lhs) == 1 {
+			return strings.Join(f.assign(x), ",")
+		}
+		if x.Tok == token.ASSIGN && len(x.Lhs) == len(x.Rhs) {
+			// i, j = i+1, j-1
+			var names, values []string
+			for i, l := range x.Lhs {
+				v := f.target(l)
+				if v == nil || v.Parent() == v.Pkg().Scope() || owned(v.Type()) {
+					names = nil
+					break
+				}
+				names = append(names, f.local(v))
+				values = append(values, f.value(x.Rhs[i], v.Type()))
+			}
+			if names != nil {
+				return "[" + strings.Join(names, ",") + "]=[" + strings.Join(values, ",") + "]"
+			}
+		}
+	}
+	f.unsupported(s, "this statement in a for clause")
+	return ""
+}
+
+func (f *fn) forStmt(x *ast.ForStmt, label string) {
+	init := ""
+	if x.Init != nil {
+		if a, ok := x.Init.(*ast.AssignStmt); ok && a.Tok == token.DEFINE && len(a.Lhs) == len(a.Rhs) {
+			var parts []string
+			for i, l := range a.Lhs {
+				v, _ := f.p.info.Defs[l.(*ast.Ident)].(*types.Var)
+				if v == nil || blank(l) {
+					f.unsupported(a, "this start of a for statement")
+					return
+				}
+				parts = append(parts, f.local(v)+"="+f.value(a.Rhs[i], v.Type()))
+			}
+			init = "let " + strings.Join(parts, ",")
+		} else {
+			f.initStmt(x.Init)
+		}
+	}
+	cond := ""
+	if x.Cond != nil {
+		cond = f.expr(x.Cond).s
+	}
+	post := f.counting(x)
+	if post == "" {
+		post = f.clause(x.Post)
+	}
+	f.out.WriteString(f.margin())
+	f.braces(label+"for("+init+";"+cond+";"+post+")", x.Body.List)
+}
+
+// counting returns i++ or i-- for a loop such as
+//
+//	for i := 0; i < n; i++
+//
+// where the condition keeps i in the exact range, and "" for other loops.
+func (f *fn) counting(x *ast.ForStmt) string {
+	inc, ok := x.Post.(*ast.IncDecStmt)
+	if !ok {
+		return ""
+	}
+	v := f.target(inc.X)
+	cond, ok := x.Cond.(*ast.BinaryExpr)
+	if !ok || v == nil || classOf(v.Type()) != integer || !kindOf(v.Type()).wide() || f.target(cond.X) != v || f.modifies(x.Body, v) {
+		return ""
+	}
+	up := inc.Tok == token.INC && (cond.Op == token.LSS || cond.Op == token.LEQ)
+	down := inc.Tok == token.DEC && (cond.Op == token.GTR || cond.Op == token.GEQ) && kindOf(v.Type()).signed
+	if !up && !down {
+		return ""
+	}
+	return f.local(v) + inc.Tok.String()
+}
+
+// modifies reports whether the code in n can change the variable v or a part of
+// it.
+func (f *fn) modifies(n ast.Node, v *types.Var) bool {
+	found := false
+	root := func(e ast.Expr) {
+		for {
+			switch x := ast.Unparen(e).(type) {
+			case *ast.SelectorExpr:
+				if f.p.info.Selections[x] == nil || classOf(f.typeOf(x.X)) == pointer {
+					return
+				}
+				e = x.X
+				continue
+			case *ast.IndexExpr:
+				if classOf(f.typeOf(x.X)) != array {
+					return
+				}
+				e = x.X
+				continue
+			case *ast.Ident:
+				if f.target(x) == v {
+					found = true
+				}
+			}
+			return
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				root(l)
+			}
+		case *ast.IncDecStmt:
+			root(x.X)
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				root(x.Key)
+				if x.Value != nil {
+					root(x.Value)
+				}
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				root(x.X)
+			}
+		case *ast.SelectorExpr:
+			if s := f.p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal && classOf(s.Obj().(*types.Func).Signature().Recv().Type()) == pointer {
+				root(x.X)
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
+	if x.Tok == token.ASSIGN {
+		f.unsupported(x, "range with existing variables: use := instead")
+		return
+	}
+	variable := func(e ast.Expr) *types.Var {
+		if e == nil || blank(e) {
+			return nil
+		}
+		return f.p.info.Defs[e.(*ast.Ident)].(*types.Var)
+	}
+	key, value := variable(x.Key), variable(x.Value)
+	t := f.typeOf(x.X)
+	var head string
+	var first []string // the first statements of the body
+	// counter returns the variable that counts. The body may change its own.
+	counter := func() string {
+		if key == nil {
+			return f.temp()
+		}
+		if !f.modifies(x.Body, key) {
+			return f.local(key)
+		}
+		n := f.temp()
+		first = append(first, "let "+f.local(key)+"="+n)
+		return n
+	}
+	element := func(elem types.Type, code string) {
+		if value == nil {
+			return
+		}
+		if owned(elem) && (classOf(elem) != object || f.b.sharedStruct(elem) || f.modifies(x.Body, value)) {
+			code = f.b.copying(f.d, elem, code)
+		}
+		first = append(first, "let "+f.local(value)+"="+code)
+	}
+	switch classOf(t) {
+	case integer:
+		n := f.expr(x.X)
+		if v := f.p.info.Types[x.X]; v.Value != nil {
+			if key != nil {
+				n = f.constant(x.X, v.Value, key.Type())
+			}
+			i := counter()
+			head = "for(let " + i + "=0;" + i + "<" + n.at(precCompare+1) + ";" + i + "++)"
+			break
+		}
+		end, i := f.temp(), counter()
+		head = "for(let " + i + "=0," + end + "=" + n.at(precAssign) + ";" + i + "<" + end + ";" + i + "++)"
+	case slice:
+		list, i := f.temp(), counter()
+		head = "for(let " + i + "=0," + list + "=" + f.expr(x.X).at(precAssign) + ";" + i + "<" + list + ".n;" + i + "++)"
+		element(elemOf(t), list+".a["+list+".o+"+i+"]")
+	case array:
+		list, i := f.temp(), counter()
+		from := f.expr(x.X).at(precCall)
+		if value != nil && !f.fresh(x.X) {
+			from = f.b.copying(f.d, t, from)
+		}
+		head = "for(let " + i + "=0," + list + "=" + from + ";" + i + "<" + list + ".length;" + i + "++)"
+		if value != nil { // the elements were copied with the array
+			first = append(first, "let "+f.local(value)+"="+list+"["+i+"]")
+		}
+	case text:
+		list, k := f.temp(), f.temp()
+		src := f.operand(x.X, t).at(precAssign)
+		if key == nil {
+			head = "for(let " + k + " of " + src + ")"
+			if value != nil {
+				first = append(first, "let "+f.local(value)+"="+k+".codePointAt(0)")
+			}
+			break
+		}
+		i := counter()
+		head = "for(let " + i + "=0," + k + "=0," + list + "=[..." + src + "];" + k + "<" + list + ".length;" + i + "+=" + f.use("$width") + "(" + list + "[" + k + "++]))"
+		if value != nil {
+			first = append(first, "let "+f.local(value)+"="+list+"["+k+"].codePointAt(0)")
+		}
+	case table:
+		m := f.expr(x.X).at(precOr + 1)
+		elem := types.Unalias(t).Underlying().(*types.Map).Elem()
+		k, v := "", ""
+		if key != nil {
+			k = f.local(key)
+		}
+		if value != nil {
+			v = f.temp()
+			element(elem, v)
+		}
+		head = "for(let [" + k + "," + v + "] of " + m + "||[])"
+	default:
+		f.unsupported(x, "range over %s", typeName(t))
+		return
+	}
+	f.out.WriteString(f.margin() + label + head + "{")
+	f.indent++
+	for _, s := range first {
+		f.line(s + ";")
+	}
+	f.block(x.Body.List)
+	f.indent--
+	f.line("}")
+}
+
+func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
+	if x.Init != nil {
+		f.initStmt(x.Init)
+	}
+	if x.Tag == nil && label == "" && chain(x) {
+		f.out.WriteString(f.margin())
+		for i, c := range x.Body.List {
+			c := c.(*ast.CaseClause)
+			if c.List == nil {
+				if i == 0 {
+					f.braces("", c.Body)
+					return
+				}
+				f.braces("else", c.Body)
+				return
+			}
+			if i > 0 {
+				f.out.WriteString("else ")
+			}
+			cond := f.expr(c.List[0])
+			for _, e := range c.List[1:] {
+				cond = binary(cond, "||", precOr, f.expr(e))
+			}
+			f.braces("if("+cond.s+")", c.Body)
+		}
+		return
+	}
+	tag := "true"
+	var t types.Type = types.Typ[types.Bool]
+	if x.Tag != nil {
+		t = types.Default(f.typeOf(x.Tag))
+		switch classOf(t) {
+		case boolean, integer, floating, text:
+		default:
+			f.unsupported(x.Tag, "a switch on %s", typeName(t))
+			return
+		}
+		tag = f.operand(x.Tag, t).s
+	}
+	f.line(label + "switch(" + tag + "){")
+	for i, c := range x.Body.List {
+		c := c.(*ast.CaseClause)
+		var head strings.Builder
+		for _, e := range c.List {
+			head.WriteString("case " + f.operand(e, t).s + ":")
+		}
+		if c.List == nil {
+			head.WriteString("default:")
+		}
+		f.line(head.String())
+		f.indent++
+		body, through := c.Body, false
+		if n := len(body); n > 0 {
+			if b, ok := body[n-1].(*ast.BranchStmt); ok && b.Tok == token.FALLTHROUGH {
+				body, through = body[:n-1], true
+			}
+		}
+		f.block(body)
+		if !through && i < len(x.Body.List)-1 && !leaves(body) {
+			f.line("break;")
+		}
+		f.indent--
+	}
+	f.line("}")
+}
+
+// leaves reports whether the last statement always goes somewhere else.
+func leaves(body []ast.Stmt) bool {
+	if len(body) == 0 {
+		return false
+	}
+	switch x := body[len(body)-1].(type) {
+	case *ast.ReturnStmt:
+		return true
+	case *ast.BranchStmt:
+		return x.Tok == token.CONTINUE || x.Tok == token.BREAK
+	}
+	return false
+}
+
+// chain reports whether a switch without a tag can be written with if and else.
+func chain(x *ast.SwitchStmt) bool {
+	for i, c := range x.Body.List {
+		c := c.(*ast.CaseClause)
+		if c.List == nil && i < len(x.Body.List)-1 {
+			return false
+		}
+		for _, s := range c.Body {
+			if breaks(s) {
+				return false
+			}
+		}
+	}
+	return len(x.Body.List) > 0
+}
+
+// breaks reports whether s has a break or fallthrough for the switch around it.
+func breaks(s ast.Stmt) bool {
+	found := false
+	ast.Inspect(s, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.FuncLit:
+			return false
+		case *ast.BranchStmt:
+			if (x.Tok == token.BREAK || x.Tok == token.FALLTHROUGH) && x.Label == nil {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+func (f *fn) branch(x *ast.BranchStmt) {
+	label := ""
+	if x.Label != nil {
+		label = " " + f.local(f.p.info.Uses[x.Label])
+	}
+	switch x.Tok {
+	case token.BREAK:
+		f.line("break" + label + ";")
+	case token.CONTINUE:
+		f.line("continue" + label + ";")
+	default:
+		f.unsupported(x, "%s here", x.Tok)
+	}
+}

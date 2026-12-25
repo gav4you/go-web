@@ -1,0 +1,6 @@
+# The same bytes on every system, because file names hold their digests.
+* text=auto eol=lf
+*.webm binary
+*.mp4 binary
+*.webp binary
+*.png binary

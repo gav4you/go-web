@@ -1,0 +1,29 @@
+// Package media plays video and sound with the browser's own player.
+//
+// Decoding, captions and the picture stay in the browser. Page code only says
+// what to do and gets events back: "playing", "pause", "timeupdate", "seeked",
+// "ended" and "error" on the media element, each with the position in Num.
+package media
+
+import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
+
+//goweb:adapter media.js
+
+// Play starts the video or sound with this id. If the browser wants a new press
+// first, the action called "refused" gets an event. If it can't play any of the
+// files, "broken" does. Body says why.
+func Play(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.play", ID: id}) }
+
+// Pause pauses it.
+func Pause(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.pause", ID: id}) }
+
+// Seek moves to a position in milliseconds.
+func Seek(b *web.Browser, id string, ms int) {
+	b.Do(web.Effect{Op: "media.seek", ID: id, Num: ms})
+}
+
+// Captions shows the captions in one language and hides the others. An empty
+// language hides them all.
+func Captions(b *web.Browser, id, lang string) {
+	b.Do(web.Effect{Op: "media.captions", ID: id, Text: lang})
+}

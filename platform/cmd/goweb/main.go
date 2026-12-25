@@ -1,0 +1,202 @@
+// Command goweb builds and serves the course site.
+//
+//	goweb export --base /repo/ --out ./out/repo   write the site as plain files
+//	goweb serve --addr 127.0.0.1:8080             serve it with the Go API
+//	goweb preview --out ./out/repo                serve an export, files only
+//	goweb rollback --out ./out/repo               put the previous export back
+//	goweb report                                  show what each page downloads
+//
+// It reads the page code from the packages of this module, so run it from the
+// directory that holds go.mod.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/api"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/client"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/export"
+)
+
+const usage = `goweb builds and serves the course site.
+
+  goweb export --base /repo/ --out ./out/repo   write the site as plain files
+  goweb serve --addr 127.0.0.1:8080             serve it with the Go API
+  goweb preview --out ./out/repo                serve an export, files only
+  goweb rollback --out ./out/repo               put the previous export back
+  goweb report                                  show what each page downloads
+
+Run "goweb <command> -h" for the options of a command.
+`
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		if !errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, "goweb:", err)
+		}
+		os.Exit(1)
+	}
+}
+
+func run(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		fmt.Fprint(os.Stderr, usage)
+		return flag.ErrHelp
+	}
+	flags := flag.NewFlagSet("goweb "+args[0], flag.ContinueOnError)
+	opts := client.Options{}
+	site := func() {
+		flags.StringVar(&opts.Base, "base", "/", "path that the site lives under")
+		flags.IntVar(&opts.Courses, "courses", 3, "number of courses")
+		flags.BoolVar(&opts.Readable, "readable", false, "keep names and line breaks in the page code")
+		flags.BoolVar(&opts.Trace, "trace", false, "report every step of the page code, for tests")
+		flags.Func("delivery", "auto (default) or bundle, to put all page code into the opening download", func(s string) error {
+			switch s {
+			case "auto":
+				opts.Mode = emit.Auto
+			case "bundle":
+				opts.Mode = emit.Bundle
+			default:
+				return errors.New("choose auto or bundle")
+			}
+			return nil
+		})
+	}
+	parse := func() error {
+		if err := flags.Parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() > 0 {
+			return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+		}
+		return nil
+	}
+	switch args[0] {
+	case "export":
+		dir := flags.String("out", "", "directory to write to")
+		site()
+		if err := parse(); err != nil {
+			return err
+		}
+		s, err := build(opts)
+		if err != nil {
+			return err
+		}
+		m, err := export.Site(s, *dir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "release %s: %d files in %s, %d kept from earlier releases\nmanifest: %s\n", m.Release, len(m.Files), *dir, kept(m), export.ManifestFile(filepath.Clean(*dir)))
+		return nil
+	case "rollback":
+		dir := flags.String("out", "", "directory of the export")
+		if err := parse(); err != nil {
+			return err
+		}
+		m, err := export.Rollback(*dir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "release %s is back, %d files kept from other releases\n", m.Release, kept(m))
+		return nil
+	case "serve":
+		addr := flags.String("addr", "127.0.0.1:8080", "address to listen on")
+		site()
+		if err := parse(); err != nil {
+			return err
+		}
+		opts.Native = true
+		s, err := build(opts)
+		if err != nil {
+			return err
+		}
+		for i := range s.Courses { // captions come with the lesson data
+			s.LessonData(s.Courses[i])
+		}
+		return listen(*addr, s.Options.Base, api.Handler(s, new(api.Store)), out)
+	case "preview":
+		dir := flags.String("out", "", "directory of the export")
+		addr := flags.String("addr", "127.0.0.1:8081", "address to listen on")
+		if err := parse(); err != nil {
+			return err
+		}
+		m, err := export.ReadManifest(filepath.Clean(*dir))
+		if err != nil {
+			return err
+		}
+		return listen(*addr, m.Base, export.Files(*dir, m.Base), out)
+	case "report":
+		site()
+		native := flags.Bool("native", false, "pages for the native server")
+		long := flags.Bool("parts", false, "list every part of every module, and why it is there")
+		if err := parse(); err != nil {
+			return err
+		}
+		opts.Native = *native
+		s, err := build(opts)
+		if err != nil {
+			return err
+		}
+		return s.Report(out, *long)
+	case "help", "-h", "--help":
+		fmt.Fprint(out, usage)
+		return nil
+	}
+	return fmt.Errorf("unknown command %q; run goweb help", args[0])
+}
+
+func kept(m *export.Manifest) int {
+	n := 0
+	for _, r := range m.Earlier {
+		n += len(r.Files)
+	}
+	return n
+}
+
+func build(opts client.Options) (*client.Site, error) {
+	prog, err := emit.Load(".", client.Sources...)
+	if err != nil {
+		return nil, err
+	}
+	return client.New(prog, opts)
+}
+
+// listen serves until the program is interrupted.
+func listen(addr, base string, h http.Handler, out io.Writer) error {
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	if host, _, err := net.SplitHostPort(l.Addr().String()); err == nil {
+		if ip := net.ParseIP(host); ip != nil && !ip.IsLoopback() {
+			fmt.Fprintln(out, "warning: other computers can reach this server, and it knows no accounts")
+		}
+	}
+	fmt.Fprintf(out, "open http://%s%s\n", strings.Replace(l.Addr().String(), "[::]", "localhost", 1), base)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	s := api.Server("", h)
+	failed := make(chan error, 1)
+	go func() { failed <- s.Serve(l) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return s.Shutdown(end)
+}
