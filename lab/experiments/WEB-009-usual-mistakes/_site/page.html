@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shopping list</title>
+<link rel="stylesheet" href="/style.css">
+{{.Head}}
+</head>
+<body>
+<h1>Shopping list</h1>
+<p>Write down what you need, and take the list with you. It stays in this browser, and nobody else can read it.</p>
+<p id="goweb-waiting">A part of this page is missing. <a href="/">Load the page again</a></p>
+<p id="goweb-stopped" role="alert" hidden>This page stopped. <a href="/">Load the page again</a></p>
+<form id="new"><input name="thing" id="thing" aria-label="What you need"> <button id="add">Add</button></form>
+<p><button id="price">What does it cost?</button> <span id="cost"></span></p>
+<ul id="list"></ul>
+<p id="status" role="status"></p>
+{{.Body}}
+</body>
+</html>

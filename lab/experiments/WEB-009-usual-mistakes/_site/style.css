@@ -1,0 +1,3 @@
+[hidden] { display: none !important }
+#goweb-waiting { visibility: hidden; animation: late 0s 1s forwards }
+@keyframes late { to { visibility: visible } }

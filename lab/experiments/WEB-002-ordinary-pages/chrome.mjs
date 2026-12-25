@@ -180,6 +180,19 @@ export const chrome = async (path, { memory = true } = {}) => {
 				await send("HeapProfiler.collectGarbage");
 				return (await send("Runtime.getHeapUsage")).usedSize;
 			},
+			// console listens to what stands in the browser's console from now on, and gives a function that says it.
+			console: async () => {
+				await send("Runtime.enable");
+				await send("Log.enable");
+				return () => events.flatMap(({ method, params: p }) => {
+					switch (method) {
+						case "Runtime.exceptionThrown": return p.exceptionDetails.exception?.description?.split("\n")[0] || p.exceptionDetails.text;
+						case "Runtime.consoleAPICalled": return p.args.map((a) => a.value ?? a.description).join(" ");
+						case "Log.entryAdded": return p.entry.text + (p.entry.url ? " " + p.entry.url : "");
+						default: return [];
+					}
+				});
+			},
 			close: () => command(undefined, "Target.closeTarget", { targetId }),
 		});
 		await t.front();

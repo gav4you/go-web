@@ -1,0 +1,96 @@
+
+In the server
+  the page's name is misspelled                             the server
+  the comment names a folder that isn't there               goweb build
+  the comment names the file in place of the folder         it makes no difference
+  the page's code stands in the server's package            goweb build, but not what it is
+  go generate is forgotten after a change                   NOBODY, and the page does something else
+  nobody gives out the files                                the console
+  the files are given out at another address                the console
+  StripPrefix stands around the files                       it makes no difference
+  the address of the files has no / at its end              the server
+  the page's rules forbid all code                          the console
+  the page's rules don't have the digests                   the console
+  the error of Body is only written down                    the server
+  the data for the page has a field with a small letter     NOBODY, and the page does something else
+
+In the HTML
+  .Head is forgotten                                        NOBODY, and the page says that something is missing
+  .Body is forgotten                                        the console, but not what it is
+  both are forgotten                                        NOBODY, and the page says that something is missing
+  .Body stands in the head                                  it makes no difference
+  .Head stands at the end of the body                       it makes no difference
+  both stand there twice                                    the console
+  an id is misspelled                                       the console
+  two buttons have the same id                              NOBODY, and the page does something else
+  a field has no name                                       NOBODY, and the page does something else
+  a second button stands in the form                        NOBODY, and the page does something else
+  the fields stand in no form                               NOBODY, and the page does something else
+
+In the list of actions
+  an event is misspelled                                    NOBODY, and the page does something else
+  the event is called onclick                               NOBODY, and the page does something else
+  the event has a capital letter                            NOBODY, and the page does something else
+  an id is misspelled                                       the console
+  an id begins with #, as in CSS                            the console
+  the id of a form is misspelled                            the console
+  Form has the id of the button                             NOBODY, and the page does something else
+  a form has ID in place of Form                            goweb build
+  it waits for the button, and not for the form             NOBODY, and the page does something else
+  two actions have the same name                            goweb build
+  an action has no name                                     goweb build
+  an action has no function                                 goweb build
+  the function stands in the list itself                    goweb build
+  a function has one parameter too few                      goweb build
+  the list is a variable of its own                         goweb build
+  the variable is called page                               goweb build
+  a key is called Esc                                       NOBODY, and the page does something else
+  a key is written small                                    NOBODY, and the page does something else
+  a comma stands between two keys                           NOBODY, and the page does something else
+  a click has Keys                                          goweb build
+
+In what page code asks for
+  the id of a text is misspelled                            the console
+  SetText for a field                                       NOBODY, and the page does something else
+  SetValue for a text                                       the console
+  Empty for a field                                         NOBODY, and the page does something else
+  SetValue for a box                                        NOBODY, and the page does something else
+  checked is set to false                                   NOBODY, and the page does something else
+  disabled is set to false                                  NOBODY, and the page does something else
+  a choice that isn't in the list                           NOBODY, and the page does something else
+  className in place of class                               NOBODY, and the page does something else
+  onclick as an attribute                                   the console
+  Show for something that a style sheet hides               NOBODY, and the page does something else
+  Enable for a text                                         the console
+  a tag in its brackets                                     the console
+  new elements have the same id                             the console
+  a new element goes into one that isn't there              the console
+  the name for the answer is misspelled                     goweb build
+  the address is misspelled                                 the console
+  an address of another website                             the console
+  a time limit in seconds                                   NOBODY, and the page does something else
+  no time limit                                             NOBODY, and the page does something else
+  JSON for a server that wants a form                       NOBODY, and the page does something else
+  a panic of its own                                        the console
+
+In Go
+  fmt.Println, to see what happens                          goweb build, but not what it is
+  println, to see what happens                              goweb build, but not what it is
+  fmt.Sprintf                                               goweb build
+  time.Now                                                  goweb build, but not what it is
+  time.Sleep                                                goweb build
+  rand.IntN                                                 goweb build
+  http.Get                                                  goweb build
+  go                                                        goweb build
+  defer                                                     goweb build
+  a map that nobody made                                    the console
+  an index that is too large                                the console
+  calls without an end                                      the console
+  a field of the answer has a small letter                  NOBODY, and the page does something else
+  a function in the state                                   goweb build
+  any in the state                                          goweb build
+  the Browser is kept for later                             it makes no difference
+
+Of 82 mistakes, the maker hears of 44. Of 5 they hear something, but not what it is. 5 make no difference, and nobody tells them of 28.
+
+~ Chrome 159.0.8154.112
