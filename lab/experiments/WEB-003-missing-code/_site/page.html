@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shop</title>
+<link rel="stylesheet" href="/style.css">
+{{.Head}}
+</head>
+<body>
+<h1>Shop</h1>
+<p>We bake bread, rolls and cakes every morning, and send them to you by bicycle. Tell us your name, and we
+write it on the box. Our kitchen is open from six, and the last bicycle leaves at five in the afternoon. If
+you would like to see how it is done, come in through the green door next to the shop. Children are welcome,
+too, and may take home what they have made.</p>
+<p id="goweb-waiting" role="status">A part of this page is missing. <a href="" id="again">Load the page again</a></p>
+<p id="goweb-stopped" role="alert" hidden>This page stopped. <a href="">Load the page again</a></p>
+<button id="count">One more</button> <span id="number"></span>
+<form id="form"><input name="name" id="name" value="Dana" aria-label="Name"><button id="send">Order</button></form>
+<button id="ask">What does it cost?</button>
+<p id="status" role="status"></p>
+{{.Body}}
+</body>
+</html>

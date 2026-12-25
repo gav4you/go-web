@@ -1,0 +1,62 @@
+# Repeats three experiments of the lab whenever the platform changes: ordinary pages, files that get lost on
+# the way, and ordinary Go. They fail if anything does less than before. When the experiments themselves
+# change, lab.yml repeats them, and also every week on Linux.
+name: Ordinary pages and code
+
+on:
+  pull_request:
+    paths: [platform/**, .github/workflows/ordinary.yml]
+  push:
+    branches: [main]
+    paths: [platform/**, .github/workflows/ordinary.yml]
+  schedule:
+    - cron: "41 5 * * 1" # Mondays, with the newest Safari
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: lab
+
+jobs:
+  linux:
+    name: ${{ matrix.experiment }}, Linux
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [WEB-002, WEB-003, WEB-004]
+    steps: &steps
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false # the platform needs nothing but Go
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Run it
+        env:
+          EXPERIMENT: ${{ matrix.experiment }}
+        run: |
+          set -o pipefail
+          { echo '```'; go run . run "$EXPERIMENT" 2>&1; result=$?; echo '```'; exit $result; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  mac: # with Chrome, Firefox and Safari, whose driver doesn't start on macos-26-intel
+    name: ${{ matrix.experiment }}, Mac
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        experiment: [WEB-002, WEB-003]
+    steps: *steps

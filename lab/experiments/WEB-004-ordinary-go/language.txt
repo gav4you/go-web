@@ -1,0 +1,504 @@
+== Lexical elements | names with letters of any language
+größe, 名前, имя := 1, 2, 3
+say(whole(größe + 名前 + имя))
+== Lexical elements | numbers: 0b, 0o, 0x, _ and 0x1p-2
+say(whole(0b101), whole(0o17), whole(0xFF), whole(1_000_000), decimal(0x1p-2), whole(int('a')), whole(int('\n')), whole(int('\u00e9')))
+== Lexical elements | texts: escapes and raw texts
+say("a\tb\"c\\ \x41 \u00e9 \U0001F600", `raw \n "text"`)
+== Lexical elements | texts with bytes that are not UTF-8
+s := "a\xffb"
+say(whole(len(s)))
+== Constants | iota, skipped values, typed constants
+type Day int
+const (
+	Mon Day = iota + 1
+	_
+	Wed
+)
+const KB = 1 << (10 * (iota + 1))
+say(whole(int(Mon)), whole(int(Wed)), whole(KB))
+== Constants | exact arithmetic with big constants
+const huge = 1 << 100
+const third = 1.0 / 3
+say(whole(huge>>98), truth(third*3 == 1))
+== Constants | the largest int, math.MaxInt64
+say(whole(math.MaxInt64), whole(math.MinInt64))
+== Types | whole numbers of every size wrap around
+var a int8 = 127
+var b uint8 = 255
+var c int32 = math.MaxInt32
+var d uint32 = 0
+var e int64 = math.MaxInt64
+var f uint64 = 0
+a++
+b++
+c++
+d--
+e++
+f--
+say(whole(int(a)), whole(int(b)), whole(int(c)), whole(int(d)), whole(int(e)), whole(int(f)))
+== Types | float32 and float64
+var x float32 = 0.1
+y := 0.1
+say(decimal(float64(x*3)), decimal(y*3))
+== Types | complex128
+c := complex(1, 2)
+say(decimal(real(c*c)), decimal(imag(c*c)))
+== Types | uintptr
+var p uintptr = 5
+say(whole(int(p)))
+== Types | arrays are values
+a := [3]int{1, 2, 3}
+b := a
+b[0] = 9
+say(whole(a[0]), whole(b[0]), truth(a == b), whole(len(a)))
+== Types | slices share their elements
+a := []int{1, 2, 3, 4}
+b := a[1:3]
+b[0] = 9
+say(whole(a[1]), whole(len(b)))
+== Types | structs, embedded structs, promoted fields
+type P struct{ X, Y int }
+type Q struct {
+	P
+	Name string
+}
+q := Q{P{1, 2}, "q"}
+q.X = 5
+say(whole(q.X), whole(q.P.Y), q.Name)
+== Types | pointers to structs
+type P struct{ X int }
+p := &P{1}
+q := p
+q.X = 2
+say(whole(p.X), truth(p == q))
+== Types | pointers to numbers and texts
+n := 1
+p := &n
+*p = 2
+say(whole(n))
+== Types | pointers to arrays
+a := [3]int{1, 2, 3}
+p := &a
+p[0] = 9
+say(whole(a[0]), whole(len(p)))
+== Types | pointers to slices and maps
+l := []int{1}
+p := &l
+*p = append(*p, 2)
+say(whole(len(l)))
+== Types | pointers to pointers
+type P struct{ X int }
+p := &P{1}
+q := &p
+(*q).X = 3
+say(whole(p.X))
+== Types | functions as values, nil functions
+var f func(int) int
+say(truth(f == nil))
+f = func(n int) int { return n * 2 }
+say(whole(f(4)))
+== Types | interfaces with methods
+type Shape interface{ Area() float64 }
+var s Shape = top.Square{2}
+say(decimal(s.Area()))
+== Types | interfaces that contain others
+var s top.Named = top.Square{2}
+say(s.Name(), decimal(s.Area()))
+== Types | any
+var x any = 5
+say(truth(x == 5))
+== Types | error with errors.New
+err := errors.New("broken")
+say(err.Error(), truth(err != nil))
+== Types | own error types
+var err error = &top.NotFound{"file"}
+say(err.Error())
+== Types | maps with text, number and boolean keys
+a := map[string]int{"a": 1}
+b := map[int]string{5: "five"}
+c := map[bool]int{true: 1}
+v, ok := a["b"]
+say(whole(a["a"]), b[5], whole(c[true]), whole(v), truth(ok), whole(len(a)))
+== Types | maps with struct keys
+type P struct{ X, Y int }
+m := map[P]string{{1, 2}: "a"}
+say(m[P{1, 2}], truth(m[P{2, 1}] == ""))
+== Types | maps with array keys
+m := map[[2]int]int{{1, 2}: 5}
+say(whole(m[[2]int{1, 2}]))
+== Types | maps with float keys
+m := map[float64]int{1.5: 5}
+say(whole(m[1.5]))
+== Types | maps with pointer keys
+type P struct{ X int }
+p := &P{1}
+m := map[*P]int{p: 5}
+say(whole(m[p]))
+== Types | maps with keys of an interface
+m := map[any]int{"a": 1, 2: 2}
+say(whole(m["a"]), whole(m[2]))
+== Types | channels
+c := make(chan int, 1)
+c <- 5
+say(whole(<-c))
+== Types | recursive types
+type Node struct {
+	Next *Node
+	V    int
+}
+n := &Node{&Node{nil, 2}, 1}
+say(whole(n.Next.V), truth(n.Next.Next == nil))
+== Types | recursive slices, maps and functions
+type T []T
+type M map[string]M
+a := T{T{}, T{T{}}}
+m := M{"a": M{"b": nil}}
+say(whole(len(a)), whole(len(a[1])), whole(len(m["a"])))
+== Declarations | type definitions and aliases
+type A = int
+type B int
+var a A = 1
+b := B(2)
+say(whole(int(a+1)), whole(int(b)))
+== Declarations | methods on types that are not structs
+say(decimal(top.Celsius(100).F()), whole(top.List{1, 2, 3}.Sum()))
+== Declarations | generic functions
+say(whole(top.Max2(1, 2)), top.Max2("a", "b"))
+== Declarations | generic types
+var s top.Stack[int]
+s.Push(1)
+s.Push(2)
+say(whole(s.Pop()), whole(s.Pop()))
+== Declarations | several variables, := that keeps an existing one
+a, err := 1, errors.New("x")
+b, err := 2, error(nil)
+say(whole(a), whole(b), truth(err == nil))
+== Expressions | literals: nested, with keys, and [...]
+a := [...]string{2: "c", 0: "a"}
+b := [][]int{{1}, {2, 3}}
+c := map[string][]int{"x": {1, 2}}
+say(whole(len(a)), truth(a[1] == ""), whole(b[1][1]), whole(c["x"][1]))
+== Expressions | closures share variables
+n := 0
+inc := func() int { n++; return n }
+inc()
+inc()
+say(whole(n))
+== Expressions | methods as values and as functions
+s := top.Square{3}
+f, g := s.Area, top.Square.Area
+s.Side = 4
+say(decimal(f()), decimal(g(s)))
+== Expressions | functions with several results, f(g())
+two := func() (int, int) { return 3, 4 }
+add := func(a, b int) int { return a + b }
+say(whole(add(two())))
+== Expressions | a variable number of arguments
+sum := func(ns ...int) int {
+	t := 0
+	for _, n := range ns {
+		t += n
+	}
+	return t
+}
+say(whole(sum()), whole(sum(1, 2)), whole(sum([]int{4, 5}...)))
+== Expressions | append with the results of a call
+two := func() ([]int, int) { return []int{1}, 2 }
+say(whole(len(append(two()))))
+== Expressions | a slice of an array
+a := [4]int{1, 2, 3, 4}
+b := a[1:3]
+b[0] = 9
+say(whole(a[1]), whole(len(b)))
+== Expressions | a slice with a capacity, a[i:j:k]
+a := []int{1, 2, 3, 4}
+b := a[0:2:2]
+b = append(b, 9)
+say(whole(a[2]), whole(len(b)))
+== Expressions | a slice made longer again, up to its capacity
+a := []int{1, 2, 3, 4}
+b := a[:2]
+say(whole(len(b[:4])), whole(b[:3][2]))
+== Expressions | type assertions
+var x any = "text"
+s, ok := x.(string)
+_, no := x.(int)
+say(s, truth(ok), truth(no))
+== Expressions | operators on numbers
+a, b := 17, 5
+say(whole(a/b), whole(a%b), whole(-a/b), whole(-a%b), whole(a&b), whole(a|b), whole(a^b), whole(a&^b), whole(a<<2), whole(a>>1), whole(^a))
+== Expressions | shifts by more than 31 and 63 bits
+one, n, m := uint64(1), 40, 70
+say(whole(1<<n), truth(one<<63 > 1<<62), whole(1<<m), whole(-8>>n))
+== Expressions | comparing structs and arrays
+type P struct {
+	X int
+	S string
+}
+say(truth(P{1, "a"} == P{1, "a"}), truth([2]P{} == [2]P{{1, ""}, {}}))
+== Expressions | comparing interfaces
+var a, b any = 1, 1
+var c any = "1"
+say(truth(a == b), truth(a == c))
+== Expressions | text: bytes, parts, comparing
+s := "grün"
+say(whole(len(s)), whole(int(s[2])), s[0:2], truth(s < "h"), s+"!")
+== Expressions | text cut in the middle of a letter
+s := "grün"
+t := s[:3]
+say(whole(len(t)))
+== Expressions | text from and to []byte and []rune
+b := []byte("grün")
+r := []rune("grün")
+b[0] = 'G'
+r[2] = 'u'
+say(string(b), string(r), whole(len(b)), whole(len(r)), string(rune(8364)))
+== Expressions | bytes that are not UTF-8 as a text
+b := []byte{0xff, 'a'}
+say(whole(len(string(b))))
+== Expressions | conversions between numbers
+f := 3.99
+n := -1
+say(whole(int(f)), whole(int(-f)), whole(int(uint8(n))), whole(int(int8(200+n))), decimal(float64(n)), whole(int(uint16(70000+n))))
+== Expressions | conversion of a slice to an array
+s := []int{1, 2, 3}
+a := [3]int(s)
+a[0] = 9
+say(whole(s[0]), whole(a[0]))
+== Expressions | conversion between structs with the same fields
+type A struct{ X int }
+type B struct{ X int }
+b := B(A{5})
+say(whole(b.X))
+== Expressions | new(T) and new(value)
+type P struct{ X int }
+p := new(P)
+n := new(5)
+say(whole(p.X), whole(*n))
+== Expressions | dividing by zero stops the program
+defer func() { say(truth(recover() != nil)) }()
+z := 0
+say(whole(1 / z))
+== Statements | if, else if, with a statement in front
+if n := 5; n > 6 {
+	say("a")
+} else if m := n * 2; m > 6 {
+	say("b", whole(m))
+}
+== Statements | switch: several values, none, fallthrough, default
+for i := range 5 {
+	switch {
+	case i == 0:
+		say("zero")
+		fallthrough
+	case i == 1:
+		say("one")
+	case i > 3:
+		say("many")
+	default:
+		say("other")
+	}
+}
+== Statements | switch on a type
+for _, x := range []any{1, "a", nil, 2.5} {
+	switch v := x.(type) {
+	case int:
+		say("int", whole(v+1))
+	case string:
+		say("string", v)
+	case nil:
+		say("nil")
+	default:
+		say("other")
+	}
+}
+== Statements | switch on an error or a struct
+errA := errors.New("a")
+err := errA
+switch err {
+case nil:
+	say("nil")
+case errA:
+	say("a")
+}
+== Statements | for with a condition, with three parts, without end
+n := 0
+for n < 3 {
+	n++
+}
+for i, j := 0, 9; i < j; i, j = i+1, j-1 {
+	n += j - i
+}
+for {
+	n++
+	if n > 40 {
+		break
+	}
+}
+say(whole(n))
+== Statements | range over numbers, slices, arrays, texts
+for i := range 2 {
+	say(whole(i))
+}
+for i, v := range []string{"a", "b"} {
+	say(whole(i), v)
+}
+for i, r := range "aé" {
+	say(whole(i), whole(int(r)))
+}
+== Statements | range over a map
+m := map[string]int{"a": 1, "b": 2}
+t := 0
+for _, v := range m {
+	t += v
+}
+say(whole(t))
+== Statements | range over a map that changes meanwhile
+m := map[string]int{"a": 1, "b": 2}
+for k, v := range m {
+	delete(m, k)
+	m[k+k] = v
+}
+say(truth(len(m) > 0))
+== Statements | range over a function
+for i := range top.Count(3) {
+	say(whole(i))
+}
+== Statements | range into variables that exist already
+var i, v int
+for i, v = range []int{5, 6} {
+}
+say(whole(i), whole(v))
+== Statements | every round of a loop has its own variable
+var fs []func() int
+for i := 0; i < 3; i++ {
+	fs = append(fs, func() int { return i })
+}
+say(whole(fs[0]()), whole(fs[1]()), whole(fs[2]()))
+== Statements | break and continue with a label
+outer:
+for i := range 3 {
+	for j := range 3 {
+		if j == 1 {
+			continue outer
+		}
+		if i == 2 {
+			break outer
+		}
+		say(whole(i), whole(j))
+	}
+}
+== Statements | goto
+i := 0
+again:
+i++
+if i < 3 {
+	goto again
+}
+say(whole(i))
+== Statements | go, and waiting with sync.WaitGroup
+var wg sync.WaitGroup
+n := 0
+wg.Add(1)
+go func() { n = 5; wg.Done() }()
+wg.Wait()
+say(whole(n))
+== Statements | select
+c := make(chan int, 1)
+select {
+case v := <-c:
+	say(whole(v))
+default:
+	say("empty")
+}
+== Statements | defer
+func() {
+	defer say("second")
+	say("first")
+}()
+== Statements | recover from a panic
+func() {
+	defer func() { say(truth(recover() != nil)) }()
+	panic("stop")
+}()
+== Statements | results with names, and a bare return
+f := func(n int) (half int, ok bool) {
+	if n%2 == 0 {
+		half, ok = n/2, true
+	}
+	return
+}
+a, b := f(8)
+say(whole(a), truth(b))
+== Statements | assignments: a, b = b, a and a[i], i = …
+a, b := 1, 2
+a, b = b, a
+l := []int{5, 6, 7}
+i := 0
+i, l[i] = 2, 9
+say(whole(a), whole(b), whole(i), whole(l[0]))
+== Statements | counting in a place that is calculated
+bins := make([]int, 3)
+words := map[string]int{}
+for i := range 7 {
+	bins[i%3]++
+	words[strings.ToLower("A")] += i
+}
+say(whole(bins[0]), whole(words["a"]))
+== Built-in functions | append, copy, len
+a := append([]int(nil), 1, 2)
+a = append(a, a...)
+n := copy(a[1:], a)
+b := append([]byte("a"), "bc"...)
+say(whole(len(a)), whole(n), whole(a[3]), string(b))
+== Built-in functions | cap
+say(whole(cap(make([]int, 2, 5))))
+== Built-in functions | clear for maps
+m := map[int]int{1: 1}
+clear(m)
+say(whole(len(m)))
+== Built-in functions | clear for slices
+l := []int{1, 2}
+clear(l)
+say(whole(l[0]), whole(len(l)))
+== Built-in functions | delete, make, min, max
+m := make(map[string]int, 10)
+m["a"] = 1
+delete(m, "a")
+say(whole(len(m)), whole(min(3, 1, 2)), decimal(max(1.5, 2)), min("b", "a"))
+== Built-in functions | print and println
+println("to the error output")
+say("printed")
+== Built-in functions | panic with a value that is not a text
+defer func() { say(truth(recover() == 5)) }()
+panic(5)
+== Packages | variables that need each other, init
+say(truth(top.Ready), whole(top.B))
+== Packages | a variable of a package, set with ok from a map
+say(top.Greeting, truth(top.Found))
+== Packages | a loop in a module that names no version of Go
+say(whole(old.Sum()))
+
+== Packages | another name for an import, and import .
+say(str.ToUpper("a"), decimal(top.Square{1}.Side))
+== Limits | 9,000 nested calls
+var f func(int) int
+f = func(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return f(n-1) + 1
+}
+say(whole(f(9000)))
+== Limits | 100,000 nested calls
+var f func(int) int
+f = func(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return f(n-1) + 1
+}
+say(whole(f(100000)))
+== Limits | unsafe.Sizeof
+say(whole(int(unsafe.Sizeof(int32(1)))))

@@ -1,0 +1,538 @@
+== 43 modules | fmt.Sprintf
+var a0 string
+_ = fmt.Sprintf(a0)
+== 40 modules | fmt.Errorf
+var a0 string
+_ = fmt.Errorf(a0)
+== 35 modules | errors.New
+var a0 string
+_ = errors.New(a0)
+== 30 modules | strings.Join
+var a0 []string
+var a1 string
+_ = strings.Join(a0, a1)
+== 28 modules | strings.Split
+var a0 string
+var a1 string
+_ = strings.Split(a0, a1)
+== 25 modules | regexp.MustCompile
+var a0 string
+_ = regexp.MustCompile(a0)
+== 25 modules | strings.ToLower
+var a0 string
+_ = strings.ToLower(a0)
+== 23 modules | strings.HasPrefix
+var a0 string
+var a1 string
+_ = strings.HasPrefix(a0, a1)
+== 23 modules | strconv.Itoa
+var a0 int
+_ = strconv.Itoa(a0)
+== 23 modules | strings.TrimSpace
+var a0 string
+_ = strings.TrimSpace(a0)
+== 22 modules | strings.Index
+var a0 string
+var a1 string
+_ = strings.Index(a0, a1)
+== 22 modules | strings.Contains
+var a0 string
+var a1 string
+_ = strings.Contains(a0, a1)
+== 21 modules | strconv.ParseUint
+var a0 string
+var a1 int
+var a2 int
+_, _ = strconv.ParseUint(a0, a1, a2)
+== 20 modules | time.Now
+_ = time.Now()
+== 19 modules | fmt.Fprintf
+var a0 io.Writer
+var a1 string
+_, _ = fmt.Fprintf(a0, a1)
+== 17 modules | strconv.ParseFloat
+var a0 string
+var a1 int
+_, _ = strconv.ParseFloat(a0, a1)
+== 17 modules | strings.Replace
+var a0 string
+var a1 string
+var a2 string
+var a3 int
+_ = strings.Replace(a0, a1, a2, a3)
+== 17 modules | strings.HasSuffix
+var a0 string
+var a1 string
+_ = strings.HasSuffix(a0, a1)
+== 16 modules | unicode/utf8.DecodeRuneInString
+var a0 string
+_, _ = utf8.DecodeRuneInString(a0)
+== 16 modules | strconv.ParseInt
+var a0 string
+var a1 int
+var a2 int
+_, _ = strconv.ParseInt(a0, a1, a2)
+== 15 modules | strconv.Atoi
+var a0 string
+_, _ = strconv.Atoi(a0)
+== 14 modules | strconv.FormatInt
+var a0 int64
+var a1 int
+_ = strconv.FormatInt(a0, a1)
+== 13 modules | sort.Sort
+var a0 sort.Interface
+sort.Sort(a0)
+== 12 modules | strings.Repeat
+var a0 string
+var a1 int
+_ = strings.Repeat(a0, a1)
+== 12 modules | bytes.Equal
+var a0 []byte
+var a1 []byte
+_ = bytes.Equal(a0, a1)
+== 12 modules | strings.ReplaceAll
+var a0 string
+var a1 string
+var a2 string
+_ = strings.ReplaceAll(a0, a1, a2)
+== 12 modules | strings.LastIndex
+var a0 string
+var a1 string
+_ = strings.LastIndex(a0, a1)
+== 12 modules | sort.Slice
+var a0 any
+var a1 func(i int, j int) bool
+sort.Slice(a0, a1)
+== 11 modules | unicode/utf8.RuneCountInString
+var a0 string
+_ = utf8.RuneCountInString(a0)
+== 11 modules | unicode.IsLetter
+var a0 rune
+_ = unicode.IsLetter(a0)
+== 11 modules | unicode.IsDigit
+var a0 rune
+_ = unicode.IsDigit(a0)
+== 11 modules | strings.SplitN
+var a0 string
+var a1 string
+var a2 int
+_ = strings.SplitN(a0, a1, a2)
+== 10 modules | math.Abs
+var a0 float64
+_ = math.Abs(a0)
+== 10 modules | bytes.IndexByte
+var a0 []byte
+var a1 byte
+_ = bytes.IndexByte(a0, a1)
+== 10 modules | math.Floor
+var a0 float64
+_ = math.Floor(a0)
+== 10 modules | unicode/utf8.DecodeRune
+var a0 []byte
+_, _ = utf8.DecodeRune(a0)
+== 10 modules | strings.IndexByte
+var a0 string
+var a1 byte
+_ = strings.IndexByte(a0, a1)
+== 10 modules | strconv.FormatUint
+var a0 uint64
+var a1 int
+_ = strconv.FormatUint(a0, a1)
+== 10 modules | strings.TrimPrefix
+var a0 string
+var a1 string
+_ = strings.TrimPrefix(a0, a1)
+== 10 modules | strconv.FormatFloat
+var a0 float64
+var a1 byte
+var a2 int
+var a3 int
+_ = strconv.FormatFloat(a0, a1, a2, a3)
+== 10 modules | strings.Count
+var a0 string
+var a1 string
+_ = strings.Count(a0, a1)
+== 10 modules | time.Parse
+var a0 string
+var a1 string
+_, _ = time.Parse(a0, a1)
+== 10 modules | encoding/json.Unmarshal
+var a0 []byte
+var a1 any
+_ = json.Unmarshal(a0, a1)
+== 9 modules | math.IsNaN
+var a0 float64
+_ = math.IsNaN(a0)
+== 9 modules | math.IsInf
+var a0 float64
+var a1 int
+_ = math.IsInf(a0, a1)
+== 9 modules | strconv.AppendInt
+var a0 []byte
+var a1 int64
+var a2 int
+_ = strconv.AppendInt(a0, a1, a2)
+== 9 modules | sort.Strings
+var a0 []string
+sort.Strings(a0)
+== 9 modules | strings.ToUpper
+var a0 string
+_ = strings.ToUpper(a0)
+== 9 modules | time.ParseDuration
+var a0 string
+_, _ = time.ParseDuration(a0)
+== 9 modules | encoding/json.Marshal
+var a0 any
+_, _ = json.Marshal(a0)
+== 9 modules | strings.TrimRight
+var a0 string
+var a1 string
+_ = strings.TrimRight(a0, a1)
+== 8 modules | math.Sqrt
+var a0 float64
+_ = math.Sqrt(a0)
+== 8 modules | math.Ceil
+var a0 float64
+_ = math.Ceil(a0)
+== 8 modules | math.Inf
+var a0 int
+_ = math.Inf(a0)
+== 8 modules | unicode/utf8.EncodeRune
+var a0 []byte
+var a1 rune
+_ = utf8.EncodeRune(a0, a1)
+== 8 modules | strings.ContainsAny
+var a0 string
+var a1 string
+_ = strings.ContainsAny(a0, a1)
+== 8 modules | strconv.ParseBool
+var a0 string
+_, _ = strconv.ParseBool(a0)
+== 8 modules | strings.Fields
+var a0 string
+_ = strings.Fields(a0)
+== 7 modules | math.Max
+var a0 float64
+var a1 float64
+_ = math.Max(a0, a1)
+== 7 modules | math.Pow
+var a0 float64
+var a1 float64
+_ = math.Pow(a0, a1)
+== 7 modules | math.Log
+var a0 float64
+_ = math.Log(a0)
+== 7 modules | strings.Trim
+var a0 string
+var a1 string
+_ = strings.Trim(a0, a1)
+== 7 modules | strings.TrimSuffix
+var a0 string
+var a1 string
+_ = strings.TrimSuffix(a0, a1)
+== 7 modules | errors.Is
+var a0 error
+var a1 error
+_ = errors.Is(a0, a1)
+== 7 modules | strings.EqualFold
+var a0 string
+var a1 string
+_ = strings.EqualFold(a0, a1)
+== 7 modules | net/url.Parse
+var a0 string
+_, _ = url.Parse(a0)
+== 7 modules | strings.NewReplacer
+_ = strings.NewReplacer()
+== 6 modules | bytes.HasPrefix
+var a0 []byte
+var a1 []byte
+_ = bytes.HasPrefix(a0, a1)
+== 6 modules | math.Min
+var a0 float64
+var a1 float64
+_ = math.Min(a0, a1)
+== 6 modules | time.Date
+var a0 int
+var a1 time.Month
+var a2 int
+var a3 int
+var a4 int
+var a5 int
+var a6 int
+var a7 *time.Location
+_ = time.Date(a0, a1, a2, a3, a4, a5, a6, a7)
+== 6 modules | fmt.Sprint
+_ = fmt.Sprint()
+== 6 modules | math.Exp
+var a0 float64
+_ = math.Exp(a0)
+== 6 modules | fmt.Fprint
+var a0 io.Writer
+_, _ = fmt.Fprint(a0)
+== 6 modules | unicode.ToLower
+var a0 rune
+_ = unicode.ToLower(a0)
+== 6 modules | unicode.IsSpace
+var a0 rune
+_ = unicode.IsSpace(a0)
+== 6 modules | strings.ContainsRune
+var a0 string
+var a1 rune
+_ = strings.ContainsRune(a0, a1)
+== 6 modules | time.ParseInLocation
+var a0 string
+var a1 string
+var a2 *time.Location
+_, _ = time.ParseInLocation(a0, a1, a2)
+== 6 modules | unicode/utf8.ValidString
+var a0 string
+_ = utf8.ValidString(a0)
+== 6 modules | strings.IndexRune
+var a0 string
+var a1 rune
+_ = strings.IndexRune(a0, a1)
+== 5 modules | math.Sin
+var a0 float64
+_ = math.Sin(a0)
+== 5 modules | math.Cos
+var a0 float64
+_ = math.Cos(a0)
+== 5 modules | time.Unix
+var a0 int64
+var a1 int64
+_ = time.Unix(a0, a1)
+== 5 modules | strings.TrimLeft
+var a0 string
+var a1 string
+_ = strings.TrimLeft(a0, a1)
+== 5 modules | strconv.AppendUint
+var a0 []byte
+var a1 uint64
+var a2 int
+_ = strconv.AppendUint(a0, a1, a2)
+== 5 modules | slices.Contains
+_ = slices.Contains([]int{1}, 1)
+== 5 modules | bytes.NewReader
+var a0 []byte
+_ = bytes.NewReader(a0)
+== 5 modules | strings.IndexAny
+var a0 string
+var a1 string
+_ = strings.IndexAny(a0, a1)
+== 5 modules | time.Sleep
+var a0 time.Duration
+time.Sleep(a0)
+== 5 modules | net/url.QueryEscape
+var a0 string
+_ = url.QueryEscape(a0)
+== 5 modules | strings.Map
+var a0 func(rune) rune
+var a1 string
+_ = strings.Map(a0, a1)
+== 5 modules | unicode/utf8.DecodeLastRuneInString
+var a0 string
+_, _ = utf8.DecodeLastRuneInString(a0)
+== 5 modules | unicode/utf8.RuneLen
+var a0 rune
+_ = utf8.RuneLen(a0)
+== 5 modules | strings.NewReader
+var a0 string
+_ = strings.NewReader(a0)
+== 5 modules | unicode.ToUpper
+var a0 rune
+_ = unicode.ToUpper(a0)
+== 5 modules | time.LoadLocation
+var a0 string
+_, _ = time.LoadLocation(a0)
+== 5 modules | fmt.Println
+_, _ = fmt.Println()
+== 4 modules | unicode.Is
+var a0 *unicode.RangeTable
+var a1 rune
+_ = unicode.Is(a0, a1)
+== 4 modules | time.Since
+var a0 time.Time
+_ = time.Since(a0)
+== 4 modules | sort.Search
+var a0 int
+var a1 func(int) bool
+_ = sort.Search(a0, a1)
+== 4 modules | bytes.TrimSpace
+var a0 []byte
+_ = bytes.TrimSpace(a0)
+== 4 modules | regexp.Compile
+var a0 string
+_, _ = regexp.Compile(a0)
+== 4 modules | unicode/utf8.RuneStart
+var a0 byte
+_ = utf8.RuneStart(a0)
+== 4 modules | math.Float64bits
+var a0 float64
+_ = math.Float64bits(a0)
+== 4 modules | math.Round
+var a0 float64
+_ = math.Round(a0)
+== 4 modules | net/url.QueryUnescape
+var a0 string
+_, _ = url.QueryUnescape(a0)
+== 4 modules | unicode.IsNumber
+var a0 rune
+_ = unicode.IsNumber(a0)
+== 4 modules | strings.Cut
+var a0 string
+var a1 string
+_, _, _ = strings.Cut(a0, a1)
+== 4 modules | bytes.ToLower
+var a0 []byte
+_ = bytes.ToLower(a0)
+== 4 modules | math.Copysign
+var a0 float64
+var a1 float64
+_ = math.Copysign(a0, a1)
+== 4 modules | strconv.Quote
+var a0 string
+_ = strconv.Quote(a0)
+== 4 modules | errors.As
+var a0 error
+var a1 any
+_ = errors.As(a0, a1)
+== 4 modules | bytes.Repeat
+var a0 []byte
+var a1 int
+_ = bytes.Repeat(a0, a1)
+== 4 modules | strings.LastIndexByte
+var a0 string
+var a1 byte
+_ = strings.LastIndexByte(a0, a1)
+== 4 modules | sort.Stable
+var a0 sort.Interface
+sort.Stable(a0)
+== 4 modules | unicode/utf8.DecodeLastRune
+var a0 []byte
+_, _ = utf8.DecodeLastRune(a0)
+== 4 modules | bytes.Replace
+var a0 []byte
+var a1 []byte
+var a2 []byte
+var a3 int
+_ = bytes.Replace(a0, a1, a2, a3)
+== 4 modules | sort.Ints
+var a0 []int
+sort.Ints(a0)
+== 4 modules | strconv.AppendFloat
+var a0 []byte
+var a1 float64
+var a2 byte
+var a3 int
+var a4 int
+_ = strconv.AppendFloat(a0, a1, a2, a3, a4)
+== 4 modules | unicode.IsUpper
+var a0 rune
+_ = unicode.IsUpper(a0)
+== 4 modules | math/rand.New
+var a0 rand.Source
+_ = rand.New(a0)
+== 4 modules | bytes.NewBufferString
+var a0 string
+_ = bytes.NewBufferString(a0)
+== 4 modules | encoding/json.NewEncoder
+var a0 io.Writer
+_ = json.NewEncoder(a0)
+== 4 modules | unicode/utf8.RuneCount
+var a0 []byte
+_ = utf8.RuneCount(a0)
+== 4 modules | math/bits.Len
+var a0 uint
+_ = bits.Len(a0)
+== 4 modules | math.Float64frombits
+var a0 uint64
+_ = math.Float64frombits(a0)
+== 3 modules | math.NaN
+_ = math.NaN()
+== 3 modules | fmt.Printf
+var a0 string
+_, _ = fmt.Printf(a0)
+== 3 modules | math/big.NewInt
+var a0 int64
+_ = big.NewInt(a0)
+== 3 modules | math.Ldexp
+var a0 float64
+var a1 int
+_ = math.Ldexp(a0, a1)
+== 3 modules | bytes.TrimRight
+var a0 []byte
+var a1 string
+_ = bytes.TrimRight(a0, a1)
+== 3 modules | math.Atan2
+var a0 float64
+var a1 float64
+_ = math.Atan2(a0, a1)
+== 3 modules | bytes.ReplaceAll
+var a0 []byte
+var a1 []byte
+var a2 []byte
+_ = bytes.ReplaceAll(a0, a1, a2)
+== 3 modules | unicode.IsPunct
+var a0 rune
+_ = unicode.IsPunct(a0)
+== 3 modules | bytes.Index
+var a0 []byte
+var a1 []byte
+_ = bytes.Index(a0, a1)
+== 3 modules | bytes.EqualFold
+var a0 []byte
+var a1 []byte
+_ = bytes.EqualFold(a0, a1)
+== 3 modules | fmt.Fprintln
+var a0 io.Writer
+_, _ = fmt.Fprintln(a0)
+== 3 modules | math.Hypot
+var a0 float64
+var a1 float64
+_ = math.Hypot(a0, a1)
+== 3 modules | image.Rect
+var a0 int
+var a1 int
+var a2 int
+var a3 int
+_ = image.Rect(a0, a1, a2, a3)
+== 3 modules | math.Signbit
+var a0 float64
+_ = math.Signbit(a0)
+== 3 modules | math.Log10
+var a0 float64
+_ = math.Log10(a0)
+== 3 modules | time.NewTimer
+var a0 time.Duration
+_ = time.NewTimer(a0)
+== 3 modules | bytes.Split
+var a0 []byte
+var a1 []byte
+_ = bytes.Split(a0, a1)
+== 3 modules | bytes.IndexAny
+var a0 []byte
+var a1 string
+_ = bytes.IndexAny(a0, a1)
+== 3 modules | bytes.TrimPrefix
+var a0 []byte
+var a1 []byte
+_ = bytes.TrimPrefix(a0, a1)
+== 3 modules | bytes.Join
+var a0 [][]byte
+var a1 []byte
+_ = bytes.Join(a0, a1)
+== 3 modules | math.Log2
+var a0 float64
+_ = math.Log2(a0)
+== 3 modules | strconv.FormatBool
+var a0 bool
+_ = strconv.FormatBool(a0)
+== 3 modules | fmt.Sprintln
+_ = fmt.Sprintln()
+== 3 modules | strings.IndexFunc
+var a0 string
+var a1 func(rune) bool
+_ = strings.IndexFunc(a0, a1)
+== 3 modules | net/url.ParseRequestURI
+var a0 string
+_, _ = url.ParseRequestURI(a0)

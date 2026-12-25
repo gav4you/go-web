@@ -1,0 +1,59 @@
+
+The page itself
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+
+The code that opens the page
+  loses the connection once                it works
+  loses the connection                     it says so
+  gets no answer                           it says so
+  needs 7 seconds                          it says so
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+  is gone (404)                            it says so
+  gets an error (500)                      it says so
+  arrives empty                            it says so
+  arrives with a change                    it says so
+  says that it is ordinary text            it says so
+  is a page to sign in, as in a hotel      it says so
+  leads to such a page on another website  it says so
+
+Code that comes later
+  loses the connection once                it works
+  loses the connection                     it says so
+  gets no answer                           it says so
+  needs 7 seconds                          it says so
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+  is gone (404)                            it says so
+  gets an error (500)                      it says so
+  arrives empty                            it says so
+  arrives with a change                    it says so
+  says that it is ordinary text            it says so
+  is a page to sign in, as in a hotel      it says so
+  leads to such a page on another website  it says so
+
+Data
+  loses the connection once                it works
+  loses the connection                     it says so
+  gets no answer                           it says so
+  needs 7 seconds                          it says so
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+  is gone (404)                            it says so
+  gets an error (500)                      it says so
+  arrives empty                            it says so
+  arrives with a change                    it works
+  says that it is ordinary text            it works
+  is a page to sign in, as in a hotel      it says so
+  leads to such a page on another website  it says so
+
+Other conditions
+  in a frame with sandbox                  it says so
+  rules that allow the website's own files it works
+  rules that forbid all code               it says so
+
+0 accidents leave the visitor without a word. After 0 of them, trying it again doesn't help.
+The page without its messages, when its code is gone: SILENT
+
+~ Chrome 159.0.8154.112

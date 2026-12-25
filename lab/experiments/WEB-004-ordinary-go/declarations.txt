@@ -1,0 +1,71 @@
+// What the programs in language.txt share, because it can't stand inside of a function.
+// Package top is a package of its own.
+package top
+
+type Square struct{ Side float64 }
+
+func (s Square) Area() float64 { return s.Side * s.Side }
+func (s Square) Name() string  { return "square" }
+
+type Shape interface{ Area() float64 }
+
+type Named interface {
+	Shape
+	Name() string
+}
+
+type NotFound struct{ What string }
+
+func (e *NotFound) Error() string { return e.What + " not found" }
+
+type Celsius float64
+
+func (c Celsius) F() float64 { return float64(c)*9/5 + 32 }
+
+type List []int
+
+func (l List) Sum() int {
+	n := 0
+	for _, x := range l {
+		n += x
+	}
+	return n
+}
+
+func Max2[T int | string](a, b T) T {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+type Stack[T any] struct{ items []T }
+
+func (s *Stack[T]) Push(x T) { s.items = append(s.items, x) }
+func (s *Stack[T]) Pop() T {
+	x := s.items[len(s.items)-1]
+	s.items = s.items[:len(s.items)-1]
+	return x
+}
+
+func Count(n int) func(func(int) bool) {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+var B = C + 1
+var C = f()
+
+func f() int { return 5 }
+
+var Ready bool
+
+func init() { Ready = B == 6 }
+
+var texts = map[string]string{"hello": "Guten Tag"}
+var Greeting, Found = texts["hello"]

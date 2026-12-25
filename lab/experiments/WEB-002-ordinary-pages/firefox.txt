@@ -1,0 +1,93 @@
+
+What a visitor does
+  fails    draw where somebody clicks
+             the page only gets "area  0"
+  fails    a menu of its own for the right button
+             the browser's menu opens, too
+  fails    drag a card to another place
+             the browser doesn't let the card go there
+  works    a letter as a shortcut, and typing in a field
+  works    Enter opens a row, and also presses the button in it
+  works    Enter in a field of a list saves it
+  works    Enter ends a word in Japanese typing, and sends nothing
+  -        Chrome fills in an address, and nobody presses Enter
+             not tested, because its driver can't fill in an address
+  works    the page turns letters into capitals while somebody types
+  works    a button ticks a box that somebody used before
+  works    which field of a form was typed in
+  works    several choices in one list
+  works    which button sent a form, and what was in it
+  fails    the text in a chosen file
+             the page only gets "file C:\fakepath\hello.txt 0"
+  fails    text with bold letters, written in the page
+             the page only gets "rich  0"
+  fails    a question before unsaved text is lost
+             the text is lost without a question
+  works    a field that the browser fills again after Back
+
+What a page shows
+  works    a circle in a picture (SVG)
+  fails    a chart on a canvas
+             page code has nothing to draw with
+  refused  a price: 3 times 2.50
+             page code can't use strconv.ParseFloat
+  refused  today's date
+             page code can't use (time.Time).Format
+  refused  a dice
+             page code can't use math/rand.Intn
+  works    a stopwatch, while another tab is in front
+  fails    20 more rows at the end of a list, and not before
+             20, 40, 60
+  fails    another page for a narrow window
+             the page only gets "0"
+  fails    the part that the address names (#done)
+             the page only gets ""none"" and "0"
+  fails    Back returns to page 1 of a list
+             page 2, page 2
+
+What a page sends and gets
+  works    data in the page (JSON)
+  works    70,000 letters are saved
+  works    five saves of a long text, one after each key, with a slow server
+  works    a choice that is sent at once, and then Back
+  fails    a new comment, as a visitor with a token in a header
+             401 who are you?
+  fails    a choice that the server knows on the next visit (cookie)
+             the server gets no cookie
+  works    answers that come in another order than the questions
+  works    a last word when somebody leaves
+
+What happens to a page
+  fails    opened from the disk, without a server
+             the button does nothing, and the page says so
+  fails    shown in a frame with sandbox
+             the button does nothing, and the page says so
+  works    its code never arrives
+  works    a new release comes while somebody fills in its form
+  works    two clicks before its code has arrived
+  fails    a form is sent before its code has arrived
+             the browser sends it to the page's own address, and what was written is gone
+  works    translated by the browser
+  works    left and opened again with Back
+  works    open in two tabs
+  works    gets 16 texts from strangers that try to run code
+  works    a mistake in its code: the visitor is told
+  works    a mistake in its code: a program that collects errors is told
+  fails    a click during a long calculation
+             only after the calculation
+  -        used for a long time: 100,000 clicks
+             not tested, because it doesn't say how much memory a page uses
+
+27 work, 17 fail, 3 are refused when they are built. All of them work when they are made by hand.
+
+Well-known test apps, made with Go Web
+  7GUIs, temperature converter: 3 of 3 right
+  7GUIs, flight booker: 4 of 4 right
+  7GUIs, list of names: 5 of 5 right
+  7GUIs, spreadsheet with 2,600 cells: 4 of 4 right
+  TodoMVC: 11 of 12 right
+             the filter, too, because it is in the address: "[\"buy milk\",\"write\"]" instead of "[\"buy milk\"]"
+  7 of the W3C's 30 patterns: 12 of 13 right
+             menu: a click on its edge leaves it open: false instead of true
+
+~ Firefox 162.0.2

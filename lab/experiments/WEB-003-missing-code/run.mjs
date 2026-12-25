@@ -1,0 +1,175 @@
+// Opens the page while something goes wrong, and looks whether it works, or tells its visitor. It ends with
+// 3 when the browser isn't here.
+//
+//	node run.mjs SITE.json chrome|firefox|safari [PROGRAM] [PART OF A NAME]
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { chrome, Missing, sleep } from "../WEB-002-ordinary-pages/chrome.mjs";
+import { webdriver } from "../WEB-002-ordinary-pages/webdriver.mjs";
+
+const [, , siteFile, kind, path, only] = process.argv;
+const site = JSON.parse(readFileSync(siteFile, "utf8"));
+const signIn = "<!doctype html><title>Sign in</title><p>Welcome to our Wi-Fi. Please sign in.</p>";
+
+// What can happen to a file on its way.
+const accidents = {
+	"loses the connection once": { lose: true, once: true },
+	"loses the connection": { lose: true },
+	"gets no answer": { silent: true },
+	"needs 7 seconds": { wait: 7000 },
+	"stops in the middle": { half: true },
+	"breaks off in the middle": { half: true, lose: true },
+	"is gone (404)": { status: 404, body: "Not found" },
+	"gets an error (500)": { status: 500, body: "Something went wrong" },
+	"arrives empty": { body: "" },
+	"arrives with a change": { change: true },
+	"says that it is ordinary text": { type: "text/plain" },
+	"is a page to sign in, as in a hotel": { body: signIn, type: "text/html" },
+	"leads to such a page on another website": { status: 302, elsewhere: true },
+};
+
+let place, accident; // what happens now, and to which file
+let policy, elsewhere;
+let loads = 0; // each page gets new addresses for its files, so that none comes from the browser's cache
+const types = { js: "text/javascript", css: "text/css", json: "application/json" };
+const server = createServer(async (request, response) => {
+	const pathname = new URL(request.url, "http://localhost").pathname.replace(/^\/\d+\//, "/");
+	if (pathname == "/frame") return response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html><title>Frame</title><iframe sandbox="allow-scripts" src="/" width="600" height="400"></iframe>`);
+	let body = site[pathname];
+	if (body == undefined) return response.writeHead(404).end();
+	if (pathname == "/") body = body.replaceAll("/static/", `/${++loads}/static/`);
+	const a = place?.test(pathname) ? accident : {};
+	if (a.once) place = undefined;
+	if (a.silent) return;
+	if (a.wait) await sleep(a.wait);
+	if (a.lose && !a.half) return request.socket.destroy();
+	if (a.change) body += " ";
+	const headers = { "Content-Type": `${a.type || types[pathname.split(".")[1]] || "text/html"}; charset=utf-8`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+	if (a.elsewhere) headers.Location = elsewhere;
+	if (policy && pathname == "/") headers["Content-Security-Policy"] = policy;
+	const bytes = Buffer.from(a.body ?? body);
+	response.writeHead(a.status || 200, { ...headers, "Content-Length": bytes.length });
+	if (!a.half) return response.end(bytes);
+	// The page ends before its form.
+	response.write(bytes.subarray(0, pathname == "/" ? bytes.indexOf("<form") : bytes.length >> 1));
+	if (a.lose) setTimeout(() => request.socket.destroy(), 200);
+});
+const other = createServer((request, response) => response.writeHead(200, { "Content-Type": "text/html" }).end(signIn));
+const listen = (server) => new Promise((yes) => server.listen(0, "127.0.0.1", () => yes(`http://127.0.0.1:${server.address().port}/`)));
+const address = await listen(server);
+elsewhere = await listen(other);
+
+let browser;
+try {
+	browser = await (kind == "chrome" ? chrome(path) : webdriver(kind, path));
+} catch (e) {
+	if (!(e instanceof Missing)) throw e;
+	console.log(e.message);
+	process.exit(3);
+}
+
+// open starts the page, and ready waits until it is complete.
+const open = async (at = "") => {
+	const t = await browser.tab();
+	await t.start(address + at);
+	return t;
+};
+const ready = async (at) => {
+	const t = await open(at);
+	await t.until("location.href != 'about:blank' && document.readyState == 'complete'", 20000);
+	return t;
+};
+
+// seen is what a visitor sees: one of the two messages, or what the page's code says.
+const seen = `(() => {
+	for (const id of ["goweb-waiting", "goweb-stopped"]) {
+		const e = document.getElementById(id);
+		if (e && e.offsetHeight > 9 && getComputedStyle(e).visibility == "visible") return "Sorry";
+	}
+	return document.getElementById("status")?.textContent || "";
+})()`;
+
+// look waits until the page works or, if told, says that something is wrong.
+const look = async (t, works, seconds, told = true) => {
+	const start = Date.now();
+	for (let gone = 0; gone < seconds; await sleep(50)) {
+		gone = (Date.now() - start) / 1000;
+		const text = String(await t.run(seen).catch(() => ""));
+		// A visitor should know after five seconds. The sixth is for slow computers.
+		if (told && text.startsWith("Sorry")) return gone < 6 ? "it says so" : `it says so after ${Math.round(gone)} seconds`;
+		if (await works(t, text)) return "it works";
+	}
+};
+
+// hears is what look finds out, or SILENT. As long as the browser hasn't drawn anything of a page, its visitor
+// still sees the page before, and that the browser is loading. No page can say anything then.
+const hears = async (t, works, seconds) =>
+	(await look(t, works, seconds)) || ((await t.run("performance.getEntriesByType('paint').length")) ? "SILENT" : "the browser shows nothing of it");
+
+// Each place has a file, and a way to use it. use needs it for the first time, and again after that.
+const counts = async (t) => {
+	await t.run("document.getElementById('count')?.click()").catch(() => {});
+	return Number(await t.run("document.getElementById('number')?.textContent").catch(() => "")) > 0;
+};
+const done = async (t, text) => text.startsWith("Done");
+const presses = (id) => ({
+	use: async () => { const t = await ready(); await t.run(`document.getElementById("${id}").click()`); return t; },
+	again: (t) => t.run(`document.getElementById("${id}").click()`),
+	works: done,
+});
+const places = {
+	"The page itself": { file: /^\/$/, use: open, again: (t) => t.start(address), works: counts },
+	"The code that opens the page": { file: /^\/static\/order-[0-9a-f]+\.js$/, use: open, again: (t) => t.start(address), works: counts },
+	"Code that comes later": { file: /^\/static\/order-send-/, ...presses("send") },
+	"Data": { file: /^\/price\.json$/, ...presses("ask") },
+};
+
+let silent = 0, lost = 0;
+const say = (what, said) => console.log(`  ${what.padEnd(41)}${said}`);
+for (const [name, { file, use, again, works }] of Object.entries(places)) {
+	const list = Object.entries(accidents).filter(([what]) => !only || `${name} ${what}`.includes(only));
+	// Half a page is still a page. With the other accidents, the browser shows its own page or somebody else's.
+	const possible = file.test("/") ? list.filter(([, a]) => a.half) : list;
+	if (possible.length) console.log(`\n${name}`);
+	for (const [what, a] of possible) {
+		[place, accident] = [file, a];
+		const t = await use();
+		const first = await hears(t, works, 25);
+		let later = first == "it works" || (a.wait && (await look(t, works, 10, false)));
+		place = undefined;
+		// The visitor tries it again every two seconds, now that nothing is wrong any more.
+		for (const end = Date.now() + 30000; !later && Date.now() < end; ) await again(t), (later = await look(t, works, 2, false));
+		if (first == "SILENT") silent++;
+		if (!later) lost++;
+		say(what, first + (later ? "" : ", and doesn't work when somebody tries it again"));
+		await t.close();
+	}
+}
+
+// Where a page can be opened, and what a server can forbid.
+const self = "default-src 'self'";
+const conditions = {
+	"in a frame with sandbox": async () => { const t = await ready("frame"); return [t, await t.inFrame((f) => look(f, counts, 25))]; },
+	"rules that allow the website's own files": async () => { policy = self; const t = await open(); return [t, await look(t, counts, 25)]; },
+	"rules that forbid all code": async () => { policy = self + "; script-src 'none'"; const t = await open(); return [t, await look(t, async () => false, 25)]; },
+};
+const some = Object.entries(conditions).filter(([what]) => !only || what.includes(only));
+if (some.length) console.log("\nOther conditions");
+for (const [what, use] of some) {
+	const [t, first] = await use();
+	policy = undefined;
+	if (!first) silent++;
+	say(what, first || "SILENT");
+	await t.close();
+}
+console.log(`\n${silent} accidents leave the visitor without a word. After ${lost} of them, trying it again doesn't help.`);
+
+// Without its two messages, a page can't tell anything. This has to find that.
+if (!only) {
+	site["/"] = site["/"].replace(/<p id="goweb-(waiting|stopped)".*\n/g, "");
+	[place, accident] = [places["The code that opens the page"].file, accidents["is gone (404)"]];
+	console.log(`The page without its messages, when its code is gone: ${await hears(await open(), counts, 10)}`);
+}
+console.log(`\n~ ${browser.name}`);
+await browser.close();
+process.exit();

@@ -1,0 +1,161 @@
+// Uses each page as a visitor does, first the one made by hand, then the one made with Go Web. It ends
+// with 3 when the browser isn't here.
+//
+//	node run.mjs PAGES.json FOLDER chrome|firefox|safari [PROGRAM] [PART OF A NAME]
+import { createServer } from "node:http";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join, normalize } from "node:path";
+import { pathToFileURL } from "node:url";
+import { chrome, Missing, NotHere, sleep } from "./chrome.mjs";
+import { webdriver } from "./webdriver.mjs";
+import { apps } from "./apps.mjs";
+import { scenarios } from "./scenarios.mjs";
+
+const [, , pagesFile, folder, kind, path, only] = process.argv;
+const { pages, releases } = JSON.parse(readFileSync(pagesFile, "utf8"));
+
+// The guide asks every page for two messages, and for this style, which shows the first after 4 seconds.
+const style = `<style>
+#goweb-waiting { height: 0; margin: 0; overflow: hidden; visibility: hidden; animation: waiting 0s 4s forwards }
+@keyframes waiting { to { height: auto; visibility: visible } }
+</style>`;
+const messages = `<p id="goweb-waiting">A part of this page is missing.</p>
+<p id="goweb-stopped" hidden>This page stopped.</p>`;
+
+// Both versions have the same HTML.
+const html = (s, head, end) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${s.name}</title>
+${head}
+</head>
+<body>
+${s.html}
+${end}
+</body>
+</html>
+`;
+const everything = [...scenarios, ...apps];
+everything.forEach((s, i) => {
+	s.data ||= '"none"';
+	const put = (kind, name, text) => {
+		mkdirSync(join(folder, kind, String(i)), { recursive: true });
+		writeFileSync(join(folder, kind, String(i), name), text);
+	};
+	if (s.plain) put("js", "index.html", html(s, "", `<p id="goweb-stopped" hidden>This page stopped.</p>\n<script type="application/json" id="goweb-data">${s.data}</script>\n<script>${s.plain}</script>`));
+	const p = pages[s.page];
+	if (!p) throw Error("scenarios.go has no page " + s.page);
+	if (p.refused) return;
+	put("go", "index.html", html(s, p.Head + "\n" + style, messages + "\n" + p.End.replace('"DATA"', () => s.data)));
+	for (const [name, code] of Object.entries(p.Files || {})) put("go", name, code);
+});
+
+const left = []; // what pages sent when somebody left them
+let release = 0; // the one that the server has now
+const types = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8" };
+const server = createServer(async (request, response) => {
+	const url = new URL(request.url, "http://localhost");
+	let body = "";
+	for await (const part of request.setEncoding("utf8")) body += part;
+	const answer = (status, text, type = "text/plain; charset=utf-8") => response.writeHead(status, { "Content-Type": type, "Cache-Control": "no-cache" }).end(text);
+	const [, first, ...rest] = url.pathname.split("/");
+	switch (first) {
+		case "empty": return answer(200, "<!doctype html><title>Empty</title>", types.html);
+		case "deploy": return (release = 1), answer(200, "done");
+		case "static": return releases[release][url.pathname] ? answer(200, releases[release][url.pathname], types.js) : answer(404, "not in this release");
+		case "length": return answer(200, String(body.length));
+		case "slowly": return await sleep(500), answer(200, "");
+		case "comments": return request.method != "POST" ? answer(405, "only POST") : request.headers.authorization != "Token abc" ? answer(401, "who are you?") : answer(201, "created");
+		case "cookie": return answer(200, request.headers.cookie || "");
+		case "search": return await sleep(600 / url.searchParams.get("q").length), answer(200, "results for " + url.searchParams.get("q")); // the first is the slowest
+		case "left": return left.push(body), answer(200, "");
+		case "frame": return answer(200, `<!doctype html><title>Frame</title><iframe sandbox="allow-scripts" src="/${rest.join("/")}" width="600" height="300"></iframe>`, types.html);
+	}
+	const code = url.pathname.endsWith(".js");
+	if (first == "slow" && code) await sleep(1000);
+	if (first == "missing" && code) return answer(404, "missing");
+	const file = first == "slow" || first == "missing" ? rest.join("/") : url.pathname;
+	try {
+		const name = normalize(file.endsWith("/") ? file + "index.html" : file);
+		answer(200, await readFile(join(folder, name)), types[name.split(".").at(-1)]);
+	} catch {
+		answer(404, "missing");
+	}
+});
+await new Promise((yes) => server.listen(0, "127.0.0.1", yes));
+const site = `http://127.0.0.1:${server.address().port}/`;
+
+// A page that comes back from the browser's memory never lost its fields, so two scenarios need a
+// browser without that. Safari can't do without it, and only one can run at a time.
+const browsers = new Map();
+const browserFor = async ({ memory = true }) => {
+	memory ||= kind == "safari";
+	if (!browsers.has(memory)) browsers.set(memory, await (kind == "chrome" ? chrome(path, { memory }) : webdriver(kind, path, { memory })));
+	return browsers.get(memory);
+};
+
+const use = async (s, i, by, is) => {
+	let t;
+	try {
+		const browser = await browserFor(s);
+		const at = `${by}/${i}/`;
+		const address = (s.from == "disk" ? pathToFileURL(join(folder, by, String(i), "index.html")).href : site + (s.from ? s.from + "/" : "") + at) + (s.address || "");
+		t = await browser.tab();
+		release = 0;
+		if (s.from == "slow") {
+			await t.start(address);
+			await t.until("!!document.getElementById('out')");
+		} else await t.go(address);
+		if (is) return await s.check(t, is, { address });
+		return String(await s.check(t, { browser, site, left, address, file: join(folder, "hello.txt") })).trim();
+	} catch (e) {
+		if (e instanceof Missing) throw e;
+		if (e instanceof NotHere) return "not tested, because " + e.message;
+		return "the test stops: " + e.message.split("\n")[0];
+	} finally {
+		await t?.close();
+	}
+};
+
+writeFileSync(join(folder, "hello.txt"), "hello");
+await browserFor({}).catch((e) => {
+	if (!(e instanceof Missing)) throw e;
+	console.log(e.message);
+	process.exit(3);
+});
+let area, broken = 0;
+const count = { works: 0, fails: 0, refused: 0 };
+for (const [i, s] of scenarios.entries()) {
+	if (only && !s.name.includes(only)) continue;
+	if (s.area != area) console.log(`\n${(area = s.area)}`);
+	const show = (mark, text = "") => console.log(`  ${mark.padEnd(8)} ${s.name}${text}`);
+	const plain = await use(s, i, "js");
+	if (plain != s.want) {
+		const known = plain.startsWith("not tested");
+		if (!known) broken++;
+		show(known ? "-" : "?", `\n             ${known ? plain : `made by hand: ${plain}, instead of ${s.want}`}`);
+		continue;
+	}
+	const { refused } = pages[s.page];
+	const got = refused ? "" : await use(s, i, "go");
+	const result = refused ? "refused" : got == s.want ? "works" : "fails";
+	count[result]++;
+	show(result, result == "works" ? "" : `\n             ${refused ? refused.split("\n")[0].replace(/^.*?\.go:\d+:\d+: /, "") : got || "nothing is shown"}`);
+}
+console.log(`\n${count.works} work, ${count.fails} fail, ${count.refused} are refused when they are built. All of them work when they are made by hand.`);
+
+console.log("\nWell-known test apps, made with Go Web");
+for (const [i, s] of apps.entries()) {
+	if (only && !s.name.includes(only)) continue;
+	let right = 0;
+	const wrong = [];
+	const stopped = await use(s, scenarios.length + i, "go", (what, got, want) => (got === want ? right++ : wrong.push(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(want)}`)));
+	if (stopped) wrong.push(stopped);
+	console.log(`  ${s.name}: ${right} of ${right + wrong.length} right${wrong.map((w) => "\n             " + w).join("")}`);
+}
+console.log(`\n~ ${(await browserFor({})).name}`);
+for (const b of browsers.values()) await b.close();
+server.close();
+if (broken) console.log(`${broken} scenarios don't work when they are made by hand, so their tests are wrong.`), (process.exitCode = 1);
