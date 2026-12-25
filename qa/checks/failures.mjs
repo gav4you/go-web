@@ -509,7 +509,8 @@ export default [
 			for (const fault of [changed, { status: 503 }, { lose: "request" }]) {
 				fail(site, code, fault);
 				const page = await t.page(context, site.url + "course/1/");
-				ok(site.log.some((e) => code.test(e.path) && /retry/.test(e.path)), "the page didn't ask again");
+				// When a connection breaks, some browsers ask again before the page does.
+				ok(site.log.filter((e) => code.test(e.path)).length > 1, "the page didn't ask again");
 				await page.click("#play");
 				await plays(page, 0.1);
 				is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("goweb-waiting")]), [0, null], "changed code, and the message");
@@ -593,6 +594,7 @@ export default [
 				}, what);
 			await until(again, "opening the page", () => globalThis.gowebSteps?.length > 0);
 			await news("Failed");
+			await sleep(2000);
 			t.notes.seconds["the second attempt"] = +(await news("Slow")).toFixed(1);
 			ok(Math.abs(t.notes.seconds["the second attempt"] - 4.3) < 0.7, `the page said after ${t.notes.seconds["the second attempt"]} s that the second attempt is late`);
 

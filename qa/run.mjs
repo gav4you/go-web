@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { launch, NotHere, platform, run, Test } from "./lib.mjs";
 import delivery from "./checks/delivery.mjs";
@@ -75,6 +76,8 @@ const one = async (check, alone) => {
 	const t = new Test(world);
 	const start = performance.now();
 	const result = { result: "passed" };
+	const pauses = monitorEventLoopDelay();
+	pauses.enable();
 	let timer;
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
@@ -89,6 +92,11 @@ const one = async (check, alone) => {
 		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
 	}
 	clearTimeout(timer);
+	pauses.disable();
+	// The servers of the checks are in this program, too, and stand still with it.
+	const still = pauses.max / 1e9;
+	if (still > 1) t.notes.stoodStill = +still.toFixed(1);
+	if (still > 1 && result.result == "failed") result.why += `\n           (this program stood still for ${still.toFixed(1)} s in that time)`;
 	await t.end();
 	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);
 	if (alone) return result.result;

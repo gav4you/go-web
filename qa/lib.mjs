@@ -198,8 +198,15 @@ export class Test {
 	save(name, data) {
 		const file = join(this.world.out, "traces", this.world.name, name + ".json");
 		mkdirSync(dirname(file), { recursive: true });
-		writeFileSync(file, JSON.stringify(data) + "\n");
+		writeFileSync(file, (typeof data == "string" ? data : JSON.stringify(data)) + "\n");
 		return file;
+	}
+
+	/** Keeps the steps that a page recorded. They come as one text, because it takes
+	 * seconds to take many of them apart, and the servers of all other checks would
+	 * stand still for that time. */
+	async record(page, name, what) {
+		return this.save(name, await page.evaluate((page) => JSON.stringify({ page, steps: globalThis.gowebSteps }), what));
 	}
 
 	/** Runs recorded steps again in Go. */

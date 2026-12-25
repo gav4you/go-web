@@ -5,7 +5,6 @@ import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places echo both late again both started".split(" ");
 const stops = 39;
 
-const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
 		while (times--) dispatchEvent(new Event(name));
@@ -39,10 +38,9 @@ export default [
 				ok(!(await stopped(page)), `the page stopped at the check ${name}: ${page.problems}`);
 			}
 			is(page.problems, [], "problems in the console");
-			const all = await steps(page);
-			t.notes.steps = all.length;
-			t.notes.values = JSON.stringify(all.at(-1)[3]).split(",").length;
-			await t.replay(t.save("conform-" + build, { page: "conform", steps: all }));
+			t.notes.steps = await count(page);
+			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.at(-1)[3]).split(",").length);
+			await t.replay(await t.record(page, "conform-" + build, "conform"));
 		},
 	})),
 	{
@@ -102,7 +100,7 @@ export default [
 			}
 			t.notes.seconds = seconds;
 			ok(seconds.at(-1) < limit, `this took ${seconds.join(", ")} s`);
-			await t.replay(t.save("conform-long", { page: "conform", steps: await steps(page) }));
+			await t.replay(await t.record(page, "conform-long", "conform"));
 		},
 	},
 	{
@@ -119,7 +117,7 @@ export default [
 			await fire(page, "month");
 			const day = 24 * 60 * 60 * 1000;
 			const times = () => page.evaluate(() => globalThis.long.map(([, ms]) => ms));
-			const counts = async () => (await steps(page)).filter(([name]) => name == "count").length;
+			const counts = () => page.evaluate(() => globalThis.gowebSteps.filter(([name]) => name == "count").length);
 			is(await times(), [2 ** 31 - 1, 2 ** 31 - 1], "the timers");
 			is(await counts(), 0, "actions at once");
 			await page.evaluate(() => globalThis.long[0][0]());
@@ -137,7 +135,7 @@ export default [
 			const site = kind == "static" ? await t.site("trace") : await t.native("--trace");
 			const context = await t.profile({ record: true });
 			const files = [];
-			const keep = async (page, name, what) => files.push(t.save(`${kind}-${name}`, { page: what, steps: await steps(page) }));
+			const keep = async (page, name, what) => files.push(await t.record(page, `${kind}-${name}`, what));
 
 			let page = await t.page(context, site.url + "course/1/");
 			await page.click("#play");
@@ -186,11 +184,9 @@ export default [
 		run: async (t) => {
 			const page = await conform(t, "auto");
 			await fire(page, "integers");
-			const all = await steps(page);
-			const good = t.save("control-good", { page: "conform", steps: all });
-			await t.replay(good);
-			all.at(-1)[3].Ints[100]++;
-			const bad = t.save("control-bad", { page: "conform", steps: all });
+			await t.replay(await t.record(page, "control-good", "conform"));
+			await page.evaluate(() => globalThis.gowebSteps.at(-1)[3].Ints[100]++);
+			const bad = await t.record(page, "control-bad", "conform");
 			const answer = await t.replay(bad).then(
 				() => "",
 				(e) => e.message,

@@ -125,7 +125,9 @@ export const compare = async (t, pages) => {
 	const files = [];
 	for (const [name, { stored, scripts, act, shows = "", sends, check }] of Object.entries(pages)) {
 		const site = await t.site("conform", { base: "/" });
-		const context = await t.profile({ record: true, scripts });
+		// How old the time of each event is when its action runs.
+		const age = () => addEventListener("goweb", (e) => (globalThis.ages ??= []).push(Date.now() - e.detail[1].Time));
+		const context = await t.profile({ record: true, scripts: [age, ...(scripts ?? [])] });
 		const open = async (name) => {
 			const page = await opens(context, site, name);
 			await until(page, "opening the page " + name, () => globalThis.gowebSteps.length > 0);
@@ -142,10 +144,9 @@ export const compare = async (t, pages) => {
 			const { method, sentType, sent } = site.log.find((e) => e.path.endsWith("/reply.json"));
 			is([method, sentType, sent].filter((x) => x), sends, "the request of the page " + name);
 		}
-		const steps = await page.evaluate(() => gowebSteps);
-		const ages = await page.evaluate(() => gowebSteps.map(([, { Time }]) => Date.now() - Time));
-		ok(ages.every((ms) => ms >= 0 && ms < 60000), `the times of the events in ${name}, in milliseconds before now: ${ages}`);
-		files.push(t.save("parts-" + name, { page: name, steps }));
+		const ages = await page.evaluate(() => ages);
+		ok(ages.every((ms) => ms >= 0 && ms < 5000), `the times of the events in ${name}, in milliseconds before their actions ran: ${ages}`);
+		files.push(await t.record(page, "parts-" + name, name));
 		await check?.(page, open, site);
 		await context.close();
 	}

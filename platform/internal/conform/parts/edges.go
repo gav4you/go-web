@@ -236,7 +236,8 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 	b.SetAttr("out", "title", "went on")
 }
 
-// Careful makes a mistake while it saves something.
+// Careful makes a mistake while it saves something. That is more than browsers go
+// on sending by themselves.
 var Careful = page{Open: quiet, Actions: []action{
 	{Name: "save", On: "click", ID: "button", Do: careful},
 	{Name: "slip", Do: slip},
@@ -244,7 +245,7 @@ var Careful = page{Open: quiet, Actions: []action{
 }}
 
 func careful(s *State, b *web.Browser, e web.Event) {
-	b.Put("reply", "reply.json", `"work"`, 5000)
+	b.Put("reply", "reply.json", `"`+strings.Repeat("a", 70000)+`"`, 5000)
 	b.Fire("slip")
 }
 
