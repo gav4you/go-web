@@ -327,7 +327,15 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	take(i.X, set(1)) // refused: next to the call on line
 	w := &wrap{&s.Point}
 	take(w.X, rewrap(w)) // refused: next to the call on line
+	// A function that is handed on.
+	first := 1
+	take(first, call(func() int { first = 5; return 0 })) // refused: next to the call on line
+	take(bumps, call(bump))                               // refused: next to the call on line
+	take(bumps, handed(bump))                             // refused: next to the call on line
+	take(at(s).X, s.Point.Move())                         // refused: next to the call on line
+	take(all(s)[0], more(s))                              // refused: next to the call on line
 	// These are fine.
+	take(made(s).X, next(s), pairs(s)[1], next(s))
 	take(i.Set(5), i.X)
 	take(cap1(s), next(s), i.X)
 	take(len("abc"), next(s))
@@ -336,6 +344,15 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	s.List = append(s.List)
 }
 
+var bumps int
+
+func at(s *State) *Point       { return &s.Point }
+func all(s *State) []int       { return s.List }
+func made(s *State) Point      { return s.Point }
+func pairs(s *State) [2]int    { return [2]int{s.Count, s.Point.X} }
+func bump() int                { bumps++; return bumps }
+func call(f func() int) int    { return f() }
+func handed(f func() int) int  { return call(func() int { return call(f) }) }
 func rewrap(w *wrap) int       { w.Point = &Point{}; return 1 }
 func cap1(s *State) int        { return len(s.List) }
 func more(s *State) int        { s.List = append(s.List, 1); s.Map["a"]++; return 1 }

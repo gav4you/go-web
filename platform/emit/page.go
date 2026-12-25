@@ -3,12 +3,12 @@ package emit
 import (
 	"bytes"
 	"compress/gzip"
+	_ "embed" // for start.js
 	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
 	"go/types"
-	"path"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -37,8 +37,8 @@ const (
 type Options struct {
 	Mode     Mode
 	Readable bool // keep names and line breaks, for people who read the result
-	// Browser is JavaScript that takes the place of web.js, for tests that want to
-	// call the functions of a page themselves.
+	// Browser is JavaScript that takes the place of web.js and start.js, for tests
+	// that want to call the functions of a page themselves.
 	Browser string
 }
 
@@ -897,7 +897,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, d := range ordered(set) {
 		switch {
 		case d.kind == adapterDecl:
-			js := l.adapterCode(d.pkg, d.code, len(owner) > 0)
+			js := l.adapterCode(d.pkg.script, d.code, len(owner) > 0)
 			ops = append(ops, js)
 			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots)(d)))
 		case !needed[d]:
@@ -916,14 +916,35 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	if l.t.loading != nil {
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
-	adapter := l.adapterCode(l.b.prog.pkgs[WebPath], l.web, len(owner) > 0)
-	size, _ := l.b.finish(adapter)
-	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(size), Why: []string{"the page opens"}})
+	hand := func(name, file, js string) string {
+		js = l.adapterCode(file, js, len(owner) > 0)
+		size, _ := l.b.finish(js)
+		m.Parts = append(m.Parts, Part{Name: name, Kind: "adapter", Bytes: len(size), Why: []string{"the page opens"}})
+		return "(" + js + ")"
+	}
+	web := l.b.prog.pkgs[WebPath]
+	file := web.script
+	if l.web != web.adapter {
+		file = "" // a test brought it
+	}
 	b := s.text(l.zeros[1])
-	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"
+	page := "((state,browser)=>" + hand("web", file, l.web) + "({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ")"
+	if file == "" {
+		code += page + ";"
+	} else {
+		// In brackets of its own, engines see that they need the function at once.
+		code = hand("start", startPath, startJS) + "((()=>{" + code + "return" + page + "}));"
+	}
 	m.Code, m.pieces = l.b.finish(code + "\n")
 	return m
 }
+
+// startJS starts the code of a page.
+//
+//go:embed start.js
+var startJS string
+
+const startPath = "github.com/gav4you/go-web/platform/emit/start.js"
 
 func or(a, b string) string {
 	if a == "" {
@@ -986,7 +1007,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	}
 	for _, d := range ordered(own) {
 		if d.kind == adapterDecl {
-			js := l.adapterCode(d.pkg, d.code, true)
+			js := l.adapterCode(d.pkg.script, d.code, true)
 			ops = append(ops, js)
 			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots)(d)))
 		}
@@ -995,15 +1016,15 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	return m
 }
 
-// adapterCode takes the adapter of a package out of its file. Adapters are
-// written as
+// adapterCode takes JavaScript that was written by hand out of its file. That
+// has the form
 //
 //	export default <expression>;
 //
 // with comments on lines of their own, so that this needs no JavaScript parser.
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
-func (l *layout) adapterCode(p *pkg, js string, late bool) string {
+func (l *layout) adapterCode(file, js string, late bool) string {
 	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved()}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
@@ -1018,7 +1039,7 @@ func (l *layout) adapterCode(p *pkg, js string, late bool) string {
 	}
 	needed := []bool{true}
 	var out []string
-	at := srcLine{file: path.Join(p.path, p.script)}
+	at := srcLine{file: file}
 	for line := range strings.Lines(js) {
 		at.line++
 		line = strings.TrimRight(line, " \t\r\n")
@@ -1040,7 +1061,7 @@ func (l *layout) adapterCode(p *pkg, js string, late bool) string {
 		if len(out) == 0 {
 			line = strings.TrimPrefix(trimmed, "export default ")
 		}
-		if js == p.adapter { // and not one from a test
+		if file != "" {
 			line = l.b.mark(at) + line
 		}
 		out = append(out, line)

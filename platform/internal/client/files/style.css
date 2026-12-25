@@ -26,6 +26,11 @@
 * {
 	box-sizing: border-box;
 }
+/* Some phones wait for a second tap to zoom. If that one lands elsewhere, they
+   forget the first. Two fingers still zoom. */
+html {
+	touch-action: manipulation;
+}
 [hidden] {
 	display: none !important;
 }

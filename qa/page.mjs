@@ -35,7 +35,7 @@ export class Page {
 				const e = document.querySelector(selector);
 				e.focus();
 				e.value = value;
-				for (const name of events) e.dispatchEvent(new Event(name, { bubbles: true }));
+				for (const name of events) e.dispatchEvent(new CustomEvent(name, { bubbles: true }));
 			},
 			[selector, value, events],
 		);
@@ -51,7 +51,7 @@ export class Page {
 				document.execCommand(value ? "insertText" : "delete", false, value);
 				if (e.value == value) return;
 				e.value = value; // a date, for example
-				e.dispatchEvent(new Event("input", { bubbles: true }));
+				e.dispatchEvent(new CustomEvent("input", { bubbles: true }));
 			},
 			[selector, value],
 		);

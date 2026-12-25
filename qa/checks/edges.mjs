@@ -1,6 +1,7 @@
 // What people and browsers do at the edges of package web, and the mistakes that
 // stop a page. The small pages are those of internal/conform/parts/edges.go.
 import { eventually, is, match, ok, sleep, until } from "../lib.mjs";
+import { library } from "../library.mjs";
 import { compare, key, opens } from "./parts.mjs";
 
 const value = (page, id) => page.evaluate((id) => document.getElementById(id).value, id);
@@ -38,6 +39,20 @@ const mistakes = {
 	action: /has no action nobody/,
 	operation: /no adapter for nothing/,
 	code: /on purpose/,
+};
+
+/** Fills in fields before the page's code is there, as the browser does. */
+const early = () =>
+	document.addEventListener("readystatechange", () => {
+		if (document.readyState != "interactive" || top != self) return;
+		field.value = text.value = "early";
+		box.checked = one.checked = s1.selected = x.checked = true;
+	});
+
+/** Page Fields sees the form as the browser sends it. */
+const sameFields = async (page) => {
+	const { known, there } = await form(page);
+	is(known, there, "the fields that the page knows, and those in the form");
 };
 
 export default [
@@ -217,12 +232,6 @@ export default [
 		area: "Correctness",
 		name: "What people type, tick, choose, click and send before the page's code has arrived counts, and typing goes on",
 		run: async (t) => {
-			const early = () =>
-				document.addEventListener("readystatechange", () => {
-					if (document.readyState != "interactive" || top != self) return;
-					field.value = text.value = "early";
-					box.checked = one.checked = s1.selected = x.checked = true;
-				});
 			// The browser fills in fields without an event, and people cause one.
 			const typed = () =>
 				document.addEventListener("readystatechange", () => {
@@ -279,14 +288,7 @@ export default [
 					},
 					shows: Array(2).fill("inner button seven ok 0 |outer button seven ok 0 |anywhere button seven ok 0 |outer buttons  ok 0 |anywhere   ok 0 |anywhere   ok 0 |anywhere field typed ok 0 ").join("|"),
 				},
-				Fields: {
-					scripts: [early],
-					shows: "text|one|x|single",
-					check: async (page) => {
-						const { known, there } = await form(page);
-						is(known, there, "the fields that the page knows, and those in the form");
-					},
-				},
+				Fields: { scripts: [early], shows: "text|one|x|single", check: sameFields },
 			});
 			if (t.world.name == "safari") return; // its driver waits for all scripts before it does anything
 			const site = await t.site("conform", { base: "/" });
@@ -304,6 +306,23 @@ export default [
 			await page.focus("#text");
 			is(await page.evaluate(() => out.textContent), "left field ACB ok 0 ", "what the page heard when the field was left");
 		},
+	},
+	{
+		id: "libraries",
+		area: "Correctness",
+		name: "Forms, and fields that the browser fills in, work beside an old library that changes the browser's own functions",
+		run: (t) =>
+			compare(t, {
+				Pressed: {
+					scripts: [library],
+					act: async (page) => {
+						await page.click("#second");
+						await page.click("#third");
+					},
+					shows: "second,after|after,third",
+				},
+				Fields: { scripts: [library, early], shows: "text|one|x|single", check: sameFields },
+			}),
 	},
 	{
 		id: "others",

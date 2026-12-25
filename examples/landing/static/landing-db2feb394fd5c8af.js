@@ -1,15 +1,60 @@
-class B{constructor(a,o,n,c){this.a=a;this.o=o;this.n=n;this.c=c}toJSON(){return this===A?null:this.a.slice(this.o,this.o+this.n)}}const K=(s,v,z,dup,set)=>{const n=s.n+v.length;if(!v.length)return s;if(n<=s.c){for(let i=0,k=s.o+s.n;i<v.length;i++,k++)set&&s.a[k]?set(s.a[k],v[i]):s.a[k]=v[i];return new B(s.a,s.o,n,s.c)}const a=s.a.slice(s.o,s.o+s.n);if(dup)for(let i=0;i<a.length;i++)a[i]=dup(a[i]);for(const x of v)a.push(x);return new B(a,0,n,H(n,s.c,z))};const L=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:Q(i,s.n);const M=m=>({Error:m});const N=s=>s.replace(/\u0131/g,"?").toUpperCase().toLowerCase();const O=(m,k,z)=>m&&m.has(k)?m.get(k):z;const E=(s,dup)=>{const v=s.a.slice(s.o,s.o+s.n);return dup?v.map(x=>dup(x)):v};const F=a=>new B(a,0,a.length,a.length);const G=(n,f)=>f.k?n.slice(n.indexOf(":")+1):n;const P=m=>{throw Error(m)};const Q=(i,n)=>P("index out of range ["+i+"] with length "+n);const R=(s,o,r)=>{if(!o)return M("json: Unmarshal(nil)");try{JSON.parse(s)}catch{return M("invalid JSON")}let e=null,most=0,x;const open=[],f=(t,x,k)=>(e||=M("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);f.each=(n,g)=>{open.push([0,n,g])};let v=W(s,f,x=>most=Math.max(most,x));if(most>1e4)return M("exceeded max depth");if(f.k)v=W(s,f);r(v,o,f);while(x=open[open.length-1])x[0]<x[1]?x[2](x[0]++):open.pop();return e};const S=(r,z,w,dup)=>(v,o,f)=>{if(v===null)return A;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return F([]);const l=new B(o.a,o.o,v.length,o.c);f.each(v.length,i=>{if(i==l.c){l.a=E(new B(l.a,l.o,i,i),dup);l.o=0;l.c=H(i+1,i,w)}const a=l.a,k=l.o+i,x=a[k];a[k]=r(v[i],x===undefined?z():x,f)});return l};const T=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map,l=Object.keys(v);f.each(l.length,i=>{const n=k(G(l[i],f),f);n===undefined||m.set(n,r(v[l[i]],z(),f))});return m};const U=g=>{let t;return(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);t||=g();const l=Object.keys(v);f.each(l.length,i=>{const k=G(l[i],f),e=t[k]||t[Object.keys(t).find(n=>n.length==k.length&&N(n)==N(k))??""];if(e)o[e[0]]=e[1](v[l[i]],o[e[0]],f)});return o}};const H=(n,c,z)=>{let r=n>2*c?n:2*c;if(n<=2*c&&c>255)for(r=c;(r+=r+768>>2)<n;);const w=Math.abs(z),b=r*w,h=z<0&&b>512?8:0;return b?Math.floor((b>32760?Math.ceil(b/8192)*8192:$m.find(x=>x>=b+h)-h)/w):n};const V=(v,o,f)=>typeof v=="string"?I(v):v===null?o:f("string",v,o);const W=(s,f,deep)=>{const token=/["{}[\]]|-?\d[-+.\w]*/g,colon=/\s*:/y,open=[];let out="",at=0,n=0,m,k=false;const put=(i,j,x)=>{out+=s.slice(at,i)+x;at=j};f.n=[];while(m=token.exec(s)){const c=m[0],i=m.index;let j=token.lastIndex;if(c=='"'){for(let odd=1;odd;){j=s.indexOf('"',j)+1;let b=j-2;while(s[b]=="\\")b--;odd=(j-b)%2}token.lastIndex=colon.lastIndex=j;if(colon.test(s))if(f.k)put(i,i+1,'"'+n+++":");else{const x=JSON.parse(s.slice(i,j)),l=open[open.length-1];k||=l.has(x)||/^([-+]|0\d)/.test(x);l.add(x)}}else if(c=="{"||c=="[")deep?.(open.push(new Set));else if(c=="}"||c=="]")open.pop();else if(/[.eE]/.test(c))put(i,j,f.n.push(c)-.5);else if(c.length>15)put(i,j,f.n.push(BigInt(c))-.5)}f.k||=k;return JSON.parse(out+s.slice(at))};const I=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd");function X(){return{Tried:false,Sending:false,Wrong:null}}function Y(){return{Fields:null}}function Z(){return{effects:A}}function $a(o){return{...o,Op:o.Op}}function D(){return{Op:"",ID:"",Name:"",Text:"",Num:0,On:false,List:A}}function $b(o){return{...o,Name:o.Name}}function $c(){return{Name:"",ID:"",Value:"",Num:0,OK:false,Restored:false,Status:0,Body:"",Time:0}}function $d(a,b,c){J(b,"order","novalidate","");}function $e(a,b,c){let d=$h($g($b(c)),"example");for(let f=0,e=F(["recipes","guide","story"]);f<e.n;f++){let g=e.a[e.o+f];$l(b,"example-"+g,g===d);if(g===d){J(b,"show-"+g,"aria-current","true");}else{$k(b,"show-"+g,"aria-current");}}}function $f(a,b,c){if(c.Gone){$j(b,"status","There is a newer version of this page, but you can still send your answers.");}else if(c.Failed){$j(b,"status","Something did not load: "+c.Reason+". Your answers are still here, and nothing was sent. Please press Send to try again.");}else if(c.Slow){$j(b,"status","This page takes longer than usual to load. Your answers are still here.");}}function $g(a){let b=Y();let c=R(a.Value,b,$n);if(c!==null){return null;}return b.Fields;}function $h(a,b){let c=O(a,b,A);if(c.n>0){return L(c,0)??null;}return "";}function C(a,b){a.effects=K(a.effects,[$a(b)],-104);}function $i(a){let b=a.effects;a.effects=A;return b;}function $j(a,b,c){C(a,{...D(),Op:"text",ID:b,Text:c});}function J(a,b,c,d){C(a,{Op:"attr",ID:b,Name:c,Text:d,Num:0,On:true,List:A});}function $k(a,b,c){C(a,{...D(),Op:"attr",ID:b,Name:c});}function $l(a,b,c){C(a,{...D(),Op:"show",ID:b,On:c});}const A=new B([],0,0,0);const $m=(()=>{let n=0;const f=(k,s)=>[...s].map(c=>n+=k*parseInt(c,36));return[...f(8,"111122222222222222444444448888"),...f(128,"11111122233125646321aa245ba6gg5bamlbw")]})();const $n=U(()=>({__proto__:null,Fields:["Fields",T(I,S(V,()=>"",-16),()=>A)]}));((state,browser)=>((p) => {
+((make) => {
+const plain = (address) => {
+const url = new URL(address, document.baseURI);
+url.searchParams.delete("retry");
+return url.href;
+};
+const stop = (why) => {
+document.getElementById("goweb-stopped")?.removeAttribute("hidden");
+throw Error(why);
+};
+let run;
+let tell;
+let timer;
+const look = (first) => {
+const [next, another] = document.querySelectorAll("#goweb");
+if (another) {
+timer = timer || setTimeout(stop, 2000, "one document can only have one page of Go code");
+return;
+}
+timer = clearTimeout(timer);
+if (tell && next?.dataset.run == run) return tell(true);
+if (tell) tell(false);
+tell = undefined;
+if (!next) return;
+const early = document.querySelector("[data-turbo-preview],.htmx-settling");
+const only = first && document.querySelectorAll("#goweb-code").length < 2;
+if (early || (!only && plain(next.dataset.code) != plain(import.meta.url))) {
+if (!next.dataset.run) dispatchEvent(new CustomEvent("goweb-early"));
+return;
+}
+if (next.dataset.run) {
+if (document.goweb?.back) return location.reload();
+run = next.dataset.run;
+tell = () => {};
+stop("another script has put an old copy in the place of the page");
+}
+run = next.dataset.run = Math.random();
+tell = make();
+};
+if (document.readyState != "complete" && !document.getElementById("goweb")) stop("the page has no element goweb. What Body returns belongs at the end of its body");
+new MutationObserver(() => look()).observe(document, { childList: true, subtree: true });
+addEventListener("htmx:afterSettle", () => look());
+look(true);
+})((()=>{class B{constructor(a,o,n,c){this.a=a;this.o=o;this.n=n;this.c=c}toJSON(){return this===A?null:this.a.slice(this.o,this.o+this.n)}}const K=(s,v,z,dup,set)=>{const n=s.n+v.length;if(!v.length)return s;if(n<=s.c){for(let i=0,k=s.o+s.n;i<v.length;i++,k++)set&&s.a[k]?set(s.a[k],v[i]):s.a[k]=v[i];return new B(s.a,s.o,n,s.c)}const a=s.a.slice(s.o,s.o+s.n);if(dup)for(let i=0;i<a.length;i++)a[i]=dup(a[i]);for(const x of v)a.push(x);return new B(a,0,n,H(n,s.c,z))};const L=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:Q(i,s.n);const M=m=>({Error:m});const N=s=>s.replace(/\u0131/g,"?").toUpperCase().toLowerCase();const O=(m,k,z)=>m&&m.has(k)?m.get(k):z;const E=(s,dup)=>{const v=s.a.slice(s.o,s.o+s.n);return dup?v.map(x=>dup(x)):v};const F=a=>new B(a,0,a.length,a.length);const G=(n,f)=>f.k?n.slice(n.indexOf(":")+1):n;const P=m=>{throw Error(m)};const Q=(i,n)=>P("index out of range ["+i+"] with length "+n);const R=(s,o,r)=>{if(!o)return M("json: Unmarshal(nil)");try{JSON.parse(s)}catch{return M("invalid JSON")}let e=null,most=0,x;const open=[],f=(t,x,k)=>(e||=M("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t),k);f.each=(n,g)=>{open.push([0,n,g])};let v=W(s,f,x=>most=Math.max(most,x));if(most>1e4)return M("exceeded max depth");if(f.k)v=W(s,f);r(v,o,f);while(x=open[open.length-1])x[0]<x[1]?x[2](x[0]++):open.pop();return e};const S=(r,z,w,dup)=>(v,o,f)=>{if(v===null)return A;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return F([]);const l=new B(o.a,o.o,v.length,o.c);f.each(v.length,i=>{if(i==l.c){l.a=E(new B(l.a,l.o,i,i),dup);l.o=0;l.c=H(i+1,i,w)}const a=l.a,k=l.o+i,x=a[k];a[k]=r(v[i],x===undefined?z():x,f)});return l};const T=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map,l=Object.keys(v);f.each(l.length,i=>{const n=k(G(l[i],f),f);n===undefined||m.set(n,r(v[l[i]],z(),f))});return m};const U=g=>{let t;return(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);t||=g();const l=Object.keys(v);f.each(l.length,i=>{const k=G(l[i],f),e=t[k]||t[Object.keys(t).find(n=>n.length==k.length&&N(n)==N(k))??""];if(e)o[e[0]]=e[1](v[l[i]],o[e[0]],f)});return o}};const H=(n,c,z)=>{let r=n>2*c?n:2*c;if(n<=2*c&&c>255)for(r=c;(r+=r+768>>2)<n;);const w=Math.abs(z),b=r*w,h=z<0&&b>512?8:0;return b?Math.floor((b>32760?Math.ceil(b/8192)*8192:$m.find(x=>x>=b+h)-h)/w):n};const V=(v,o,f)=>typeof v=="string"?I(v):v===null?o:f("string",v,o);const W=(s,f,deep)=>{const token=/["{}[\]]|-?\d[-+.\w]*/g,colon=/\s*:/y,open=[];let out="",at=0,n=0,m,k=false;const put=(i,j,x)=>{out+=s.slice(at,i)+x;at=j};f.n=[];while(m=token.exec(s)){const c=m[0],i=m.index;let j=token.lastIndex;if(c=='"'){for(let odd=1;odd;){j=s.indexOf('"',j)+1;let b=j-2;while(s[b]=="\\")b--;odd=(j-b)%2}token.lastIndex=colon.lastIndex=j;if(colon.test(s))if(f.k)put(i,i+1,'"'+n+++":");else{const x=JSON.parse(s.slice(i,j)),l=open[open.length-1];k||=l.has(x)||/^([-+]|0\d)/.test(x);l.add(x)}}else if(c=="{"||c=="[")deep?.(open.push(new Set));else if(c=="}"||c=="]")open.pop();else if(/[.eE]/.test(c))put(i,j,f.n.push(c)-.5);else if(c.length>15)put(i,j,f.n.push(BigInt(c))-.5)}f.k||=k;return JSON.parse(out+s.slice(at))};const I=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd");function X(){return{Tried:false,Sending:false,Wrong:null}}function Y(){return{Fields:null}}function Z(){return{effects:A}}function $a(o){return{...o,Op:o.Op}}function D(){return{Op:"",ID:"",Name:"",Text:"",Num:0,On:false,List:A}}function $b(o){return{...o,Name:o.Name}}function $c(){return{Name:"",ID:"",Value:"",Num:0,OK:false,Restored:false,Status:0,Body:"",Time:0}}function $d(a,b,c){J(b,"order","novalidate","");}function $e(a,b,c){let d=$h($g($b(c)),"example");for(let f=0,e=F(["recipes","guide","story"]);f<e.n;f++){let g=e.a[e.o+f];$l(b,"example-"+g,g===d);if(g===d){J(b,"show-"+g,"aria-current","true");}else{$k(b,"show-"+g,"aria-current");}}}function $f(a,b,c){if(c.Gone){$j(b,"status","There is a newer version of this page, but you can still send your answers.");}else if(c.Failed){$j(b,"status","Something did not load: "+c.Reason+". Your answers are still here, and nothing was sent. Please press Send to try again.");}else if(c.Slow){$j(b,"status","This page takes longer than usual to load. Your answers are still here.");}}function $g(a){let b=Y();let c=R(a.Value,b,$n);if(c!==null){return null;}return b.Fields;}function $h(a,b){let c=O(a,b,A);if(c.n>0){return L(c,0)??null;}return "";}function C(a,b){a.effects=K(a.effects,[$a(b)],-104);}function $i(a){let b=a.effects;a.effects=A;return b;}function $j(a,b,c){C(a,{...D(),Op:"text",ID:b,Text:c});}function J(a,b,c,d){C(a,{Op:"attr",ID:b,Name:c,Text:d,Num:0,On:true,List:A});}function $k(a,b,c){C(a,{...D(),Op:"attr",ID:b,Name:c});}function $l(a,b,c){C(a,{...D(),Op:"show",ID:b,On:c});}const A=new B([],0,0,0);const $m=(()=>{let n=0;const f=(k,s)=>[...s].map(c=>n+=k*parseInt(c,36));return[...f(8,"111122222222222222444444448888"),...f(128,"11111122233125646321aa245ba6gg5bamlbw")]})();const $n=U(()=>({__proto__:null,Fields:["Fields",T(I,S(V,()=>"",-16),()=>A)]}));return((state,browser)=>((p) => {
 let config;
 const actions = new Map(p.actions.map((a) => [a[0], a]));
 const features = new Map();
 let policy;
 try {
 policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
-} catch {} // this browser doesn't know that, or the page forbids this name
+} catch {
+}
 const pending = new Map();
 const queue = [];
 let running = false;
 let stopped = false;
+let gone = false;
 const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
 const find = (id) => {
 const e = document.getElementById(id);
@@ -29,7 +74,7 @@ stopped = true;
 setTimeout(() => {
 throw e;
 });
-document.getElementById("goweb-stopped")?.removeAttribute("hidden");
+if (!gone) document.getElementById("goweb-stopped")?.removeAttribute("hidden");
 }
 }
 running = false;
@@ -39,9 +84,10 @@ f(p.state, p.browser, x);
 const list = p.take();
 if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 for (const e of list) {
+if (gone && !/^(save|forget|put|post|postform|fire)$/.test(e.Op)) continue;
 try {
 if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
-e.Num = Number(e.Num); // more than 2^53 is a BigInt in translated code
+e.Num = Number(e.Num);
 effects[e.Op](e);
 } catch (x) {
 if (x instanceof Error) Object.defineProperty(x, "message", { value: `${x.message}. The action ${name} asked for this` });
@@ -187,12 +233,13 @@ for (const [name, value] of [["type", "hidden"], ["name", button.name], ["value"
 button.before(field);
 }
 const data = new FormData(form, button);
-field.remove();
+field.parentNode?.removeChild(field);
 const empty = [...document.querySelectorAll(files)].filter((x) => x.form == form).map((x) => x.name);
 for (const [name, value] of data) {
 if (typeof value == "string" && (value || !empty.includes(name))) (Fields[lines(name)] ||= []).push(lines(value));
 }
-return JSON.stringify({ Fields });
+const list = (name) => JSON.stringify(name) + ":[" + Fields[name].map((x) => JSON.stringify(x)) + "]";
+return `{"Fields":{${Object.keys(Fields).map(list)}}}`;
 };
 const effects = {
 text: (e) => {
@@ -232,13 +279,9 @@ known(e.ID);
 drop(e.ID);
 },
 after: (e) => {
-let stop; // the timer starts only if the page has the action
+let stop;
 const wanted = hold(e.ID, () => stop());
 stop = later(() => wanted() && fire(e.ID, {}), e.Num);
-},
-fire: (e) => {
-known(e.ID);
-fire(e.ID, {});
 },
 };
 const leaving = [];
@@ -248,7 +291,7 @@ for (const make of list) Object.assign(effects, make({ find, fire, text, leaving
 };
 const heard = [];
 let restored = false;
-const places = []; // finds the elements again that actions listen on
+const places = [];
 const listen = ([name, , on, id, keys, is]) => {
 if (!on) return;
 const form = is & 1;
@@ -256,8 +299,17 @@ const plain = is & 2;
 const far = form && on != "submit";
 let here = window;
 const hear = (e) => {
+try {
+read(e);
+} catch (x) {
+run(() => {
+throw x;
+});
+}
+};
+const read = (e) => {
 if (plain && (native || stopped)) return;
-if (stopped && on != "submit") return;
+if (stopped && (gone || on != "submit")) return;
 const x = { ID: id || "" };
 const t = e.target;
 if (far && t != here && (!here || (t.form || t.closest?.("form")) != here)) return;
@@ -265,7 +317,7 @@ if (restored) x.Restored = true;
 if (form) {
 if (on == "submit") e.preventDefault();
 if (plain) forms.set(name, [here, e.submitter]);
-x.ID = t.getAttribute("id") || ""; // form.id can be a field that is called id
+x.ID = t.getAttribute("id") || "";
 x.Value = fields(here, e.submitter);
 } else
 if (t.currentTime >= 0) {
@@ -289,7 +341,7 @@ if (!here && !(is & 4)) throw Error(`the page has no element ${id}, and the acti
 places.push(place);
 }
 if (far || !id) (id ? document : window).addEventListener(on, hear);
-if (/^(click|submit|keydown)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
+if (/^(click|submit|keydown|pagehide)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
 };
 const early = [];
 const now = (x) => JSON.stringify([x.value, x.checked, [...(x.selectedOptions || [])].map((o) => o.index)]);
@@ -305,24 +357,18 @@ form.reset();
 return now(x) == now(copy);
 };
 const changed = (x) => {
-if (x.type == "radio" && !x.checked) return; // the one that is on now says it
+if (x.type == "radio" && !x.checked) return;
 const seen = early.filter((e) => e.target == x);
 restored = !seen.length;
-for (const on of ["input", "change"]) if (restored || seen.some((e) => e.type == on)) x.dispatchEvent(new Event(on, { bubbles: true }));
+for (const on of ["input", "change"]) if (restored || seen.some((e) => e.type == on)) x.dispatchEvent(new CustomEvent(on, { bubbles: true }));
 restored = false;
 };
 const open = () => {
-if (document.querySelectorAll("#goweb").length > 1) throw Error("one document can only have one page of Go code");
 dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
-const element = document.getElementById("goweb");
-config = JSON.parse(element.textContent);
+config = JSON.parse(document.getElementById("goweb").textContent);
 add(p.adapters);
 p.start();
 p.actions.forEach(listen);
-new MutationObserver(() => {
-if (element.isConnected) places.forEach((f) => f());
-else stopped = true;
-}).observe(document, { childList: true, subtree: true });
 let Saved = "";
 let Blocked = false;
 const written = [...look()].filter(([x]) => !came(x));
@@ -339,7 +385,7 @@ for (const [x, value] of written) if (value == now(x)) changed(x);
 const begin = () => {
 run(open);
 for (const e of early) {
-if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
+if ((e.submitter || e.target).closest?.(":disabled")) continue;
 for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here() == x) hear(e);
 }
 early.length = 0;
@@ -347,5 +393,11 @@ early.length = 0;
 document.getElementById("goweb-waiting")?.remove();
 if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
 else begin();
-})({state,browser,event:()=>($c()),take:()=>E($i(browser)),start(){},open:$d,loading:$f,actions:[["example",$e,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$error:M,$get:O,$items:E,$list:F,$panic:P,$read:R,$rmap:T,$robj:U,$room:H,$rtext:V,$str:I,web$Effect$zero:D,web$Event$copy:$b,web$Event$Form:$g,web$Form$Get:$h,web$Browser$Do:C,web$Browser$SetText:$j,web$Browser$SetAttr:J,web$Browser$RemoveAttr:$k,web$Browser$Show:$l,$nil:A}}))(X(),Z());
-//# sourceMappingURL=landing-781231412d319973.js.map
+return (here) => {
+if (here) return places.forEach((f) => f());
+gone = true;
+leaving.forEach((f) => f());
+stopped = true;
+};
+})({state,browser,event:()=>($c()),take:()=>E($i(browser)),start(){},open:$d,loading:$f,actions:[["example",$e,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$error:M,$get:O,$items:E,$list:F,$panic:P,$read:R,$rmap:T,$robj:U,$room:H,$rtext:V,$str:I,web$Effect$zero:D,web$Event$copy:$b,web$Event$Form:$g,web$Form$Get:$h,web$Browser$Do:C,web$Browser$SetText:$j,web$Browser$SetAttr:J,web$Browser$RemoveAttr:$k,web$Browser$Show:$l,$nil:A}}))(X(),Z())}));
+//# sourceMappingURL=landing-db2feb394fd5c8af.js.map

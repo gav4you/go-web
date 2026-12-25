@@ -96,6 +96,14 @@ page with a form that the browser and the server check with the same Go code.
    because most browsers run its code only when it comes from a web server. The second one appears if
    page code makes a mistake, because then nobody can trust what the page would do next.
 
+6. Think of phones. On many of them, Chrome waits after each tap for a second one, which would mean
+   zooming. If someone quickly taps two buttons, it forgets the first. One line in your style sheet
+   prevents that, and two fingers still zoom:
+
+   ```css
+   html { touch-action: manipulation; }
+   ```
+
 `go tool goweb build --check` tells a test or a build server whether someone forgot step 3. The
 translator is not part of the finished server.
 
@@ -134,17 +142,28 @@ keys, and a form that they send. If your server also understands a form without 
 the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
 landing page's order form works that way.
 
-Other scripts can work on the same page, such as HTMX. When one of them puts a new element in the
-place of an old one, the actions go on with the new one. If only some visitors get an element, or if
-it comes later, say `Optional: true` in its action. Without that, a missing element stops the page,
-because it is usually a mistake.
-
-An HTML page can only have one page of Go code, and that code starts once. A script that replaces the
-whole page without loading it, as Turbo does, doesn't start it again yet.
-
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
+
+### Together with Turbo, HTMX and other scripts
+
+Other scripts can work on the same page. When one of them puts a new element in the place of an old
+one, the actions go on with the new one. If only some visitors get an element, or if it comes later,
+say `Optional: true` in its action. Without that, a missing element stops the page, because it is
+usually a mistake.
+
+Some scripts load the next page themselves and put it into the same document. Its code starts anew
+then, as if the browser had opened the page. The page before gets its event `pagehide`, in which it
+can still save something or send it to the server. One document can have one page of Go code at a time.
+
+* Turbo needs nothing else.
+* HTMX only takes the body of the next page, for example with `hx-boost`. So put `.Head` at the
+  beginning of the body instead, or use HTMX's extension `head-support`. If you forget it, the page
+  says that a part of it is missing.
+* Whoever goes back may get an old copy of a page, which these scripts have kept. The page is loaded
+  again then, because its variables are gone.
+* If your server sends a policy with `trusted-types`, add `'allow-duplicates'` there.
 
 ### When something goes wrong
 
@@ -174,6 +193,12 @@ Error: index out of range [3] with length 3
 
 For a text from somewhere else, such as an e-mail, there is `go tool goweb where --out static error.txt`.
 If your server doesn't give out the maps, `Where` works all the same.
+
+## Browsers
+
+Page code runs in Chrome and Edge from version 85, in Firefox from 79 and in Safari from 14, all of
+2020. An older browser shows the message `goweb-waiting`, and forms with `Native: true` still work.
+[`evidence/STATUS.md`](evidence/STATUS.md) says which versions have been tested.
 
 ## Folders
 

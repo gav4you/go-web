@@ -33,7 +33,7 @@ const [top] = /^\/([^/]+\/)?/.exec(manifest.base);
 const origin = flags.dir ? (await serve({ dir: resolve(flags.dir), base: top })).origin : new URL(flags.url).origin;
 const base = origin + manifest.base;
 
-const kinds = { css: "text/css", html: "text/html", js: "text/javascript", json: "application/json", mp4: "video/mp4", svg: "image/svg+xml", vtt: "text/vtt", webm: "video/webm", webp: "image/webp" };
+const kinds = { css: "text/css", html: "text/html", js: "text/javascript", json: "application/json", map: "application/(json|octet-stream)", mp4: "video/mp4", svg: "image/svg+xml", vtt: "text/vtt", webm: "video/webm", webp: "image/webp" };
 // Keys and tokens of well-known services, private keys, folders of the computer
 // that built the site, and mail addresses.
 const secret = /gh[pousr]_\w{30}|github_pat_\w{20}|AKIA[0-9A-Z]{16}|xox[abpr]-\w{8}|sk-[\w-]{20}|-----BEGIN|\/(home|Users|workspace|root)\/|[A-Z]:\\\\|\w@[\w-]+\.\w/;

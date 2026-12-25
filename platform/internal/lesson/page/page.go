@@ -137,6 +137,9 @@ func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 	}
 	switch load.Feature {
 	case "sync":
+		if !s.Unsent {
+			return // it was only fetched early
+		}
 		if load.Failed {
 			s.Held = true
 			if load.Gone {

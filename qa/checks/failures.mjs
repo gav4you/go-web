@@ -563,9 +563,11 @@ export default [
 			await page.goto(conform.url + "parts/Pressed/");
 			await page.fill("#text", "typed");
 			await page.click("#second");
+			const mistake = () => conform.log.find((e) => e.path == "/mistakes")?.sent;
+			await eventually("the server hearing of it", mistake);
+			match(mistake(), /SyntaxError/, "what the server heard");
 			await sleep(500);
 			is(await page.evaluate(() => [location.pathname, document.getElementById("text").value]), ["/parts/Pressed/", "typed"], "the address and the field");
-			match(conform.log.find((e) => e.path == "/mistakes")?.sent, /SyntaxError/, "what the server heard");
 		},
 	},
 	{
@@ -652,9 +654,9 @@ export default [
 			ok(!first, "the first attempt has to fail");
 			const ran = await page.evaluate(() => {
 				document.head.append(Object.assign(document.createElement("script"), { textContent: "globalThis.ran = true" }));
-				return globalThis.ran;
+				return Boolean(globalThis.ran);
 			});
-			is(ran, undefined, "whether a script without the nonce ran");
+			ok(!ran, "a script without the nonce ran");
 		},
 	},
 	{

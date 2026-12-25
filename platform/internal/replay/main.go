@@ -56,7 +56,7 @@ var small = map[string]web.Page[parts.State]{
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
-	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again,
 }
 
 func main() {
@@ -239,10 +239,13 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 	return os.WriteFile(filepath.Join(dir, "index.html"), fmt.Appendf(nil, html, page.Head(), content, body), 0o644)
 }
 
+// Without the style, some phones take two quick taps as a wish to zoom and forget
+// the first one.
 const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html { touch-action: manipulation; }</style>
 <title>Translation checks</title>
 <link rel="icon" href="data:,">
 %s%s
@@ -297,8 +300,7 @@ two</textarea>
 ` + odd
 
 // odd has fields that browsers don't show as the page says, in all possible ways.
-// Its lines are short: on a page that is wider than the screen of a phone, a quick
-// second tap means zooming.
+// Its lines are short, so that the page is not wider than the screen of a phone.
 const odd = `<pre id="odd">
 <input type="number" value="abc">
 <input type="range">

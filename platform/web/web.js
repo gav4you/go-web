@@ -33,6 +33,10 @@
 // to the browser, except forms that only page code can send. A request that is on
 // its way goes on, because it may save someone's work. The element "goweb-waiting"
 // is for the time before this code is here, and goes away when it starts.
+//
+// Old libraries on the same page change some of the browser's own functions. So
+// Array.from, reduce, Event, remove for an element without a place, and
+// JSON.stringify for lists don't stand here or in the runtime of package emit.
 export default (p) => {
 	let config;
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
@@ -42,7 +46,9 @@ export default (p) => {
 	let policy;
 	try {
 		policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
-	} catch {} // this browser doesn't know that, or the page forbids this name
+	} catch {
+		// This browser doesn't know that, or the page forbids this name.
+	}
 	//goweb:end
 	//goweb:if fetch put post postform after cancel
 	const pending = new Map();
@@ -50,6 +56,8 @@ export default (p) => {
 	const queue = [];
 	let running = false;
 	let stopped = false;
+	// Says that another page has taken its place.
+	let gone = false;
 
 	// Go strings hold whole characters only.
 	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
@@ -75,7 +83,7 @@ export default (p) => {
 				setTimeout(() => {
 					throw e;
 				});
-				document.getElementById("goweb-stopped")?.removeAttribute("hidden");
+				if (!gone) document.getElementById("goweb-stopped")?.removeAttribute("hidden");
 			}
 		}
 		running = false;
@@ -87,9 +95,14 @@ export default (p) => {
 		const list = p.take();
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		for (const e of list) {
+			//goweb:if save forget put post postform
+			// The document belongs to the next page by then.
+			if (gone && !/^(save|forget|put|post|postform|fire)$/.test(e.Op)) continue;
+			//goweb:end
 			try {
 				if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
-				e.Num = Number(e.Num); // more than 2^53 is a BigInt in translated code
+				// A number beyond 2^53 is a BigInt in translated code.
+				e.Num = Number(e.Num);
 				effects[e.Op](e);
 			} catch (x) {
 				// The function has already returned, so its line isn't in the message. Nobody
@@ -100,10 +113,12 @@ export default (p) => {
 		}
 	};
 
+	//goweb:if fetch put post postform after cancel fire
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
 	};
+	//goweb:end
 
 	// fire runs an action, now or when its code has arrived. What an adapter tells
 	// is ignored when the page has no action for it.
@@ -292,12 +307,13 @@ export default (p) => {
 			button.before(field);
 		}
 		const data = new FormData(form, button);
-		field.remove();
+		field.parentNode?.removeChild(field);
 		const empty = [...document.querySelectorAll(files)].filter((x) => x.form == form).map((x) => x.name);
 		for (const [name, value] of data) {
 			if (typeof value == "string" && (value || !empty.includes(name))) (Fields[lines(name)] ||= []).push(lines(value));
 		}
-		return JSON.stringify({ Fields });
+		const list = (name) => JSON.stringify(name) + ":[" + Fields[name].map((x) => JSON.stringify(x)) + "]";
+		return `{"Fields":{${Object.keys(Fields).map(list)}}}`;
 	};
 	//goweb:end
 
@@ -323,6 +339,7 @@ export default (p) => {
 			x.setSelectionRange(place(selectionStart), place(selectionEnd));
 		},
 		//goweb:end
+		//goweb:if attr
 		attr: (e) => {
 			const x = find(e.ID);
 			const name = e.Name.toLowerCase();
@@ -336,17 +353,22 @@ export default (p) => {
 			if (/^(checked|selected|muted)$/.test(name) && name in x) x[name] = e.On;
 			if (name == "value" && x.localName == "input" && x.type != "file") x.value = e.Text;
 		},
+		//goweb:end
+		//goweb:if show
 		// Parts of a picture (SVG) can't be hidden like other elements.
 		show: (e) => {
 			const x = find(e.ID);
 			if ("hidden" in x) x.hidden = !e.On;
 			else x.style.display = e.On ? "" : "none";
 		},
+		//goweb:end
+		//goweb:if enable
 		enable: (e) => {
 			const x = find(e.ID);
 			if (!("disabled" in x)) throw Error(`the element ${e.ID} can't be switched off`);
 			x.disabled = !e.On;
 		},
+		//goweb:end
 		//goweb:if focus
 		focus: (e) => {
 			const x = find(e.ID);
@@ -407,15 +429,18 @@ export default (p) => {
 		//goweb:end
 		//goweb:if after
 		after: (e) => {
-			let stop; // the timer starts only if the page has the action
+			// The timer starts only if the page has the action.
+			let stop;
 			const wanted = hold(e.ID, () => stop());
 			stop = later(() => wanted() && fire(e.ID, {}), e.Num);
 		},
 		//goweb:end
+		//goweb:if fire
 		fire: (e) => {
 			known(e.ID);
 			fire(e.ID, {});
 		},
+		//goweb:end
 	};
 
 	// An adapter can put a function into leaving. When someone leaves the page, it
@@ -436,12 +461,13 @@ export default (p) => {
 		if (/^(button|submit|reset|image|file|color|checkbox|summary)$/.test(kind)) return press;
 		if (/^(radio|range)$/.test(kind)) return press || move;
 		if (/^(a|area)$/.test(kind)) return t.href && key == "Enter";
-		if (t.localName == "input" && key == "Enter") return t.form; // which it would send
+		// Enter would send the form.
+		if (t.localName == "input" && key == "Enter") return t.form;
 		return (/^(input|textarea|select)$/.test(t.localName) || t.isContentEditable) && (press || move || key.length == 1 || /^(Backspace|Delete)$/.test(key));
 	};
 	//goweb:end
 
-	//goweb:if on:click on:submit on:keydown
+	//goweb:if on:click on:submit on:keydown on:pagehide
 	const heard = [];
 	//goweb:end
 
@@ -449,7 +475,8 @@ export default (p) => {
 	let restored = false;
 	//goweb:end
 
-	const places = []; // finds the elements again that actions listen on
+	// places finds the elements again that actions listen on.
+	const places = [];
 	// listen turns a browser event into a web.Event. is has 1 for a form, 2 for one
 	// that the browser may send itself, and 4 for an element that can be missing.
 	const listen = ([name, , on, id, keys, is]) => {
@@ -466,10 +493,19 @@ export default (p) => {
 		const far = form && on != "submit";
 		let here = window;
 		const hear = (e) => {
+			try {
+				read(e);
+			} catch (x) {
+				run(() => {
+					throw x;
+				});
+			}
+		};
+		const read = (e) => {
 			//goweb:if native
 			if (plain && (native || stopped)) return;
 			//goweb:end
-			if (stopped && on != "submit") return;
+			if (stopped && (gone || on != "submit")) return;
 			const x = { ID: id || "" };
 			const t = e.target;
 			//goweb:if form
@@ -480,7 +516,8 @@ export default (p) => {
 			//goweb:end
 			//goweb:if on:storage
 			if (on == "storage") {
-				if (e.key != null && e.key != config.key) return; // without a key, everything was removed
+				// Without a key, everything was removed at once.
+				if (e.key != null && e.key != config.key) return;
 				x.Value = text(e.newValue || "");
 			} else
 			//goweb:end
@@ -491,7 +528,8 @@ export default (p) => {
 				if (!e.key || e.isComposing || e.keyCode == 229) return;
 				x.Value = e.key == " " ? "Space" : text(e.key);
 				if (keys) {
-					const inner = e.composedPath()[0] || t; // there is no path when the event is over
+					// There is no path when the event is over.
+					const inner = e.composedPath()[0] || t;
 					if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && x.Value.length > 1) || !keys.split(" ").includes(x.Value) || (inner != here && uses(inner, x.Value))) return;
 					e.preventDefault();
 				}
@@ -509,7 +547,8 @@ export default (p) => {
 				//goweb:if native
 				if (plain) forms.set(name, [here, e.submitter]);
 				//goweb:end
-				x.ID = t.getAttribute("id") || ""; // form.id can be a field that is called id
+				// A field that is called id hides form.id.
+				x.ID = t.getAttribute("id") || "";
 				x.Value = fields(here, e.submitter);
 			} else
 			//goweb:end
@@ -539,8 +578,8 @@ export default (p) => {
 			places.push(place);
 		}
 		if (far || !id) (id ? document : window).addEventListener(on, hear);
-		//goweb:if on:click on:submit on:keydown
-		if (/^(click|submit|keydown)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
+		//goweb:if on:click on:submit on:keydown on:pagehide
+		if (/^(click|submit|keydown|pagehide)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
 		//goweb:end
 	};
 
@@ -572,10 +611,11 @@ export default (p) => {
 	};
 
 	const changed = (x) => {
-		if (x.type == "radio" && !x.checked) return; // the one that is on now says it
+		// The one that is on now says it.
+		if (x.type == "radio" && !x.checked) return;
 		const seen = early.filter((e) => e.target == x);
 		restored = !seen.length;
-		for (const on of ["input", "change"]) if (restored || seen.some((e) => e.type == on)) x.dispatchEvent(new Event(on, { bubbles: true }));
+		for (const on of ["input", "change"]) if (restored || seen.some((e) => e.type == on)) x.dispatchEvent(new CustomEvent(on, { bubbles: true }));
 		restored = false;
 	};
 	//goweb:end
@@ -594,25 +634,17 @@ export default (p) => {
 	addEventListener("change", settled, true);
 	addEventListener("input", () => (typed = true), true);
 	addEventListener("focusout", ({ target: t }) => {
-		if (typed && t.value != before) t.dispatchEvent(new Event("change", { bubbles: true }));
+		if (typed && t.value != before) t.dispatchEvent(new CustomEvent("change", { bubbles: true }));
 	}, true);
 	//goweb:end
 	//goweb:end
 
 	const open = () => {
-		if (document.querySelectorAll("#goweb").length > 1) throw Error("one document can only have one page of Go code");
 		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
-		const element = document.getElementById("goweb");
-		config = JSON.parse(element.textContent);
+		config = JSON.parse(document.getElementById("goweb").textContent);
 		add(p.adapters);
 		p.start();
 		p.actions.forEach(listen);
-		// Another script can put a new element in the place of an old one. When it
-		// replaces the whole page, the elements are no longer ours.
-		new MutationObserver(() => {
-			if (element.isConnected) places.forEach((f) => f());
-			else stopped = true;
-		}).observe(document, { childList: true, subtree: true });
 		let Saved = "";
 		let Blocked = false;
 		//goweb:if saved
@@ -645,7 +677,8 @@ export default (p) => {
 		run(open);
 		//goweb:if on:click on:submit on:keydown
 		for (const e of early) {
-			if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
+			// It can be switched off since the last press.
+			if ((e.submitter || e.target).closest?.(":disabled")) continue;
 			for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here() == x) hear(e);
 		}
 		//goweb:end
@@ -655,4 +688,18 @@ export default (p) => {
 	// Chrome can prepare a page that somebody may never open.
 	if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
 	else begin();
+	// Another script can put a new element in the place of an old one, or the next
+	// page in the place of this one.
+	return (here) => {
+		if (here) return places.forEach((f) => f());
+		gone = true;
+		//goweb:if save forget put post postform
+		// The browser says nothing then. But whoever leaves a page can still save.
+		leaving.forEach((f) => f());
+		//goweb:if on:pagehide
+		for (const [on, , hear] of heard) if (on == "pagehide") hear({ target: document });
+		//goweb:end
+		//goweb:end
+		stopped = true;
+	};
 };

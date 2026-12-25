@@ -305,5 +305,39 @@ var Stuck = page{Open: quiet, Actions: []action{
 	{Name: "send", On: "submit", Form: "form", Do: pressed},
 }}
 
+// Again stands in a website whose scripts put the next page into the same
+// document. All variables start anew then, although the browser runs the file of
+// this page only once. A timer is still going when somebody leaves, and then the
+// page saves what it has, although it can't show anything any more.
+var Again = page{Open: again, Actions: []action{
+	{Name: "press", On: "click", ID: "button", Do: press},
+	{Name: "send", On: "submit", Form: "ask", Do: press},
+	{Name: "tick", Do: tick},
+	{Name: "leave", On: "pagehide", Do: keep},
+}}
+
+var times int
+
+func again(s *State, b *web.Browser, start web.Start) {
+	times++
+	say(s, b, "open", start.Data, strconv.Itoa(times), "after", start.Saved)
+	s.Fields = start.Data
+	b.SetAttr("out", "class", "new")
+	b.After("tick", 800)
+}
+
+func press(s *State, b *web.Browser, e web.Event) {
+	s.Count++
+	say(s, b, e.Name, strconv.Itoa(s.Count))
+}
+
+func tick(s *State, b *web.Browser, e web.Event) { b.SetAttr("out", "title", "tick") }
+
+func keep(s *State, b *web.Browser, e web.Event) {
+	b.SetText("out", "gone")
+	b.Save(s.Fields + " " + strconv.Itoa(s.Count))
+	b.Fire("tick")
+}
+
 // Missing waits for clicks on something that isn't in the page.
 var Missing = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID: "nobody", Do: event}}}

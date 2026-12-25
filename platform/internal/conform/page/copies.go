@@ -70,6 +70,18 @@ func (v *item) inc() *item {
 
 func (v item) number() int { return v.N }
 
+func (v item) next() int {
+	v.N++
+	return v.N
+}
+
+type items [2]item
+
+func (v items) next() int {
+	v[1].N++
+	return v[1].N
+}
+
 func grown(v item) item {
 	v.N++
 	return v
@@ -104,6 +116,7 @@ func copies(s *conform.State, b *web.Browser, e web.Event) {
 	hook()
 	s.Int(x.N)
 
+	p2 := items{{}, {N: 7}}
 	v := item{N: 1}
 	w := grown(v)
 	s.Int(v.N, w.N)
@@ -117,6 +130,10 @@ func copies(s *conform.State, b *web.Browser, e web.Event) {
 	f := w.with // keeps the w of now
 	w.N = 50
 	s.Int(f(9).N, w.N)
+	// Each call gets a copy of its own.
+	for _, next := range []func() int{w.next, item{N: 4}.next, p2.next, items{{N: 1}, {N: 2}}.next, (&w).next} {
+		s.Int(next(), next())
+	}
 
 	p := &item{N: 1}
 	w = *p.inc().inc()

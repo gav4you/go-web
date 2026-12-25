@@ -1,5 +1,5 @@
 // The example examples/landing: a Go project of its own that uses the platform.
-import { eventually, healthy, is, match, ok, requests, saidAt, says, shown, sleep, text, until } from "../lib.mjs";
+import { eventually, healthy, is, match, ok, opening, requests, saidAt, says, shown, sleep, text, until } from "../lib.mjs";
 
 const open = async (t, options = {}) => {
 	const site = await t.program("/", t.world.landing, "--addr", "127.0.0.1:0");
@@ -35,8 +35,9 @@ export default [
 		name: "A landing page of another Go project: three examples to switch, and a form of seven questions that the browser and the server check with the same Go code",
 		run: async (t) => {
 			const [site, page] = await open(t);
-			const opening = requests(site);
-			is(opening.names, ["home page", "static/landing.js", "style.css"], "requests of the opening");
+			const files = ["home page", "static/landing.js", "style.css"];
+			const first = await opening(site, files);
+			is(first.names, files, "requests on opening");
 			const examples = () => page.evaluate(() => [...document.querySelectorAll(".example")].filter((e) => e.offsetHeight).map((e) => e.id));
 			is(await examples(), ["example-recipes"], "the first example");
 			for (const name of ["story", "guide"]) {
@@ -63,7 +64,7 @@ export default [
 			is([await text(page, "number"), await shown(page, "order"), await page.evaluate(() => document.activeElement.id)], ["B-0001", false, "thanks"], "number, form, focus");
 			is(orders(site).length, 1, "orders");
 			await healthy(page);
-			t.notes.bytes = { opening: opening.bytes, script: opening.script, form: form.bytes };
+			t.notes.bytes = { opening: first.bytes, script: first.script, form: form.bytes };
 		},
 	},
 	{

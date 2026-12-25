@@ -151,14 +151,16 @@ export default ({ find, fire, leaving }) => {
 		const place = places.get(v);
 		place.quiet = 0;
 		if (type == "progress") return;
-		if (type == "playing") place.held = false; // someone pressed Play
+		// Someone pressed Play.
+		if (type == "playing") place.held = false;
 		if (place.held && type == "pause") return;
 		const at = v.currentTime;
 		const now = performance.now();
 		// The browser's own controls start it, too.
 		if (type == "play" && place.over) Object.assign(place, { over: false, again: 1, from: v.ended ? 0 : at, at: v.ended ? 0 : at, when: now });
 		if (place.again) {
-			if (type == "seeking" && v.ended) place.again = 0; // someone skips to the end
+			// Someone skips to the end.
+			if (type == "seeking" && v.ended) place.again = 0;
 			else if (type == "ended" && (!v.ended || far(v))) return begin(v, place.from);
 			else if (far(v)) {
 				place.missed ||= type == "playing";
@@ -174,7 +176,8 @@ export default ({ find, fire, leaving }) => {
 		}
 		if (type == "timeupdate" && !place.held && late(v)) return;
 		if (type == "play" || type == "seeking") place.said = false;
-		if (type == "ended" && (place.said || !v.ended)) return; // page code knows, or it was moved since
+		// Page code knows, or it was moved since.
+		if (type == "ended" && (place.said || !v.ended)) return;
 		// WebKit on Linux may go to the beginning or the end at once when page code asks
 		// for a place in the damaged part.
 		if (now < place.until && (at < 1 || v.ended) && Math.abs(at - place.asked) > 1) return broken(v, "the file is damaged", place.asked);
@@ -237,7 +240,8 @@ export default ({ find, fire, leaving }) => {
 			const v = player(e.ID);
 			const place = places.get(v);
 			place.held = false;
-			if (place.next) return; // it is about to start
+			// It is about to start.
+			if (place.next) return;
 			place.again = 0;
 			if (v.ended || (place.over && v.seeking)) return begin(v, v.ended ? 0 : v.currentTime);
 			play(v);
