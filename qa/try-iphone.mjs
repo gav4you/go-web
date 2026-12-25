@@ -1,5 +1,6 @@
 // An experiment: does Safari's driver work with the iPhone Simulator here?
 import { execFileSync, spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { platform } from "./lib.mjs";
 import { serve, sleep } from "./server.mjs";
 
@@ -36,12 +37,35 @@ if (session) {
 	await call("POST", id + "/url", { url: site.url + "course/1/" });
 	const js = (script) => call("POST", id + "/execute/sync", { script: "return " + script, args: [] });
 	say(await js("JSON.stringify([innerWidth, innerHeight, devicePixelRatio, navigator.userAgent, document.getElementById('play').disabled])"));
-	const button = await call("POST", id + "/element", { using: "css selector", value: "#play" });
-	await call("POST", `${id}/element/${Object.values(button)[0]}/click`, {});
-	for (let i = 0; i < 10; i++) {
-		await sleep(1000);
-		say(await js("JSON.stringify([document.getElementById('status').textContent, document.getElementById('video').currentTime, document.getElementById('video').currentSrc])"));
+	const picture = async (name) => {
+		writeFileSync(`${process.env.RUNNER_TEMP}/${name}-page.png`, Buffer.from(await call("GET", id + "/screenshot"), "base64"));
+		run("xcrun", "simctl", "io", phone.udid, "screenshot", `${process.env.RUNNER_TEMP}/${name}-phone.png`);
+	};
+	const state = () => js("JSON.stringify([globalThis.seen, document.getElementById('status').textContent, document.getElementById('video').currentTime, document.getElementById('video').currentSrc, document.getElementById('play').getBoundingClientRect(), scrollY, document.hasFocus(), document.visibilityState])");
+	await js("(globalThis.seen = [], ['touchstart','touchend','pointerdown','pointerup','click'].forEach((n) => addEventListener(n, (e) => seen.push([n, e.target.id || e.target.localName, Math.round(e.clientX), Math.round(e.clientY), e.isTrusted]), true)))");
+	await picture("1-open");
+	say(await state());
+	const button = Object.values(await call("POST", id + "/element", { using: "css selector", value: "#play" }))[0];
+	const ways = {
+		click: () => call("POST", `${id}/element/${button}/click`, {}),
+		touch: () => call("POST", id + "/actions", { actions: [{ type: "pointer", id: "finger", parameters: { pointerType: "touch" }, actions: [{ type: "pointerMove", duration: 0, origin: { "element-6066-11e4-a52e-4f735466cecf": button }, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, { type: "pause", duration: 100 }, { type: "pointerUp", button: 0 }] }] }),
+		clickAgain: () => call("POST", `${id}/element/${button}/click`, {}),
+		script: () => js("document.getElementById('play').click()"),
+	};
+	for (const [name, way] of Object.entries(ways)) {
+		say(name, await way().catch(String));
+		for (let i = 0; i < 4; i++) {
+			await sleep(1000);
+			say(await state());
+		}
+		await picture("2-" + name);
+		if (await js("document.getElementById('status').textContent")) break;
 	}
+	for (let i = 0; i < 8; i++) {
+		await sleep(1000);
+		say(await state());
+	}
+	await picture("3-end");
 	await call("DELETE", id);
 }
 driver.kill();
