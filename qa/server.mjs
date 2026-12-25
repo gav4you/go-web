@@ -36,18 +36,19 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
  *
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages and other files by
- * their path. inject lists scripts that go into every page, before anything else
- * in it, and evaluates allows them to run text as code there.
+ * their path. inject lists scripts that go into every page that the browser opens,
+ * and not into one that a script asks for, before anything else in it, and evaluates allows them to run text as code there. With a nonce, the
+ * pages come with a Content-Security-Policy that only trusts scripts that have it.
  */
 export async function serve({ dir, base = "/", to }) {
 	const site = { dir, base, log: [], fault: undefined, delay: 0, rate: 0, maxAge: 600, extra: {} };
 	const files = new Map();
 	let free = 0; // when the connection can carry more
 
-	const file = (path, accepts) => {
+	const file = (path, accepts, scripts) => {
 		if (site.extra[path]) {
 			const type = types[extname(path) || ".html"];
-			return { status: 200, type, body: Buffer.from(add(type == types[".html"] && site.inject, site.extra[path])) };
+			return { status: 200, type, body: Buffer.from(add(type == types[".html"] && scripts, site.extra[path])) };
 		}
 		if (!path.startsWith(base)) return { status: 404, type: "text/plain", body: Buffer.from("no site here") };
 		let name = join(site.dir, path.slice(base.length));
@@ -64,8 +65,8 @@ export async function serve({ dir, base = "/", to }) {
 			found = statSync(name, { throwIfNoEntry: false });
 			if (!found) return { status, type: "text/plain", body: Buffer.from("not found") };
 		}
-		const inject = name.endsWith(".html") && site.inject ? site.inject : [];
-		const key = name + found.mtimeMs + found.size + inject;
+		const inject = name.endsWith(".html") && scripts ? scripts : [];
+		const key = name + found.mtimeMs + found.size + inject + site.nonce;
 		if (!files.has(key)) {
 			const body = Buffer.from(add(inject, readFileSync(name)));
 			const type = types[extname(name)] ?? "application/octet-stream";
@@ -76,9 +77,12 @@ export async function serve({ dir, base = "/", to }) {
 	};
 
 	const allow = (policy) => (site.evaluates ? policy.replace("script-src", "script-src 'unsafe-eval'") : policy);
-	const add = (scripts, page) => (scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
+	const add = (scripts, page) => {
+		const tag = site.nonce ? `<script nonce="${site.nonce}">` : "<script>";
+		return scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `${tag}${s}</script>`).join("")) : page;
+	};
 
-	const forward = (request, body) =>
+	const forward = (request, body, scripts) =>
 		new Promise((done, fail) => {
 			const { host, connection, ...headers } = request.headers;
 			const inner = http.request(new URL(request.url, to), { method: request.method, headers: { ...headers, host } }, (answer) => {
@@ -87,11 +91,11 @@ export async function serve({ dir, base = "/", to }) {
 				answer.on("end", () => {
 					const { statusCode: status, headers } = answer;
 					let body = Buffer.concat(parts);
-					if (site.inject && /html/.test(headers["content-type"])) {
+					if (scripts && /html/.test(headers["content-type"])) {
 						if (headers["content-encoding"]) body = gunzipSync(body);
 						delete headers["content-encoding"];
-						body = Buffer.from(add(site.inject, body));
-						const allowed = site.inject.map((s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`);
+						body = Buffer.from(add(scripts, body));
+						const allowed = scripts.map((s) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`);
 						const policy = "content-security-policy";
 						if (headers[policy]) headers[policy] = allow(headers[policy]).replace("script-src", ["script-src", ...allowed].join(" "));
 					}
@@ -114,6 +118,7 @@ export async function serve({ dir, base = "/", to }) {
 			const changes = site.inject && type == types[".html"];
 			head["Cache-Control"] = site.maxAge && !changes ? "max-age=" + site.maxAge : "no-cache";
 			head.Vary = "Accept-Encoding";
+			if (site.nonce && type == types[".html"]) head["Content-Security-Policy"] = allow(`script-src 'nonce-${site.nonce}'`);
 			if (tag) head.ETag = tag;
 			if (encoding) head["Content-Encoding"] = encoding;
 			if (answer.to) head.Location = answer.to;
@@ -180,7 +185,8 @@ export async function serve({ dir, base = "/", to }) {
 			if (typeof fault.wait == "number") await sleep(fault.wait);
 			else await fault.wait;
 			if (fault.lose == "request") return response.destroy();
-			let answer = to ? await forward(request, body) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]));
+			const scripts = /application\/xml/.test(request.headers.accept) && site.inject;
+			let answer = to ? await forward(request, body, scripts) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]), scripts);
 			if (fault.lose == "answer") return response.destroy();
 			if (fault.status) answer = { status: fault.status, type: "text/plain", body: Buffer.from("made to fail") };
 			if (fault.page) answer = { status: 200, type: types[".html"], body: Buffer.from(fault.page) };

@@ -56,7 +56,7 @@ var small = map[string]web.Page[parts.State]{
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing,
-	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again,
 }
 
 func main() {
@@ -183,31 +183,32 @@ func write(dir string) error {
 		if err != nil {
 			return err
 		}
-		if err := writePage(dir, name, out, nil, ""); err != nil {
+		if err := writePage(dir, name, out, nil, "", ""); err != nil {
 			return err
 		}
 	}
-	part := func(path, name, to string, mode emit.Mode) error {
+	part := func(path, name, to string, mode emit.Mode, nonce string) error {
 		out, err := prog.Page(path, name, emit.Options{Mode: mode})
 		if err != nil {
 			return err
 		}
-		return writePage(dir, "parts/"+to, out, "fetch", fields)
+		return writePage(dir, "parts/"+to, out, "fetch", fields, nonce)
 	}
 	for name := range small {
-		if err := part(partsPages, name, name, emit.Auto); err != nil {
+		if err := part(partsPages, name, name, emit.Auto, ""); err != nil {
 			return err
 		}
 	}
 	return errors.Join(
-		part(brokenPage, "Page", "Broken", emit.Auto),
-		part(laterPage, "Page", "Later", emit.Divided),
+		part(brokenPage, "Page", "Broken", emit.Auto, ""),
+		part(laterPage, "Page", "Later", emit.Divided, ""),
+		part(laterPage, "Page", "Nonce", emit.Divided, "b25jZQ=="),
 	)
 }
 
 // writePage writes a page for the address /name/, with the files that goweb build
 // makes.
-func writePage(dir, name string, out *emit.Output, data any, content string) error {
+func writePage(dir, name string, out *emit.Output, data any, content, nonce string) error {
 	dir = filepath.Join(dir, filepath.FromSlash(name))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -230,7 +231,7 @@ func writePage(dir, name string, out *emit.Output, data any, content string) err
 	if err != nil {
 		return err
 	}
-	page.Report, page.Trace = "/mistakes", true
+	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -296,14 +297,23 @@ two</textarea>
 ` + odd
 
 // odd has fields that browsers don't show as the page says, in all possible ways.
-const odd = `<div id="odd">
-<input type="number" value="abc"> <input type="range"> <input type="range" min="0" max="10" step="4" value="50">
-<input type="color"> <input type="color" value="red"> <input type="date" value="soon"> <input type="time" value="10:00:00.000">
-<input type="datetime-local" value="2026-01-01 10:00:00"> <input type="email" value=" a@b.example "> <input type="nonsense" value="x">
-<input value="two&#10;lines"> <input type="checkbox"> <input type="radio" name="odd" checked> <input type="radio" name="odd" checked>
+// Its lines are short: on a page that is wider than the screen of a phone, a quick
+// second tap means zooming.
+const odd = `<pre id="odd">
+<input type="number" value="abc">
+<input type="range">
+<input type="range" min="0" max="10" step="4" value="50">
+<input type="color"> <input type="color" value="red">
+<input type="date" value="soon">
+<input type="time" value="10:00:00.000">
+<input type="datetime-local" value="2026-01-01 10:00:00">
+<input type="email" value=" a@b.example ">
+<input type="nonsense" value="x">
+<input value="two&#10;lines">
+<input type="checkbox"> <input type="radio" name="odd" checked> <input type="radio" name="odd" checked>
 <select><option>a<option>b</select> <select><option disabled>a<option>b</select> <select><optgroup disabled><option>a</optgroup><option>b</select>
 <select><option selected>a<option selected>b<option>c</select> <select size="3"><option>a<option>b</select> <select></select>
 <textarea>
 &#13;
-b</textarea></div>
+b</textarea></pre>
 `

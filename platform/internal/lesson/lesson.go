@@ -133,6 +133,11 @@ func Load(s *State, b *web.Browser) {
 		return
 	}
 	s.Asked = true
+	if s.Setup.Progress != "" && !s.Unsent {
+		// There is nothing to send yet. But when somebody leaves in the first seconds,
+		// it's too late to get the code that sends the place.
+		b.Fire("send")
+	}
 	if s.Wrong {
 		b.Refetch("lesson", s.Setup.Lesson, patience)
 	} else {

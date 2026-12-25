@@ -130,8 +130,18 @@ class Window extends Page {
 	/** Sends a command to this window. */
 	async call(method, path, body) {
 		const { browser } = this.context();
-		await browser.use(this.handle);
-		return browser.call(method, path, body);
+		for (let i = 0; ; i++) {
+			try {
+				await browser.use(this.handle);
+				return await browser.call(method, path, body);
+			} catch (e) {
+				// While a link leads to another page, Safari can lose its window for a moment.
+				// It doesn't carry out a command then.
+				if (i == 20 || !/no such window/.test(e.message)) throw e;
+				browser.current = undefined;
+				await sleep(100);
+			}
+		}
 	}
 	async goto(url) {
 		const { origin, pathname } = new URL(url);

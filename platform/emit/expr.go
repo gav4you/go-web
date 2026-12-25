@@ -512,13 +512,15 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	case types.FieldVal:
 		return f.field(x, s)
 	case types.MethodVal:
-		// The receiver is evaluated once, when the method value is made.
+		// The receiver is evaluated once, when the method value is made. Each call gets
+		// a copy of its own.
 		m := s.Obj().(*types.Func)
 		if f.b.prog.standard(m.Pkg()) || types.IsInterface(s.Recv()) {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
 		f.asks(m, nil)
-		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"(r,...a)") + ")(" + f.receiver(x, s) + ")")
+		r := f.b.copying(f.d, m.Signature().Recv().Type(), "r")
+		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+r+",...a)") + ")(" + f.receiver(x, s) + ")")
 	}
 	m := s.Obj().(*types.Func)
 	if f.b.prog.standard(m.Pkg()) {

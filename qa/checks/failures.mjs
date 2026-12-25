@@ -574,7 +574,8 @@ export default [
 		name: "A page that is opened from the disk, where most browsers don't run its code: it says so within five seconds, and the console says what it needs",
 		run: async (t) => {
 			const { program, out, browser } = t.world;
-			if (program || browser.phone) return "only a person can open a file of the disk in this browser";
+			// Safari shows its driver "outside the sandbox" in place of the file.
+			if (program || browser.phone || browser.browserType().name() == "safari") return "only a person can open a file of the disk in this browser";
 			const note = `<script>globalThis.qa = {}; console.error = (x) => (qa.console = x); (${message})();</script>`;
 			const folder = mkdtempSync(join(out, "disk-"));
 			cpSync(join(out, "sites", "repo", "assets"), join(folder, "assets"), { recursive: true });
@@ -629,6 +630,31 @@ export default [
 				return "nothing";
 			});
 			ok(t.notes.demands != "nothing", "the browser didn't demand a policy");
+		},
+	},
+	{
+		id: "nonce",
+		area: "Delivery",
+		name: "A page whose server only trusts scripts with a nonce opens at the second attempt, and gets the code that comes later",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			site.nonce = "b25jZQ==";
+			let first = true;
+			site.fault = ({ path }) => {
+				if (!/\/page-[0-9a-f]{16}\.js/.test(path) || !first) return;
+				first = false;
+				return { status: 503 };
+			};
+			const page = await t.page({}, site.url + "parts/Nonce/");
+			await until(page, "the page's start", () => document.getElementById("goweb-code").src.includes("retry="));
+			await page.click("#button");
+			await until(page, "the code that comes later", () => /one: the first twin/.test(document.getElementById("out").textContent));
+			ok(!first, "the first attempt has to fail");
+			const ran = await page.evaluate(() => {
+				document.head.append(Object.assign(document.createElement("script"), { textContent: "globalThis.ran = true" }));
+				return Boolean(globalThis.ran);
+			});
+			ok(!ran, "a script without the nonce ran");
 		},
 	},
 	{

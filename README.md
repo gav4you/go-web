@@ -79,7 +79,8 @@ page with a form that the browser and the server check with the same Go code.
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
    besides `'self'`. A page also has to reach your server with `connect-src`, for example with
    `'self'`, to ask again when something didn't arrive. If the policy has `trusted-types`, add
-   `goweb goweb-first` there.
+   `goweb goweb-first` there. If it only trusts scripts with a nonce, set `page.Nonce` for each
+   answer, in a copy of the page.
 
 5. Add two messages for the day when something goes wrong, each with the id that the platform looks
    for:

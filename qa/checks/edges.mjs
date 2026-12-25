@@ -34,6 +34,7 @@ const mistakes = {
 	script: /can't add a script/,
 	handler: /can't set onclick/,
 	document: /can't set srcdoc/,
+	name: /attribute|name|character/i, // the browser's own words
 	action: /has no action nobody/,
 	operation: /no adapter for nothing/,
 	code: /on purpose/,

@@ -50,6 +50,7 @@ export default (p) => {
 	const queue = [];
 	let running = false;
 	let stopped = false;
+	let gone = false; // another page has taken its place
 
 	// Go strings hold whole characters only.
 	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
@@ -92,8 +93,9 @@ export default (p) => {
 				e.Num = Number(e.Num); // more than 2^53 is a BigInt in translated code
 				effects[e.Op](e);
 			} catch (x) {
-				// The function has already returned, so its line isn't in the message.
-				x.message += `. The action ${name} asked for this`;
+				// The function has already returned, so its line isn't in the message. Nobody
+				// may write into the message of an error that comes from the browser.
+				if (x instanceof Error) Object.defineProperty(x, "message", { value: `${x.message}. The action ${name} asked for this` });
 				throw x;
 			}
 		}
@@ -163,7 +165,8 @@ export default (p) => {
 		const late = after(20000);
 		try {
 			const checked = new Promise((yes, no) => {
-				Object.assign(script, { type: "module", integrity, src: policy ? policy.createScriptURL(url) : url, fetchPriority: "high", onload: yes });
+				const nonce = document.getElementById("goweb-code")?.nonce || "";
+				Object.assign(script, { type: "module", integrity, nonce, src: policy ? policy.createScriptURL(url) : url, fetchPriority: "high", onload: yes });
 				script.onerror = () => no(Error("the download failed"));
 				document.head.append(script);
 			});
@@ -467,7 +470,7 @@ export default (p) => {
 			//goweb:if native
 			if (plain && (native || stopped)) return;
 			//goweb:end
-			if (stopped && on != "submit") return;
+			if (gone || (stopped && on != "submit")) return;
 			const x = { ID: id || "" };
 			const t = e.target;
 			//goweb:if form
@@ -598,19 +601,11 @@ export default (p) => {
 	//goweb:end
 
 	const open = () => {
-		if (document.querySelectorAll("#goweb").length > 1) throw Error("one document can only have one page of Go code");
 		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
-		const element = document.getElementById("goweb");
-		config = JSON.parse(element.textContent);
+		config = JSON.parse(document.getElementById("goweb").textContent);
 		add(p.adapters);
 		p.start();
 		p.actions.forEach(listen);
-		// Another script can put a new element in the place of an old one. When it
-		// replaces the whole page, the elements are no longer ours.
-		new MutationObserver(() => {
-			if (element.isConnected) places.forEach((f) => f());
-			else stopped = true;
-		}).observe(document, { childList: true, subtree: true });
 		let Saved = "";
 		let Blocked = false;
 		//goweb:if saved
@@ -653,4 +648,10 @@ export default (p) => {
 	// Chrome can prepare a page that somebody may never open.
 	if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
 	else begin();
+	// Another script can put a new element in the place of an old one, or the next
+	// page in the place of this one.
+	return (here) => {
+		if (here) places.forEach((f) => f());
+		else gone = stopped = true;
+	};
 };

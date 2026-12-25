@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -64,7 +65,7 @@ type pkg struct {
 	funcs   map[*types.Func]*ast.FuncDecl
 	inits   []*ast.FuncDecl
 	adapter string            // JavaScript that goes with the package, or ""
-	script  string            // the name of its file
+	script  string            // its file, as srcLine has it
 	unset   map[string]string // variables that get their value outside of the source, and how
 	// old holds the files for Go 1.21 or older, where all rounds of a loop share
 	// its variables.
@@ -251,7 +252,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 				if err != nil {
 					return prog.errorf(c.Pos(), "%v", err)
 				}
-				p.adapter, p.script = string(js), name
+				p.adapter, p.script = string(js), path.Join(p.path, name)
 				open := 0
 				for line := range strings.Lines(p.adapter) {
 					if line = strings.TrimSpace(line); strings.HasPrefix(line, "//goweb:if ") {

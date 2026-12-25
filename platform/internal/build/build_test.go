@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gav4you/go-web/platform/emit"
 	"github.com/gav4you/go-web/platform/internal/asset"
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
 	"github.com/gav4you/go-web/platform/pages"
 )
 
@@ -158,7 +160,7 @@ func TestWrite(t *testing.T) {
 	} else {
 		for name, data := range files {
 			w := httptest.NewRecorder()
-			if set.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+name, nil)); asset.IsCode(name) && !bytes.Equal(w.Body.Bytes(), data) {
+			if set.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+name, nil)); !bytes.Equal(w.Body.Bytes(), data) {
 				t.Errorf("%s has other bytes", name)
 			}
 		}
@@ -173,6 +175,29 @@ func TestWrite(t *testing.T) {
 		if now := names(t, dir); now != after {
 			t.Errorf("before: %s\nafter: %s", after, now)
 		}
+	}
+}
+
+// When only the lines of the Go code move, a file keeps its name, so that nobody
+// downloads it again. The map beside it leads to the new lines.
+func TestWriteLines(t *testing.T) {
+	dir := t.TempDir()
+	before, after := translate(t, emit.Options{}, home), translate(t, emit.Options{}, home)
+	after[0].Code.Modules[0].Map = sourcemap.Encode([]sourcemap.Piece{{File: "moved.go", Line: 7}})
+	first, second := write(t, dir, before, 30), write(t, dir, after, 30)
+	if !reflect.DeepEqual(first, second) || len(second.Earlier) != 0 {
+		t.Errorf("before: %+v\nafter: %+v", first, second)
+	}
+	name := second.Pages["page"].Opening
+	if err := Check(dir, before); err == nil || !strings.Contains(err.Error(), "("+name+".map)") {
+		t.Errorf("the lines before: %v", err)
+	}
+	set, err := pages.Read(os.DirFS(dir), "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := set.Where("Error: no\n    at f (https://example.org/static/" + name + ":1:9)"); !strings.Contains(got, "moved.go:7") {
+		t.Errorf("the place is %q", got)
 	}
 }
 
@@ -297,6 +322,28 @@ func TestFilesSameName(t *testing.T) {
 	if want := []string{"constructor", path + "one/twin", path + "two/twin"}; !slices.Equal(got, want) || len(files) != 4*2 {
 		t.Errorf("%d files for the packages %q, want 4 with their maps for the page and %q", len(files), got, want)
 	}
+}
+
+// Whatever the smallest page downloads, all pages do. This grows a little with
+// many repairs, so somebody has to look at it and raise the limit.
+func TestSmallestPage(t *testing.T) {
+	const most = 4200
+	const parts = "github.com/gav4you/go-web/platform/internal/conform/parts"
+	prog, err := emit.Load(".", parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := prog.Page(parts, "Click", emit.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := []byte(out.Modules[0].Code)
+	head := pages.New(pages.File{Address: "/page.js", Code: code}, nil).Head()
+	size := asset.New("page.js", "text/javascript", code, "").Compressed() + asset.New("head", "text/html", []byte(head), "").Compressed()
+	if size > most {
+		t.Errorf("a page with a single action needs %d bytes after compression, and %d were enough", size, most)
+	}
+	t.Logf("%d bytes after compression", size)
 }
 
 func TestPagesRefuses(t *testing.T) {

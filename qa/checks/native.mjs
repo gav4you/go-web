@@ -31,6 +31,8 @@ export default [
 		name: "With the Go server another browser goes on from the same place, and the place is kept when the page is left while the video plays",
 		run: async (t) => {
 			const site = await t.native();
+			// Nothing was saved for a while when the code for that arrives.
+			site.fault = (e) => (/lesson-sync-/.test(e.path) ? { wait: 1500 } : undefined);
 			const page = await t.page({}, site.url + "course/1/");
 			await page.click("#play");
 			await plays(page, 3);

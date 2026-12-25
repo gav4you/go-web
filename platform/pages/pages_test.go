@@ -49,6 +49,12 @@ func TestHead(t *testing.T) {
 	if want := ` data-forms="order search" data-report="/mistakes?a=1&amp;b=&#34;2&#34;"></script>`; !strings.HasSuffix(element, want) {
 		t.Errorf("report: %s", element)
 	}
+
+	// Browsers run neither element without the nonce, if the server demands one.
+	forms.Nonce = `a"b`
+	if got, want := string(forms.Head()), strings.Replace("<script>"+told, "<script>", `<script nonce="a&#34;b">`, 1); got != strings.TrimSuffix(want, "></script>")+` nonce="a&#34;b"></script>` {
+		t.Errorf("nonce: %s", got)
+	}
 	for _, script := range []string{head[1], reports} {
 		sum := sha256.Sum256([]byte(script))
 		if digest := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(p.Policy(), digest) || !strings.Contains(forms.Policy(), digest) {
@@ -69,7 +75,7 @@ func TestBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := `{"a":["/x/second.js","` + asset.Integrity(second.Code) + `"],"b":["/x/third.js","` + asset.Integrity(third.Code) + `"]}`
-	if want := `<script type="application/json" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
+	if want := `<script type="application/json" data-code="/x/first.js" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
 		t.Errorf("body: %s", body)
 	}
 	if n := strings.Count(string(body), "</script>"); n != 2 {

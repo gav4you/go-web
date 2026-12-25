@@ -20,6 +20,7 @@
 package pages
 
 import (
+	"bytes"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
@@ -81,12 +82,17 @@ type Page struct {
 	// be anything.
 	Report string
 
+	// Nonce is for servers whose Content-Security-Policy only trusts scripts with a
+	// nonce. Each answer needs a new one, so set it in a copy of the page.
+	Nonce string
+
 	// Trace makes the page report each step, so that a test can repeat it in Go.
 	// See webtest.Recorder.
 	Trace bool
 
-	code  string               // the element for the code, up to its last attribute
-	later map[string][2]string // the address and the digest of each file
+	address string               // of the code
+	code    string               // the element for it, up to its last attribute
+	later   map[string][2]string // the address and the digest of each file
 }
 
 // A File is a file with page code.
@@ -101,7 +107,7 @@ type File struct {
 // later, by the name of their Go package. forms has the ids of the forms that only
 // page code can send. Servers get their pages from Read.
 func New(opening File, later map[string]File, forms ...string) Page {
-	p := Page{later: map[string][2]string{}}
+	p := Page{address: opening.Address, later: map[string][2]string{}}
 	for name, f := range later {
 		p.later[name] = [2]string{f.Address, asset.Integrity(f.Code)}
 	}
@@ -121,16 +127,20 @@ func New(opening File, later map[string]File, forms ...string) Page {
 // soon as the code runs. A style sheet can show it after some seconds, to say that
 // something is missing, or that the browser is too old for the code.
 func (p Page) Head() template.HTML {
-	script, code := early, p.code
+	script, code, nonce := early, p.code, ""
 	if p.Report != "" {
 		script, code = reports, p.code+` data-report="`+html.EscapeString(p.Report)+`"`
 	}
-	return template.HTML("<script>" + script + "</script>\n" + code + "></script>")
+	if p.Nonce != "" {
+		nonce = ` nonce="` + html.EscapeString(p.Nonce) + `"`
+	}
+	return template.HTML("<script" + nonce + ">" + script + "</script>\n" + code + nonce + "></script>")
 }
 
 // Policy returns what script-src of a Content-Security-Policy needs besides
 // 'self'. It allows the small script in Head, with and without a Report, and
-// nothing else. So it is the same for all pages.
+// nothing else. So it is the same for all pages. A page with a Nonce doesn't
+// need it.
 func (p Page) Policy() string { return policy }
 
 // Body returns the elements for the end of the body. key is the name under which
@@ -144,15 +154,18 @@ func (p Page) Body(key string, data any) (template.HTML, error) {
 	}{key, p.later, p.Trace}
 	var b strings.Builder
 	for _, e := range []struct {
-		id    string
-		value any
-	}{{"goweb", config}, {"goweb-data", data}} {
+		attributes string
+		value      any
+	}{
+		{`data-code="` + html.EscapeString(p.address) + `" id="goweb"`, config},
+		{`id="goweb-data"`, data},
+	} {
 		// Marshal writes < as \u003c, so that no text can end the element.
 		text, err := json.Marshal(e.value)
 		if err != nil {
 			return "", err
 		}
-		b.WriteString(`<script type="application/json" id="` + e.id + `">` + string(text) + "</script>\n")
+		b.WriteString(`<script type="application/json" ` + e.attributes + `>` + string(text) + "</script>\n")
 	}
 	return template.HTML(strings.TrimSuffix(b.String(), "\n")), nil
 }
@@ -191,6 +204,7 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 		f.Fixed = true
 		s.files[name] = f
 		if source, err := fs.ReadFile(files, name+".map"); err == nil { // the page works without it
+			source = bytes.ReplaceAll(source, []byte("\r\n"), []byte("\n")) // see asset.Read
 			s.files[name+".map"] = asset.New(name+".map", "application/json", source, "")
 		}
 		return File{Address: prefix + name, Code: code}, nil

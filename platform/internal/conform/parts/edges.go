@@ -265,6 +265,8 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 		b.SetAttr("link", "onclick", "alert(1)")
 	case "document":
 		b.SetAttr("frame", "srcdoc", "text")
+	case "name":
+		b.SetAttr("out", "not a name", "text")
 	case "action":
 		b.Do(web.Effect{Op: "after", ID: "nobody"})
 	case "operation":
@@ -302,6 +304,31 @@ var Stuck = page{Open: quiet, Actions: []action{
 	{Name: "slip", On: "click", ID: "button", Do: slip},
 	{Name: "send", On: "submit", Form: "form", Do: pressed},
 }}
+
+// Again stands in a website whose scripts put the next page into the same
+// document. All variables start anew then, although the browser runs the file of
+// this page only once. A timer is still going when somebody leaves.
+var Again = page{Open: again, Actions: []action{
+	{Name: "press", On: "click", ID: "button", Do: press},
+	{Name: "send", On: "submit", Form: "ask", Do: press},
+	{Name: "tick", Do: tick},
+}}
+
+var times int
+
+func again(s *State, b *web.Browser, start web.Start) {
+	times++
+	say(s, b, "open", start.Data, strconv.Itoa(times))
+	b.SetAttr("out", "class", "new")
+	b.After("tick", 800)
+}
+
+func press(s *State, b *web.Browser, e web.Event) {
+	s.Count++
+	say(s, b, e.Name, strconv.Itoa(s.Count))
+}
+
+func tick(s *State, b *web.Browser, e web.Event) { b.SetAttr("out", "title", "tick") }
 
 // Missing waits for clicks on something that isn't in the page.
 var Missing = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID: "nobody", Do: event}}}

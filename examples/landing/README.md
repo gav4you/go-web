@@ -6,7 +6,8 @@ Web Platform, and shows
 * three examples on one page, with buttons to switch between them,
 * a form with seven questions that shows mistakes and the price while someone fills it in,
 * the same Go code for these checks in the browser and on the server,
-* all of it without JavaScript, too: then the server switches the examples and checks the form.
+* all of it without JavaScript, too: then the server switches the examples and checks the form,
+* what happens when page code goes wrong: the browser tells the server, whose log names the line of Go.
 
 ```sh
 go run .                        # http://127.0.0.1:8080/
