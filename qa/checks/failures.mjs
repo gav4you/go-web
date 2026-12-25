@@ -26,14 +26,16 @@ const message = () => {
 		const e = document.getElementById("goweb-waiting");
 		if (!e || getComputedStyle(e).visibility != "visible" || e.offsetHeight < 10) return;
 		clearInterval(timer);
-		qa.told = (performance.now() - (performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0)) / 1000;
+		qa.open = performance.now() / 1000;
+		// Until the page shows something, the message can't show, either.
+		qa.told = qa.open - (performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0) / 1000;
 	}, 50);
 };
 const missing = async (page) => {
 	await until(page, "the message", () => qa.told);
-	const seconds = await page.evaluate(() => qa.told);
-	ok(seconds > 3 && seconds < 5, `the page said after ${seconds} s that its code is late`);
-	return +seconds.toFixed(1);
+	const { open, told } = await page.evaluate(() => qa);
+	ok(open > 3 && told < 5, `the page said ${told} s after its first picture, and ${open} s after it was opened, that its code is late`);
+	return +told.toFixed(1);
 };
 
 /** A promise that someone else keeps. */
@@ -491,7 +493,7 @@ export default [
 				await until(page, "opening the page", () => gowebSteps.length > 0);
 				await page.evaluate(() => void dispatchEvent(new Event("both")));
 				await until(page, "running the action, or saying why not", () => gowebSteps.some(([name, load]) => name == "both" || load.Failed));
-				return page.evaluate(() => [gowebSteps.at(-1)[0], globalThis.changed ?? false]);
+				return page.evaluate(() => [gowebSteps.slice(-1)[0][0], globalThis.changed ?? false]);
 			};
 			is(await late(), ["both", false], "the last step, and changed code");
 			is(await late({ change: (body) => Buffer.concat([body, Buffer.from("\nglobalThis.changed = true;\n")]) }), ["loading", false], "the last step, and changed code");
@@ -548,8 +550,9 @@ export default [
 				"the list of courses": ["", /catalog-/, ...search],
 			};
 			t.notes.seconds = {};
-			const site = await t.site("repo");
 			for (const [what, [path, pattern, act, id, works]] of Object.entries(cases)) {
+				// In Safari, all profiles have the same files, except from another address.
+				const site = await t.site("repo");
 				const context = await t.profile();
 				const page = await t.page(context, site.url + path);
 				const arrive = later();
@@ -601,6 +604,7 @@ export default [
 			// Safari's driver waits for the page's code before it does anything.
 			if (t.world.name == "safari") return;
 			const arrive = later();
+			const site = await t.site("repo");
 			site.fault = (entry) => (/assets\/lesson-[0-9a-f]{16}\.js/.test(entry.path) ? { wait: arrive.promise } : undefined);
 			const page = await (await t.profile({ scripts: [message] })).newPage();
 			await page.goto(site.url + "course/1/", { waitUntil: "commit" });

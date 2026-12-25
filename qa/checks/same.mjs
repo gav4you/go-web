@@ -39,7 +39,7 @@ export default [
 			}
 			is(page.problems, [], "problems in the console");
 			t.notes.steps = await count(page);
-			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.at(-1)[3]).split(",").length);
+			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.slice(-1)[0][3]).split(",").length);
 			await t.replay(await t.record(page, "conform-" + build, "conform"));
 		},
 	})),
@@ -185,7 +185,7 @@ export default [
 			const page = await conform(t, "auto");
 			await fire(page, "integers");
 			await t.replay(await t.record(page, "control-good", "conform"));
-			await page.evaluate(() => globalThis.gowebSteps.at(-1)[3].Ints[100]++);
+			await page.evaluate(() => globalThis.gowebSteps.slice(-1)[0][3].Ints[100]++);
 			const bad = await t.record(page, "control-bad", "conform");
 			const answer = await t.replay(bad).then(
 				() => "",
