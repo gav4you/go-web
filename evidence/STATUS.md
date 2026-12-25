@@ -244,7 +244,8 @@ results as native Go (passed), and a lesson with nothing else requested (passed)
 Milliseconds, the middle one of five tries on an otherwise idle computer. The test server delays its
 answers and shares its line, so this is a simulation and not a real network. "Click to answer" is the
 time until the page shows a reaction, "Click to first picture" the time until the film's first
-picture is on the screen.
+picture is on the screen. In Safari and WebKit there are 2.5 seconds between two tries, see the
+known limits.
 
 <!-- times -->
 | Browser | Network | Text visible | Play can be pressed | Click to answer | Click to first picture | The same with one bundle |
@@ -288,7 +289,8 @@ From `go-web-platform/qa`, with Node 22 or newer. Only these tests need it:
 ```sh
 npm ci
 npx playwright install chromium firefox webkit
-node run.mjs                                         # or --browser firefox, webkit, chrome, msedge, safari
+node run.mjs                                         # or --browser firefox, webkit, chrome, msedge,
+                                                     # safari, iphone (Simulator) or android (adb)
 node run.mjs --only delivery                         # a part of the checks
 ```
 
@@ -309,9 +311,14 @@ The same runs on GitHub: [`go-web-platform.yml`](../../.github/workflows/go-web-
 - Page code is a part of Go, not all of it. The translator refuses the rest with file and line.
   [`emit/README.md`](../platform/emit/README.md) lists what works, what is refused, where results
   differ from native Go, and every piece of JavaScript that is written by hand.
+- Compilers for all of Go, such as GoESM, GoScript and GopherJS, are not part of this version. The
+  plan keeps them for later experiments.
 - The three courses are made up, and their films and pictures were generated for this project.
 - The Go server is made for one person on their own computer. It keeps the progress in memory, until
   it stops, and has no accounts.
+- Safari shows a new film up to 1.7 seconds late if a page with another one was closed just before.
+- When the data of a WebM film comes late, Safari goes on with a frozen picture instead of waiting,
+  and WebKit on Linux leaves out what came late. The platform makes both of them wait.
 - GitHub Pages can't set headers. Its files are kept for ten minutes, the ones that never change, too.
 
 ## Next

@@ -15,11 +15,22 @@ export default ({ find, fire }) => {
 
 	// A browser can wait without an end: for a server that says nothing more, or,
 	// as Safari does, because of a damaged file. So a video that wants to go on
-	// counts as broken after 15 seconds in which nothing happened.
-	const watch = (v) => {
+	// counts as broken after 15 seconds in which nothing happened. And WebKit on
+	// Linux can say that it plays while it stands still for lack of data, and then
+	// it leaves out what comes late. Sent to the same place again, it waits.
+	const watch = (v, again) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
-		place.timer = setTimeout(() => v.paused || v.ended || v.readyState > 2 || broken(v, "nothing arrives"), 15000);
+		place.timer = setTimeout(
+			() => {
+				if (v.paused || v.ended) return;
+				if (!again) {
+					if (v.readyState > 2 && place.at > place.from && v.currentTime == place.at) v.currentTime = place.at;
+					watch(v, true);
+				} else if (v.readyState < 3) broken(v, "nothing arrives");
+			},
+			again ? 14000 : 1000,
+		);
 	};
 
 	const play = (v) =>
@@ -86,7 +97,7 @@ export default ({ find, fire }) => {
 	const player = (id) => {
 		const v = find(id);
 		if (!places.has(v)) {
-			places.set(v, { at: v.currentTime, since: 0 });
+			places.set(v, { at: v.currentTime, from: 0, since: 0 });
 			for (const type in names) v.addEventListener(type, follow);
 			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
 			// The browser's own controls switch captions, too, and a phone does it
@@ -103,7 +114,7 @@ export default ({ find, fire }) => {
 	return {
 		"media.load": (e) => {
 			const v = player(e.ID);
-			Object.assign(places.get(v), { at: 0, since: 0, held: false, lang: "" });
+			Object.assign(places.get(v), { at: 0, from: 0, since: 0, held: false, lang: "" });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.

@@ -588,6 +588,6 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 		}
 		o.reads(p, x.Index, set)
 	case *ast.CallExpr, *ast.CompositeLit:
-		o.reads(p, x.(ast.Expr), set)
+		o.reads(p, x, set)
 	}
 }

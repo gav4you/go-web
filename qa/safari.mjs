@@ -193,10 +193,25 @@ class Page {
 		return "/element/" + found[element];
 	}
 	async click(selector) {
-		return this.call("POST", (await this.find(selector)) + "/click", {});
+		const press = async () => this.call("POST", (await this.find(selector)) + "/click", {});
+		if (!this.context().browser.phone) return press();
+		// A slow Simulator loses presses. The page knows whether it got one.
+		for (let i = 0; i < 3; i++) {
+			const before = await this.evaluate((selector) => {
+				document.querySelector(selector).scrollIntoView({ block: "center" });
+				if (globalThis.clicks == undefined) addEventListener("click", () => globalThis.clicks++, true);
+				return (globalThis.clicks ??= 0);
+			}, selector);
+			await press();
+			for (const end = performance.now() + 3000; performance.now() < end; await sleep(100)) {
+				if ((await this.evaluate(() => globalThis.clicks)) != before) return; // or it opened another page
+			}
+		}
+		throw Error("the iPhone doesn't press " + selector);
 	}
 	/** Presses a key like "a" or "Shift+Tab". */
 	async press(key) {
+		if (key.endsWith("Tab") && this.context().browser.phone) throw new NotHere("an iPhone has no Tab key");
 		const list = key.split("+").map((k) => keys[k] ?? k);
 		const actions = [...list.map((value) => ({ type: "keyDown", value })), ...list.reverse().map((value) => ({ type: "keyUp", value }))];
 		return this.call("POST", "/actions", { actions: [{ type: "key", id: "keyboard", actions }] });
@@ -229,6 +244,7 @@ class Page {
 			textContent: () => this.evaluate((selector) => document.querySelector(selector).textContent, selector),
 			getAttribute: (name) => this.getAttribute(selector, name),
 			pressSequentially: async (text) => {
+				if (this.context().browser.phone) await this.click(selector); // opens the keyboard
 				const at = await this.find(selector);
 				for (const letter of text) await this.call("POST", at + "/value", { text: letter });
 			},
