@@ -311,6 +311,8 @@ export default [
 				[JSON.stringify({ progress: good }), "Continue from 0:09"],
 				...["", "null", "[]", "{", "\u0000", "\ud800", '{"progress":5}', "x".repeat(100000), "[".repeat(20000)].map((x) => [x, "Play"]),
 				...[{ course: 2 }, { position: -1 }, { position: 24001 }, { position: 1.5 }, { position: 1e300 }, { position: "9000" }, { version: 0 }, { key: "" }, { key: "k".repeat(65) }].map((x) => [JSON.stringify({ progress: { ...good, ...x } }), "Play"]),
+				// Numbers that Go can hold, but no browser.
+				...["position", "version"].flatMap((x) => ["9007199254740993", "9007199254740991", "-9223372036854775808"].map((n) => [JSON.stringify({ progress: good }).replace(RegExp(`"${x}":\\d+`), `"${x}":${n}`), "Play"])),
 			];
 			for (const [value, want] of texts) {
 				await page.evaluate((value) => localStorage.setItem("goweb /repo/course/1/", value), value);

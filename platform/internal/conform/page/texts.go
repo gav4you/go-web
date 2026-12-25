@@ -66,6 +66,11 @@ func library(s *conform.State, b *web.Browser, e web.Event) {
 		s.Int(n)
 		s.Bool(err == nil, err != nil)
 	}
+	for _, t := range []string{"9223372036854775808", "-99999999999999999999999999"} {
+		n, err := strconv.Atoi(t)
+		s.Bool(err == nil, n > 1<<50, n < -(1<<50))
+		s.Text(err.Error())
+	}
 	s.Text(strconv.Itoa(-45), strconv.Itoa(0))
 	err := errors.New("broken")
 	var none error

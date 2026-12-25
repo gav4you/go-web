@@ -471,6 +471,7 @@ func TestDamagedStorage(t *testing.T) {
 		`{"progress":{"course":1,"position":9000.5,"version":3,"key":"k"}}`:                             0,
 		`{"progress":{"course":1,"position":99999999999999999999,"version":3,"key":"k"}}`:               0,
 		`{"progress":{"course":1,"position":9000,"version":0,"key":"k"}}`:                               0,
+		`{"progress":{"course":1,"position":9000,"version":9007199254740993,"key":"k"}}`:                0,
 		`{"progress":{"course":1,"position":9000,"version":3,"key":""}}`:                                0,
 		`{"progress":{"course":1,"position":9000,"version":3,"key":"` + strings.Repeat("k", 65) + `"}}`: 0,
 		`{"progress":{"course":1,"position":"9000","version":3,"key":"k"}}`:                             0,

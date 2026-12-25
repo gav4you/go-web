@@ -25,13 +25,13 @@ func init() {
 		"$rbool":  `const $rbool=(v,o,f)=>v===!!v?v:v===null?o:f("bool",v,o)`,
 		"$rtext":  `const $rtext=(v,o,f)=>typeof v=="string"?$str(v):v===null?o:f("string",v,o)`,
 		"$rfloat": `const $rfloat=(v,o,f)=>{if(v===null)return o;const x=Number.isInteger(v)?v:f.n[v-.5];return Number.isFinite(x)?x:f("float64",v,o)}`,
-		"$rint":   `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isInteger(v)||v<a||v>b?f("an integer",v,o):$int(v)`,
+		"$rint":   `const $rint=(a,b)=>(v,o,f)=>v===null?o:!Number.isSafeInteger(v)||v<a||v>b?f("an integer",v,o):v+0`,
 		// Like Go, $rlist reads into the elements that are there, up to the
 		// capacity, and into a longer copy after that.
 		"$rlist": `const $rlist=(r,z,dup)=>(v,o,f)=>{if(v===null)return $nil;if(!Array.isArray(v))return f("a slice",v,o);if(!v.length)return $list([]);let{a,o:s,c}=o;v.forEach((x,i)=>{if(i==c){a=$items(new $Slice(a,s,i,i),dup);s=0;c=Math.max(v.length,2*c)}const y=a[s+i];a[s+i]=r(x,y===undefined?z():y,f)});return new $Slice(a,s,v.length,c)}`,
 		"$rfix":  `const $rfix=(r,z,set)=>(v,o,f)=>v===null?o:Array.isArray(v)?o.map((x,i)=>i<v.length?r(v[i],x,f):set?(set(x,z()),x):z()):f("an array",v,o)`,
 		"$rmap":  `const $rmap=(k,r,z)=>(v,o,f)=>{if(v===null)return null;if(typeof v!="object"||Array.isArray(v))return f("a map",v,o);const m=o||new Map;for(const[n,x]of Object.entries(v)){const i=k(n,f);i===undefined||m.set(i,r(x,z(),f))}return m}`,
-		"$rkey":  `const $rkey=(a,b)=>(n,f)=>/^[-+]?[0-9]+$/.test(n)&&+n>=a&&+n<=b?$int(+n):f("an integer key",n)`,
+		"$rkey":  `const $rkey=(a,b)=>(n,f)=>/^[-+]?[0-9]+$/.test(n)&&Number.isSafeInteger(+n)&&+n>=a&&+n<=b?+n+0:f("an integer key",n)`,
 		"$rptr":  `const $rptr=(r,z)=>(v,o,f)=>v===null?null:r(v,o||z(),f)`,
 		// Names of fields may differ in case. Later ones win.
 		"$robj": `const $robj=t=>(v,o,f)=>{if(v===null)return o;if(typeof v!="object"||Array.isArray(v))return f("a struct",v,o);for(const k in v){const e=t[Object.hasOwn(t,k)?k:Object.keys(t).find(n=>n.length==k.length&&$fold(n)==$fold(k))];if(e)o[e[0]]=e[1](v[k],o[e[0]],f)}return o}`,

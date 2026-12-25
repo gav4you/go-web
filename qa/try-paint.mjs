@@ -26,6 +26,7 @@ const variants = {
 	"no script at all": page.replace(/<script type="module"[^>]*><\/script>\n?/, "").replace(preload, "").replace(map, ""),
 	"no picture": page.replace(/<img [^>]*>/g, ""),
 	"no select": page.replace(/<select[^]*?<\/select>/g, ""),
+	"no video": page.replace(/<video[^]*?<\/video>/g, ""),
 	"no style": page.replace(/<link rel="stylesheet"[^>]*>\n?/, ""),
 	"only text": "<!doctype html><title>Text</title><p>Text",
 };
@@ -44,11 +45,23 @@ if (flags.old) {
 	places["the old page"] = old.url + "course/1/";
 }
 const browser = await launch(flags.browser);
+// What the page's policy forbids, and when the page has no time for a timer.
+const look = () => {
+	Object.assign(globalThis, { forbidden: [], gaps: [] });
+	addEventListener("securitypolicyviolation", (e) => forbidden.push([Math.round(performance.now()), e.violatedDirective, e.blockedURI, e.sourceFile, e.lineNumber, e.columnNumber, e.sample, e.target.outerHTML?.slice(0, 300) ?? String(e.target)]));
+	let last = 0;
+	setInterval(() => {
+		const now = performance.now();
+		if (now - last > 60) gaps.push(`${Math.round(last)}-${Math.round(now)}`);
+		last = now;
+	}, 5);
+};
 console.log(flags.browser, browser.version());
 const all = {};
 for (let round = 0; round <= +flags.rounds; round++) {
 	for (const [name, url] of Object.entries(places)) {
 		const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+		await context.addInitScript(look);
 		const p = await context.newPage();
 		await p.goto(url + "?" + Math.random());
 		await sleep(round ? 2600 : 4000);
@@ -64,6 +77,8 @@ for (let round = 0; round <= +flags.rounds; round++) {
 				load: Math.round(n.loadEventEnd),
 				paint: paint("first-contentful-paint"),
 				state: document.visibilityState,
+				forbidden,
+				gaps,
 				list,
 			};
 		});
@@ -73,7 +88,7 @@ for (let round = 0; round <= +flags.rounds; round++) {
 }
 for (const [name, list] of Object.entries(all)) {
 	const values = (key) => list.map((r) => r[key]).join(" ");
-	console.log(`\n${name}\n  paint ${values("paint")}\n  asked ${values("asked")}, got ${values("got")}, interactive ${values("interactive")}, content ${values("content")}, load ${values("load")}, ${values("state")}\n  ${list.at(-1).list.join(", ")}`);
+	console.log(`\n${name}\n  paint ${values("paint")}\n  asked ${values("asked")}, got ${values("got")}, interactive ${values("interactive")}, content ${values("content")}, load ${values("load")}, ${values("state")}\n  busy ${list.map((r) => r.gaps.join(" ") || "never").join(", ")}\n  forbidden ${JSON.stringify(list.at(-1).forbidden)}\n  ${list.at(-1).list.join(", ")}`);
 }
 await browser.close();
 process.exit(0);

@@ -66,7 +66,9 @@ const watch = () => {
 	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
-	addEventListener("securitypolicyviolation", (e) => seen.problems.push(`${e.violatedDirective} forbids ${e.blockedURI}`));
+	addEventListener("securitypolicyviolation", (e) => seen.problems.push(`${e.violatedDirective} forbids ${e.blockedURI} in ${e.target.outerHTML?.slice(0, 200)} from ${e.sourceFile}:${e.lineNumber}`));
+	const { error } = console;
+	console.error = (...args) => (seen.problems.push(args.join(" ")), error.apply(console, args));
 	const count = (object, name, list) => {
 		const real = object?.[name];
 		if (typeof real != "function") return;

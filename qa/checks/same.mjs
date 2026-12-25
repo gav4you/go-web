@@ -52,7 +52,7 @@ export default [
 				for (let i = 1; i < n; i++) await fire(page, "count");
 				await fire(page, "stop");
 				await until(page, `stopping in case ${n}`, () => !document.getElementById("goweb-stopped").hidden);
-				ok(page.problems.length > 0, `case ${n} says nothing in the console`);
+				ok((await page.evaluate(() => globalThis.qa.problems.length)) > 0, `case ${n} says nothing in the console`);
 				const before = await count(page);
 				await fire(page, "integers");
 				await sleep(20);

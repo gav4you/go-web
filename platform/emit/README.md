@@ -55,7 +55,10 @@ code stops with an error in these cases. It never goes on with a different answe
 
 These differences remain:
 
-* The texts of errors from `encoding/json` differ. Whether there is one doesn't.
+* An integer beyond 2⁵³ − 1 in a text or in JSON doesn't fit. `strconv.Atoi` and `json.Unmarshal`
+  return an error for it, as they do in Go beyond 2⁶³ − 1.
+* The texts of errors from `encoding/json` differ, and those from `strconv` can when they repeat an
+  unusual character. Whether there is an error only differs in the case above.
 * If a JSON object has the same key twice, the last one counts. Go merges the two if they are
   objects themselves.
 * Upper and lower case follow the browser's version of Unicode, which can be newer or older than

@@ -81,7 +81,7 @@ var runtime = map[string]string{
 	"$case":  `const $case=(s,f)=>$ascii(s)?f(s):[...s].map(c=>{const t=f(c);if([...t].length<2)return t;if(c=="\u0130")return"i";const x=String.fromCharCode(c.charCodeAt(0)+(c<"\u1fb0"?8:9));return x.toLowerCase()==c?x:c}).join("")`,
 	"$lower": `const $lower=s=>$case(s,x=>x.toLowerCase())`,
 	"$upper": `const $upper=s=>$case(s,x=>x.toUpperCase())`,
-	"$atoi":  `const $atoi=s=>{if(!/^[+-]?[0-9]+$/.test(s))return[0,$error("strconv.Atoi: parsing "+JSON.stringify(s)+": invalid syntax")];return[$int(+s),null]}`,
+	"$atoi":  `const $atoi=s=>{const n=+s,m=Number.MAX_SAFE_INTEGER,e=t=>$error("strconv.Atoi: parsing "+JSON.stringify(s)+": "+t);return/^[+-]?[0-9]+$/.test(s)?Number.isSafeInteger(n)?[n+0,null]:[n<0?-m:m,e("value out of range")]:[0,e("invalid syntax")]}`,
 
 	// Package encoding/json. $parse returns what JSON.parse returns, or an error.
 	"$parse": `const $parse=s=>{try{return[JSON.parse(s),null]}catch{return[null,$error("invalid JSON")]}}`,
