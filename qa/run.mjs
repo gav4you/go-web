@@ -84,14 +84,9 @@ const one = async (check, alone) => {
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
 	} catch (e) {
 		if (e instanceof NotHere) Object.assign(result, { result: "not tested", why: e.message });
-<<<<<<< HEAD
-		const why = e.message.split("\nCall log")[0] + (e.cause ? ": " + e.cause.message : "");
-		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 3000) });
-=======
 		const [what, log] = e.message.split("\nCall log:"); // Playwright's, the end says what it waited for
 		const why = what + (log ? " " + log.replace(/\s+/g, " ").slice(-500) : "") + (e.cause ? ": " + e.cause.message : "");
 		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
->>>>>>> claude/project-thread-p3truf
 	}
 	clearTimeout(timer);
 	await t.end();
