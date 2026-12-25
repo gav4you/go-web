@@ -6,6 +6,7 @@
 //	                                      Mac, or android for a phone that adb can
 //	                                      reach
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
+//	node run.mjs --part 1/2               every second check, for slow machines
 //	node run.mjs --out DIR                where to build the sites and write results
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -24,6 +25,7 @@ const { values: flags } = parseArgs({
 	options: {
 		browser: { type: "string", default: "chromium" },
 		only: { type: "string", default: "" },
+		part: { type: "string", default: "1/1" },
 		out: { type: "string", default: join(platform, "out", "qa") },
 		workers: { type: "string" },
 	},
@@ -33,8 +35,9 @@ const exe = process.platform == "win32" ? ".exe" : "";
 const world = { name: flags.browser, out, goweb: join(out, "goweb" + exe), replay: join(out, "replay" + exe), bases: { root: "/" } };
 
 const only = flags.only.split(",").filter(Boolean);
-const checks = [...use, ...delivery, ...failures, ...native, ...release, ...same, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id)));
-if (!checks.length) throw Error("no check has an id like " + flags.only);
+const [part, parts] = flags.part.split("/").map(Number);
+const checks = [...use, ...delivery, ...failures, ...native, ...release, ...same, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % parts == part - 1);
+if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.
 const began = performance.now();

@@ -17,7 +17,7 @@ const read = (...path) => JSON.parse(readFileSync(join(...path)));
 
 const order = ["chromium", "chrome", "msedge", "firefox", "webkit", "safari", "iphone", "android"];
 const names = { chromium: "Chromium", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", webkit: "WebKit", safari: "Safari", iphone: "Safari", android: "Chrome" };
-const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", 35: "Android 15, emulated", 37.2: "Android 17, emulated" };
+const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", ios: "iPhone, simulated", 35: "Android 15, emulated", 37.2: "Android 17, emulated" };
 
 // The recordings of the comparison with Go are large and the same everywhere, so
 // the count in the report has to do.
@@ -25,15 +25,21 @@ const kept = /^(static|native)-(first-visit|second-visit|search)\.json$/;
 
 const reports = [];
 for (const folder of readdirSync(flags.from).sort()) {
+	// Slow browsers do their checks in two parts, such as android-35-1 and android-35-2.
 	const [browser, system] = folder.split("-");
 	const file = join(flags.from, folder, browser + ".json");
 	if (!systems[system] || !existsSync(file)) continue;
 	const id = `${browser}-${system}`;
-	reports.push({ id, title: `${names[browser] ?? browser} ${systems[system]}`, ...read(file) });
-	mkdirSync(join(evidence, "results"), { recursive: true });
-	cpSync(file, join(evidence, "results", id + ".json"));
+	const report = read(file);
+	const other = reports.find((r) => r.id == id);
+	if (other) {
+		other.checks.push(...report.checks);
+		for (const key of ["passed", "passedOnSecondTry", "failed", "untested"]) other[key] += report[key];
+	} else {
+		reports.push({ id, title: `${names[browser]} ${systems[system]}`, ...report });
+		rmSync(join(evidence, "traces", id), { recursive: true, force: true });
+	}
 	const traces = join(flags.from, folder, "traces", browser);
-	rmSync(join(evidence, "traces", id), { recursive: true, force: true });
 	for (const name of existsSync(traces) ? readdirSync(traces).filter((n) => kept.test(n)) : []) {
 		cpSync(join(traces, name), join(evidence, "traces", id, name));
 	}
@@ -44,6 +50,11 @@ const number = (n) => n.toLocaleString("en");
 const table = (head, ...rows) => [head, head.map(() => "---"), ...rows].map((row) => `| ${row.join(" | ")} |`).join("\n");
 const find = (report, id) => report.checks.find((c) => c.id == id);
 const checks = reports.find((r) => r.browser == "chromium").checks;
+mkdirSync(join(evidence, "results"), { recursive: true });
+for (const { id, title, ...report } of reports) {
+	report.checks.sort((a, b) => checks.findIndex((c) => c.id == a.id) - checks.findIndex((c) => c.id == b.id));
+	writeFileSync(join(evidence, "results", id + ".json"), JSON.stringify(report, null, "\t") + "\n");
+}
 const areas = [...new Set(checks.map((c) => c.area))];
 const tables = {};
 
@@ -133,8 +144,16 @@ tables.times = table(
 );
 
 const same = find(chromium, "same-auto").notes;
+const grid = find(chromium, "same-grid").notes;
 const steps = (r) => ["trace-static", "trace-native"].map((id) => find(r, id)?.notes?.steps ?? 0).reduce((a, b) => a + b);
-tables.same = `Each browser gave the same ${number(same.values)} values as native Go, in three forms of the build. Recorded steps that native Go repeated with the same state and requests: ${reports.map((r) => `${r.title} ${steps(r)}`).join(", ")}.`;
+const older = reports.filter((r) => find(r, "same-grid")?.notes?.newer).map((r) => `${number(find(r, "same-grid").notes.newer)} characters in ${r.title}`);
+tables.same = `* ${number(same.values)} values from page code in the style of ordinary programs, in three forms of the build.
+* ${number(grid.cases)} cases of ${number(grid.functions)} small functions, one for each operation, type and kind of place, with the
+  values that are most likely to go wrong. In ${number(grid.stops)} cases Go stops, and so does the page. In
+  ${number(Object.values(grid.limits).reduce((a, b) => a + b))} cases the page stops at one of the limits that
+  [the guide](../platform/emit/README.md#where-a-browser-differs-from-go) names, where Go goes on.
+* The other case of every Unicode character. ${older.length ? `Browsers that know an older version of Unicode than Go differ in: ${older.join(", ")}.` : "No browser differed."}
+* The steps of real lessons, recorded in the browser and repeated by native Go: ${reports.map((r) => `${r.title} ${steps(r)}`).join(", ")}.`;
 
 const pages = join(flags.from, "pages-check");
 if (existsSync(pages)) {

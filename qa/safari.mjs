@@ -1,12 +1,14 @@
-// Drives the real Safari of a Mac through its WebDriver, with the few functions
-// of Playwright that the checks use. Playwright itself can't: its WebKit is the
-// same engine in another program.
+// Drives the real Safari of a Mac, or of an iPhone in Apple's Simulator, through
+// its WebDriver, with the few functions of Playwright that the checks use.
+// Playwright itself can't: its WebKit is the same engine in another program.
 //
 // Safari can't run a script before the page's own code, so the test server
 // writes such scripts into the pages. It also allows one session at a time. So
 // all windows share one browser profile, and checks that need two are left out.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import http from "node:http";
 import { createServer } from "node:net";
+import { promisify } from "node:util";
 import { sites, sleep } from "./server.mjs";
 
 /** Says why a check can't run in this browser. */
@@ -23,34 +25,64 @@ const freePort = () =>
 		});
 	});
 
+/** Starts the newest iPhone that the Simulator has. */
+async function startPhone() {
+	const simctl = async (...args) => (await promisify(execFile)("xcrun", ["simctl", ...args], { maxBuffer: 1 << 26 })).stdout;
+	const { devices } = JSON.parse(await simctl("list", "devices", "available", "--json"));
+	const systems = Object.keys(devices).filter((name) => /\.iOS-/.test(name) && devices[name].some((d) => /^iPhone/.test(d.name)));
+	const version = (name) => name.split(".iOS-")[1].replaceAll("-", ".");
+	const newest = systems.sort((a, b) => version(a).localeCompare(version(b), "en", { numeric: true })).at(-1);
+	const { name, udid } = devices[newest].find((d) => /^iPhone/.test(d.name));
+	await simctl("bootstatus", udid, "-b"); // starts it, too
+	const set = (domain, key) => simctl("spawn", udid, "defaults", "write", domain, key, "-bool", "true");
+	for (const domain of ["com.apple.webinspectord", "com.apple.WebInspector"]) await set(domain, "RemoteAutomationEnabled");
+	// The first time, Safari shows a tip that takes every press.
+	await set("-g", "com.apple.TipKit.HideAllTips");
+	return { system: `iOS ${version(newest)}, simulated ${name}`, udid };
+}
+
 let running;
 
 /** Starts Safari, or returns the one that runs. */
-export async function launchSafari() {
-	running ??= start();
+export async function launchSafari(name) {
+	running ??= name == "iphone" ? startPhone().then(start) : start();
 	const browser = await running;
 	browser.users++;
 	return browser;
 }
 
-async function start() {
+async function start(phone) {
 	const port = await freePort();
 	const driver = spawn("safaridriver", ["-p", String(port)], { stdio: "inherit" });
-	const call = async (method, path, body) => {
-		const answer = await fetch(`http://127.0.0.1:${port}/session${path}`, { method, body: body && JSON.stringify(body), headers: { "Content-Type": "application/json" } });
-		const { value } = await answer.json();
-		if (value?.error) throw Error(`Safari: ${value.error}: ${value.message}`);
-		return value;
-	};
+	// Every command has a connection of its own, because the driver may close one
+	// that waits to be used again.
+	const call = (method, path, body) =>
+		new Promise((done, fail) => {
+			const request = http.request({ host: "127.0.0.1", port, method, path: "/session" + path, agent: false, headers: { "Content-Type": "application/json" } }, async (answer) => {
+				try {
+					const parts = [];
+					for await (const part of answer) parts.push(part);
+					const { value } = JSON.parse(Buffer.concat(parts));
+					if (value?.error) throw Error(`Safari: ${value.error}: ${value.message}`);
+					done(value);
+				} catch (e) {
+					fail(e);
+				}
+			});
+			request.on("error", fail);
+			request.end(body && JSON.stringify(body));
+		});
+	const wanted = { browserName: "safari", ...(phone && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": phone.udid }) };
 	let session;
 	for (let i = 0; !session; i++) {
-		session = await call("POST", "", { capabilities: { alwaysMatch: { browserName: "safari" } } }).catch((e) => {
+		session = await call("POST", "", { capabilities: { alwaysMatch: wanted } }).catch((e) => {
 			if (i > 20) throw e;
 			return sleep(500);
 		});
 	}
 	const id = "/" + session.sessionId;
 	const browser = new Browser((method, path, body) => call(method, id + path, body), session.capabilities.browserVersion);
+	if (phone) Object.assign(browser, { phone: true, emulated: true, system: phone.system });
 	await browser.call("POST", "/timeouts", { script: 120000 });
 	browser.first = browser.current = await browser.call("GET", "/window"); // stays open, so that the session does
 	browser.stop = async () => {
@@ -74,7 +106,7 @@ class Browser {
 		this.current = handle;
 	}
 	async newContext({ viewport = {}, isMobile, javaScriptEnabled = true } = {}) {
-		if (isMobile || viewport.width < 600) throw new NotHere("Safari on a Mac can't act as a phone");
+		if (!this.phone && (isMobile || viewport.width < 600)) throw new NotHere("Safari on a Mac can't act as a phone");
 		if (!javaScriptEnabled) throw new NotHere("Safari's driver can't switch JavaScript off");
 		return new Context(this, viewport);
 	}
@@ -98,11 +130,11 @@ class Context {
 	}
 	async newPage() {
 		await this.browser.use(this.browser.first);
-		const { handle } = await this.browser.call("POST", "/window/new", { type: "window" });
+		const { handle } = await this.browser.call("POST", "/window/new", { type: this.browser.phone ? "tab" : "window" });
 		const page = new Page(this, handle);
 		this.pages.push(page);
 		const { width = 1100, height = 900 } = this.viewport;
-		await page.call("POST", "/window/rect", { x: 0, y: 0, width, height: height + 90 }); // with the address bar
+		if (!this.browser.phone) await page.call("POST", "/window/rect", { x: 0, y: 0, width, height: height + 90 }); // with the address bar
 		return page;
 	}
 	async close() {

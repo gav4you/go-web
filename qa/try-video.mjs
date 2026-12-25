@@ -18,8 +18,9 @@ const media = readdirSync(join(dir, "media"));
 const [webm, mp4] = [".webm", ".mp4"].map((end) => media.find((name) => name.startsWith("moon-") && name.endsWith(end)));
 console.log(webm, mp4);
 
-// The video of the lesson alone. "back" moves it back when it runs past the end
-// of its data.
+// The video of the lesson alone. When it runs past the end of its data, "back"
+// moves it there, "before" to a place shortly before it, and "pause" pauses it
+// until there is more.
 const html = `<!doctype html><title>Video</title><button id="go">Go</button><video id="v" controls playsinline preload="none" width="640" height="360"></video>
 <script>
 const v = document.getElementById("v");
@@ -33,12 +34,23 @@ document.getElementById("go").onclick = () => {
 	v.src = "/repo/media/" + file;
 	v.play().catch((e) => seen.push("play says " + e));
 	setInterval(() => note("-"), 1000);
-	if (back) setInterval(() => {
+	const last = () => {
 		let end = -1;
 		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = Math.max(end, v.buffered.end(i));
+		return end;
+	};
+	let held = 0;
+	if (back) setInterval(() => {
+		const end = last();
+		if (held && end > held + 1) {
+			note("goes on");
+			held = 0;
+			v.play().catch((e) => seen.push("play says " + e));
+		}
 		if (!v.paused && !v.seeking && end >= 0 && v.currentTime > end + 0.2 && end < v.duration - 1) {
-			note("moves back to " + (end - 0.1).toFixed(2));
-			v.currentTime = end - 0.1;
+			note("moves back to " + end.toFixed(2) + ", " + back);
+			if (back == "pause") (held = end), v.pause();
+			v.currentTime = end + (back == "back" ? 0.01 : -0.1);
 		}
 	}, 100);
 };
@@ -50,6 +62,8 @@ const cases = {
 	"mp4, nothing more after 120,000 bytes": { file: mp4, stop: never },
 	"webm, 6 seconds of silence after 120,000 bytes": { file: webm, stop: 6000 },
 	"webm, 6 seconds of silence after 120,000 bytes, moving back": { file: webm + ",back", stop: 6000 },
+	"webm, 6 seconds of silence after 120,000 bytes, moving before the end": { file: webm + ",before", stop: 6000 },
+	"webm, 6 seconds of silence after 120,000 bytes, paused meanwhile": { file: webm + ",pause", stop: 6000 },
 	"mp4, 6 seconds of silence after 120,000 bytes": { file: mp4, stop: 6000 },
 	"webm, 15,000 bytes per second": { file: webm, rate: 15000 },
 	"webm, 15,000 bytes per second, moving back": { file: webm + ",back", rate: 15000 },

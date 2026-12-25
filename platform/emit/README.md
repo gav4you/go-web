@@ -62,9 +62,14 @@ These differences remain:
 * If a JSON object has the same key twice, only the last one counts. Go reads the first one, too: it
   reports an error in it, and merges the two if they are objects themselves.
 * Upper and lower case follow the browser's version of Unicode, which can be newer or older than
-  that of Go.
+  that of Go. Only characters that one of them doesn't know yet can differ.
 * `range` over a map gives the keys in the order in which they were added, and `append` makes room in
   steps of its own. Go promises neither.
+
+Two tests look for more of these. `../internal/grid` tries every operation that page code can use,
+with every type, at every place and with the values that are most likely to go wrong. `../internal/conform`
+has longer page code, in the style of ordinary programs. Both compare what the browser gives with
+native Go. A difference that is not in the lists above is a mistake in this package.
 
 ## What is written in JavaScript by hand
 
@@ -74,11 +79,12 @@ uses:
 | File | What it does |
 |---|---|
 | `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Downloads the modules that come later, with their digests and a time limit. |
-| `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and says when the browser switched them itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Reports a video that waits as broken after 15 seconds without anything new. |
+| `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Reports a video that waits as broken after 15 seconds without anything new, and makes Safari wait where it would go on without the data. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
 | `json.go` | Reads and writes JSON with Go's rules. |
 | `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
+| `../internal/grid/grid.js` | Runs the cases of the first test above. No site contains it. |
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
 code. Its default export takes `{ find, fire, text }` and returns an object that has a function for

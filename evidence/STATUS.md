@@ -149,8 +149,9 @@ an interrupted export, the previous version stays) and the rollback.
 
 ### The same results as native Go
 
+Each browser gave the same results as native Go for all of these:
+
 <!-- same -->
-Each browser gave the same 21,809 values as native Go, in three forms of the build. Recorded steps that native Go repeated with the same state and requests: Chromium Linux 154, Chrome Windows 159, Edge Windows 159, Firefox Linux 180, Firefox Windows 168, WebKit Linux 156.
 <!-- end -->
 
 The recorded steps are in [`traces/`](traces). Native Go repeats all of them with one command, see

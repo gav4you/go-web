@@ -38,7 +38,6 @@ var Page = web.Page[conform.State]{
 		{Name: "kinds", On: "kinds", Do: kinds},
 		{Name: "nested", On: "nested", Do: nested},
 		{Name: "variadic", On: "variadic", Do: variadic},
-		{Name: "unicode", On: "unicode", Do: unicode},
 
 		{Name: "late", On: "late", Do: late.Late},
 		{Name: "again", On: "again", Do: late.Again},

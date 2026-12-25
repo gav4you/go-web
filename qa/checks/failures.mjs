@@ -45,6 +45,15 @@ const other = async (t, page, from) => {
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 };
 
+/** Waits until the clock of the video stands still, or the video is gone. */
+const stands = (page) =>
+	until(page, "the video standing still", () => {
+		const v = document.getElementById("video");
+		const now = performance.now();
+		if (v.currentTime != qa.at) Object.assign(qa, { at: v.currentTime, since: now });
+		return v.hidden || now - qa.since > 1500;
+	}, undefined, 40000);
+
 /** The data was asked for at most once. A browser may finish a canceled request
  * for its cache, and then it doesn't ask again. */
 const once = (t, names) => {
@@ -181,12 +190,7 @@ export default [
 			await plays(page, 2.5);
 			breaks.done();
 			// The browser plays what it has and waits for more, or it gives up.
-			await until(page, "the video standing still", () => {
-				const v = document.getElementById("video");
-				const now = performance.now();
-				if (v.currentTime != qa.at) Object.assign(qa, { at: v.currentTime, since: now });
-				return v.hidden || now - qa.since > 1500;
-			}, undefined, 40000);
+			await stands(page);
 			t.notes.says = await text(page, "status");
 			match(t.notes.says, /^(Playing|Paused|The video stopped loading\. Your place is kept\.)$/, "the text");
 			const place = (await stored(page)).progress.position;
@@ -197,6 +201,35 @@ export default [
 			const again = await t.page(context, site.url + "course/1/");
 			await again.click("#play");
 			await plays(again, place / 1000 + 0.5);
+		},
+	},
+	{
+		id: "fail-video-late",
+		area: "Experience",
+		name: "The rest of the video comes 5 seconds late: the video waits for it and leaves nothing out",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			const rest = later();
+			let first = true;
+			site.fault = (entry) => {
+				if (!film.test(entry.path)) return;
+				const stop = first ? 120000 : 0;
+				first = false;
+				return { stop, hold: rest.promise };
+			};
+			await page.click("#play");
+			await plays(page, 2.5);
+			await stands(page);
+			await sleep(3500);
+			const at = await time(page);
+			t.notes.waitedAt = +at.toFixed(1);
+			ok(at < 8, "the video went on without its data to " + at);
+			rest.done();
+			await plays(page, at + 1);
+			ok((await time(page)) < at + 3, "it left something out");
+			is(await text(page, "status"), "Playing", "the text");
+			await healthy(page);
 		},
 	},
 	{

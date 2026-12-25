@@ -412,6 +412,20 @@ func listLibrary() {
 	add("case", one("string"), `
 		s.T(strings.ToLower(x))
 		s.T(strings.ToUpper(x))`)
+	// Every character there is, 4,096 in each case.
+	add("unicode", []string{"i", "272"}, `
+		for c := i << 12; c < (i+1)<<12; c++ {
+			x := string(rune(c))
+			if y := strings.ToLower(x) + strings.ToUpper(x); y != x+x {
+				s.T(x + y)
+			}
+			if strings.TrimSpace(x) == "" {
+				s.T(x + " is trimmed")
+			}
+			if len(strings.Fields("a"+x+"b")) == 2 {
+				s.T(x + " divides")
+			}
+		}`)
 	add("repeat", []string{"x", "Xstring", "i", "5"}, `s.T(strings.Repeat(x, i-1))`)
 	add("atoi", []string{"x", "Numbers"}, `
 		n, err := strconv.Atoi(x)

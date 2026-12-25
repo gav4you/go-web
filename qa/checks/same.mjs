@@ -2,11 +2,14 @@
 import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic unicode late again started".split(" ");
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic late again started".split(" ");
 const stops = 38;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
-const fire = (page, name) => page.evaluate((name) => dispatchEvent(new Event(name)), name);
+const fire = (page, name, times = 1) =>
+	page.evaluate(([name, times]) => {
+		while (times--) dispatchEvent(new Event(name));
+	}, [name, times]);
 const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
 const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
 
@@ -62,9 +65,10 @@ export default [
 		area: "Correctness",
 		name: `${stops} cases that can't be exact stop the page instead of giving a wrong answer, ${build == "auto" ? "divided into modules" : "in one module"}`,
 		run: async (t) => {
+			const page = await conform(t, build);
 			for (let n = 1; n <= stops; n++) {
-				const page = await conform(t, build);
-				for (let i = 1; i < n; i++) await fire(page, "count");
+				await fire(page, "count", n - 1);
+				await until(page, "counting to " + n, (n) => globalThis.gowebSteps.filter((s) => s[0] == "count").length == n - 1, n);
 				await fire(page, "stop");
 				await until(page, `stopping in case ${n}`, () => !document.getElementById("goweb-stopped").hidden);
 				ok((await page.evaluate(() => globalThis.qa.problems.length)) > 0, `case ${n} says nothing in the console`);
@@ -72,7 +76,8 @@ export default [
 				await fire(page, "integers");
 				await sleep(20);
 				is(await count(page), before, `steps after case ${n}`);
-				await page.context().close();
+				await page.reload();
+				await until(page, "opening the page again", () => globalThis.gowebSteps.length > 0);
 			}
 			t.notes.cases = stops;
 		},

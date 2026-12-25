@@ -19,26 +19,44 @@ export default ({ find, fire }) => {
 	const watch = (v) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
-		place.timer = setTimeout(() => v.paused || v.ended || v.readyState > 2 || broken(v, "nothing arrives"), 15000);
+		place.timer = setTimeout(() => v.paused || v.ended || (v.readyState > 2 && !place.held) || broken(v, "nothing arrives"), 15000);
+	};
+
+	// Safari lets the clock of a WebM file run on when its data is late, with a
+	// frozen picture and no sound. Moved back to the end of the data, it waits.
+	// Other browsers wait by themselves, and some only guess where their data ends,
+	// so this also looks whether anything new was decoded.
+	const late = (v, type) => {
+		const place = places.get(v);
+		const decoded = (v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0) + (v.webkitAudioDecodedByteCount ?? 0);
+		if (decoded != place.decoded || type != "timeupdate") Object.assign(place, { decoded, moving: v.currentTime });
+		let end = Infinity;
+		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = v.buffered.end(i);
+		if (end > place.held || v.currentTime < place.held) place.held = 0;
+		if (v.paused || v.seeking || !decoded || v.currentTime < Math.max(place.moving + 0.2, end + 0.1) || !(end + 1 < v.duration)) return false;
+		v.currentTime = end + 0.01;
+		place.held = end;
+		return true;
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
-		const at = v.currentTime;
-		watch(v);
+		if (late(v, type)) return;
+		if (!place.held) watch(v);
 		if (type != "progress") {
+			const at = v.currentTime;
 			const now = performance.now();
 			const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
 			if (v.ended && type != "seeking" && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
 			Object.assign(place, { at, since: ["seeking", "waiting", "pause"].includes(type) ? 0 : now });
 		}
-		if (names[type]) tell(v, names[type], at);
+		if (names[type]) tell(v, names[type], v.currentTime);
 	};
 
 	// player finds a video or sound, and follows it from the first time on.
 	const player = (id) => {
 		const v = find(id);
 		if (!places.has(v)) {
-			places.set(v, { at: v.currentTime, since: 0 });
+			places.set(v, { at: v.currentTime, since: 0, held: 0 });
 			for (const type in names) v.addEventListener(type, follow);
 			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
 			// The browser's own controls switch captions, too, and a phone does it
@@ -55,7 +73,7 @@ export default ({ find, fire }) => {
 	return {
 		"media.load": (e) => {
 			const v = player(e.ID);
-			Object.assign(places.get(v), { at: 0, since: 0, lang: "" });
+			Object.assign(places.get(v), { at: 0, since: 0, held: 0, lang: "" });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.

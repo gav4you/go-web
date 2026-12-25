@@ -264,29 +264,3 @@ func variadic(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(mine...)
 	s.Text(join(","), join(",", "one"))
 }
-
-// Every character once: what counts as a space, and its other case.
-func unicode(s *conform.State, b *web.Browser, e web.Event) {
-	hash := uint32(0)
-	add := func(t string) {
-		for _, r := range t {
-			hash = hash*31 + uint32(r)
-		}
-		hash = hash*31 + uint32(len(t))
-	}
-	for c := rune(0); c <= 0x10ffff; c++ {
-		t := string(c)
-		add(strings.ToLower(t))
-		add(strings.ToUpper(t))
-		if strings.TrimSpace(t) == "" {
-			s.Int(int(c))
-		}
-		if len(strings.Fields("a"+t+"b")) == 2 {
-			s.Int(-int(c))
-		}
-		if c&0xfff == 0xfff {
-			s.Int(int(hash))
-			hash = 0
-		}
-	}
-}
