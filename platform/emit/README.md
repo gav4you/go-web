@@ -1,0 +1,99 @@
+# The Go that page code can use
+
+This package turns page code into JavaScript modules. It is a translator for a typed part of Go,
+not a general Go compiler. It reads your packages with Go's own parser and type checker, translates
+what it can translate exactly, and refuses everything else with the file, the line and usually a way
+around it. When anything is refused, no file is written.
+
+## What works
+
+| | |
+|---|---|
+| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, `error` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, `break` and `continue` with labels on loops, `return` |
+| Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
+| Built in | `append`, `clear` (maps), `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic` |
+| Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
+| `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
+| `strconv` | `Atoi`, `Itoa` |
+| `math` | `Abs`, `Ceil`, `Floor`, `IsNaN`, `Sqrt`, `Trunc`, and all constants |
+| `encoding/json` | `Marshal`, and `Unmarshal` into a struct |
+| `errors`, `unicode/utf8` | `errors.New`, `utf8.RuneCountInString` |
+
+Assigning a struct or an array copies it, two slices can share their elements, a missing map key
+gives the zero value, and an index out of range is an error: what you know from Go stays true.
+
+## What is refused
+
+* **Waiting:** `go`, channels, `select`, `defer`, `recover`. Ask the `Browser` for something and
+  handle the event that follows.
+* **Types:** generic types and functions, interfaces other than `error`, type switches and
+  assertions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps
+  with other keys, and types from the standard library, except plain numbers such as
+  `time.Duration`.
+* **Statements:** `goto`, labels on anything but loops, `switch` on structs, `range` over functions
+  or into existing variables, left sides that depend on each other, and expressions where Go leaves
+  open which part runs first.
+* **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices, `clear` on a slice.
+* **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
+  `float32`, and names with characters other than letters, digits, `_` and `-`.
+* **Libraries:** every standard function that is not in the table, cgo, assembly, and modules that
+  ask for Go 1.21 or older, where loops meant something else.
+
+`testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
+
+## Where a browser differs from Go
+
+JavaScript has no 64-bit integers without a large cost, and its strings can't hold every byte. Page
+code stops with an error in these cases. It never goes on with a different answer:
+
+* an `int`, `int64`, `uint` or `uint64` beyond 2⁵³ − 1 either way,
+* an unsigned 64-bit integer below zero, which wraps around in Go,
+* a `float64` that doesn't fit the integer type it is converted to,
+* a string cut in the middle of a character, or made from bytes that are not valid UTF-8,
+* a slice extended past its length.
+
+These differences remain:
+
+* The texts of errors from `encoding/json` differ. Whether there is one doesn't.
+* If a JSON object has the same key twice, the last one counts. Go merges the two if they are
+  objects themselves.
+* Upper and lower case follow the browser's version of Unicode, which can be newer or older than
+  that of Go.
+* `range` over a map gives the keys in the order in which they were added, and `append` makes room in
+  steps of its own. Go promises neither.
+
+## What is written in JavaScript by hand
+
+Page code is only Go. These pieces connect it to the browser, and each page downloads only those it
+uses:
+
+| File | What it does |
+|---|---|
+| `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Downloads the modules that come later, with their digests and a time limit. |
+| `../web/media/media.js` | Plays, pauses and seeks a video, and switches captions. |
+| `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
+| `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
+| `json.go` | Reads and writes JSON with Go's rules. |
+| `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
+
+A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
+code. Its default export takes `{ find, fire, text }` and returns an object that has a function for
+each `Effect.Op` that the package sends. `web/media` is a short example.
+
+## How the code is divided
+
+What the page's own package needs opens with the page. An action whose function is in another
+package can wait: its package becomes a module of its own, which the browser gets the first time one
+of its events happens. That is only done when both of these are true:
+
+* It can't be noticed. A package with start-up code that others can see stays in the opening
+  module, so that everything starts in the order of Go.
+* It pays off. The opening gets smaller after compression, also counting what two modules share.
+
+`goweb report` shows the result for each module, with the reason and the chain of uses that brought
+each function in. `--delivery bundle` puts everything into one module, for comparison.
+
+The files are chosen as for `GOOS=js` and `GOARCH=wasm`, because the `go` command knows no other
+system for browsers. So `page_js.go` is for the browser alone, and the output is the same on every
+computer. Nothing is compiled to WebAssembly.

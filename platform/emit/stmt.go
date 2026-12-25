@@ -111,6 +111,9 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.ReturnStmt:
 		f.ret(x)
 	case *ast.IfStmt:
+		if x.Init != nil {
+			f.initStmt(x.Init)
+		}
 		f.out.WriteString(f.margin())
 		f.ifStmt(x)
 	case *ast.ForStmt:
@@ -555,10 +558,6 @@ func (f *fn) dies(v *types.Var) bool {
 }
 
 func (f *fn) ifStmt(x *ast.IfStmt) {
-	if x.Init != nil {
-		f.initStmt(x.Init)
-		f.out.WriteString(f.margin())
-	}
 	f.braces("if("+f.expr(x.Cond).s+")", x.Body.List)
 	switch e := x.Else.(type) {
 	case *ast.BlockStmt:

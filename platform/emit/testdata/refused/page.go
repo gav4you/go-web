@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/emit/testdata/refused/other"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
@@ -111,6 +112,9 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	println("x")          // refused: println here
 	h := fmt.Sprint       // refused: fmt.Sprint: join strings
 	_ = h
+	clear(s.List)           // refused: clear
+	_ = unsafe.Pointer(nil) // refused: unsafe
+	_ = recover()           // refused: recover here
 }
 
 func two() (int, int)      { return 1, 2 }
@@ -160,6 +164,8 @@ func constants(s *State, b *web.Browser, e web.Event) {
 	_ = bad
 	x := float32(1)
 	_ = x
+	var y struct{ __proto__ int } // refused: a field called __proto__
+	_ = y
 }
 
 type tagged struct {
@@ -173,6 +179,10 @@ type twice struct {
 
 type spaced struct {
 	A int `json:"a b"`
+}
+
+type proto struct {
+	A int `json:"__proto__"`
 }
 
 type embeds struct {
@@ -197,6 +207,8 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	_ = json.Unmarshal(data, &w) // refused: where two fields are called
 	var p spaced
 	_ = json.Unmarshal(data, &p) // refused: the JSON name
+	var q proto
+	_ = json.Unmarshal(data, &q) // refused: which every JavaScript object has already
 	var m embeds
 	_ = json.Unmarshal(data, &m) // refused: an embedded field
 	var r raw

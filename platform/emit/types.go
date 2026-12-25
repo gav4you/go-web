@@ -148,6 +148,9 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 		}
 		s := t.Underlying().(*types.Struct)
 		for i := range s.NumFields() {
+			if s.Field(i).Name() == "__proto__" {
+				return "a field called __proto__, which every JavaScript object has already"
+			}
 			if bad := prog.badTypeIn(s.Field(i).Type(), seen); bad != "" {
 				return bad
 			}

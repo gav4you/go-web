@@ -4,8 +4,7 @@
 // It is not a general Go compiler. It reads the page's packages with Go's own
 // parser and type checker, and translates only what it can translate exactly.
 // Everything else is refused with the file, the line and the construct, before
-// anything is written. See Supported in the package documentation of the
-// command for the list.
+// anything is written. README.md in this directory has the list.
 package emit
 
 import (

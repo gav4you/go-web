@@ -89,6 +89,9 @@ func (f *fn) jsonFields(n ast.Node, t types.Type) []jsonField {
 				f.unsupported(n, "the JSON option %q of %s.%s", o, typeName(t), v.Name())
 			}
 		}
+		if name == "__proto__" {
+			f.unsupported(n, "the JSON name %q of %s.%s, which every JavaScript object has already", name, typeName(t), v.Name())
+		}
 		for _, r := range name {
 			if r != '_' && r != '-' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
 				f.unsupported(n, "the JSON name %q of %s.%s: only letters, digits, _ and - work", name, typeName(t), v.Name())
