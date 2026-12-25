@@ -5,16 +5,17 @@ package stops
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/conform"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
 )
 
 // Panics counts the cases in which Go panics, too. They come first.
-const Panics = 15
+const Panics = 18
 
 // Cases counts all cases.
-const Cases = 27
+const Cases = 30
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -62,29 +63,36 @@ func run(s *conform.State, n int) {
 	case 15:
 		s.Int(make([]int, zero-1)...)
 	case 16:
-		s.Int(big + 1)
+		_ = list[three]
 	case 17:
-		s.Int(big * 3)
+		var p *conform.Point
+		_ = p.X
 	case 18:
-		s.Int(-big - 2)
+		s.Text(strings.Repeat("x", zero-1))
 	case 19:
-		s.Int(1 << (three * 20))
+		s.Int(big + 1)
 	case 20:
-		s.Int(int(uint(zero) - 1))
+		s.Int(big * 3)
 	case 21:
-		s.Int(int(uint(zero - 5)))
+		s.Int(-big - 2)
 	case 22:
-		s.Text("é"[:1])
+		s.Int(1 << (three * 20))
 	case 23:
-		s.Text(string([]byte{0xff}))
+		s.Int(int(uint(zero) - 1))
 	case 24:
-		s.Int(list[:1][:3]...)
+		s.Int(int(uint(zero - 5)))
 	case 25:
-		s.Int(int(1e300 * float64(three)))
+		s.Text("é"[:1])
 	case 26:
+		s.Text(string([]byte{0xff}))
+	case 27:
+		s.Int(list[:1][:3]...)
+	case 28:
+		s.Int(int(1e300 * float64(three)))
+	case 29:
 		s.Count = big
 		s.Count++
-	case 27:
+	case 30:
 		x := big
 		x += three
 		s.Int(x)

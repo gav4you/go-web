@@ -16,6 +16,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,10 +26,9 @@ import (
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
 )
 
-const (
-	maxBody = 4 << 10         // bytes in a request
-	timeout = 5 * time.Second // for one request to the API
-)
+const maxBody = 4 << 10 // bytes in a request
+
+var timeout = 5 * time.Second // for the body of a request, and for its answer
 
 // Store keeps the progress of one person.
 type Store struct {
@@ -107,7 +107,7 @@ func Handler(site *client.Site, store *Store) http.Handler {
 	})
 
 	mux := http.NewServeMux()
-	mux.Handle(base+"api/", http.NewCrossOriginProtection().Handler(http.TimeoutHandler(api, timeout, `{"error":"the server took too long"}`)))
+	mux.Handle(base+"api/", patient(http.NewCrossOriginProtection().Handler(http.TimeoutHandler(api, 2*timeout, `{"error":"the server took too long"}`))))
 	mux.HandleFunc("GET "+base+"{$}", func(w http.ResponseWriter, r *http.Request) {
 		f, err := site.HomePage()
 		serve(w, r, f, err)
@@ -136,6 +136,19 @@ func Handler(site *client.Site, store *Store) http.Handler {
 	return local(mux)
 }
 
+// patient limits how long a client may take to send its request. Without it, the
+// server would wait for the rest of a body before it answers.
+func patient(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A test's recorder has no connection, and no deadline either.
+		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(timeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // find returns the course that an address names. A number has one spelling, so
 // that a page has one address.
 func find(site *client.Site, r *http.Request) *course.Course {
@@ -158,6 +171,9 @@ func read(w http.ResponseWriter, r *http.Request) (course.Progress, int, error) 
 		var big *http.MaxBytesError
 		if errors.As(err, &big) {
 			return p, http.StatusRequestEntityTooLarge, errors.New("the body is too long")
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return p, http.StatusRequestTimeout, errors.New("the body took too long to arrive")
 		}
 		return p, http.StatusBadRequest, errors.New("the body is not a valid change")
 	}

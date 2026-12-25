@@ -84,6 +84,14 @@ func (s *State) Bool(b ...bool)     { s.Bools = append(s.Bools, b...) }
 // Shared is changed by the opening code and by code that is downloaded later.
 var Shared = 1
 
+// Level and Label are only changed by other packages. Limits is never replaced,
+// but its elements are.
+var (
+	Level  int
+	Label  = "l"
+	Limits = []int{1, 2}
+)
+
 // Next changes Shared.
 func Next() int {
 	Shared *= 3

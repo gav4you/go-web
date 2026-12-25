@@ -289,6 +289,9 @@ func pointers(s *conform.State, b *web.Browser, e web.Event) {
 	r.X = 0
 	s.Int(q.X)
 	s.Bool(q == &p, q != nil, *q == p)
+	shift := (*conform.Point).Shift
+	shift(q, 1, 0)
+	s.Int(p.X)
 	var none *conform.Point
 	s.Bool(none == nil)
 	fresh := new(conform.Point)

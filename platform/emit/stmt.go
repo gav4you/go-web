@@ -188,6 +188,9 @@ func (f *fn) declare(d *ast.GenDecl) {
 // target returns the variable that e names, or nil.
 func (f *fn) target(e ast.Expr) *types.Var {
 	id, ok := ast.Unparen(e).(*ast.Ident)
+	if x, qualified := ast.Unparen(e).(*ast.SelectorExpr); qualified && f.p.info.Selections[x] == nil {
+		id, ok = x.Sel, true // a variable of another package
+	}
 	if !ok {
 		return nil
 	}
@@ -248,7 +251,8 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 
 func (f *fn) assignOne(l, r ast.Expr) []string {
 	if blank(l) {
-		if !hasCall(r) {
+		// Even without a call, reading a value can fail.
+		if _, ok := ast.Unparen(r).(*ast.Ident); ok || f.p.info.Types[r].Value != nil || f.p.info.Types[r].IsNil() {
 			return nil
 		}
 		return []string{f.start(f.expr(r).s)}
@@ -294,18 +298,15 @@ func (f *fn) store(l ast.Expr, value string) string {
 	if f.inPlace(l, t) {
 		return f.b.setting(f.d, t) + "(" + f.expr(l).at(precAssign) + "," + value + ")"
 	}
-	switch x := l.(type) {
-	case *ast.Ident:
-		v := f.target(x)
-		if v == nil {
-			break
-		}
+	if v := f.target(l); v != nil {
 		if v.Parent() == v.Pkg().Scope() {
 			d := f.b.variable(v)
 			d.assigned = true
 			return f.ref(d) + "=" + value
 		}
 		return f.local(v) + "=" + value
+	}
+	switch x := l.(type) {
 	case *ast.SelectorExpr:
 		return f.expr(x).s + "=" + value
 	case *ast.IndexExpr:
@@ -489,17 +490,14 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) string {
 
 // plainTarget reports whether l is written as a JavaScript name or property.
 func (f *fn) plainTarget(l ast.Expr) bool {
-	switch x := ast.Unparen(l).(type) {
-	case *ast.Ident:
-		v := f.target(x)
-		if v != nil && v.Parent() == v.Pkg().Scope() {
+	if v := f.target(l); v != nil {
+		if v.Parent() == v.Pkg().Scope() {
 			f.b.variable(v).assigned = true
 		}
 		return true
-	case *ast.SelectorExpr:
-		return true
 	}
-	return false
+	_, field := ast.Unparen(l).(*ast.SelectorExpr)
+	return field
 }
 
 func (f *fn) incDec(x *ast.IncDecStmt) string {

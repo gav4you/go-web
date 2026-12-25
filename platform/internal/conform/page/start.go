@@ -36,13 +36,21 @@ func init() {
 func init() {
 	note("second init")
 	conform.Shared += 10
+	if len(log) > 2 {
+		return
+	}
+	note("never")
 }
+
+func init() { note("third init") }
 
 func started(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(first, second, len(words), plain["x"], plain["y"], x1, x2, pointer.X, conform.Shared)
 	s.Int(conform.Next())
 	s.Text(log...)
 	s.Text(words...)
+	s.Int(conform.Level, conform.Limits[1])
+	s.Text(conform.Label)
 	log = nil
 	first++
 	s.Int(first)

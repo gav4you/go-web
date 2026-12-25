@@ -261,50 +261,57 @@ func (w *writer) write(name string, data []byte) error {
 	return errors.Join(err, f.Close())
 }
 
-// retain copies the files that open pages of earlier releases may still ask
-// for.
-func retain(w *writer, m *Manifest, out string) error {
-	old, err := ReadManifest(out)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	} else if err != nil {
+// copy takes a file over from another export.
+func (w *writer) copy(dir, name string) error {
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	if err != nil {
 		return err
 	}
+	return w.write(name, data)
+}
+
+// retain copies the files that open pages of other releases may still ask for.
+// It looks in the exports named in from, and keeps the first ones it finds.
+func retain(w *writer, m *Manifest, from ...string) error {
 	have := map[string]bool{}
 	for _, f := range m.Files {
 		have[f.URL] = true
 	}
-	releases := old.Earlier
-	if old.Release != m.Release {
+	seen := map[string]bool{m.Release: true}
+	for _, dir := range from {
+		old, err := ReadManifest(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if old.Base != m.Base {
+			continue
+		}
 		mine := Earlier{Release: old.Release}
 		for _, f := range old.Files {
 			if f.Fixed {
 				mine.Files = append(mine.Files, f.URL)
 			}
 		}
-		releases = append([]Earlier{mine}, releases...)
-	}
-	for _, r := range releases {
-		if r.Release == m.Release || old.Base != m.Base || len(m.Earlier) == Kept {
-			continue
-		}
-		var gone []string // only what this release doesn't have itself
-		for _, url := range r.Files {
-			if have[url] {
+		for _, r := range append([]Earlier{mine}, old.Earlier...) {
+			if seen[r.Release] || len(m.Earlier) == Kept {
 				continue
 			}
-			name := strings.TrimPrefix(url, m.Base)
-			data, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name)))
-			if err != nil {
-				return fmt.Errorf("a file of release %s is missing: %w", r.Release, err)
+			seen[r.Release] = true
+			var more []string // only what is not there already
+			for _, url := range r.Files {
+				if have[url] {
+					continue
+				}
+				if err := w.copy(dir, fileOf(url, m.Base)); err != nil {
+					return fmt.Errorf("a file of release %s is missing: %w", r.Release, err)
+				}
+				have[url] = true
+				more = append(more, url)
 			}
-			if err := w.write(name, data); err != nil {
-				return err
-			}
-			have[url] = true
-			gone = append(gone, url)
+			m.Earlier = append(m.Earlier, Earlier{r.Release, more})
 		}
-		m.Earlier = append(m.Earlier, Earlier{r.Release, gone})
 	}
 	return nil
 }
@@ -369,7 +376,17 @@ func ReadManifest(out string) (*Manifest, error) {
 		return nil, err
 	}
 	m := new(Manifest)
-	return m, json.Unmarshal(data, m)
+	if err := json.Unmarshal(data, m); err != nil {
+		return nil, fmt.Errorf("%s: %w", ManifestFile(out), err)
+	}
+	r, err := readRelease(out)
+	if err != nil {
+		return nil, err
+	}
+	if r.Release != m.Release {
+		return nil, fmt.Errorf("%s is about release %s, but the directory holds release %s", ManifestFile(out), m.Release, r.Release)
+	}
+	return m, nil
 }
 
 // Rollback puts the previous release back. The files of the newer release stay
@@ -388,7 +405,7 @@ func Rollback(out string) (*Manifest, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(stage)
-	if err := os.CopyFS(stage, os.DirFS(Previous(out))); err != nil {
+	if err := os.Chmod(stage, 0o755); err != nil {
 		return nil, err
 	}
 	w, err := newWriter(stage)
@@ -396,24 +413,20 @@ func Rollback(out string) (*Manifest, error) {
 		return nil, err
 	}
 	defer w.root.Close()
-	for _, r := range old.Earlier {
-		// These are in the copy already.
-		for _, url := range r.Files {
-			old.Files = append(old.Files, Entry{URL: url, Fixed: true})
-		}
-	}
 	back := *old
 	back.Earlier = nil
-	if err := retain(w, &back, out); err != nil {
-		return nil, err
-	}
-	files := back.Files[:0]
+	names := []string{marker}
 	for _, f := range back.Files {
-		if f.SHA256 != "" {
-			files = append(files, f)
+		names = append(names, fileOf(f.URL, back.Base))
+	}
+	for _, name := range names {
+		if err := w.copy(Previous(out), name); err != nil {
+			return nil, err
 		}
 	}
-	back.Files = files
+	if err := retain(w, &back, out, Previous(out)); err != nil {
+		return nil, err
+	}
 	if err := Verify(stage, &back); err != nil {
 		return nil, fmt.Errorf("the previous release is damaged, so the current one stays: %w", err)
 	}

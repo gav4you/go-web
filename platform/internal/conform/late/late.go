@@ -29,6 +29,10 @@ func Late(s *conform.State, b *web.Browser, e web.Event) {
 	s.Notes = append(s.Notes, table...)
 	s.Text(strings.Join(names, "+"), strings.ToUpper(strings.Repeat("ab", 2)))
 	names = append(names, strconv.Itoa(calls))
+	conform.Level = 4
+	conform.Level++
+	conform.Label += "ate"
+	conform.Limits[0], conform.Limits[1] = conform.Level, 9
 	b.SetText("out", "late")
 	b.Fire("again")
 }
@@ -38,5 +42,7 @@ func Again(s *conform.State, b *web.Browser, e web.Event) {
 	conform.Shared -= 2
 	s.Int(calls, conform.Shared, table[0].ID, len(names))
 	names = nil
+	s.Int(conform.Level, conform.Limits[0], conform.Limits[1])
+	s.Text(conform.Label)
 	s.Bool(names == nil, e.OK)
 }

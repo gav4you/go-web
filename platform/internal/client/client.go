@@ -62,13 +62,12 @@ type Site struct {
 	Lesson  *emit.Output // the page code of a course
 	Home    *emit.Output // the page code of the home page
 
-	pages    *template.Template
-	shared   shared
-	modules  map[string]string // the "goweb" element without the key, by page
-	posters  map[string]string
-	catalog  string
-	langs    map[string]lesson.Words
-	fallback map[string]string
+	pages   *template.Template
+	shared  shared
+	modules map[string]string // the "goweb" element without the key, by page
+	posters map[string]string
+	catalog string
+	tracks  map[string]*File // captions by their text
 }
 
 // shared is what every page needs.
@@ -84,17 +83,22 @@ const (
 // Sources are the packages that hold the pages, for emit.Load.
 var Sources = []string{lessonPage, homePage}
 
-// New makes a site from the page code in prog.
+// New makes a site with the built-in courses from the page code in prog.
 func New(prog *emit.Program, opts Options) (*Site, error) {
+	return With(prog, opts, content.Courses(opts.Courses))
+}
+
+// With makes a site with these courses.
+func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, error) {
 	base, err := CleanBase(opts.Base)
 	if err != nil {
 		return nil, err
 	}
-	opts.Base = base
-	if opts.Courses < 1 {
+	opts.Base, opts.Courses = base, len(courses)
+	if len(courses) < 1 {
 		return nil, fmt.Errorf("a site needs at least one course")
 	}
-	s := &Site{Options: opts, Files: map[string]*File{}, Courses: content.Courses(opts.Courses), modules: map[string]string{}, posters: map[string]string{}, langs: words, fallback: map[string]string{}}
+	s := &Site{Options: opts, Files: map[string]*File{}, Courses: courses, modules: map[string]string{}, posters: map[string]string{}, tracks: map[string]*File{}}
 	s.shared.Base = base
 	if s.pages, err = template.New("").Funcs(template.FuncMap{"clock": course.Clock, "direction": course.Direction}).ParseFS(files, "files/*.html"); err != nil {
 		return nil, err
@@ -269,15 +273,15 @@ func (s *Site) LessonData(c course.Course) *File {
 	return NewFile("", "application/json", data, "Play")
 }
 
-// captions adds the captions of a course, which courses with the same video
-// share.
+// captions adds the captions of a course. Courses with the same captions share
+// one file.
 func (s *Site) captions(c course.Course, lang string) *File {
-	key := "captions " + c.Clip.Name + " " + lang + " " + c.Lang
-	if p := s.fallback[key]; p != "" {
-		return s.Files[p]
+	text := content.Captions(c, lang)
+	f := s.tracks[text]
+	if f == nil {
+		f = s.fixed("media/"+c.Clip.Name+"-"+lang+".vtt", "text/vtt; charset=utf-8", []byte(text), "Play")
+		s.tracks[text] = f
 	}
-	f := s.fixed("media/"+c.Clip.Name+"-"+lang+".vtt", "text/vtt; charset=utf-8", []byte(content.Captions(c, lang)), "Play")
-	s.fallback[key] = f.Path
 	return f
 }
 
@@ -298,7 +302,7 @@ type lessonView struct {
 // CoursePage returns the page of a course. stored is what the server knows
 // about the person's progress.
 func (s *Site) CoursePage(c course.Course, stored course.Progress) (*File, error) {
-	setup := lesson.Setup{Course: c.ID, Length: c.Clip.Length, Words: s.langs[c.Lang], Stored: stored}
+	setup := lesson.Setup{Course: c.ID, Length: c.Clip.Length, Words: words[c.Lang], Stored: stored}
 	setup.Stored.Course = c.ID
 	if c.Scene != "" {
 		setup.Picture = s.posters[c.Scene+"-phases.webp"]

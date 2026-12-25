@@ -356,10 +356,15 @@ func (l *layout) startup() {
 		}
 		for _, src := range p.inits {
 			step()
-			f.block(src.Body.List)
-			if returns(src.Body) {
-				b.fail(src.Pos(), "page code can't use return in an init function")
+			if !returns(src.Body) {
+				f.block(src.Body.List)
+				continue
 			}
+			f.line("(()=>{")
+			f.enter(p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
+			f.block(src.Body.List)
+			f.leave()
+			f.line("})();")
 		}
 		if d != nil {
 			d.code = "function " + b.ref(d, d) + "(){" + f.out.String() + "\n}"
