@@ -131,6 +131,11 @@ keys, and a form that they send. If your server also understands a form without 
 the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
 landing page's order form works that way.
 
+Other scripts can work on the same page, such as HTMX or Turbo. When one of them puts a new element in
+the place of an old one, the actions go on with the new one. If only some visitors get an element,
+or if it comes later, say `Optional: true` in its action. Without that, a missing element stops the
+page, because it is usually a mistake. An HTML page can only have one page of Go code.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.

@@ -65,6 +65,10 @@ type Action[S any] struct {
 	// there, when the code of the action can't be downloaded, and after the page has
 	// stopped.
 	Native bool
+	// Optional is for an element that only some visitors get, or that comes later.
+	// Without it, a page stops when it has no element with this id, because most of
+	// the time that is a mistake.
+	Optional bool
 	// Do is the function to run.
 	Do func(s *S, b *Browser, e Event)
 }

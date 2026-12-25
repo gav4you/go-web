@@ -198,6 +198,10 @@ func (b *builder) variable(v *types.Var) *decl {
 		b.fail(v.Pos(), "page code can't use %s", bad)
 		return d
 	}
+	if how := p.unset[v.Name()]; how != "" {
+		b.fail(v.Pos(), "page code can't use the variable %s: %s", v.Name(), how)
+		return d
+	}
 	b.queue = append(b.queue, func() {
 		init := p.initializer(v)
 		switch {

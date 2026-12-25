@@ -303,6 +303,46 @@ export default [
 		},
 	},
 	{
+		id: "others",
+		area: "Correctness",
+		name: "Page code goes on when another script replaces its elements or adds them later, hears fields that stand outside of their form, and starts only when somebody opens a page that the browser has prepared",
+		run: (t) =>
+			compare(t, {
+				Swapped: {
+					act: async (page) => {
+						await page.click("#button");
+						await page.evaluate(() => void (document.getElementById("buttons").innerHTML = '<button id="button" value="new">B</button>'));
+						await page.click("#button");
+						await page.evaluate(() => {
+							document.body.insertAdjacentHTML("beforeend", '<button id="later" value="here">L</button> <input id="outside" form="form"> <form id="extra"><input id="inside-extra"></form>');
+							document.getElementById("form").insertAdjacentHTML("beforeend", '<input id="foreign" form="extra">');
+						});
+						await page.click("#later");
+						for (const id of ["outside", "foreign", "inside-extra", "text"]) await page.fill("#" + id, "x");
+						await page.focus("#text");
+					},
+					shows: "press button seven ok 0 |press button new ok 0 |late later here ok 0 |typed outside|other foreign|other inside-extra|typed text",
+				},
+				After: {
+					scripts: [
+						() => {
+							let prepared = true;
+							Object.defineProperty(document, "prerendering", { get: () => prepared });
+							addEventListener("load", () => {
+								setTimeout(() => {
+									globalThis.before = gowebSteps.length;
+									prepared = false;
+									document.dispatchEvent(new Event("prerenderingchange"));
+								}, 300);
+							});
+						},
+					],
+					shows: "later   ok 0 ",
+					check: async (page) => is(await page.evaluate(() => before), 0, "what the page did before somebody opened it"),
+				},
+			}),
+	},
+	{
 		id: "back",
 		area: "Correctness",
 		name: "When the browser fills in a form again, after Back or after loading the page again, the page knows what is in it",
@@ -434,12 +474,12 @@ export default [
 	{
 		id: "mistakes",
 		area: "Correctness",
-		name: `${Object.keys(mistakes).length + 2} mistakes in page code stop the page with a message to the person and an error that others can collect, also when the page can't even open. What is being saved goes on`,
+		name: `${Object.keys(mistakes).length + 3} mistakes in page code stop the page with a message to the person and an error that others can collect, also when the page can't even open. What is being saved goes on`,
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
 			const context = await t.profile({ record: true });
-			const stops = async (name, pattern, shows) => {
-				const page = await opens(context, site, name);
+			const stops = async (name, pattern, shows, profile = context) => {
+				const page = await opens(profile, site, name);
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
 				await until(page, "the error", () => qa.problems.length > 0);
 				match((await page.evaluate(() => qa.problems)).join("; "), pattern, "the error");
@@ -455,6 +495,12 @@ export default [
 			}
 			await stops("Missing", /has no element nobody/, "");
 			await stops("Broken", /index out of range/, "");
+			// As when a header and the page below it each bring page code along.
+			const twice = () =>
+				document.addEventListener("readystatechange", () => {
+					if (document.readyState == "interactive" && top == self) document.body.append(document.getElementById("goweb").cloneNode(true));
+				});
+			await stops("Elements", /one document can only have one page of Go code/, "", await t.profile({ scripts: [twice] }));
 
 			// What is being saved at that moment still arrives.
 			site.extra["/parts/Careful/reply.json"] = "hello";

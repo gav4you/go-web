@@ -86,6 +86,9 @@ func TestBadPages(t *testing.T) {
 		{"form and element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Form: "y", Do: Do}}}`, "both ID and Form"},
 		{"submit without a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", ID: "x", Do: Do}}}`, "waits for submit, so it needs a Form"},
 		{"native click", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Native: true, Do: Do}}}`, "Native, which only works with submit"},
+		{"optional without an element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Optional: true, Do: Do}}}`, "Optional, but no element that could be missing"},
+		{"optional by a variable", `var o = true
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Optional: o, Do: Do}}}`, "Optional has to be a constant"},
 		{"native by a variable", `var n = true
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", Form: "x", Native: n, Do: Do}}}`, "Native has to be a constant"},
 		{"sent again after Back", `func Ask(s *S, b *web.Browser, e web.Event) { b.After("b", 1) }
@@ -93,7 +96,7 @@ func TestBadPages(t *testing.T) {
 			func send(b *web.Browser) { b.Put("c", "x", "", 1) }
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `page.go:13:64: the action "a" sends something when a field changes`},
 		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, Do}}}`, "written with the names of its fields"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
@@ -457,5 +460,81 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 				t.Errorf("got the parts %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// The text of an embedded file is part of the page code. What can't be is
+// refused, but only if page code uses it.
+func TestEmbed(t *testing.T) {
+	const page = `package site
+
+import (
+	"embed"
+	_ "unsafe"
+
+	"` + WebPath + `"
+)
+
+type S struct{ N int }
+
+//go:embed terms.txt
+var terms string
+
+var (
+	//go:embed "with space.txt"
+	// The other kind.
+
+	raw []byte
+
+	//go:embed data/*.txt
+	many embed.FS
+
+	//go:embed data/*.txt
+	star string
+
+	//go:embed terms.txt
+	named text
+
+	//go:linkname linked runtime.ncpu
+	linked int32
+)
+
+type text string
+
+func Do(s *S, b *web.Browser, e web.Event) {}
+
+func Open(s *S, b *web.Browser, start web.Start) { `
+	const end = " }\n\nvar Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: \"a\", Do: Do}}}\n"
+	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1"}
+	out, err := build(module(t, "1.26", append(files, "page.go", page+`b.SetText("x", terms); s.N = len(raw)`+end)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := out.Modules[0].Code; !strings.Contains(code, `'Free for "10" days\r\n'`) || !strings.Contains(code, `"a\\é"`) {
+		t.Errorf("the texts of the files are missing: %s", code[:min(len(code), 2000)])
+	}
+	for use, want := range map[string]string{
+		"x := many; _ = x":                "page.go:38:57: page code can't use the standard library type embed.FS",
+		`b.SetText("x", star)`:            "page.go:25:2: page code can't use the variable star: go:embed only works for one file",
+		`b.SetText("x", string(named))`:   "page.go:28:2: page code can't use the variable named: go:embed only works for one file",
+		"s.N = int(linked)":               "page.go:31:2: page code can't use the variable linked: go:linkname",
+		`terms = "new"; s.N = len(terms)`: "",
+	} {
+		_, err := build(module(t, "1.26", append(files, "page.go", page+use+end)...))
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: got %v, want %q", use, err, want)
+		}
+	}
+}
+
+// A function of the browser that Go calls directly has no body.
+func TestWasmImport(t *testing.T) {
+	_, err := build(module(t, "1.26", "page.go", strings.Replace(start, "s.N++", "s.N = int(now())", 1)+`//go:wasmimport env now
+func now() int32
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
+`))
+	if err == nil || !strings.Contains(err.Error(), "page.go:11:6: now has no body in Go") {
+		t.Error(err)
 	}
 }

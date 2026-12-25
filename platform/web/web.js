@@ -435,16 +435,22 @@ export default (p) => {
 	let restored = false;
 	//goweb:end
 
-	// listen turns a browser event into a web.Event.
-	const listen = ([name, , on, id, keys, form, plain]) => {
+	const places = []; // finds the elements again that actions listen on
+	// listen turns a browser event into a web.Event. is has 1 for a form, 2 for one
+	// that the browser may send itself, and 4 for an element that can be missing.
+	const listen = ([name, , on, id, keys, is]) => {
 		if (!on) return;
+		const form = is & 1;
+		const plain = is & 2;
 		//goweb:if on:storage
 		// WebKit tells nothing to a page that has not used the storage itself.
 		try {
 			if (on == "storage") localStorage.length;
 		} catch {}
 		//goweb:end
-		const here = id ? find(id) : window;
+		// A field can stand outside of its form.
+		const far = form && on != "submit";
+		let here = window;
 		const hear = (e) => {
 			//goweb:if native
 			if (plain && (native || stopped)) return;
@@ -452,6 +458,9 @@ export default (p) => {
 			if (stopped && on != "submit") return;
 			const x = { ID: id || "" };
 			const t = e.target;
+			//goweb:if form
+			if (far && t != here && (!here || (t.form || t.closest?.("form")) != here)) return;
+			//goweb:end
 			//goweb:if on:input on:change
 			if (restored) x.Restored = true;
 			//goweb:end
@@ -503,9 +512,21 @@ export default (p) => {
 			}
 			fire(name, x);
 		};
-		here.addEventListener(on, hear);
+		const place = () => {
+			const x = document.getElementById(id);
+			if (x == here) return;
+			here?.removeEventListener(on, hear);
+			here = x;
+			if (!far) here?.addEventListener(on, hear);
+		};
+		if (id) {
+			place();
+			if (!here && !(is & 4)) throw Error(`the page has no element ${id}, and the action ${name} isn't Optional`);
+			places.push(place);
+		}
+		if (far || !id) (id ? document : window).addEventListener(on, hear);
 		//goweb:if on:click on:submit on:keydown
-		if (/^(click|submit|keydown)$/.test(on)) heard.push([on, id ? here : document, hear]);
+		if (/^(click|submit|keydown)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
 		//goweb:end
 	};
 
@@ -564,13 +585,15 @@ export default (p) => {
 	//goweb:end
 	//goweb:end
 
-	run(() => {
-		document.getElementById("goweb-waiting")?.remove();
+	const open = () => {
+		if (document.querySelectorAll("#goweb").length > 1) throw Error("one document can only have one page of Go code");
 		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 		config = JSON.parse(document.getElementById("goweb").textContent);
 		add(p.adapters);
 		p.start();
 		p.actions.forEach(listen);
+		// Another script can put a new element in the place of an old one.
+		if (places.length) new MutationObserver(() => places.forEach((f) => f())).observe(document, { childList: true, subtree: true });
 		let Saved = "";
 		let Blocked = false;
 		//goweb:if saved
@@ -598,12 +621,19 @@ export default (p) => {
 		// What Open wrote into a field is no news.
 		for (const [x, value] of written) if (value == now(x)) changed(x);
 		//goweb:end
-	});
-	//goweb:if on:click on:submit on:keydown
-	for (const e of early) {
-		if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
-		for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here == x) hear(e);
-	}
-	//goweb:end
-	early.length = 0;
+	};
+	const begin = () => {
+		run(open);
+		//goweb:if on:click on:submit on:keydown
+		for (const e of early) {
+			if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
+			for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here() == x) hear(e);
+		}
+		//goweb:end
+		early.length = 0;
+	};
+	document.getElementById("goweb-waiting")?.remove();
+	// Chrome can prepare a page that somebody may never open.
+	if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
+	else begin();
 };

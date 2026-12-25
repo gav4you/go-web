@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -86,6 +87,7 @@ type action struct {
 	name, on, id, keys string
 	form               bool // id is that of a form, and its fields come along
 	native             bool // the browser may send the form itself
+	optional           bool // the page may lack the element
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -206,12 +208,14 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 				*to = constant.StringVal(value)
 			}
 		}
-		if e := fields["Native"]; e != nil {
-			value := p.info.Types[e].Value
-			if value == nil {
-				return nil, prog.errorf(e.Pos(), "Native has to be a constant")
+		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional} {
+			if e := fields[field]; e != nil {
+				value := p.info.Types[e].Value
+				if value == nil {
+					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
+				}
+				*to = constant.BoolVal(value)
 			}
-			a.native = constant.BoolVal(value)
 		}
 		if a.fn, err = prog.named(p, entry, fields["Do"]); err != nil {
 			return nil, err
@@ -233,6 +237,8 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
 		case a.on != "submit" && a.native:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
+		case a.id == "" && form == "" && a.optional:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Optional, but no element that could be missing", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
 		}
@@ -293,10 +299,9 @@ type layout struct {
 	web      string    // the adapter that connects the page to the browser
 }
 
-// feature is a Go package whose functions are only needed for some actions.
-// A feature is a Go package with actions, apart from that of the page. It goes
-// by the package's name, or by its import path if the page has another one with
-// that name.
+// A feature is a Go package whose functions are only needed for some actions. It
+// goes by the package's name, or by its import path if the page has another one
+// with that name.
 type feature struct {
 	name    string
 	pkg     *pkg
@@ -857,11 +862,14 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			m.need(a)
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
-		if a.form {
-			row = append(row, "1")
+		is := 0
+		for bit, set := range []bool{a.form, a.native, a.optional} {
+			if set {
+				is |= 1 << bit
+			}
 		}
-		if a.native {
-			row = append(row, "1")
+		if is > 0 {
+			row = append(row, strconv.Itoa(is))
 		}
 		for len(row) > 2 && row[len(row)-1] == `""` {
 			row = row[:len(row)-1]
