@@ -33,6 +33,10 @@ func Seek(b *web.Browser, id string, ms int) {
 
 // Captions shows the captions in one language and hides the others. An empty
 // language hides them all.
+//
+// People can also switch captions with the browser's own controls, and a phone
+// may do it because of its settings. Then the action called "captioned" gets
+// the language that shows now, or "" if there is none, in Value.
 func Captions(b *web.Browser, id, lang string) {
 	b.Do(web.Effect{Op: "media.captions", ID: id, Text: lang})
 }

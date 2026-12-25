@@ -80,7 +80,11 @@ const one = async (check, first) => {
 	}
 	clearTimeout(timer);
 	await t.end();
-	if (first) result.firstTry = first.why;
+	if (first) {
+		result.firstTry = first.why;
+		// A second try that can't be made doesn't make up for the first one.
+		if (result.result == "not tested") Object.assign(result, { result: "failed", why: `${first.why}. There was no second try: ${result.why}` });
+	}
 	if (Object.keys(t.notes).length) result.notes = t.notes;
 	results.push(result);
 	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);

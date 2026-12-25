@@ -538,6 +538,14 @@ func TestKeysAndCaptions(t *testing.T) {
 		t.Errorf("captions: %+v", x.media)
 	}
 	check(t, "button", x.text["play"], "לנגן")
+
+	// A phone switches captions on by itself, or someone uses the browser's own
+	// button. The choice stays when the video has to be loaded again.
+	x.do("captioned", web.Event{Value: "en"})
+	check(t, "chosen captions", x.text["captions"], "en")
+	check(t, "player", x.ops(), "captions he, captions")
+	x.at("broken", 9400).press("play").answer(t, "lesson")
+	check(t, "player", x.ops(), "load, load, captions en, seek 9400, play")
 }
 
 func TestServer(t *testing.T) {

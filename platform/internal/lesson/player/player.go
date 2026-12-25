@@ -241,6 +241,12 @@ func Captions(s *lesson.State, b *web.Browser, e web.Event) {
 	media.Captions(b, "video", s.Lang)
 }
 
+// Captioned follows the browser when it switches the captions itself.
+func Captioned(s *lesson.State, b *web.Browser, e web.Event) {
+	s.Lang = e.Value
+	b.SetValue("captions", s.Lang)
+}
+
 // Jump plays from a line of the transcript.
 func Jump(s *lesson.State, b *web.Browser, e web.Event) {
 	at, err := strconv.Atoi(e.Value)

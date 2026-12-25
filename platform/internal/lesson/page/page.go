@@ -36,6 +36,7 @@ var Page = web.Page[lesson.State]{
 		{Name: "broken", On: "error", ID: "video", Do: player.Broken},
 		{Name: "keys", On: "keydown", ID: "video", Keys: "ArrowLeft ArrowRight", Do: player.Keys},
 		{Name: "captions", On: "change", ID: "captions", Do: player.Captions},
+		{Name: "captioned", Do: player.Captioned},
 		{Name: "jump", On: "click", ID: "transcript", Do: player.Jump},
 
 		{Name: "send", On: "click", ID: "send", Do: sync.Send},

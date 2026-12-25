@@ -7,11 +7,24 @@ export default ({ find, fire }) => {
 	// the video waits. So page code only hears of an end that can be true, and
 	// otherwise where the file broke.
 	const places = new WeakMap();
+	const placeOf = (v) => {
+		if (!places.has(v)) {
+			places.set(v, {});
+			// The browser's own controls switch captions, too, and a phone does it
+			// because of its settings.
+			v.textTracks.addEventListener("change", () => {
+				const Value = [...v.textTracks].find((t) => t.mode == "showing")?.language ?? "";
+				const place = places.get(v);
+				if (v.textTracks.length && Value != place.lang) fire("captioned", { ID: v.id, Value: (place.lang = Value) });
+			});
+		}
+		return places.get(v);
+	};
 	const broken = (v, body) => fire("broken", { ID: v.id, OK: false, Num: Math.round(places.get(v).at * 1000), Body: body });
 	const follow = (x) => {
 		const v = x.target;
 		const place = places.get(v);
-		if (!place) return;
+		if (!place || place.at == null) return;
 		const now = performance.now();
 		const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
 		if (v.ended && x.type != "seeking" && (v.currentTime - place.at) * 1000 > played + 1000) {
@@ -24,7 +37,7 @@ export default ({ find, fire }) => {
 	return {
 		"media.load": (e) => {
 			const v = find(e.ID);
-			places.set(v, { at: 0, since: 0 });
+			Object.assign(placeOf(v), { at: 0, since: 0, lang: "" });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.
@@ -56,7 +69,9 @@ export default ({ find, fire }) => {
 			else v.addEventListener("loadedmetadata", seek, { once: true });
 		},
 		"media.captions": (e) => {
-			for (const t of find(e.ID).textTracks) t.mode = t.language == e.Text ? "showing" : "disabled";
+			const v = find(e.ID);
+			placeOf(v).lang = e.Text;
+			for (const t of v.textTracks) t.mode = t.language == e.Text ? "showing" : "disabled";
 		},
 	};
 };

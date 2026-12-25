@@ -94,7 +94,10 @@ export default [
 			await probe.goto(site.url);
 			const off = await probe.evaluate(() => typeof WebAssembly == "undefined");
 			t.notes.how = off ? "switched off in the browser" : "taken away before the page's code";
-			if (!off) context = await t.profile({ browser, scripts: [() => delete globalThis.WebAssembly] });
+			if (!off) {
+				await context.close(); // a phone has one browser
+				context = await t.profile({ browser, scripts: [() => delete globalThis.WebAssembly] });
+			}
 
 			const page = await journey(t, context, site);
 			is(await page.evaluate(() => typeof WebAssembly), "undefined", "WebAssembly");
@@ -155,7 +158,8 @@ export default [
 			is((await go("play"))[0], "skip", "the first stop is the link that skips the header");
 			await page.keyboard.press("Enter");
 			await plays(page, 0.5);
-			is(await page.evaluate(() => [document.activeElement.id, getComputedStyle(document.activeElement).outlineOffset]), ["video", "-3px"], "the focus after Play, and its frame inside the picture");
+			// Rounded, because newer browsers fit it to the pixels of the screen.
+			is(await page.evaluate(() => [document.activeElement.id, Math.round(parseFloat(getComputedStyle(document.activeElement).outlineOffset))]), ["video", -3], "the focus after Play, and its frame inside the picture");
 			let before = await time(page);
 			await page.keyboard.press("ArrowRight");
 			await until(page, "skipping forward", (at) => document.getElementById("video").currentTime > at + 4, before);
@@ -179,21 +183,29 @@ export default [
 	{
 		id: "captions",
 		area: "Experience",
-		name: "Captions: choose a language, change it and switch them off. Only the chosen language is downloaded",
+		name: "Captions: choose a language, change it and switch them off, also with the browser's own controls. Only the chosen language is downloaded",
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
 			is(await page.isDisabled("#captions"), true, "captions are off before Play");
 			await page.click("#play");
 			await plays(page, 0.3);
-			requests(site);
+			// A phone may switch captions on by itself. Then the page has to say so.
+			const chosen = (lang) => until(page, `the list showing "${lang}"`, (lang) => document.getElementById("captions").value == lang, lang);
 			const showing = () =>
 				page.evaluate(() => {
 					const tracks = [...document.getElementById("video").textTracks];
 					return tracks.filter((x) => x.mode == "showing").map((x) => [x.language, x.activeCues?.[0]?.text ?? ""]);
 				});
 			const cue = (lang) => until(page, "a caption in " + lang, (lang) => [...document.getElementById("video").textTracks].some((x) => x.language == lang && x.mode == "showing" && x.activeCues?.length), lang);
-			is(await showing(), [], "captions before a choice");
+			const [[own] = [""]] = await showing();
+			await chosen(own);
+			t.notes.own = own ? `the browser switched ${own} on by itself` : undefined;
+			if (own) {
+				await page.selectOption("#captions", "");
+				is(await showing(), [], "captions after switching off what the browser switched on");
+			}
+			requests(site);
 			await page.selectOption("#captions", "en");
 			await cue("en");
 			is(await showing(), [["en", await page.locator("#line-0 span").textContent()]], "English captions");
@@ -206,6 +218,11 @@ export default [
 			is(requests(site).names, ["media/moon-he.vtt"], "requests");
 			await page.selectOption("#captions", "");
 			is(await showing(), [], "captions after switching them off");
+			// This is what the button for captions in the browser's own controls does.
+			await page.evaluate(() => ([...document.getElementById("video").textTracks].find((x) => x.language == "he").mode = "showing"));
+			await chosen("he");
+			await page.selectOption("#captions", "");
+			is(await showing(), [], "captions after switching them off again");
 			await healthy(page);
 		},
 	},
@@ -336,6 +353,7 @@ export default [
 			const real = await probe.evaluate(() => !document.createElement("canvas").getContext("webgl2"));
 			t.notes.how = real ? "the browser has no WebGL here" : "taken away before the page's code";
 			if (!real) {
+				await context.close(); // a phone has one browser
 				context = await t.profile({ browser, scripts: [() => {
 					const get = HTMLCanvasElement.prototype.getContext;
 					HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return /webgl/.test(kind) ? null : get.call(this, kind, ...more); };
