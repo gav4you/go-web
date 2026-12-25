@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Question** | Can a page made with Go Web do what ordinary websites do, in Chrome, Firefox and Safari, and what happens to it where people really open it? |
-| **Answer** | In part. Of 75 small things that looked doubtful, 39 work, 33 fail, and 3 are refused when the page is built. Seven of those that fail are mistakes that nobody is told about. Known test apps nearly all work. The three browsers agree in everything that their tools can test |
+| **Answer** | In part. Of 78 small things that looked doubtful, 47 work, 28 fail, and 3 are refused when the page is built. Nearly all that fail are things that page code can't do yet. One is a mistake that nobody is told about. Known test apps nearly all work. The three browsers agree in everything that their tools can test |
 | **Evidence** | Level 3: every page ran in Chrome 159 and Firefox 162 on Linux and in Safari 27.2 on a Mac, and the same page made by hand in JavaScript passed the same check |
-| **Decision** | First the mistakes below, because they are wrong or silent. Then the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
+| **Decision** | Next come the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
 | **Repeat it** | `go run .` on Linux, every week |
 | **Date** | 25 December 2026 |
 | **Next** | Q-14 |
@@ -28,6 +28,9 @@ their first run: these seven work: fields with the names of a form's own functio
 visitor with a cookie, a connection that goes away, a hidden tab, somebody else's web component, and a table that
 becomes a file. The others fail. For one of them, the copied text with an adapter, nobody wrote anything down.
 
+The last three, a button that another script brings and two with Turbo, came from trying the real libraries, so
+they have no prediction.
+
 ## Test
 
 `go run .` makes each page twice, with the same HTML: by hand in JavaScript, and with page code in Go, as
@@ -35,7 +38,8 @@ well as package `web` allows. Then it uses both as a visitor does, with real pre
 keys. The pages are in [scenarios.mjs](scenarios.mjs), [_pages](_pages) and [_release](_release).
 
 The second round came from looking at what stands around page code on real websites: forms that others wrote,
-other scripts, other parts of the same page, a browser that wants to be quick, and servers that answer with HTML.
+other scripts such as [HTMX](https://htmx.org) and [Turbo](https://turbo.hotwired.dev), other parts of the same
+page, a browser that wants to be quick, and servers that answer with HTML.
 
 **The page made by hand has to pass every check.** That shows that a browser can do it, and that the check
 notices when it works.
@@ -65,20 +69,30 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 [chrome.txt](chrome.txt), [firefox.txt](firefox.txt) and [safari.txt](safari.txt) have all of them. Of the
 41 things that EXP-054 had asked, too, 9 worked with that morning's version, and 23 do now.
 
-### The mistakes
-
-Nobody is told about the first seven.
+### What goes wrong
 
 | What | What happens |
 |---|---|
-| **A form is sent before the page's code is there** | The page keeps what somebody clicks, types and chooses until then, but not this. The browser sends the form to the page's own address and loads the page again. What was written is gone, and stands in the address |
-| **A form has a field that is called `id`** | The event's ID is `[object HTMLInputElement]`, because in a browser such a field hides the form's own id |
-| **A field stands outside of its form** and names it in its attribute `form` | The form's actions don't hear that somebody types in it |
-| **A button stands in a row with a number**, `<li value="7">` | The event's ID is the row's, not the button's |
-| **Another script puts a button there anew** | The new one does nothing. With the real [HTMX](https://htmx.org) 2.0.11 and [Turbo](https://turbo.hotwired.dev) 8.0.23 it's the same: parts that HTMX replaces go dead, and so do pages that Turbo shows again with Back |
-| **Two parts of a page have code of their own**, such as the shop and its cart | The second part gets the data of the first |
-| **Chrome prepares a page** before somebody opens it, because the website asks for that with speculation rules | The page starts at once, and tells the server that somebody sees it |
-| **An element isn't there**, such as a button that only some visitors get | The page stops when it starts, and says so |
+| **Turbo shows its copy of a page** after Back | The buttons do nothing, and nobody is told, because the message that something is missing has gone before |
+| **Turbo opens a page again** without loading it | Its code doesn't start again. After four seconds, the page says so |
+| **Two parts of a page have code of their own**, such as a shop and its cart | The page stops when it starts, and says so |
+
+The first run of the second round was with [d8710c3](https://github.com/gav4you/go-web/commit/d8710c3), and found
+seven more. They are repaired since, in [9e96325](https://github.com/gav4you/go-web/commit/9e96325),
+[5c6e7d6](https://github.com/gav4you/go-web/commit/5c6e7d6) and
+[71cd616](https://github.com/gav4you/go-web/commit/71cd616):
+
+| What | What happened |
+|---|---|
+| **A form is sent before the page's code is there** | The browser sent it to the page's own address and loaded the page again. What was written was gone, and stood in the address |
+| **A form has a field that is called `id`** | The event's ID was `[object HTMLInputElement]`, because in a browser such a field hides the form's own id |
+| **A field stands outside of its form** and names it in its attribute `form` | The form's actions didn't hear that somebody types in it |
+| **A button stands in a row with a number**, `<li value="7">` | The event's ID was the row's, not the button's |
+| **Another script puts a button there anew**, as HTMX does | The new one did nothing |
+| **Chrome prepares a page** before somebody opens it, because the website asks for that with speculation rules | The page started at once, and told the server that somebody sees it |
+| **An element isn't there**, such as a button that only some visitors get | The page stopped when it started. Now its action can say that it's `Optional` |
+
+Nobody was told about the first six.
 
 ### What is missing
 
@@ -117,12 +131,11 @@ first came from the drivers:
 
 - Phones: a finger, a screen keyboard, a page that the phone throws out of its memory.
 - People. A keyboard for Japanese and a screen reader do more than this test can imitate.
-- Older browsers. [older.mjs](older.mjs) opens a page in Chromium from 83 on and in Firefox from 91 on, for a
-  page that does its checks by itself.
+- Older browsers. The platform's own checks also run in Chromium 86 and Firefox 79, from 2020.
 - The other 23 patterns of the W3C. From reading them, two can't be made for the reasons above: a splitter
   that is moved with the mouse, and an endless feed.
-- How often websites need each of these. The 75 things are there because they looked as if they might fail, so
-  "39 of 75" says nothing about websites in general. The coverage page uses Chrome's own statistics for that.
+- How often websites need each of these. The 78 things are there because they looked as if they might fail, so
+  "47 of 78" says nothing about websites in general. The coverage page uses Chrome's own statistics for that.
 
 ## What follows
 

@@ -146,6 +146,11 @@ Go's own tests: 1082 programs, without what they print
                 97%        2%   time
                 98%        1%   locks (sync)
 
+Go's own tests with several packages: 120 programs
+    20  right
+    96  refused
+     4  can't be compared, because it doesn't build for a browser
+
 The same tests and features in a module for Go 1.21
    267  right
    854  refused
@@ -164,28 +169,31 @@ Popular modules: 64 modules, 143 packages, 6222 exported functions and methods
   page code can use 285 functions, of 17 modules
   6% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                12%       48%   interfaces and own error types
-                17%       46%   the rest of strings, strconv, unicode, bytes, sort, slices
-                23%       32%   regexp
+                12%       49%   interfaces and own error types
+                17%       48%   the rest of strings, strconv, unicode, bytes, sort, slices
+                23%       34%   regexp
                 28%       11%   generic types and functions
-                33%       29%   fmt
-                37%       17%   other packages (net/url, html, image, base64, …)
-                41%       17%   files, network and system (os, io, net, log, runtime)
-                46%       13%   time
-                49%       14%   the rest of math
-                53%       15%   pointers to other things than structs
-                57%       21%   locks (sync)
-                61%       14%   defer and recover
-                66%       15%   slices of arrays, cap, clear
-                71%       14%   some kinds of assignment
-                74%       10%   reflect
-                80%       12%   unsafe, uintptr, assembly
-                85%        7%   goto and other labels
-                90%        5%   random numbers
-                93%        4%   something else
+                33%       30%   fmt
+                37%       15%   time
+                41%       19%   files, network and system (os, io, net, log, runtime)
+                44%       14%   the rest of math
+                48%       16%   pointers to other things than structs
+                52%       22%   locks (sync)
+                55%       17%   other packages (net/url, html, image, base64, …)
+                60%       16%   defer and recover
+                64%       16%   slices of arrays, cap, clear
+                69%       16%   some kinds of assignment
+                72%       11%   reflect
+                79%       13%   unsafe, uintptr, assembly
+                84%        8%   goto and other labels
+                88%        5%   random numbers
+                92%        5%   something else
                 95%        3%   maps with other keys
-                97%        2%   panic with a value that isn't a text
-                99%        2%   goroutines and channels
+                97%        3%   goroutines and channels
+                99%        2%   panic with a value that isn't a text
+
+Every function in 2128 of Go's own test files and in 64 standard packages
+  2632 are accepted, and 8960 refused
 
 The language with an older version, bc87d23, which makes mistakes
     49  right

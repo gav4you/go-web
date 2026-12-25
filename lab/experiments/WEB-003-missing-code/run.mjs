@@ -151,7 +151,12 @@ for (const [name, { file, use, again, works }] of Object.entries(places)) {
 }
 
 // Where a page can be opened, and what a server can forbid.
-const under = (rules, { use, works }) => async () => { policy = rules; const t = await use(); return [t, await look(t, works, 25)]; };
+const under = (rules, { file, use, works }, what) => async () => {
+	policy = rules;
+	if (what) [place, accident] = [file, accidents[what]];
+	const t = await use();
+	return [t, await look(t, works, 25)];
+};
 const [opening, later] = [places["The code that opens the page"], places["Code that comes later"]];
 const self = "default-src 'self'";
 const guide = `${self}; script-src 'self' ${site.policy}`;
@@ -163,6 +168,7 @@ const conditions = {
 	"the same, for code that comes later": under(guide, later),
 	"the same with Trusted Types": under(types, opening),
 	"and with those, code that comes later": under(types, later),
+	"and with those, an error that comes once": under(types, opening, "gets an error once (500)"),
 	"rules that only trust a nonce": under(`script-src 'nonce-n' ${site.policy}`, opening),
 	"the same with strict-dynamic": under(`script-src 'nonce-n' 'strict-dynamic' ${site.policy}`, opening),
 	"rules that forbid all code": under(`${self}; script-src 'none'`, { use: open, works: async () => false }),

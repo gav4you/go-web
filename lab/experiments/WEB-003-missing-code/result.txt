@@ -58,6 +58,7 @@ Other conditions
   the same, for code that comes later      it works
   the same with Trusted Types              it works
   and with those, code that comes later    it works
+  and with those, an error that comes once it works
   rules that only trust a nonce            it says so
   the same with strict-dynamic             it works
   rules that forbid all code               it says so

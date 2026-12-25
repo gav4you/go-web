@@ -111,7 +111,7 @@ var Table = web.Page[State]{Open: table}
 
 var Admin = web.Page[State]{Open: nothing, Actions: []web.Action[State]{
 	{Name: "count", On: "click", ID: "count", Do: count},
-	{Name: "remove", On: "click", ID: "remove", Do: removed},
+	{Name: "remove", On: "click", ID: "remove", Optional: true, Do: removed},
 }}
 
 func first(s *State, b *web.Browser, start web.Start)  { b.SetText("first", text(start.Data)) }

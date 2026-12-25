@@ -29,10 +29,29 @@ const andBack = async (t, site, id) => {
 	await sleep(500);
 };
 
-// counted presses the button of the counter, and says what comes of it.
-const counted = async (t) => {
-	await t.click("count");
-	return (await t.text("out")) || `the button does nothing, ${(await told(t)) ? "and the page says so" : "without a message"}`;
+// pressed says what came of a button that the visitor has pressed.
+const pressed = async (t) => (await t.text("out")) || `the button does nothing, ${(await told(t)) ? "and the page says so" : "without a message"}`;
+
+// counted presses the button of the counter.
+const counted = async (t) => { await t.click("count"); return pressed(t); };
+
+// turbo puts another body in the place of the page's own, as the library Turbo does when somebody opens a page.
+// The scripts in the new body run, and what is in the head stays.
+const turbo = async (t, body) => {
+	await t.run(`(async () => {
+		const body = ${body};
+		document.body.replaceWith(body);
+		for (const old of body.querySelectorAll("script")) {
+			const script = document.createElement("script");
+			for (const a of old.attributes) script.setAttribute(a.name, a.value);
+			script.textContent = old.textContent;
+			old.replaceWith(script);
+		}
+		out.textContent = "";
+		window.opened = true;
+	})()`);
+	await t.until("window.opened");
+	await sleep(300);
 };
 
 // copied presses the button, and says what the page wants to put into the clipboard.
@@ -607,7 +626,29 @@ export const scenarios = [
 		area: "What happens to a page", name: "two parts with code of their own", page: ["First", "Second"], want: "one, two", data: [`{"Text":"one"}`, `{"Text":"two"}`],
 		html: `<p id="first"></p><p id="second"></p>`,
 		plain: `first.textContent = "one"; second.textContent = "two";`,
-		check: async (t) => (await t.text("first")) + ", " + (await t.text("second")),
+		check: async (t) => { const said = [await t.text("first"), await t.text("second")].filter(Boolean).join(", "); return said || `both stay empty, ${(await told(t)) ? "and the page says so" : "without a message"}`; },
+	},
+	{
+		area: "What happens to a page", name: "another script brings a button that wasn't there", page: "Admin", want: "removed",
+		html: button("count", "Count") + `<div id="part"></div>` + out,
+		plain: `document.addEventListener("click", (e) => { if (e.target.id == "remove") out.textContent = "removed"; });`,
+		check: async (t) => { await t.run(`part.innerHTML = '<button type="button" id="remove">Remove</button>'`); await t.click("remove"); return pressed(t); },
+	},
+	{
+		area: "What happens to a page", name: "Turbo opens the page again without loading it", page: "Counter", want: "1",
+		html: button("count", "Count") + out,
+		plain: `var n = 0; count.onclick = () => { out.textContent = ++n; };`,
+		check: async (t) => {
+			await t.click("count");
+			await turbo(t, `new DOMParser().parseFromString(await (await fetch("")).text(), "text/html").body`);
+			return counted(t);
+		},
+	},
+	{
+		area: "What happens to a page", name: "Turbo shows its copy of the page after Back", page: "Counter", want: "1",
+		html: button("count", "Count") + out,
+		plain: `var n = 0; count.onclick = () => { out.textContent = ++n; };`,
+		check: async (t) => { await t.click("count"); await turbo(t, "document.body.cloneNode(true)"); return counted(t); },
 	},
 	{
 		area: "What happens to a page", name: "prepared by the browser before somebody opens it", page: "Seen", want: "it says so when somebody opens it",
