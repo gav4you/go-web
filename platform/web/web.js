@@ -326,7 +326,7 @@ export default (p) => {
 			if (e.Text) x.id = e.Text;
 			to.append(x);
 		},
-		empty: (e) => find(e.ID).replaceChildren(),
+		empty: (e) => (find(e.ID).textContent = ""),
 		//goweb:end
 		//goweb:if save forget
 		save: (e) => {
