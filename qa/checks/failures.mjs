@@ -333,32 +333,54 @@ export default [
 	{
 		id: "fail-video-again",
 		area: "Experience",
-		name: "The lesson plays again after its end: with the page's button, with the browser's controls, from a line of the transcript, and when the browser says at once that it is over again",
+		name: "The lesson plays again after its end: with the page's button, with the browser's controls, from a line of the transcript, and when the browser says wrong things about the end, or nothing",
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
+			await page.evaluate(() => {
+				// The browser's clock says that the video is at its end, until it is moved.
+				globalThis.atEnd = (v) => {
+					const back = () => delete v.ended && delete v.currentTime;
+					Object.defineProperty(v, "ended", { get: () => true, configurable: true });
+					Object.defineProperty(v, "currentTime", { get: () => v.duration, set: (at) => back() && (v.currentTime = at), configurable: true });
+					return back;
+				};
+				// The browser stops the video and says that it is over.
+				globalThis.stops = (v) => {
+					v.addEventListener("pause", () => v.dispatchEvent(new Event("ended")), { once: true });
+					v.pause();
+				};
+			});
 			await page.click("#play");
 			await plays(page, 0.5);
+			const play = (f) => page.evaluate(`document.getElementById("video").addEventListener("playing", ({ target: v }) => (${f})(v), { once: true }), void document.getElementById("video").play()`);
 			const ways = {
 				button: () => page.click("#play"),
 				controls: () => page.evaluate(() => void document.getElementById("video").play()),
 				line: () => page.click("#line-2 button"),
 				// What Safari does: it starts, and says at once that it is at the end.
-				over: () => page.evaluate(() => {
-					const v = document.getElementById("video");
-					const back = () => {
-						Object.defineProperty(v, "ended", { get: () => true, configurable: true });
-						v.addEventListener("ended", () => delete v.ended, { once: true });
-						v.currentTime = v.duration;
-					};
-					v.addEventListener("playing", back, { once: true });
-					v.play();
-				}),
+				over: () => play((v) => atEnd(v) && stops(v)),
+				// What WebKit does on Linux: for a moment after it went back, its clock still
+				// says that it is at the end. Or it stops at the beginning, and says that it is
+				// over.
+				late: () =>
+					page.evaluate(() => {
+						const again = ({ target: v }) => {
+							setTimeout(atEnd(v), 100);
+							v.dispatchEvent(new Event("timeupdate"));
+						};
+						document.getElementById("video").addEventListener("seeked", again, { once: true });
+						document.getElementById("play").click();
+					}),
+				stops: () => play((v) => stops(v)),
 			};
 			t.notes.seconds = {};
-			for (const [way, again] of Object.entries(ways)) {
+			const finish = async () => {
 				await page.evaluate(() => (document.getElementById("video").currentTime = 23.6));
 				await says(page, "status", /finished/, 20000);
+			};
+			for (const [way, again] of Object.entries(ways)) {
+				await finish();
 				const start = performance.now();
 				await again();
 				const from = way == "line" ? await page.evaluate(() => document.querySelector("#line-2 button").value / 1000) : 0;
@@ -369,6 +391,28 @@ export default [
 				t.notes.seconds[way] = +((performance.now() - start) / 1000).toFixed(1);
 				ok((await stored(page)).progress.done, "the lesson no longer counts as finished");
 			}
+			// Safari may also stand still at the end, and say nothing.
+			await page.evaluate(() => {
+				const v = document.getElementById("video");
+				const events = ["pause", "ended"];
+				const stop = (e) => e.stopImmediatePropagation();
+				for (const type of events) document.addEventListener(type, stop, true);
+				Object.defineProperty(v, "paused", { get: () => false, configurable: true });
+				v.pause = () => {
+					for (const type of events) document.removeEventListener(type, stop, true);
+					delete v.paused;
+					delete v.pause;
+					v.dispatchEvent(new Event("pause"));
+				};
+			});
+			await finish();
+			// Someone who pauses it right after it started wants just that.
+			await play((v) => v.pause());
+			await says(page, "status", /^Paused$/, 5000);
+			await sleep(1500);
+			ok(await page.evaluate(() => document.getElementById("video").paused), "it went on after a pause");
+			await page.click("#play");
+			await plays(page, 1.5);
 			await healthy(page);
 		},
 	},
