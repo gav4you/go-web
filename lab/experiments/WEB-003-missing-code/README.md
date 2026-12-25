@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | If a page, its code or its data doesn't arrive, or arrives damaged, does the visitor hear about it within five seconds, and does it work when they try again? |
-| **Answer** | Yes, in all 54 cases and in all three browsers |
+| **Answer** | Yes, in all 57 cases and in all three browsers |
 | **Evidence** | Level 3: a small website with these accidents in Chrome 159 and Firefox 162 on Linux, and in Safari 27.2 on a Mac. A page without its messages had to come out as silent, and did |
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -42,13 +42,18 @@ then lets one file after the other get lost, in 14 ways:
 That happens to the code that opens the page, to code that comes later, and to data. The page itself can only
 stop in the middle, because with everything else the browser shows a page of its own.
 
-Ten more cases are a page in a frame with `sandbox`, and rules of the server (`Content-Security-Policy`):
+Thirteen more cases are a page in a frame with `sandbox`, and rules of the server (`Content-Security-Policy`):
 
 - those that the guide names, `script-src 'self'` with the digests of `page.Policy()`, for both kinds of code,
 - the same with [Trusted Types](https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API), and also with
   an error that comes once,
-- rules that only trust scripts with a nonce, without and with `strict-dynamic`,
+- rules that only trust scripts with a nonce: for a page that has none, and for one whose server sets
+  `page.Nonce`, also with `strict-dynamic`, for code that comes later, and with an error that comes once,
 - the website's own files without the digests, and no code at all.
+
+In three last cases, the page names an address for mistakes (`page.Report`): its code makes one, code that comes
+later makes one, or the code is gone. The first call in what the server hears has to lead to the line with the
+mistake in Go. The test looks that up with Node.js's own reader for source maps, and not with the platform's.
 
 Then the program looks at the page as a visitor sees it, every 50 milliseconds. Either the page works, or it
 says that something is wrong. If it still says nothing after 25 seconds, that counts as **silent**. After each
@@ -58,7 +63,7 @@ accident, everything works again, and the visitor tries it again every two secon
 has to be silent.
 
 It needs Go 1.26 or newer, Node.js 24, and a browser. Chrome and Firefox need half a minute, because eight of
-them share the work. Safari's driver allows only one, so that takes SAFARITIME. Firefox needs geckodriver. Safari
+them share the work. Safari's driver allows only one, so that takes about four minutes. Firefox needs geckodriver. Safari
 has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
@@ -69,7 +74,7 @@ has to allow its driver, once, with `sudo safaridriver --enable`.
 | The code that opens the page | 14 | 2 | 12 | 0 |
 | Code that comes later | 14 | 1 | 13 | 0 |
 | Data | 14 | 3 | 11 | 0 |
-| Other conditions | 10 | 7 | 3 | 0 |
+| Other conditions | 13 | 10 | 3 | 0 |
 
 After each of them, the page works when somebody tries it again. [result.txt](result.txt) has all cases.
 
@@ -81,9 +86,12 @@ After each of them, the page works when somebody tries it again. [result.txt](re
 - **The rules that the guide names work**, also with Trusted Types. Until
   [71cd616](https://github.com/gav4you/go-web/commit/71cd616) the browser refused the page's second try there, so
   one error 500 was enough for the message. That is why this case is in the list.
-- **A website whose rules only trust a nonce** can't use Go Web, because the tags that the platform writes have
-  none. With `strict-dynamic` it works by chance: the browser refuses the code at first, and lets the second try
-  through.
+- **A website whose rules only trust a nonce** can use Go Web since
+  [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), when its server sets a new `page.Nonce` for each
+  answer. Without one, the page says that something is missing.
+- **The maker of a page can hear of it, too,** since the same commit: that the code is gone, and which line of Go a
+  mistake comes from. Of the 14 accidents with the code that opens the page, the server hears of nine. Three
+  others repair themselves. It hears nothing when the connection stays open and no code comes, or only half of it.
 
 ### Safari and a page with few words
 
@@ -93,12 +101,17 @@ few words before it's complete, and reports no first paint. So the visitor still
 the browser is loading, and no page can say anything then. Since the shop has a paragraph of text, Safari shows
 what is there, and with it the message.
 
-### A mistake of this test
+### Mistakes of this test
 
-On GitHub's Mac, which is slow, one case in Chrome said that something is missing although the page worked. The
-test had looked before the browser had drawn the page. The style sheet that hides the message wasn't there yet,
-and nobody could see any of it. A style sheet that needs half a second does the same on Linux. Now the test waits
-until something is drawn.
+It was wrong three times, and only GitHub's computers showed it:
+
+- One case in Chrome said that something is missing although the page worked. The test had looked before the
+  browser had drawn the page, when the style sheet that hides the message wasn't there yet. A style sheet that
+  needs half a second does the same on Linux. Now the test waits until something is drawn.
+- In 4 of 30 runs, the page's connection broke before the browser had drawn the first half, so the browser showed
+  a page of its own in its place. Now the connection breaks after that.
+- In Safari, a page in a frame with `sandbox` came out as silent, because Safari doesn't tell such a page when it
+  was drawn. There, the test now waits for the style sheet.
 
 ## What this doesn't show
 

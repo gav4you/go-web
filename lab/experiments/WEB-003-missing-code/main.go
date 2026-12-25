@@ -149,8 +149,8 @@ func points(text string) (map[string]int, []string) {
 
 var (
 	late  = regexp.MustCompile(`^it says so after \d+ seconds$`)
-	told  = regexp.MustCompile(`^it says so$`)
-	works = regexp.MustCompile(`^it works$`)
+	told  = regexp.MustCompile(`^(it says so|the server hears of it)$`)
+	works = regexp.MustCompile(`^(it works|the server hears of it, and the line in Go)$`)
 )
 
 // build makes the website in dir, with the platform of the repository goweb, and returns its files.

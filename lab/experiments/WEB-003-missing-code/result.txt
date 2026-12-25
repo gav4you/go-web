@@ -60,8 +60,16 @@ Other conditions
   and with those, code that comes later    it works
   and with those, an error that comes once it works
   rules that only trust a nonce            it says so
+  the same, and the page has the nonce     it works
   the same with strict-dynamic             it works
+  with a nonce, code that comes later      it works
+  with a nonce, an error that comes once   it works
   rules that forbid all code               it says so
+
+What its maker hears
+  a mistake in the page's code             the server hears of it, and the line in Go
+  a mistake in code that comes later       the server hears of it, and the line in Go
+  the code is gone (404)                   the server hears of it
 
 0 accidents leave the visitor without a word. After 0 of them, trying it again doesn't help.
 The page without its messages, when its code is gone: SILENT

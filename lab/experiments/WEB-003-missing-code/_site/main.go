@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"PLATFORM/pages"
@@ -39,16 +40,24 @@ func write() error {
 	if err != nil {
 		return err
 	}
-	var b strings.Builder
-	if err := t.Execute(&b, map[string]any{"Head": page.Head(), "Body": body}); err != nil {
-		return err
-	}
 	style, err := os.ReadFile("style.css")
 	if err != nil {
 		return err
 	}
-	site := map[string]string{"/": b.String(), "/style.css": string(style), "/price.json": `{"Price":"7.50"}`}
-	files, err := filepath.Glob("static/*.js")
+	site := map[string]string{"/style.css": string(style), "/price.json": `{"Price":"7.50"}`}
+	// The page once as it is, and once with each of its options. Platforms before 36ab7f7 don't have them.
+	for address, option := range map[string][2]string{"/": {}, "/nonce": {"Nonce", "n"}, "/report": {"Report", "/mistakes"}} {
+		page := page
+		if f := reflect.ValueOf(&page).Elem().FieldByName(option[0]); f.IsValid() {
+			f.SetString(option[1])
+		}
+		var b strings.Builder
+		if err := t.Execute(&b, map[string]any{"Head": page.Head(), "Body": body}); err != nil {
+			return err
+		}
+		site[address] = b.String()
+	}
+	files, err := filepath.Glob("static/*.js*") // with the source maps
 	if err != nil {
 		return err
 	}

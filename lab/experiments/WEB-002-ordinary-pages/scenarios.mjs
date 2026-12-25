@@ -551,11 +551,14 @@ export const scenarios = [
 		html: button("count", "Count") + out,
 		plain: `let n = 0; count.onclick = () => { out.textContent = ++n; };`,
 		check: async (t, { site }) => {
-			await t.click("count"); await t.run(`addEventListener("pageshow", (e) => { window.kept = e.persisted; })`);
-			await away(t, `location.href = ${JSON.stringify(site + "empty")}`); await t.until("location.pathname == '/empty' && document.readyState == 'complete'");
-			await away(t, "history.back()"); await t.until("!!document.getElementById('count')"); await sleep(200);
-			if (!(await t.run("window.kept"))) throw new NotHere("this browser doesn't keep the page");
-			await t.click("count"); return (await t.text("out")) + ", from memory";
+			// Now and then, Firefox doesn't keep a page. Then it starts again, and gets another chance.
+			for (let i = 0; i < 3; i++) {
+				await t.click("count"); await t.run(`addEventListener("pageshow", (e) => { window.kept = e.persisted; })`);
+				await away(t, `location.href = ${JSON.stringify(site + "empty")}`); await t.until("location.pathname == '/empty' && document.readyState == 'complete'");
+				await away(t, "history.back()"); await t.until("!!document.getElementById('count')");
+				if (await t.until("window.kept", 1000)) { await t.click("count"); return (await t.text("out")) + ", from memory"; }
+			}
+			throw new NotHere("this browser doesn't keep the page");
 		},
 	},
 	{

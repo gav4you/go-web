@@ -48,9 +48,14 @@ func answer(s *send.State, b *web.Browser, e web.Event) {
 	b.SetText("status", "Done: "+p.Price)
 }
 
+func wrong(s *send.State, b *web.Browser, e web.Event) {
+	b.SetText("status", s.Sent[s.Count+9].Name) // a mistake, on purpose
+}
+
 var Page = web.Page[send.State]{Open: open, Loading: loading, Actions: []web.Action[send.State]{
 	{Name: "count", On: "click", ID: "count", Do: count},
 	{Name: "send", On: "submit", Form: "form", Do: send.Form},
 	{Name: "ask", On: "click", ID: "ask", Do: ask},
 	{Name: "answer", Do: answer},
+	{Name: "wrong", On: "click", ID: "wrong", Do: wrong},
 }}

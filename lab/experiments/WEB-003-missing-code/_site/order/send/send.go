@@ -37,6 +37,9 @@ func Form(s *State, b *web.Browser, e web.Event) {
 			return
 		}
 	}
+	if name == "Wrong" {
+		name = s.Sent[len(s.Sent)+9].Name // a mistake, on purpose
+	}
 	s.Sent = append(s.Sent, Order{Name: name, Words: strings.Fields(name), Piece: s.Count})
 	text, err := json.Marshal(s.Sent[len(s.Sent)-1])
 	if err != nil {
