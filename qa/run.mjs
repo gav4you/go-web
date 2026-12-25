@@ -82,7 +82,7 @@ const one = async (check, alone) => {
 	} catch (e) {
 		if (e instanceof NotHere) Object.assign(result, { result: "not tested", why: e.message });
 		const why = e.message.split("\nCall log")[0] + (e.cause ? ": " + e.cause.message : "");
-		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
+		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 3000) });
 	}
 	clearTimeout(timer);
 	await t.end();
