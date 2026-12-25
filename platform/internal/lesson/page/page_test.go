@@ -200,7 +200,7 @@ func (x *tab) answer(t *testing.T, action string) *tab {
 	r := x.take(t, action)
 	w := httptest.NewRecorder()
 	x.server.ServeHTTP(w, r.r)
-	return x.do(action, web.Event{OK: w.Code < 300, Status: w.Code, Body: w.Body.String()})
+	return x.do(action, web.Event{ID: r.r.URL.Path, OK: w.Code < 300, Status: w.Code, Body: w.Body.String()})
 }
 
 // lose loses the answer to a request, after the server got it or not.
@@ -210,7 +210,7 @@ func (x *tab) lose(t *testing.T, action string, arrives bool) *tab {
 	if arrives {
 		x.server.ServeHTTP(httptest.NewRecorder(), r.r)
 	}
-	return x.do(action, web.Event{Body: "no reply in time"})
+	return x.do(action, web.Event{ID: r.r.URL.Path, Body: "no reply in time"})
 }
 
 func (x *tab) saved(t *testing.T) lesson.Saved {
@@ -572,6 +572,7 @@ func TestServer(t *testing.T) {
 			x.answer(t, "stored")
 		}
 	}
+	check(t, "server, without a press", strings.Contains(x.text["server"], "Saving"), false)
 	for len(x.out) > 0 {
 		x.answer(t, "stored")
 	}
@@ -846,6 +847,27 @@ func TestTranscript(t *testing.T) {
 	}
 }
 
+// Whoever waits for some seconds hears that it goes on, and nobody else does.
+func TestSlow(t *testing.T) {
+	x := open(t, static(t), new(disk), "a")
+	x.press("play")
+	after, _ := webtest.Find(x.Steps[len(x.Steps)-1].Effects, "after", "slow")
+	check(t, "milliseconds until the message", after.Num, 4000)
+	x.press("slow")
+	check(t, "status", x.text["status"], "Getting the lesson ready. This takes longer than usual.")
+	x.answer(t, "lesson").press("playing").press("slow")
+	check(t, "status", x.text["status"], "Playing")
+
+	x.at("waiting", 2000)
+	check(t, "status", x.text["status"], "The video is waiting for data")
+	x.at("playing", 2000)
+	check(t, "status", x.text["status"], "Playing")
+
+	x = open(t, static(t), new(disk), "b")
+	x.press("play").press("cancel").press("slow").press("waiting")
+	check(t, "status", x.text["status"], "Canceled")
+}
+
 func TestLoading(t *testing.T) {
 	x := open(t, native(t), new(disk), "a")
 	step := func(l web.Load) {
@@ -855,15 +877,23 @@ func TestLoading(t *testing.T) {
 	step(web.Load{Feature: "player"})
 	check(t, "status", x.text["status"], "Getting the lesson ready")
 	check(t, "cancel is hidden", x.hidden["cancel"], false)
+	fetches := x.asked
+	step(web.Load{Feature: "player", Slow: true})
+	check(t, "fetches", x.asked, fetches)
 	step(web.Load{Feature: "player", Failed: true, Reason: "offline"})
 	check(t, "status", x.text["status"], "The lesson did not load: offline")
 	check(t, "button", x.text["play"], "Try again")
 	check(t, "button is off", x.attr["play disabled"], "false")
 	step(web.Load{Feature: "scene"})
 	check(t, "status of the model", x.text["scene-status"], "Getting the lesson ready")
+	step(web.Load{Feature: "scene", Slow: true})
+	check(t, "status of the model", x.text["scene-status"], "Getting the lesson ready. This takes longer than usual.")
 	step(web.Load{Feature: "scene", Failed: true, Reason: "offline"})
 	check(t, "status of the model", x.text["scene-status"], "The lesson did not load: offline")
 	step(web.Load{Feature: "sync"})
+	check(t, "server", x.text["server"], "")
+	step(web.Load{Feature: "sync", Slow: true})
+	check(t, "server", x.text["server"], "Your place is saved in this browser, but not on the server yet.")
 	step(web.Load{Feature: "sync", Failed: true, Reason: "offline"})
 	check(t, "server", x.text["server"], "Your place is saved in this browser, but not on the server yet. offline")
 	check(t, "send again is hidden", x.hidden["send"], false)

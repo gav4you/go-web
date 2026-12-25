@@ -17,7 +17,10 @@ type State struct {
 	Wrong   map[string]string // the mistakes that are shown
 }
 
-const patience = 10000 // milliseconds to wait for an answer
+const (
+	patience = 10000 // milliseconds to wait for an answer
+	slow     = 4000  // milliseconds after which people hear that it takes longer
+)
 
 // Typed runs for every change of the form.
 func Typed(s *State, b *web.Browser, e web.Event) {
@@ -25,6 +28,8 @@ func Typed(s *State, b *web.Browser, e web.Event) {
 	price(b, f)
 	if s.Tried {
 		show(s, b, order.Check(f))
+	} else {
+		b.SetText("status", "") // it may say that this code was slow
 	}
 }
 
@@ -47,6 +52,12 @@ func Send(s *State, b *web.Browser, e web.Event) {
 	// The form has a hidden key. If the answer gets lost and someone presses Send
 	// again, the server knows the order by its key.
 	b.PostForm("answer", "/orders", f, patience)
+	b.After("slow", slow)
+}
+
+// Slow runs when an answer takes some seconds.
+func Slow(s *State, b *web.Browser, e web.Event) {
+	b.SetText("status", "Sending takes longer than usual. Please wait.")
 }
 
 // Reply is what the server answers.
@@ -57,6 +68,7 @@ type Reply struct {
 
 // Answer gets the reply of the server.
 func Answer(s *State, b *web.Browser, e web.Event) {
+	b.Cancel("slow")
 	s.Sending = false
 	b.Enable("send", true)
 	var r Reply

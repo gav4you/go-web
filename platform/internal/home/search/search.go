@@ -14,6 +14,7 @@ import (
 
 const (
 	patience = 15000 // milliseconds to wait for the list
+	slow     = 4000  // milliseconds after which people hear that it takes longer
 	most     = 20    // results to show
 )
 
@@ -39,6 +40,7 @@ func update(s *home.State, b *web.Browser) {
 	}
 	s.Asked = true
 	b.SetText("count", "Loading the list of courses")
+	b.After("slow", slow)
 	if s.Wrong {
 		b.Refetch("catalog", s.Setup.Catalog, patience)
 	} else {
@@ -46,8 +48,14 @@ func update(s *home.State, b *web.Browser) {
 	}
 }
 
+// Slow runs when the list has not arrived for some seconds.
+func Slow(s *home.State, b *web.Browser, e web.Event) {
+	b.SetText("count", "Loading the list of courses takes longer than usual")
+}
+
 // Arrived gets the list of all courses.
 func Arrived(s *home.State, b *web.Browser, e web.Event) {
+	b.Cancel("slow")
 	s.Asked = false
 	var c course.Catalog
 	err := json.Unmarshal([]byte(e.Body), &c)

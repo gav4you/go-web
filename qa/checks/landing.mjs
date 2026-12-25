@@ -108,10 +108,14 @@ export default [
 				await says(page, "status", message);
 				is([await page.evaluate(() => document.getElementById("name").value), await shown(page, "order")], ["A reader", true], "the answers");
 			}
-			site.fault = undefined;
+			let answer;
+			site.fault = (entry) => entry.method == "POST" && { wait: new Promise((done) => (answer = done)) };
 			await page.click("#send");
+			await says(page, "status", /^Sending takes longer than usual/, 6000);
+			answer();
 			await until(page, "the thanks", () => document.getElementById("thanks").checkVisibility());
 			is(await text(page, "number"), "B-0001", "the number");
+			site.fault = undefined;
 			// Some browsers repeat a request by themselves when the connection breaks.
 			const sent = orders(site).map((e) => e.sent);
 			ok(sent.length >= 3 && new Set(sent).size == 1, "what was sent: " + sent.join("\n"));

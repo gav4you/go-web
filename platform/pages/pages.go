@@ -21,6 +21,7 @@ package pages
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,27 @@ import (
 
 	"github.com/gav4you/go-web/platform/internal/asset"
 )
+
+//go:embed again.js
+var source string
+
+// again is source without its comments and tabs.
+var again = func() string {
+	var b strings.Builder
+	for line := range strings.Lines(source) {
+		if line = strings.TrimSpace(line); !strings.HasPrefix(line, "//") {
+			b.WriteString(line)
+		}
+	}
+	return b.String()
+}()
+
+// allow returns what a Content-Security-Policy needs to let a script in the page
+// itself run.
+func allow(script string) string {
+	sum := sha256.Sum256([]byte(script))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
 
 // A Page is the page code of one HTML page.
 type Page struct {
@@ -65,11 +87,12 @@ func New(opening File, later map[string]File) Page {
 	}
 	if len(digests) > 0 {
 		data, _ := json.Marshal(map[string]any{"integrity": digests}) // strings can always be written
-		sum := sha256.Sum256(data)
-		p.policy = "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+		p.policy = allow(string(data)) + " "
 		p.head = `<script type="importmap">` + string(data) + "</script>\n"
 	}
-	p.head += `<script type="module" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"></script>`
+	p.policy += allow(again)
+	p.head += "<script>" + again + "</script>\n" +
+		`<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"></script>`
 	return p
 }
 
@@ -77,11 +100,14 @@ func New(opening File, later map[string]File) Page {
 // any other script.
 //
 // The browser gets the digests of all files with page code, so it doesn't run
-// one that was changed.
+// one that was changed. When the code that opens the page doesn't arrive, a small
+// script asks for it twice more. If the page has an element with the id
+// "goweb-waiting", it goes away as soon as the code runs. A style sheet can show
+// it after some seconds, to say that something is missing.
 func (p Page) Head() template.HTML { return template.HTML(p.head) }
 
 // Policy returns what script-src of a Content-Security-Policy needs besides
-// 'self', or "". It allows a list in Head and nothing else.
+// 'self'. It allows what is in Head and nothing else.
 func (p Page) Policy() string { return p.policy }
 
 // Body returns the elements for the end of the body. key is the name under which

@@ -76,6 +76,19 @@ page with a form that the browser and the server check with the same Go code.
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
    besides `'self'`.
 
+5. Add two messages for the day when something goes wrong, each with the id that the platform looks
+   for:
+
+   ```html
+   <p id="goweb-waiting">A part of this page is missing. <a href="/">Load the page again</a></p>
+   <p id="goweb-stopped" role="alert" hidden>This page stopped. Reload the page to continue.</p>
+   ```
+
+   The first one is removed as soon as the page's code runs. A few lines in your style sheet show it
+   when that takes more than four seconds, as in
+   [the example](examples/landing/style.css). The second one appears if page code makes a mistake,
+   because then nobody can trust what the page would do next.
+
 `go tool goweb build --check` tells a test or a build server whether someone forgot step 3. The
 translator is not part of the finished server.
 

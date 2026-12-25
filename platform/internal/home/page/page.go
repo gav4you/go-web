@@ -17,6 +17,7 @@ var Page = web.Page[home.State]{
 		{Name: "query", On: "input", ID: "query", Do: search.Type},
 		{Name: "lang", On: "change", ID: "lang", Do: search.Choose},
 		{Name: "catalog", Do: search.Arrived},
+		{Name: "slow", Do: search.Slow},
 	},
 }
 
@@ -31,9 +32,12 @@ func Open(s *home.State, b *web.Browser, start web.Start) {
 
 // Loading runs while the search is on its way, and when it failed.
 func Loading(s *home.State, b *web.Browser, load web.Load) {
-	if load.Failed {
+	switch {
+	case load.Failed:
 		b.SetText("count", "The search did not load: "+load.Reason+". Type again to try once more.")
-		return
+	case load.Slow:
+		b.SetText("count", "Loading the search takes longer than usual")
+	default:
+		b.SetText("count", "Loading the search")
 	}
-	b.SetText("count", "Loading the search")
 }

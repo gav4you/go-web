@@ -61,7 +61,7 @@ export default [
 			const [files, server] = [await t.site("repo"), await t.native()];
 			const get = async (url) => (await fetch(url)).text();
 			const [a, b] = [await get(files.url + "course/1/"), await get(server.url + "course/1/")];
-			const script = (page) => /<script type="module" src="([^"]+)"/.exec(page)[1];
+			const script = (page) => /<script type="module" [^>]*src="([^"]+)"/.exec(page)[1];
 			is(script(b), script(a), "the opening module");
 			const data = JSON.parse(/id="goweb-data">(.*?)<\/script>/s.exec(a)[1]);
 			is(JSON.parse(await get(server.url + "api/courses/1")), JSON.parse(await get(files.origin + data.lesson)), "the lesson's data");
