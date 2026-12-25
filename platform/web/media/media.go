@@ -3,6 +3,10 @@
 // Decoding, captions and the picture stay in the browser. Page code only says
 // what to do and gets events back: "playing", "pause", "timeupdate", "seeked",
 // "ended" and "error" on the media element, each with the position in Num.
+//
+// A browser can take the damaged rest of a file for its end. That is not
+// reported as "ended". Instead, the action called "broken" gets the position
+// where the file broke, or the one that was asked for.
 package media
 
 import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"

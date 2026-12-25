@@ -26,6 +26,24 @@ const later = () => {
 	return { promise, done };
 };
 
+/** The WebM files are rubbish after their first 80,000 bytes, about 4 seconds. */
+const damaged = (entry) => /\.webm/.test(entry.path) && { change: (body) => Buffer.concat([body.subarray(0, 80000), Buffer.alloc(body.length - 80000, 0x55)]) };
+
+/** After a damaged video, Play goes on at a time in seconds with the other format. */
+const other = async (t, page, from) => {
+	t.notes.errors = await page.evaluate(() => qa.video);
+	const { position = 0, done = false } = (await stored(page))?.progress ?? {};
+	t.notes.stoppedAt = position / 1000;
+	ok(!done, "the lesson counts as finished");
+	if (from != undefined) is(position / 1000, from, "the place");
+	if (!(await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')))) return "this browser can't play the other format";
+	await page.click("#play");
+	await plays(page, position / 1000 + 1);
+	ok((await time(page)) < position / 1000 + 5, "it started somewhere else");
+	match(await page.evaluate(() => document.getElementById("video").currentSrc), /\.mp4/, "the file that plays");
+	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
+};
+
 /** The data was asked for at most once. A browser may finish a canceled request
  * for its cache, and then it doesn't ask again. */
 const once = (t, names) => {
@@ -183,21 +201,31 @@ export default [
 	{
 		id: "fail-video-damaged",
 		area: "Experience",
-		name: "The video can't be decoded from some place on: the page says so, and the next Play goes on with the other format",
+		name: "The video is damaged from some place on: the page says that it stopped, and the next Play goes on with the other format",
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
-			site.fault = (entry) => /\.webm/.test(entry.path) && { change: (body) => Buffer.concat([body.subarray(0, 80000), Buffer.alloc(body.length - 80000, 0x55)]) };
+			site.fault = damaged;
 			await page.click("#play");
-			await says(page, "status", /^The video stopped loading/, 30000);
-			t.notes.errors = await page.evaluate(() => qa.video);
-			const { position, done } = (await stored(page)).progress;
-			t.notes.stoppedAt = position / 1000;
-			ok(position >= 1000 && position < 12000 && !done, `the place is ${position}, done is ${done}`);
-			if (!(await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')))) return "this browser can't play the other format";
+			// Safari looks at the whole file first, and then doesn't start it.
+			await says(page, "status", /^The video stopped loading|the video can't be played$/, 30000);
+			return other(t, page);
+		},
+	},
+	{
+		id: "fail-video-skip",
+		area: "Experience",
+		name: "Skipping to where the video is damaged: the lesson isn't called finished, and the next Play starts there with the other format",
+		run: async (t) => {
+			const site = await t.site("repo");
+			const page = await t.page({}, site.url + "course/1/");
+			site.fault = damaged;
 			await page.click("#play");
-			await plays(page, position / 1000 + 1);
-			match(await page.evaluate(() => document.getElementById("video").currentSrc), /\.mp4/, "the file that plays");
+			await until(page, "the video", () => document.getElementById("video").currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent));
+			if (!(await shown(page, "video"))) return "this browser doesn't start a file that is damaged later on";
+			await page.click("#line-4 button");
+			await says(page, "status", /^The video stopped loading/);
+			return other(t, page, await page.evaluate(() => document.querySelector("#line-4 button").value / 1000));
 		},
 	},
 	{

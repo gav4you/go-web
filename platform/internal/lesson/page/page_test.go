@@ -347,10 +347,15 @@ func TestFailures(t *testing.T) {
 		}
 		check(t, "player", x.ops(), "")
 	}
-	// The files themselves can fail too, before the first picture or later.
-	for range 2 {
+	// The files themselves can fail too, before the first picture or later. The
+	// next attempt starts with the next one, and with new addresses.
+	first := regexp.MustCompile(`^/media/moon-[0-9a-f]{16}(.*)$`)
+	for _, want := range []string{".webm", ".mp4?retry=1", ".webm?retry=2"} {
 		x.press("play").answer(t, "lesson")
 		check(t, "player", x.ops(), "load, captions, seek 0, play")
+		if file := first.FindStringSubmatch(x.attr["source-0 src"]); file == nil || file[1] != want {
+			t.Errorf("the first file is %s, want %s", x.attr["source-0 src"], want)
+		}
 		x.do("broken", web.Event{Body: "no supported source"})
 		check(t, "player", x.ops(), "load") // without files, so it stops
 		check(t, "status", x.text["status"], "The lesson did not load: the video can't be played")
@@ -366,28 +371,34 @@ func TestCut(t *testing.T) {
 	x.press("play").answer(t, "lesson").press("playing").do("captions", web.Event{Value: "he"}).at("time", 3000)
 	check(t, "status", x.text["status"], "Playing")
 	x.ops()
-	x.at("broken", 3000)
+	x.at("broken", 3400)
 	for range 2 {
 		check(t, "status", x.text["status"], "The video stopped loading. Your place is kept.")
 		check(t, "button", x.text["play"]+x.attr["play disabled"], "Try againfalse")
 		check(t, "button is hidden", x.hidden["play"], false)
 		check(t, "video is hidden", x.hidden["video"], true)
-		check(t, "stored", x.saved(t).Progress, course.Progress{Course: 1, Position: 3000, Version: 1, Key: "a-1"})
+		check(t, "stored", x.saved(t).Progress, course.Progress{Course: 1, Position: 3400, Version: 2, Key: "a-2"})
 		// None of what still arrives is about a video that is there.
 		x.press("playing").at("time", 24008).at("paused", 24008).at("ended", 24008).at("broken", 0)
 	}
 	check(t, "player", x.ops(), "load")
 	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/webm video/mp4")
 	x.press("play").answer(t, "lesson")
-	check(t, "player", x.ops(), "load, captions he, seek 3000, play")
+	check(t, "player", x.ops(), "load, captions he, seek 3400, play")
 	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/mp4 video/webm")
 
 	// A video that is over long before the lesson is, was cut, too.
 	x.press("playing").at("ended", 9000)
 	check(t, "status", x.text["status"], "The video stopped loading. Your place is kept.")
+	check(t, "place", x.saved(t).Progress.Position, 9000)
 	check(t, "done", x.saved(t).Progress.Done, false)
+
+	// The video starts at a line of the transcript, but the file is damaged there.
+	x.do("jump", web.Event{Value: "20500"}).answer(t, "lesson").at("broken", 20500)
+	check(t, "status", x.text["status"], "The video stopped loading. Your place is kept.")
+	check(t, "place", x.saved(t).Progress.Position, 20500)
 	x.press("play").answer(t, "lesson")
-	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/webm video/mp4")
+	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/mp4 video/webm")
 	x.press("playing").at("ended", 23500)
 	check(t, "done", x.saved(t).Progress.Done, true)
 }

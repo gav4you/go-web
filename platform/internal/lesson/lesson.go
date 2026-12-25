@@ -76,8 +76,7 @@ type State struct {
 	Asked bool   // the lesson's data is on its way
 	Wrong bool   // the last answer was wrong, and so may be what the browser kept
 	Ready bool   // the video has its files
-	Tries int    // how often none of the files could be played
-	Cuts  int    // how often the video stopped in the middle
+	Tries int    // how often the video failed
 	At    int    // position in milliseconds
 	Line  int    // the line of the transcript that is marked, or -1
 	Lang  string // of the captions, or empty

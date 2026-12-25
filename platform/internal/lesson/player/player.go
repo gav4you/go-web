@@ -70,14 +70,14 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		b.SetAttr(id, "src", t.URL)
 	}
 	for i := range l.Sources {
-		// The browser takes the first file that it can play. If that one stopped in
-		// the middle, the next one goes first now.
-		f := l.Sources[(i+s.Cuts)%len(l.Sources)]
+		// The browser takes the first file that it can play. After a failure the next
+		// one goes first, and all have new addresses, because the browser may have
+		// kept a damaged file, or the answer that one is missing.
+		f := l.Sources[(i+s.Tries)%len(l.Sources)]
 		id := "source-" + strconv.Itoa(i)
 		b.Add("video", "source", id)
 		b.SetAttr(id, "type", f.Type)
 		if s.Tries > 0 {
-			// The browser may have kept the answer that a file is missing.
 			f.URL += "?retry=" + strconv.Itoa(s.Tries)
 		}
 		b.SetAttr(id, "src", f.URL)
@@ -207,18 +207,21 @@ func Broken(s *lesson.State, b *web.Browser, e web.Event) {
 	}
 	s.Ready = false
 	s.Wrong = true
+	s.Tries++
 	// Firefox would play what it still has, and then say that the video ended.
 	b.Empty("video")
 	media.Load(b, "video")
 	b.Show("video", false)
 	b.Show("poster", true)
-	if s.Phase == lesson.Loading {
-		s.Tries++
+	if s.Phase == lesson.Loading && e.Num == 0 {
 		wrong(s, b, s.Setup.Words.NoVideo)
-	} else {
-		s.Cuts++
-		fail(s, b, s.Setup.Words.Cut)
+		return
 	}
+	// This is where it stopped, or where the person skipped to.
+	if e.Num > 0 && e.Num != s.Now.Position {
+		lesson.Change(s, b, e.Num, s.Now.Done)
+	}
+	fail(s, b, s.Setup.Words.Cut)
 }
 
 // Keys skips with the arrow keys.
