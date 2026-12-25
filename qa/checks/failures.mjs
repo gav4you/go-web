@@ -203,10 +203,10 @@ export default [
 			await plays(again, place / 1000 + 0.5);
 		},
 	},
-	{
-		id: "fail-video-late",
+	...[false, true].map((moved) => ({
+		id: "fail-video-late" + (moved ? "-moved" : ""),
 		area: "Experience",
-		name: "The rest of the video comes 5 seconds late: the video waits for it and leaves nothing out",
+		name: `The rest of the video comes 5 seconds late${moved ? ", after someone skipped in it" : ""}: the video waits for it and leaves nothing out`,
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
@@ -219,6 +219,10 @@ export default [
 				return { stop, hold: rest.promise };
 			};
 			await page.click("#play");
+			if (moved) {
+				await plays(page, 1.5);
+				await page.click("#line-0 button");
+			}
 			await plays(page, 2.5);
 			await stands(page);
 			await sleep(3500);
@@ -226,12 +230,14 @@ export default [
 			t.notes.waitedAt = +at.toFixed(1);
 			ok(at < 8, "the video went on without its data to " + at);
 			rest.done();
+			// WebKit on Linux jumps on for a moment before it goes back.
+			await sleep(1000);
 			await plays(page, at + 1);
 			ok((await time(page)) < at + 3, "it left something out");
 			is(await text(page, "status"), "Playing", "the text");
 			await healthy(page);
 		},
-	},
+	})),
 	{
 		id: "fail-video-ahead",
 		area: "Experience",

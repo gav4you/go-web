@@ -11,22 +11,23 @@ export default ({ find, fire }) => {
 	// the video waits. So page code only hears of an end that can be true, and
 	// otherwise where the file broke.
 	const places = new WeakMap();
+	const start = { at: 0, from: 0, since: 0, back: -1, quiet: 0, still: false, asked: false, over: false, held: false, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 
 	// A browser can wait without an end: for a server that says nothing more, or,
 	// as Safari does, because of a damaged file. So a video that wants to go on
-	// counts as broken after 15 seconds in which nothing happened.
-	const watch = (v, second) => {
+	// counts as broken after it stood still for 15 seconds and nothing arrived.
+	const watch = (v) => {
 		const place = places.get(v);
 		clearTimeout(place.timer);
-		place.timer = setTimeout(
-			() => {
-				if (v.paused || v.ended) return;
-				if (second) return v.readyState > 2 || broken(v, "nothing arrives");
-				if (!stuck(v)) watch(v, true);
-			},
-			second ? 14000 : 1000,
-		);
+		place.timer = setTimeout(() => {
+			if (v.paused || v.ended) return;
+			const same = v.currentTime == place.at;
+			place.still ||= same; // until an event says something else
+			place.quiet = same ? place.quiet + 1 : 0;
+			if (place.quiet == 15) broken(v, "nothing arrives");
+			else watch(v);
+		}, 1000);
 	};
 
 	const play = (v) =>
@@ -35,40 +36,16 @@ export default ({ find, fire }) => {
 			if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: v.id, OK: false, Body: x.message });
 		});
 
-	// Two browsers don't wait when the data of a WebM file is late. In Safari the
-	// clock runs on, with a frozen picture and no sound. In WebKit on Linux it
-	// stands still, and later leaves out as much as it waited. So the video pauses
-	// until there is more, or for 15 seconds, and page code doesn't hear of that.
+	// Safari lets the clock of a WebM file run on when its data is late, with a
+	// frozen picture and no sound. So the video pauses at the end of its data until
+	// there is more, or for 15 seconds, and page code doesn't hear of that pause.
+	// Browsers that wait by themselves may only guess where their data ends. They
+	// show new pictures after it, or were sent there.
 	const reach = (v) => {
 		let end = Infinity;
 		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = v.buffered.end(i);
 		return end;
 	};
-	const hold = (v, at) => {
-		const place = places.get(v);
-		const start = reach(v);
-		let end = start;
-		let since = performance.now();
-		const more = () => {
-			if (!place.held) return;
-			const now = reach(v);
-			if (now > end) [end, since] = [now, performance.now()];
-			if (performance.now() - since > 15000) broken(v, "nothing arrives");
-			// Someone may have moved the video back to a place that has its data.
-			else if (now > (v.currentTime < at - 0.2 ? v.currentTime : start) + 2 || now + 1 > v.duration) play(v);
-			else return (place.timer = setTimeout(more, 250));
-			place.held = false;
-		};
-		clearTimeout(place.timer);
-		place.timer = setTimeout(more, 250);
-		place.held = true;
-		place.over = false;
-		v.pause();
-		v.currentTime = at - 0.1;
-		return true;
-	};
-	// Browsers that wait by themselves may only guess where their data ends. They
-	// show new pictures after it, or were sent there.
 	const late = (v) => {
 		const place = places.get(v);
 		const end = reach(v);
@@ -77,32 +54,59 @@ export default ({ find, fire }) => {
 		place.over = true;
 		v.requestVideoFrameCallback?.(() => (place.over = false));
 	};
-	// WebKit on Linux only guesses, too. It says that it plays, and had played.
-	const stuck = (v) => {
-		const { at, from } = places.get(v);
-		return v.readyState > 2 && !v.seeking && at > from && at == v.currentTime && reach(v) < Math.min(at + 5, v.duration - 1) && hold(v, at);
+	const hold = (v, end) => {
+		const place = places.get(v);
+		let since = performance.now();
+		const more = () => {
+			if (!place.held) return;
+			const now = reach(v);
+			if (now > end) [end, since] = [now, performance.now()];
+			if (performance.now() - since > 15000) broken(v, "nothing arrives");
+			else if (now > v.currentTime + 2 || now + 1 > v.duration) play(v);
+			else return (place.timer = setTimeout(more, 250));
+			place.held = false;
+		};
+		clearTimeout(place.timer);
+		place.timer = setTimeout(more, 250);
+		place.held = true;
+		place.over = false;
+		v.pause();
+		v.currentTime = end - 0.1;
+		return true;
+	};
+	// WebKit on Linux stands still then, but doesn't say so, and later leaves out as
+	// much as it stood. So it has to go back. If it leaves the same place again,
+	// the file is damaged there.
+	const ahead = (v) => {
+		const place = places.get(v);
+		if (!place.still || v.seeking || v.currentTime < place.at + 0.5 || Math.abs(place.at - place.back) < 0.1) return;
+		v.currentTime = place.back = place.at;
+		play(v);
+		return true;
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
+		place.quiet = 0;
 		if (type == "playing") place.held = false; // someone pressed Play
-		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
+		if (place.held ? type == "pause" : type == "timeupdate" && (late(v) || ahead(v))) return;
+		if (type == "progress") return;
+		if (type == "ended" && !v.ended) return; // it was moved since
 		if (!place.held) watch(v);
-		if (type != "progress") {
-			const at = v.currentTime;
-			const now = performance.now();
-			const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
-			if (v.ended && type != "seeking" && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
-			if (type != "timeupdate") place.from = at;
-			Object.assign(place, { at, since: ["seeking", "waiting", "pause"].includes(type) ? 0 : now });
-		}
-		if (names[type]) tell(v, names[type], v.currentTime);
+		const at = v.currentTime;
+		const now = performance.now();
+		const played = place.since && (now - place.since) * v.playbackRate; // milliseconds
+		if (v.ended && (type != "seeking" || place.asked) && (at - place.at) * 1000 > played + 1000) return broken(v, "the file is damaged");
+		if (type != "timeupdate") place.from = at;
+		if (type == "seeking") place.asked = false;
+		Object.assign(place, { at, still: false, since: ["seeking", "waiting", "pause"].includes(type) ? 0 : now });
+		if (names[type]) tell(v, names[type], at);
 	};
 
 	// player finds a video or sound, and follows it from the first time on.
 	const player = (id) => {
 		const v = find(id);
 		if (!places.has(v)) {
-			places.set(v, { at: v.currentTime, from: 0, since: 0 });
+			places.set(v, { ...start, at: v.currentTime });
 			for (const type in names) v.addEventListener(type, follow);
 			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
 			// The browser's own controls switch captions, too, and a phone does it
@@ -119,7 +123,7 @@ export default ({ find, fire }) => {
 	return {
 		"media.load": (e) => {
 			const v = player(e.ID);
-			Object.assign(places.get(v), { at: 0, from: 0, since: 0, held: false, lang: "" });
+			Object.assign(places.get(v), start);
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.
@@ -147,13 +151,16 @@ export default ({ find, fire }) => {
 		},
 		"media.seek": (e) => {
 			const v = player(e.ID);
-			const seek = () => {
-				if (Math.abs(v.currentTime * 1000 - e.Num) > 1) v.currentTime = e.Num / 1000;
+			const at = e.Num / 1000;
+			const seek = (near) => {
+				if (Math.abs(v.currentTime - at) <= near) return;
+				v.currentTime = at;
+				Object.assign(places.get(v), { at, since: 0, still: false, asked: true });
 			};
 			// Before the length is known, not every browser remembers a position. The
-			// last one that was asked for runs last.
-			if (v.readyState) seek();
-			else v.addEventListener("loadedmetadata", seek, { once: true });
+			// last one that was asked for runs last. WebKit may play a little by then.
+			if (v.readyState) seek(0.001);
+			else v.addEventListener("loadedmetadata", () => seek(0.3), { once: true });
 		},
 		"media.captions": (e) => {
 			const v = player(e.ID);
