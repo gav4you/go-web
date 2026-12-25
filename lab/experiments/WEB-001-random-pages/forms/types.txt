@@ -18,7 +18,7 @@ P               note.Int(v.x); note.Int(v.y)                                  P{
 []P             note.Int(len(v)); for _, k := range v { note.Int(k.x); note.Int(k.y) }  nil
 map[string]int  note.Int(len(v)); for _, k := range []string{"a", "b", "abc", "xyzw"} { note.Int(v[k]) }  nil
 map[string]P    note.Int(len(v)); note.Int(v["a"].x); note.Int(v["a"].y)      nil
-N               note.Int(v.p.x); note.Int(v.p.y); note.Int(len(v.l)); note.Int(v.a[1]); note.Text(v.s)  N{}
+N               note.Int(v.p.x); note.Int(v.p.y); note.Int(len(v.l)); if len(v.l) > 0 { note.Int(v.l[0]) }; note.Int(v.m["a"]); note.Int(v.a[0]); note.Int(v.a[1]); if v.q != nil { note.Int(v.q.x) }; note.Int(v.in.v); note.Text(v.s)  N{}
 func() int      note.Int(v())                                                 func() int { return 1 }
 error           note.Text(v.Error())                                          errors.New("abc")
 J               note.Int(v.X); note.Int(v.Y)                                  J{}

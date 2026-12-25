@@ -17,7 +17,14 @@ func setBytes(l []byte) { l[0] = 'x' }
 func setP(p *P) { p.x = 7 }
 func setMap(m map[string]int) { m["a"] = 7 }
 func drop(m map[string]int) { delete(m, "a") }
+func (p P) self() P { return p }
+func (p *P) self2() *P { return p }
 func same(p *P) *P { return p }
+func giveP() P { return p }
+func giveA() [3]int { return a }
+func giveN() N { return t }
+func idP(p P) P { return p }
+func idA(a [3]int) [3]int { return a }
 func sameList(l []int) []int { return l }
 var k0 = 0
 var n = 1

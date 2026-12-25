@@ -32,3 +32,53 @@ At 16:30 UTC, twelve more places joined the table, and this was written before t
   Web reads `n` too early there. With that repaired, no other mistake shows: 85 of 100.
 - **Start-up code** (`var g1, g2 = n, next()`): Go runs it before anything else, in an order of its own. At least one
   form shows a new kind of mistake: 25 of 100.
+
+## Test
+
+`go run ../WEB-001-random-pages -forms` puts together all rows of the tables in
+[forms](../WEB-001-random-pages/forms):
+
+- **What is read**, such as `n`, `p.x`, `string(b)` or `q.sum`, and what the call changes about it.
+- **Where it is read**, such as `f(n, next())`, `[]int{n, next()}`, `n < next()` or `var a, b = n, next()`.
+- **Whole lines** with a call in them, such as `list[n] += next()`.
+- **How the value changes**, such as `n++`, `copy`, `delete` or JSON, each in all kinds of calls, such as a method, a
+  function in a map, or one that another function calls.
+
+It leaves out what Go doesn't compile. That gives 43,201 small pages. They run with Go and Go Web, in the same way as
+the random ones. For each page Go Web has to refuse the line, or give the same answer as Go.
+
+**The case that has to fail:** The program first tries an old version of Go Web, `3d8921d`, on the
+[small pages](../WEB-001-random-pages/testdata) that show one mistake each. If it doesn't notice all 15 that this
+version has, it stops.
+
+## Result
+
+RESULT
+
+| What a call changed without a message | Smallest page |
+|---|---|
+| Anything, when it only runs a function that it gets: `n, call(f)` | [value-next-to-call](../WEB-001-random-pages/testdata/value-next-to-call.go) |
+| What is in a list of bytes that becomes a text: `string(list), change()` | [text-next-to-call](../WEB-001-random-pages/testdata/text-next-to-call.go) |
+| The text on the right of `<=` or `>`: `next() <= s` | [compare-after-call](../WEB-001-random-pages/testdata/compare-after-call.go) |
+| A struct behind a pointer whose method gets a copy: `q.plus(change())` | [copy-behind-pointer](../WEB-001-random-pages/testdata/copy-behind-pointer.go) |
+| The same struct, when the method is only stored: `q.get, change()` | [method-behind-pointer](../WEB-001-random-pages/testdata/method-behind-pointer.go) |
+| A field of a map's element that the call deletes: `m["a"].n, change()` | [deleted-next-to-call](../WEB-001-random-pages/testdata/deleted-next-to-call.go) |
+| An embedded pointer: `e.n, change()`, when the call replaces `e.T` | [embedded-next-to-call](../WEB-001-random-pages/testdata/embedded-next-to-call.go) |
+| A struct through a pointer to another type with the same fields | [converted-next-to-call](../WEB-001-random-pages/testdata/converted-next-to-call.go) |
+| Another element, in a list with keys: `[]int{1: next(), 0: n}` | [list-with-keys](../WEB-001-random-pages/testdata/list-with-keys.go) |
+
+One more showed up on the way that has nothing to do with calls. A pointer to a struct that is embedded in another
+one still shows the old values after that struct is replaced, see
+[embedded-replaced](../WEB-001-random-pages/testdata/embedded-replaced.go).
+
+### What the prediction was worth
+
+PREDICTION
+
+## What this doesn't show
+
+- **What isn't in the tables.** They have what one person could think of. Two of the mistakes came from reading the
+  code of the check, and one from a random page.
+- **Whether a refusal is needed.** UNNEEDED
+- **Other programs than Go's own compiler.** Go's specification leaves the order open, so another compiler, or a
+  later version of this one, may read the value first. Then the right answer is another one.

@@ -1,0 +1,87 @@
+# What happens to a value V of each type, after what stands in the first column. That comes before the copy, so it can
+# only be about what is copied.
+P          -                V.x = 7
+P          -                V.x++
+P          -                V.x, V.y = V.y, V.x
+P          -                V = P{7, 8}
+P          -                V.add(6)
+P          -                V.replace()
+P          -                r9 := &V; r9.x = 7
+P          -                r9 := &V; *r9 = P{7, 8}
+P          -                setP(&V)
+P          -                f8 := V.add; f8(6)
+P          r9 := &V         r9.x = 7
+P          r9 := &V         *r9 = P{7, 8}
+P          r9 := &V         V.x = 7; note.Int(r9.x)
+P          r9 := &V         V = P{7, 8}; note.Int(r9.x)
+P          f8 := V.add      note.Int(f8(6))
+P          f8 := V.sum      V.x = 7; note.Int(f8())
+P          f8 := func() { V.x = 7 }  f8()
+[3]int     -                V[0] = 7
+[3]int     -                V[1]++
+[3]int     -                V[0], V[1] = V[1], V[0]
+[3]int     -                V = [3]int{7, 8, 9}
+[3]int     -                for k := range V { V[k] = 7 }
+[3]int     -                for k, v := range V { V[2] = 7; note.Int(k); note.Int(v) }
+[3]int     f8 := func() { V[0] = 7 }  f8()
+[2][2]int  -                V[0][0] = 7
+[2][2]int  -                V[1] = [2]int{7, 8}
+[2][2]int  -                V[0] = V[1]; V[1][0] = 7
+[2][2]int  -                V[0], V[1] = V[1], V[0]
+[2][2]int  -                V = [2][2]int{{7, 8}}
+[2][2]int  -                for _, v := range V { v[0] = 7; note.Int(v[0]) }
+[3]P       -                V[0].x = 7
+[3]P       -                V[0] = P{7, 8}
+[3]P       -                V[0].add(6)
+[3]P       -                V[0] = V[1]; V[1].x = 7
+[3]P       -                V[0], V[1] = V[1], V[0]
+[3]P       -                V = [3]P{{7, 8}}
+[3]P       -                r9 := &V[0]; r9.x = 7
+[3]P       r9 := &V[0]      r9.x = 7
+[3]P       r9 := &V[0]      V[0] = P{7, 8}; note.Int(r9.x)
+[3]P       r9 := &V[0]      V = [3]P{{7, 8}}; note.Int(r9.x)
+N          -                V.p.x = 7
+N          -                V.p = P{7, 8}
+N          -                V.a[1] = 7
+N          -                V.a = [3]int{7, 8, 9}
+N          -                V.in.v = 7
+N          -                V.p.add(6)
+N          -                V.q.x = 7
+N          -                V.q = &P{7, 8}
+N          -                V.l[0] = 7
+N          -                V.l = append(V.l, 7)
+N          -                V.m["a"] = 7
+N          -                V.set()
+N          -                V = t2
+N          r9 := &V         r9.p.x = 7
+N          r9 := &V.p       r9.x = 7
+N          r9 := &V.p       V.p = P{7, 8}; note.Int(r9.x)
+N          r9 := &V.p       V = t2; note.Int(r9.x)
+N          r9 := &V         V = t2; note.Int(r9.p.x)
+EV         -                V.x = 7
+EV         -                V.P = P{7, 8}
+EV         -                V.P.x = 7
+EV         -                V.add(6)
+EV         -                V = EV{P{7, 8}}
+EV         -                r9 := &V.P; r9.x = 7
+EV         r9 := &V.P       r9.x = 7
+EV         r9 := &V.P       V.P = P{7, 8}; note.Int(r9.x)
+EV         r9 := &V.P       V = EV{P{7, 8}}; note.Int(r9.x)
+EV         r9 := V.self2()  V.P = P{7, 8}; note.Int(r9.x)
+EV         r9 := &V         V.P.y = 7; note.Int(r9.y)
+EV         f8 := V.add      note.Int(f8(6))
+EV         f8 := V.first    V.P = P{7, 8}; note.Int(f8())
+EV         f8 := V.sum      V.P = P{7, 8}; note.Int(f8())
+EP         -                V.x = 7
+EP         -                V.P = &P{7, 8}
+EP         -                *V.P = P{7, 8}
+EP         -                V.add(6)
+EP         -                V = EP{&P{7, 8}}
+EP         f8 := V.first    V.P = &P{7, 8}; note.Int(f8())
+EP         f8 := V.first    *V.P = P{7, 8}; note.Int(f8())
+EP         f8 := V.sum      V.x = 7; note.Int(f8())
+J          -                V.X = 7
+J          -                V = J{7, 8}
+J          -                json.Unmarshal([]byte(`{"X":7}`), &V)
+J          r9 := &V         json.Unmarshal([]byte(`{"X":7}`), r9)
+J          r9 := &V         json.Unmarshal([]byte(`{"X":7}`), &V); note.Int(r9.X)

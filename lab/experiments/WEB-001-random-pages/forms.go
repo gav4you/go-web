@@ -3,7 +3,9 @@ package main
 import (
 	"embed"
 	"fmt"
+	"go/token"
 	"io/fs"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,12 +13,12 @@ import (
 
 // The tables that forms puts together. Their columns have two or more spaces between them.
 //
-//go:embed forms
+//go:embed forms copies
 var tables embed.FS
 
 // readTable reads a table. It leaves out empty lines and comments.
 func readTable(name string) [][]string {
-	text, err := fs.ReadFile(tables, "forms/"+name)
+	text, err := fs.ReadFile(tables, name)
 	if err != nil {
 		panic(err)
 	}
@@ -36,7 +38,7 @@ var columns = regexp.MustCompile(`  +`)
 // out, but each row of a table has to be in a page.
 func (c *checker) forms() (values, lines, ways []sample, err error) {
 	kinds := map[string][]string{} // how to show a value of a type, and some values
-	for _, row := range readTable("types.txt") {
+	for _, row := range readTable("forms/types.txt") {
 		kinds[row[0]] = row[1:]
 	}
 	add := func(list *[]sample, name string, f form) bool {
@@ -44,16 +46,19 @@ func (c *checker) forms() (values, lines, ways []sample, err error) {
 		if errs := c.check(s.code).errs; len(errs) > 0 {
 			return false
 		}
+		if !strings.Contains(s.code, "note.") {
+			err = fmt.Errorf("the page for %s shows nothing", name)
+		}
 		*list = append(*list, s)
 		return true
 	}
 	unused := func(where string, row []string) {
-		err = fmt.Errorf("forms/%s: Go accepts no page with %s", where, strings.Join(row, "  "))
+		err = noPage(where, row)
 	}
 
-	places := readTable("places.txt") // a name, statements, and maybe declarations
+	places := readTable("forms/places.txt") // a name, statements, and maybe declarations
 	used := make([]bool, len(places))
-	for _, row := range readTable("values.txt") {
+	for _, row := range readTable("forms/values.txt") {
 		value, kind := row[0], row[1]
 		for _, change := range row[2:] {
 			some := false
@@ -74,25 +79,42 @@ func (c *checker) forms() (values, lines, ways []sample, err error) {
 				}
 			}
 			if !some {
-				unused("values.txt", []string{value, kind, change})
+				unused("forms/values.txt", []string{value, kind, change})
 			}
 		}
 	}
 	if i := slices.Index(used, false); i >= 0 {
-		unused("places.txt", places[i])
+		unused("forms/places.txt", places[i])
 	}
 
-	for _, row := range readTable("lines.txt") {
+	shown := map[string]string{}
+	for _, row := range readTable("forms/shown.txt") {
+		shown[row[0]] = row[1]
+	}
+	for _, row := range readTable("forms/lines.txt") {
 		for _, op := range operators {
 			line := strings.ReplaceAll(row[0], "OP", op)
 			changes := row[1:]
 			if len(changes) == 0 {
 				changes = []string{"k0 = 1"}
 			}
+			code := replace(line, "X", "change()")
+			// Whatever the line changes has to show, except variables of its own.
+			names, _ := namesIn(line)
+			for _, m := range defined.FindAllStringSubmatch(line, -1) {
+				for name := range strings.SplitSeq(m[1]+m[2], ", ") {
+					delete(names, name)
+				}
+			}
+			for _, name := range slices.Sorted(maps.Keys(names)) {
+				if shown[name] != "" {
+					code += "; " + shown[name]
+				}
+			}
 			for _, change := range changes {
-				f := form{code: replace(line, "X", "change()"), change: change, kind: "int", show: kinds["int"][0], later: "1"}
+				f := form{code: code, change: change, kind: "int", show: kinds["int"][0], later: "1"}
 				if !add(&lines, line+" with "+change, f) && op == "=" {
-					unused("lines.txt", []string{line, change})
+					unused("forms/lines.txt", []string{line, change})
 				}
 			}
 			if line == row[0] {
@@ -101,8 +123,8 @@ func (c *checker) forms() (values, lines, ways []sample, err error) {
 		}
 	}
 
-	calls := readTable("calls.txt")
-	for _, row := range readTable("ways.txt") {
+	calls := readTable("forms/calls.txt")
+	for _, row := range readTable("forms/ways.txt") {
 		value, kind := row[0], row[1]
 		for _, change := range row[2:] {
 			for _, call := range calls {
@@ -114,7 +136,7 @@ func (c *checker) forms() (values, lines, ways []sample, err error) {
 					f.code = call[2] + "; " + f.code
 				}
 				if !add(&ways, fmt.Sprintf("%s next to %s with %s", value, call[0], change), f) {
-					unused("ways.txt and calls.txt", []string{value, change, call[0]})
+					unused("forms/ways.txt and calls.txt", []string{value, change, call[0]})
 				}
 			}
 		}
@@ -128,24 +150,43 @@ func compareForms(c *checker, p platform, small bool) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	return compareLists(c, p, small, nil, list{"values", values}, list{"whole lines", lines}, list{"ways to change", ways})
+}
+
+// compareCopies does the same with all ways to copy something. What Go Web refuses in a page is taken out, like in a
+// random one.
+func compareCopies(c *checker, p platform, small bool) (bool, error) {
+	pages, err := c.copies()
+	if err != nil {
+		return false, err
+	}
+	return compareLists(c, p, small, c.without, list{"pages with copies", pages})
+}
+
+type list struct {
+	title string
+	pages []sample
+}
+
+func compareLists(c *checker, p platform, small bool, repair func(string, ...int) string, lists ...list) (bool, error) {
 	var titles []string
 	var all [][]answer
 	ok := true
-	for _, t := range []struct {
-		title string
-		pages []sample
-	}{{"values", values}, {"whole lines", lines}, {"ways to change", ways}} {
-		answers, right, err := try(c, p, (len(t.pages)+batch-1)/batch, func(i int) []sample {
-			return t.pages[i*batch : min((i+1)*batch, len(t.pages))]
-		}, nil, small)
+	for _, l := range lists {
+		answers, right, err := try(c, p, (len(l.pages)+batch-1)/batch, func(i int) []sample {
+			return l.pages[i*batch : min((i+1)*batch, len(l.pages))]
+		}, repair, small)
 		if err != nil {
 			return false, err
 		}
-		titles, all, ok = append(titles, fmt.Sprint(len(answers), " ", t.title)), append(all, answers), ok && right
+		titles, all, ok = append(titles, fmt.Sprint(len(answers), " ", l.title)), append(all, answers), ok && right
 	}
 	fmt.Print(count(titles, all...))
 	return ok, nil
 }
+
+// defined finds the variables that a line defines.
+var defined = regexp.MustCompile(`(\w+(?:, \w+)*) :=|var (\w+)`)
 
 var operators = []string{"=", "+=", "-=", "*=", "/=", "%=", "|=", "&^=", "<<="}
 
@@ -158,21 +199,62 @@ type form struct {
 }
 
 func (f form) page() string {
-	code := "func body() { " + f.code + " }\n\n" + f.more + "\n" + replace(helpers, "T", f.kind, "SHOW", f.show, "LATER", f.later)
-	code = strings.ReplaceAll(code, "CHANGE", f.change)
-	// Only what the page needs, so that nothing else gets in the way.
-	used := namesIn(code)
-	declared := ""
-	for _, row := range readTable("declared.txt") {
-		if words := strings.Fields(row[0]); words[0] != "var" || used[words[1]] {
-			declared += strings.Join(row, " ") + "\n\n"
+	change := func(code string) string { return strings.ReplaceAll(code, "CHANGE", f.change) }
+	code := declared(change("func body() { "+f.code+" }\n\n"+f.more), change(replace(helpers, "T", f.kind, "SHOW", f.show, "LATER", f.later)))
+	return "// Go Web may refuse this.\n" + withImports(code)
+}
+
+// declared puts the declarations of declared.txt and of helpers before code, but only those that it needs, so that
+// nothing else gets in the way.
+func declared(code, helpers string) string {
+	var rows []string
+	for _, row := range readTable("forms/declared.txt") {
+		rows = append(rows, strings.Join(row, " "))
+	}
+	rows = append(rows, strings.Split(strings.TrimSpace(helpers), "\n\n")...)
+	needed := make([]bool, len(rows))
+	names, selected := namesIn(code)
+	for more := true; more; {
+		more = false
+		for i, row := range rows {
+			m := declares.FindStringSubmatch(row)
+			kind, receiver, name := m[1], m[2], m[3]
+			if needed[i] || !names[name] && receiver == "" || receiver != "" && !(names[receiver] && selected[name]) {
+				continue
+			}
+			needed[i], more = true, true
+			some, others := namesIn(row)
+			for name := range some {
+				if kind != "type" || token.IsExported(name) { // the others are fields
+					names[name] = true
+				}
+			}
+			maps.Copy(selected, others)
 		}
 	}
+	all := ""
+	for i, row := range rows {
+		if needed[i] {
+			all += row + "\n\n"
+		}
+	}
+	return all + code
+}
+
+// declares finds what a declaration is, its name, and for a method the type of its receiver.
+var declares = regexp.MustCompile(`^(type|var|func)(?: \(\w+ \*?(\w+)\))? (\w+)`)
+
+func noPage(where string, row []string) error {
+	return fmt.Errorf("%s: Go accepts no page with %s", where, strings.Join(row, "  "))
+}
+
+// withImports makes a page out of declarations.
+func withImports(code string) string {
 	paths := ""
 	for _, path := range append(slices.Clone(packages), notePath) {
 		paths += fmt.Sprintf("\t%q\n", path)
 	}
-	return imports("// Go Web may refuse this.\npackage page\n\nimport (\n" + paths + ")\n\n" + declared + code)
+	return imports("package page\n\nimport (\n" + paths + ")\n\n" + code)
 }
 
 // helpers are the functions that the places need, for one type of value.
@@ -208,16 +290,23 @@ func replace(code string, pairs ...string) string {
 	return code
 }
 
-// namesIn returns the names in code, but not what comes after a dot or is in a text.
-func namesIn(code string) map[string]bool {
-	all := map[string]bool{}
-	for _, m := range name.FindAllStringSubmatch(quoted.ReplaceAllString(code, `""`), -1) {
-		all[m[1]] = true
+// namesIn returns the names in code, and apart from them those after a dot. It leaves out what is in a text, and the
+// names of fields that get a value.
+func namesIn(code string) (names, selected map[string]bool) {
+	names, selected = map[string]bool{}, map[string]bool{}
+	code = keys.ReplaceAllString(quoted.ReplaceAllString(code, `""`), "$1")
+	for _, m := range name.FindAllStringSubmatch(code, -1) {
+		if m[1] == "." {
+			selected[m[2]] = true
+		} else {
+			names[m[2]] = true
+		}
 	}
-	return all
+	return names, selected
 }
 
 var (
-	name   = regexp.MustCompile(`(?:^|[^\w.])([A-Za-z_]\w*)`)
+	name   = regexp.MustCompile(`(^|\W)([A-Za-z_]\w*)`)
+	keys   = regexp.MustCompile(`([{,] *)\w+:`)
 	quoted = regexp.MustCompile("\"[^\"]*\"|`[^`]*`")
 )
