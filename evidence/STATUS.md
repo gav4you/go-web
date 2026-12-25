@@ -32,11 +32,8 @@ WebKit is the engine of Safari, in the build that comes with Playwright. Safari 
 Chrome and Edge are the released browsers, Chromium and Firefox come from Playwright. All of these
 computers are virtual, and draw 3D in software or on a shared graphics card.
 
-A virtual computer can stand still for seconds. A check that fails gets a second try when nothing
-else runs, and counts as failed if that fails, too. What happened on the first try:
-
-<!-- second -->
-None.
+A check that fails once counts as failed, also if it passes every other time.
+<!-- rate -->
 <!-- end -->
 
 What failed:

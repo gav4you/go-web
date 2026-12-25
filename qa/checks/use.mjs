@@ -1,4 +1,6 @@
 // How the site works for the person who uses it.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { healthy, is, launch, match, ok, pause, playwright, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
@@ -194,9 +196,19 @@ export default [
 			const chosen = (lang) => until(page, `the list showing "${lang}"`, (lang) => document.getElementById("captions").value == lang, lang);
 			const showing = () =>
 				page.evaluate(() => {
-					const tracks = [...document.getElementById("video").textTracks];
-					return tracks.filter((x) => x.mode == "showing").map((x) => [x.language, x.activeCues?.[0]?.text ?? ""]);
+					const video = document.getElementById("video");
+					const showing = [...video.textTracks].filter((x) => x.mode == "showing");
+					return showing.map(({ language, activeCues: [cue] = [] }) => [language, cue && { text: cue.text, early: cue.startTime - video.currentTime, late: video.currentTime - cue.endTime }]);
 				});
+			// Which line it is depends on how fast the computer is.
+			const media = join(t.world.out, "sites", "repo", "media");
+			const right = async (lang) => {
+				const [[language, cue], ...more] = await showing();
+				is([language, more], [lang, []], "the languages that show");
+				ok(cue.early < 0.5 && cue.late < 0.5, `a line shows ${cue.early} s early or ${cue.late} s late`);
+				const file = readdirSync(media).find((name) => name.startsWith(`moon-${lang}-`));
+				ok(readFileSync(join(media, file), "utf8").includes("\n" + cue.text + "\n"), "another caption: " + cue.text);
+			};
 			const cue = (lang) => until(page, "a caption in " + lang, (lang) => [...document.getElementById("video").textTracks].some((x) => x.language == lang && x.mode == "showing" && x.activeCues?.length), lang);
 			const [[own] = [""]] = await showing();
 			await chosen(own);
@@ -208,13 +220,11 @@ export default [
 			requests(site);
 			await page.selectOption("#captions", "en");
 			await cue("en");
-			is(await showing(), [["en", await page.locator("#line-0 span").textContent()]], "English captions");
+			await right("en");
 			is(requests(site).names, ["media/moon-en.vtt"], "requests");
 			await page.selectOption("#captions", "he");
 			await cue("he");
-			const [[lang, line]] = await showing();
-			is(lang, "he", "the language");
-			match(line, /^לירח אין אור/, "Hebrew captions");
+			await right("he");
 			is(requests(site).names, ["media/moon-he.vtt"], "requests");
 			await page.selectOption("#captions", "");
 			is(await showing(), [], "captions after switching them off");

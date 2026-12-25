@@ -6,6 +6,7 @@
 //	                                      that adb can reach
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --part 1/2               every second check, for slow machines
+//	node run.mjs --repeat 10              every check ten times
 //	node run.mjs --out DIR                where to build the sites and write results
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -25,6 +26,7 @@ const { values: flags } = parseArgs({
 		browser: { type: "string", default: "chromium" },
 		only: { type: "string", default: "" },
 		part: { type: "string", default: "1/1" },
+		repeat: { type: "string", default: "1" },
 		out: { type: "string", default: join(platform, "out", "qa") },
 		workers: { type: "string" },
 	},
@@ -65,11 +67,11 @@ await Promise.all([
 console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 
 world.browser = await launch(world.name);
-const results = [];
-const one = async (check, first) => {
+const results = new Map();
+const one = async (check, alone) => {
 	const t = new Test(world);
 	const start = performance.now();
-	const result = { id: check.id, area: check.area, name: check.name, result: "passed" };
+	const result = { result: "passed" };
 	let timer;
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
@@ -84,40 +86,36 @@ const one = async (check, first) => {
 	}
 	clearTimeout(timer);
 	await t.end();
-	if (first) {
-		result.firstTry = first.why;
-		// A second try that can't be made doesn't make up for the first one.
-		if (result.result == "not tested") Object.assign(result, { result: "failed", why: `${first.why}. There was no second try: ${result.why}` });
-	}
-	if (Object.keys(t.notes).length) result.notes = t.notes;
-	results.push(result);
 	console.log(`${result.result.padEnd(10)} ${check.id} (${((performance.now() - start) / 1000).toFixed(1)} s)${result.why ? "\n           " + result.why : ""}`);
+	if (alone) return result.result;
+	// One failure is enough: what works most of the time doesn't work.
+	const all = results.get(check.id) ?? { id: check.id, area: check.area, name: check.name, runs: 0, failures: [] };
+	all.runs++;
+	if (result.result == "failed") all.failures.push(result.why);
+	const worst = all.failures.length ? { result: "failed", why: all.failures[0] } : all.result == "not tested" ? {} : result;
+	results.set(check.id, Object.assign(all, worst, Object.keys(t.notes).length && { notes: t.notes }));
 };
 // Playing several videos at a time is work. Checks that measure time run alone,
 // after the others.
 const cores = os.availableParallelism();
 const atOnce = flags.workers ?? (["safari", "android"].includes(world.name) ? 1 : cores < 4 ? cores - 1 : Math.min(6, 2 * cores - 2));
-const queue = checks.filter((c) => !c.alone);
+const repeat = Array(Number(flags.repeat)).fill(checks).flat();
+const queue = repeat.filter((c) => !c.alone);
 await Promise.all(
 	Array.from({ length: Math.max(1, atOnce) }, async () => {
 		while (queue.length) await one(queue.shift());
 	}),
 );
-for (const check of checks.filter((c) => c.alone)) await one(check);
+for (const check of repeat.filter((c) => c.alone)) await one(check);
 
-// The virtual computers of GitHub sometimes stand still for seconds. What failed
-// gets a second try with the computer to itself, and the report tells about the
-// first one.
-for (const first of results.filter((r) => r.result == "failed")) {
-	console.log("second try of " + first.id);
-	results.splice(results.indexOf(first), 1);
-	await one(checks.find((c) => c.id == first.id), first);
+// What failed runs once more, with the computer to itself. That changes no
+// result, but it helps to find the reason.
+const list = checks.map((c) => results.get(c.id));
+for (const r of list.filter((r) => r.result == "failed")) {
+	console.log("once more, alone: " + r.id);
+	r.alone = await one(checks.find((c) => c.id == r.id), true);
 }
-const second = results.filter((r) => r.result == "passed" && r.firstTry);
-if (process.env.GITHUB_ACTIONS) for (const r of second) console.log(`::warning title=${world.name} passed ${r.id} on the second try::${r.firstTry.replaceAll("\n", " ")}`);
-
-results.sort((a, b) => checks.findIndex((c) => c.id == a.id) - checks.findIndex((c) => c.id == b.id));
-const count = (kind) => results.filter((r) => r.result == kind).length;
+const count = (kind) => list.filter((r) => r.result == kind).length;
 const report = {
 	browser: world.name,
 	version: world.browser.version(),
@@ -129,13 +127,14 @@ const report = {
 	go: (await run("go", "env", "GOVERSION")).trim(),
 	release: JSON.parse(readFileSync(join(out, "sites", "repo.manifest.json"))).release, // the same on every system
 	date: new Date().toISOString(),
+	repeat: Number(flags.repeat),
 	passed: count("passed"),
-	passedOnSecondTry: second.length,
 	failed: count("failed"),
 	untested: count("not tested"),
-	checks: results,
+	checks: list,
 };
 await world.browser.close();
 writeFileSync(join(out, world.name + ".json"), JSON.stringify(report, null, "\t") + "\n");
-console.log(`${world.name} ${report.version}: ${report.passed} passed${second.length ? ` (${second.length} on the second try)` : ""}, ${report.failed} failed, ${report.untested} not tested, in ${((performance.now() - began) / 1000).toFixed(0)} s`);
+const times = report.repeat > 1 ? `, each ${report.repeat} times` : "";
+console.log(`${world.name} ${report.version}: ${report.passed} passed, ${report.failed} failed, ${report.untested} not tested${times}, in ${((performance.now() - began) / 1000).toFixed(0)} s`);
 process.exit(report.failed ? 1 : 0);

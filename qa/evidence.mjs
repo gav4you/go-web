@@ -34,7 +34,7 @@ for (const folder of readdirSync(flags.from).sort()) {
 	const other = reports.find((r) => r.id == id);
 	if (other) {
 		other.checks.push(...report.checks);
-		for (const key of ["passed", "passedOnSecondTry", "failed", "untested"]) other[key] += report[key];
+		for (const key of ["passed", "failed", "untested"]) other[key] += report[key];
 	} else {
 		reports.push({ id, title: `${names[browser]} ${systems[system]}`, ...report });
 		rmSync(join(evidence, "traces", id), { recursive: true, force: true });
@@ -59,8 +59,8 @@ const areas = [...new Set(checks.map((c) => c.area))];
 const tables = {};
 
 tables.browsers = table(
-	["Browser", "Version", "System", "Passed", "Of these on the second try", "Not tested", "Failed"],
-	...reports.map((r) => [r.title, r.version, `${r.system}, ${r.processor.replace(/\s+/g, " ").trim()}`, r.passed, r.passedOnSecondTry ?? 0, r.untested, r.failed]),
+	["Browser", "Version", "System", "Each check ran", "Passed every time", "Failed once or more", "Not tested"],
+	...reports.map((r) => [r.title, r.version, `${r.system}, ${r.processor.replace(/\s+/g, " ").trim()}`, r.repeat == 1 ? "once" : r.repeat + " times", r.passed, r.failed, r.untested]),
 );
 
 tables.areas = table(
@@ -79,16 +79,18 @@ const signs = { passed: "yes", failed: "**no**", "not tested": "not tested" };
 tables.checks = table(["Area", "Check", ...reports.map((r) => r.title)], ...checks.map((c) => [c.area, c.name, ...reports.map((r) => signs[find(r, c.id)?.result] ?? "")]));
 
 // One line for each reason, with all the checks that it applies to.
-const list = (kind) =>
+const list = (result) =>
 	reports
 		.flatMap((r) => {
-			const why = Object.groupBy(r.checks.filter(kind), (c) => (c.result == "passed" ? c.firstTry : c.why).replace(/\s+/g, " ").slice(0, 300));
-			return Object.entries(why).map(([reason, found]) => `- ${r.title}, ${found.map((c) => c.id).join(", ")}: ${reason}`);
+			const why = Object.groupBy(r.checks.filter((c) => c.result == result), (c) => c.why.replace(/\s+/g, " ").slice(0, 300));
+			const times = (c) => (c.failures.length ? ` (${c.failures.length} of ${c.runs} times)` : "");
+			return Object.entries(why).map(([reason, found]) => `- ${r.title}, ${found.map((c) => c.id + times(c)).join(", ")}: ${reason}`);
 		})
 		.join("\n") || "None.";
-tables.untested = list((c) => c.result == "not tested");
-tables.second = list((c) => c.result == "passed" && c.firstTry);
-tables.failed = list((c) => c.result == "failed");
+tables.untested = list("not tested");
+tables.failed = list("failed");
+const runs = reports.flatMap((r) => r.checks).filter((c) => c.result != "not tested");
+tables.rate = `In all browsers together, checks ran ${number(runs.reduce((n, c) => n + c.runs, 0))} times, and ${number(runs.reduce((n, c) => n + c.failures.length, 0))} of these failed.`;
 
 const [chromium] = reports;
 const part = (x) => `${number(x.bytes)} in ${x.requests}`;
