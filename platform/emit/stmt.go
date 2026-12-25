@@ -314,12 +314,46 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 		}
 		return []string{f.start(f.expr(r).s)}
 	}
-	t := f.typeOf(l)
-	if f.inPlace(l, t) {
-		// The helper copies what has to be copied.
-		return []string{f.store(l, f.expr(r).at(precAssign))}
+	var code []string
+	late := f.replaces(l, r)
+	if late {
+		code = f.hold([]ast.Expr{l}, places{})
 	}
-	return []string{f.store(l, f.value(r, t))}
+	t := f.typeOf(l)
+	var value string
+	if f.inPlace(l, t) {
+		value = f.expr(r).at(precAssign) // the helper copies what has to be copied
+	} else {
+		value = f.value(r, t)
+	}
+	if late {
+		name := f.temp()
+		code = append(code, "let "+name+"="+value)
+		value = name
+	}
+	return append(code, f.store(l, value))
+}
+
+// replaces reports whether a call in r may replace a struct or array that l is a
+// part of. JavaScript must not look for l before that. Any function of a page may
+// do it.
+func (f *fn) replaces(l, r ast.Expr) bool {
+	in := around(f.p, l)
+	if len(in) == 0 {
+		return false
+	}
+	o := &order{b: f.b}
+	found := false
+	ast.Inspect(r, func(n ast.Node) bool {
+		if x, ok := n.(*ast.CallExpr); ok {
+			fun, fn := f.p.info.Types[x.Fun], named(f.p, x.Fun)
+			known := fun.IsType() || fun.IsBuiltin() || fn != nil && f.b.prog.standard(fn.Pkg())
+			found = found || !known || o.builtin(f.p, x).meets(in)
+		}
+		_, literal := n.(*ast.FuncLit)
+		return !found && !literal
+	})
+	return found
 }
 
 // inPlace reports whether assigning to l has to change an existing object,
