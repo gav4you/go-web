@@ -16,7 +16,7 @@ import (
 type checker struct{ pkgs map[string]*types.Package }
 
 // packages lists what a page can import from Go's library.
-var packages = []string{"encoding/json", "errors", "math", "strconv", "strings", "unicode/utf8"}
+var packages = []string{"encoding/json", "errors", "math", "strconv", "strings", "time", "unicode/utf8"}
 
 func newChecker() (*checker, error) {
 	c := &checker{pkgs: map[string]*types.Package{}}

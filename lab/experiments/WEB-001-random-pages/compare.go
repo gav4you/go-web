@@ -416,6 +416,9 @@ var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + string
 	`a switch on (error|\*.+)$`,
 	`a value for a field called _ that is not a constant$`,
 	`json\.Unmarshal into ([^*].*|\*[*\[].*|\*\w+\.[LN]\d+): only pointers to structs work$`,
+	`.+ \(only pointers to structs work\)$`,
+	`\S+ \(map keys have to be strings, integers or booleans\)$`,
+	`a slice expression with a capacity$`,
 	`JSON for (error|float32|func\(.+|map\[(bool|\w+\.N\d+)\].+|\[\]uint8|(\[\])?\w+\.[LN]\d+|.+, which has an embedded field)$`,
 	`this loop: its file is for Go 1\.21 or older, `,
 }, "|") + `)`)

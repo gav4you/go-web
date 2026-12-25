@@ -1,0 +1,74 @@
+# Where the value E is read next to a call. X is a call that gives 1, and Y one that gives a value of the type of E, T.
+# The third column has declarations. What Go does not compile for a type is left out.
+define         v, k := E, X; show(v); note.Int(k)
+assign         var v T; var k int; v, k = E, X; show(v); note.Int(k)
+after          k, v := X, E; show(v); note.Int(k)
+arg            both(E, X)
+argafter       swap(X, E)
+method         pair{}.both(E, X)
+pointermethod  (&pair{}).other(E, X)
+variable       f0 := both; f0(E, X)
+literalcall    func(v T, k int) { show(v); note.Int(k) }(E, X)
+struct         w := pair{E, X}; show(w.v); note.Int(w.k)
+structkeys     w := &pair{k: X, v: E}; show(w.v); note.Int(w.k)
+structs        w := []pair{{E, X}}; show(w[0].v); note.Int(w[0].k)
+return         give := func() (T, int) { return E, X }; v, k := give(); show(v); note.Int(k)
+named          give := func() (v T, k int) { v, k = E, X; return }; v, k := give(); show(v); note.Int(k)
+list           w := []T{E, Y}; show(w[0]); show(w[1])
+array          w := [2]T{E, Y}; show(w[0]); show(w[1])
+listkeys       w := []T{1: Y, 0: E}; show(w[0]); show(w[1])
+listkeysafter  w := []T{1: E, 0: Y}; show(w[0]); show(w[1])
+arraykeys      w := [...]T{2: E, 0: Y, E}; show(w[0]); show(w[1]); show(w[2])
+map            w := map[string]T{"a": E, "b": Y}; show(w["a"]); show(w["b"])
+mapafter       w := map[string]T{"b": Y, "a": E}; show(w["a"]); show(w["b"])
+append         w := append([]T{}, E, Y); show(w[0]); show(w[1])
+variadic       all(E, Y)
+elements       w := make([]T, 2); w[0], w[1] = E, Y; show(w[0]); show(w[1])
+fields         var w pair; w.v, w.k = E, X; show(w.v); note.Int(w.k)
+indexcall      w := make([]T, 2); w[X] = E; show(w[1])
+equal          note.Bool(E == Y)
+equalafter     note.Bool(Y == E)
+unequal        note.Bool(E != Y)
+less           note.Bool(E < Y)
+lessafter      note.Bool(Y <= E)
+plus           show(E + Y)
+plusafter      show(Y + E)
+plusplus       show(E + Y + E)
+times          show(E * Y)
+minus          show(E - Y - 1)
+min            show(min(E, Y))
+max            show(max(Y, E))
+switch         switch E { case Y: note.Int(1); default: note.Int(2) }
+case           switch Y { case E: note.Int(1); default: note.Int(2) }
+cases          var g0 T; switch g0 { case Y, E: note.Int(1); default: note.Int(2) }
+mapkey         w := map[T]int{}; w[E] = X; note.Int(len(w)); for k := range w { show(k) }
+mapkeyliteral  w := map[T]int{E: X}; for k := range w { show(k) }
+mapkeyadd      w := map[T]int{}; w[E] += X; for k := range w { show(k) }
+logic          v, k := E, X == 1 && b0; show(v); note.Bool(k)
+logicarg       both2(E, X == 1 || b0)
+and            note.Bool(E && Y && E)
+or             note.Bool(!E || Y && E)
+nor            v, k := E == b0, Y || E; note.Bool(v); note.Bool(k)
+index          w := []int{0, 10, 20, 30, 40, 50, 60, 70, 80, 90}; w[(E)%10&7] = X; for _, k := range w { note.Int(k) }
+indexadd       w := []int{0, 10, 20, 30, 40, 50, 60, 70, 80, 90}; w[(E)%10&7] += X; for _, k := range w { note.Int(k) }
+slicing        w := []int{0, 10, 20, 30, 40, 50, 60, 70, 80, 90}; for _, k := range w[(E)&7:X+8] { note.Int(k) }
+loop           for k := (E) & 7; k < X+4; k++ { note.Int(k) }
+accumulate     acc := 1; acc += (E) * X; note.Int(acc)
+text           acc := "-"; acc += E + Y; note.Text(acc)
+len            note.Int(len(E) + X)
+elem           note.Int(E[X])
+part           for _, k := range E[X:] { note.Int(k) }
+textpart       note.Text(E[X:])
+textelem       note.Int(int(E[X]))
+call           note.Int(E() + X)
+field          note.Int(E.x + X)
+receiver       note.Int(E.plus(X))
+rangecall      for k, v := range E { note.Int(k); note.Int(v); note.Int(X) }
+resultfield    get := func(v T) pair { return pair{v, change()} }; both(get(E).v, get(E).k)
+inner          v, k := func() T { return E }(), X; show(v); note.Int(k)
+start          show(g1); note.Int(g2)                                                        var g1 T = E; var g2 = X
+startafter     show(g1); note.Int(g2)                                                        var g2 = X; var g1 T = E
+starttogether  show(g1); note.Int(g2)                                                        var g1, g2 = E, X
+startstruct    show(g1.v); note.Int(g1.k)                                                    var g1 = pair{E, X}
+startlist      show(g1[0]); show(g1[1])                                                      var g1 = []T{E, Y}
+startkeys      show(g1[0]); show(g1[1])                                                      var g1 = [2]T{1: Y, 0: E}

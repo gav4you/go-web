@@ -4,6 +4,7 @@
 //	go run . -seed 1000 -pages 200   other random ones
 //	go run . -goweb DIR              with the Go Web in this directory, and not the one of this repository
 //	go run . -page FILE              only the page in this file
+//	go run . -forms                  every form of a value next to a call that changes it, and nothing random
 //
 // With -shrink, a page that fails gets as small as possible. With -mistakes 10, it puts every tenth small
 // mistake into Go Web, one at a time, and says which of them the random pages notice.
@@ -26,8 +27,9 @@ func main() {
 	page := flag.String("page", "", "only the page in this file, such as testdata/copy-pointer.go")
 	small := flag.Bool("shrink", false, "make the pages that fail smaller")
 	nth := flag.Int("mistakes", 0, "put every nth small mistake into Go Web, and say which ones the random pages notice")
+	forms := flag.Bool("forms", false, "compare every form of a value next to a call that changes it")
 	flag.Parse()
-	ok, err := run(*goweb, *seed, *pages, *page, *small, *nth)
+	ok, err := run(*goweb, *seed, *pages, *page, *small, *nth, *forms)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
@@ -37,7 +39,7 @@ func main() {
 	}
 }
 
-func run(goweb string, seed uint64, pages int, page string, small bool, nth int) (bool, error) {
+func run(goweb string, seed uint64, pages int, page string, small bool, nth int, forms bool) (bool, error) {
 	c, err := newChecker()
 	if err != nil {
 		return false, err
@@ -71,6 +73,9 @@ func run(goweb string, seed uint64, pages int, page string, small bool, nth int)
 	}
 	if err := notices(c, filepath.Join(dir, "old"), samples); err != nil {
 		return false, err
+	}
+	if forms {
+		return compareForms(c, p, small)
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, small)
 	if err != nil {
