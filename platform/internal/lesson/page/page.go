@@ -8,6 +8,7 @@ import (
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/course"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/player"
+	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/scene"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/internal/lesson/sync"
 	"github.com/gav4you/Golang-Development-Project/go-web-platform/platform/web"
 )
@@ -40,6 +41,14 @@ var Page = web.Page[lesson.State]{
 		{Name: "stored", Do: sync.Stored},
 		{Name: "theirs", On: "click", ID: "theirs", Do: sync.Theirs},
 		{Name: "mine", On: "click", ID: "mine", Do: sync.Mine},
+
+		{Name: "scene", On: "click", ID: "open-scene", Do: scene.Open},
+		{Name: "surface", Do: scene.Surface},
+		{Name: "earlier", On: "click", ID: "earlier", Do: scene.Earlier},
+		{Name: "later", On: "click", ID: "later", Do: scene.Later},
+		{Name: "day", On: "input", ID: "day", Do: scene.Day},
+		{Name: "walk", On: "keydown", ID: "scene", Keys: "ArrowLeft ArrowRight ArrowUp ArrowDown Home End Escape", Do: scene.Keys},
+		{Name: "close", On: "click", ID: "close-scene", Do: scene.Close},
 	},
 }
 
@@ -117,11 +126,19 @@ func Leave(s *lesson.State, b *web.Browser, e web.Event) {
 // Loading runs while code for a feature is on its way, and when it failed.
 func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 	w := s.Setup.Words
-	if load.Feature == "sync" {
+	switch load.Feature {
+	case "sync":
 		if load.Failed {
 			s.Held = true
 			b.SetText("server", w.Unsent+" "+load.Reason)
 			b.Show("send", true)
+		}
+		return
+	case "scene":
+		if load.Failed {
+			b.SetText("scene-status", w.Failed+" "+load.Reason)
+		} else {
+			b.SetText("scene-status", w.Loading)
 		}
 		return
 	}

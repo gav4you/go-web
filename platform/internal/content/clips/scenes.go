@@ -86,6 +86,32 @@ func moon() clip {
 	}
 }
 
+// phases draws the eight phases of the Moon in a row, for browsers that can't
+// show the 3D model.
+func phases(file string) error {
+	f := newFrame()
+	f.fill(func(x, y int) rgb { return night })
+	for i := range 8 {
+		cx, cy, r := 80+160*float64(i), 100.0, 62.0
+		sun := 2 * math.Pi * float64(i) / 8
+		for y := int(cy - r - 1); y <= int(cy+r+1); y++ {
+			for x := int(cx - r - 1); x <= int(cx+r+1); x++ {
+				u, v := (float64(x)+0.5-cx)/r, (float64(y)+0.5-cy)/r
+				d := math.Hypot(u, v)
+				a := (1-d)*r + 0.5
+				if a <= 0 {
+					continue
+				}
+				z := math.Sqrt(max(0, 1-d*d))
+				light := max(0, u*math.Sin(sun)-z*math.Cos(sun))
+				k := (0.7 + 0.45*rough(3.1*u+20, 3.1*v+20)) * (0.05 + math.Pow(light, 0.7))
+				f.blend(x, y, shade(rgb{226, 224, 214}, k), a)
+			}
+		}
+	}
+	return poster(f, file, "crop=1280:200:0:0,scale=960:150:flags=lanczos")
+}
+
 // ball draws a ball lit from the left.
 func ball(f *frame, cx, cy, r float64, c rgb) {
 	for y := int(cy - r - 1); y <= int(cy+r+1); y++ {

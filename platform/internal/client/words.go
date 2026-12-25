@@ -6,7 +6,7 @@ import "github.com/gav4you/Golang-Development-Project/go-web-platform/platform/i
 type Text struct {
 	All, Skip, Lesson, Captions, Off, Cancel, Clear, Transcript, From string
 	Send, Theirs, Mine                                                string
-	Model, OpenModel, NoModel                                         string
+	Model, OpenModel, NoModel, Moon, Earlier, Later, Day, Close, Help string
 	NoScript, Watch, Stopped                                          string
 }
 
@@ -16,6 +16,8 @@ var texts = map[string]Text{
 		Cancel: "Cancel", Clear: "Forget my place", Transcript: "Transcript", From: "Play from",
 		Send: "Send again", Theirs: "Go to that place", Mine: "Keep this place",
 		Model: "3D model", OpenModel: "Open the 3D model", NoModel: "This course has no 3D model.",
+		Moon: "The Moon, lit by the Sun", Earlier: "A day earlier", Later: "A day later", Day: "Day", Close: "Close the model",
+		Help:     "The left and right arrow keys change the day. Up and down walk around the Moon. Escape closes the model.",
 		NoScript: "The player needs JavaScript. You can still read the transcript below.", Watch: "Open the video on its own",
 		Stopped: "This page stopped because of a mistake in its program. Your saved place is safe. Reload the page to continue.",
 	},
@@ -24,6 +26,8 @@ var texts = map[string]Text{
 		Cancel: "ביטול", Clear: "לשכוח את המקום שלי", Transcript: "תמליל", From: "לנגן מ-",
 		Send: "לשלוח שוב", Theirs: "לעבור למקום ההוא", Mine: "להישאר במקום הזה",
 		Model: "מודל תלת-ממדי", OpenModel: "לפתוח את המודל", NoModel: "לקורס הזה אין מודל תלת-ממדי.",
+		Moon: "הירח באור השמש", Earlier: "יום אחורה", Later: "יום קדימה", Day: "יום", Close: "לסגור את המודל",
+		Help:     "החיצים ימינה ושמאלה מחליפים את היום. למעלה ולמטה הולכים סביב הירח. Escape סוגר את המודל.",
 		NoScript: "הנגן צריך JavaScript. אפשר לקרוא את התמליל למטה.", Watch: "לפתוח את הסרטון לבד",
 		Stopped: "הדף נעצר בגלל טעות בתוכנה שלו. המקום ששמרנו לא נפגע. אפשר לטעון את הדף מחדש ולהמשיך.",
 	},
@@ -43,7 +47,9 @@ var words = map[string]lesson.Words{
 		Sending:   "Saving your place on the server", Sent: "Your place is saved on the server",
 		Conflict: "The server has another place for this lesson:",
 		Phases:   "New Moon,Waxing crescent,First quarter,Waxing gibbous,Full Moon,Waning gibbous,Last quarter,Waning crescent",
-		NoGL:     "Your browser can't show the 3D model. The picture above shows the same thing.",
+		Lit:      "Day {day}: {lit}% of the side we see is bright.",
+		Walked:   "You are looking from {turn} degrees around the Moon, and half of it is still lit.",
+		NoGL:     "Your browser can't draw the 3D model, so this is a picture of the eight phases.",
 	},
 	"he": {
 		Play: "לנגן", Continue: "להמשיך מ-", Loading: "מכינים את השיעור", Playing: "מנגן",
@@ -56,6 +62,9 @@ var words = map[string]lesson.Words{
 		Unsent:    "המקום שלך שמור בדפדפן הזה, אבל עדיין לא בשרת.",
 		Sending:   "שומרים את המקום שלך בשרת", Sent: "המקום שלך שמור בשרת",
 		Conflict: "בשרת שמור מקום אחר בשיעור הזה:",
-		NoGL:     "הדפדפן לא יכול להציג את המודל.",
+		Phases:   "מולד הירח,סהר צעיר,רבע ראשון,ירח מתמלא,ירח מלא,ירח מתמעט,רבע אחרון,סהר זקן",
+		Lit:      "יום {day}: {lit}% מהצד שאנחנו רואים מואר.",
+		Walked:   "מסתכלים מ-{turn} מעלות סביב הירח, ועדיין חצי ממנו מואר.",
+		NoGL:     "הדפדפן לא יכול לצייר את המודל, ולכן זו תמונה של שמונה המופעים.",
 	},
 }

@@ -41,13 +41,18 @@ type clip struct {
 func main() {
 	out := flag.String("out", ".", "directory to write to")
 	only := flag.String("only", "", "make one clip")
+	pictures := flag.Bool("pictures", false, "make the pictures, not the videos")
 	flag.Parse()
 	log.SetFlags(0)
 	for _, c := range []clip{moon(), bridge(), sound()} {
 		if *only != "" && c.name != *only {
 			continue
 		}
-		if err := c.make(*out); err != nil {
+		make := c.make
+		if *pictures {
+			make = c.pictures
+		}
+		if err := make(*out); err != nil {
 			log.Fatalf("%s: %v", c.name, err)
 		}
 	}
@@ -94,13 +99,23 @@ func (c clip) make(out string) error {
 	if err := cmd.Wait(); err != nil {
 		return err
 	}
-	copy(f.pix, back.pix)
-	c.draw(f, c.poster)
-	return poster(f, base+".webp")
+	return c.pictures(out)
 }
 
-func poster(f *frame, file string) error {
-	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", width, height), "-i", "-", "-vf", "scale=960:540:flags=lanczos", "-c:v", "libwebp", "-quality", "62", "-compression_level", "6", "-frames:v", "1", file)
+func (c clip) pictures(out string) error {
+	base := filepath.Join(out, c.name)
+	f := newFrame()
+	c.still(f)
+	c.draw(f, c.poster)
+	if err := poster(f, base+".webp", "scale=960:540:flags=lanczos"); err != nil || c.name != "moon" {
+		return err
+	}
+	return phases(base + "-phases.webp")
+}
+
+// poster writes a frame as a small picture.
+func poster(f *frame, file, filter string) error {
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", fmt.Sprintf("%dx%d", width, height), "-i", "-", "-vf", filter, "-c:v", "libwebp", "-quality", "62", "-compression_level", "6", "-frames:v", "1", file)
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {

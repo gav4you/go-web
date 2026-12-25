@@ -24,7 +24,9 @@ type Setup struct {
 	Progress string `json:"progress"`
 	// Stored is what the server had when it wrote the page.
 	Stored course.Progress `json:"stored"`
-	Words  Words           `json:"words"`
+	// Picture is shown when the browser can't draw the 3D model.
+	Picture string `json:"picture"`
+	Words   Words  `json:"words"`
 }
 
 // Words holds the messages in the language of the course.
@@ -47,6 +49,8 @@ type Words struct {
 	Sent      string `json:"sent"`
 	Conflict  string `json:"conflict"`
 	Phases    string `json:"phases"` // of the Moon, separated by commas
+	Lit       string `json:"lit"`    // with {day} and {lit}
+	Walked    string `json:"walked"` // with {turn}
 	NoGL      string `json:"nogl"`
 }
 
@@ -83,8 +87,10 @@ type State struct {
 	Theirs  course.Progress // what another page stored in its place
 
 	// The 3D model.
-	Shown bool
-	Day   int
+	Shown   bool // it is open
+	Drawing bool // the browser can draw it
+	Day     int  // since the new Moon
+	Turn    int  // degrees that the viewer walked around the Moon
 }
 
 // Saved is what the browser stores between visits.

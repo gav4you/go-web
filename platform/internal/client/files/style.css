@@ -118,6 +118,17 @@ input:disabled {
 [role=status]:empty {
 	display: none;
 }
+input[type=range] {
+	min-width: 12rem;
+	padding: 0;
+	accent-color: var(--accent);
+	vertical-align: middle;
+}
+#picture {
+	width: 100%;
+	height: auto;
+	border-radius: 0.75rem;
+}
 #transcript {
 	margin: 0;
 	padding: 0;

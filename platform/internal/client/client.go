@@ -242,6 +242,9 @@ func (s *Site) media() error {
 		if ext == ".webp" {
 			trigger = "a page that shows it opens"
 		}
+		if strings.HasSuffix(name, "-phases.webp") {
+			trigger = "the 3D model opens and the browser can't draw it"
+		}
 		f := s.fixed(name, kinds[ext], data, trigger)
 		clip := strings.TrimSuffix(path.Base(name), ext)
 		s.posters[clip+ext] = s.url(f)
@@ -297,6 +300,9 @@ type lessonView struct {
 func (s *Site) CoursePage(c course.Course, stored course.Progress) (*File, error) {
 	setup := lesson.Setup{Course: c.ID, Length: c.Clip.Length, Words: s.langs[c.Lang], Stored: stored}
 	setup.Stored.Course = c.ID
+	if c.Scene != "" {
+		setup.Picture = s.posters[c.Scene+"-phases.webp"]
+	}
 	for _, l := range c.Lines {
 		setup.Lines = append(setup.Lines, l.At)
 	}

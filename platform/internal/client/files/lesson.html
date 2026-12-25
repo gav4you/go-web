@@ -38,6 +38,24 @@
 {{range $i, $l := .Course.Lines}}<li id="line-{{$i}}"><button type="button" value="{{$l.At}}" aria-label="{{$.Text.From}} {{clock $l.At}}"><bdi dir="ltr">{{clock $l.At}}</bdi></button> <span>{{$l.Text}}</span></li>
 {{end}}</ol>
 </section>
+<section>
+<h2>{{.Text.Model}}</h2>
+{{if not .Course.Scene}}<p>{{.Text.NoModel}}</p>
+{{end}}<button id="open-scene" type="button"{{if not .Course.Scene}} hidden{{end}}>{{.Text.OpenModel}}</button>
+<p id="scene-status" role="status"></p>
+<div id="scene" hidden>
+<div id="view" class="screen" tabindex="0" role="img" aria-label="{{.Text.Moon}}" aria-describedby="phase"></div>
+<img id="picture" width="960" height="150" alt="" hidden>
+<p id="phase" role="status"></p>
+<div class="bar">
+<button id="earlier" type="button">{{.Text.Earlier}}</button>
+<button id="later" type="button">{{.Text.Later}}</button>
+<label>{{.Text.Day}} <input id="day" type="range" min="0" max="29" value="0"></label>
+<button id="close-scene" type="button">{{.Text.Close}}</button>
+</div>
+<p class="lead">{{.Text.Help}}</p>
+</div>
+</section>
 </main>
 <script type="application/json" id="goweb">{{.Config}}</script>
 <script type="application/json" id="goweb-data">{{.Data}}</script>
