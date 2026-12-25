@@ -37,6 +37,8 @@ export async function launchAndroid(android, args = []) {
 			};
 			try {
 				await adb("shell", "pm", "clear", chrome); // forgets everything
+				// Otherwise, Chrome asks for this in a window that takes all taps.
+				await adb("shell", "pm", "grant", chrome, "android.permission.POST_NOTIFICATIONS").catch(() => {}); // new in Android 13
 				const context = await device.launchBrowser({ ...options, hasTouch: true, args });
 				context.on("close", free);
 				const open = context.newPage.bind(context);

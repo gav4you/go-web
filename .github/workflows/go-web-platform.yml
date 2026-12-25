@@ -6,6 +6,7 @@ name: Go Web Platform
 
 on:
   pull_request:
+    paths-ignore: [.claude/**, lab/**] # experiments and notes, which no test looks at
   push:
     branches: [main]
   workflow_dispatch:

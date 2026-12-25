@@ -9,6 +9,9 @@ const presses = async (page, ...names) => {
 	for (const name of names) await page.keyboard.press(name);
 };
 
+// The key Home doesn't move the cursor on a Mac.
+const left = (times) => Array(times).fill("ArrowLeft");
+
 /** What the page knows about its form, and what is in it. */
 const form = (page) =>
 	page.evaluate(() => {
@@ -76,7 +79,7 @@ export default [
 						});
 						await page.focus("#inside");
 						await presses(page, "a", "b", " ", "a", "?", "ArrowLeft", "x", "Home", "y");
-						is(await value(page, "inside"), "yab ax?", "the field");
+						is(await value(page, "inside"), process.platform == "darwin" ? "ab axy?" : "yab ax?", "the field");
 						await page.focus("#asked");
 						await presses(page, "a", "Enter");
 						await page.focus("#lines");
@@ -124,14 +127,14 @@ export default [
 						await page.fill("#field", "");
 						await presses(page, "1", "2");
 						await until(page, "the first two digits", () => field.value == "12 €");
-						await presses(page, "Home", "3", "4", "5");
+						await presses(page, ...left(4), "3", "4", "5");
 						await until(page, "the other digits in front of them", () => field.value == "34,512 €");
 					},
 				},
 				Short: {
 					act: async (page) => {
 						await page.fill("#field", "abcde");
-						await presses(page, "Home", "x", "y");
+						await presses(page, ...left(5), "x", "y");
 						await until(page, "the first five letters", () => field.value == "xyabc");
 					},
 				},
@@ -315,8 +318,8 @@ export default [
 				ok(before != came, "nothing changed");
 				await again();
 				await until(page, "opening the page after " + way, () => globalThis.gowebSteps?.length > 0 && globalThis.there);
-				const { known = came, there } = await form(page);
-				is(known, there, `what the page knows after ${way}, and what is in the form`);
+				const { known, there } = await form(page);
+				is(known ?? came, there, `what the page knows after ${way}, and what is in the form`);
 				t.notes.filled[way] = there == before ? "all" : there == came ? "nothing" : "a part";
 			}
 			is(page.problems, [], "problems in the page");
