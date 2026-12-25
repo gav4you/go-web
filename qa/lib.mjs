@@ -87,13 +87,16 @@ const watch = () => {
 	addEventListener("click", () => (seen.marks = { click: performance.now() }), true);
 	new MutationObserver(() => (seen.ready ??= performance.now())).observe(document, { subtree: true, attributeFilter: ["disabled"] });
 	document.addEventListener("DOMContentLoaded", () => {
-		const video = document.getElementById("video");
-		if (!video) return;
-		video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").at(-1)}: ${video.error?.message}`), true);
+		const screen = document.getElementById("screen");
+		if (!screen) return;
 		new MutationObserver(() => requestAnimationFrame(() => setTimeout(() => (seen.marks.shown ??= performance.now())))).observe(document.getElementById("status"), { childList: true });
-		const frame = () => (seen.marks.frame ??= performance.now());
-		const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => (frame(), next())) : video.addEventListener("playing", frame));
-		next();
+		// The first Play adds the video.
+		new MutationObserver(([{ addedNodes: [video] }]) => {
+			video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").at(-1)}: ${video.error?.message}`), true);
+			const frame = () => (seen.marks.frame ??= performance.now());
+			const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => (frame(), next())) : video.addEventListener("playing", frame));
+			next();
+		}).observe(screen, { childList: true });
 	});
 };
 
@@ -215,7 +218,7 @@ export const ready = (page) =>
 
 export const text = (page, id) => page.evaluate((id) => document.getElementById(id).textContent, id);
 export const says = (page, id, pattern, timeout) => until(page, `#${id} saying ${pattern}`, ([id, pattern]) => RegExp(pattern).test(document.getElementById(id).textContent), [id, pattern.source ?? pattern], timeout);
-export const shown = (page, id) => page.evaluate((id) => document.getElementById(id).checkVisibility(), id);
+export const shown = (page, id) => page.evaluate((id) => !!document.getElementById(id)?.checkVisibility(), id);
 
 /** Waits until the video plays and has reached a time in seconds. */
 export const plays = (page, seconds = 0.1) =>
@@ -224,7 +227,7 @@ export const plays = (page, seconds = 0.1) =>
 		`playing up to ${seconds} s`,
 		(seconds) => {
 			const v = document.getElementById("video");
-			return !v.hidden && !v.paused && v.currentTime >= seconds;
+			return v && !v.hidden && !v.paused && v.currentTime >= seconds;
 		},
 		seconds,
 		20000 + seconds * 1000,

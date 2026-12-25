@@ -401,6 +401,17 @@ func TestCut(t *testing.T) {
 	check(t, "files", x.attr["source-0 type"]+" "+x.attr["source-1 type"], "video/mp4 video/webm")
 	x.press("playing").at("ended", 23500)
 	check(t, "done", x.saved(t).Progress.Done, true)
+
+	// Safari's engine can fail on the very last picture.
+	x.press("clear").press("play").press("playing").at("time", 23900).at("broken", 24013)
+	check(t, "status", x.text["status"], "You finished this lesson")
+	check(t, "button", x.text["play"]+x.attr["play disabled"], "Playfalse")
+	check(t, "video is hidden", x.hidden["video"], true)
+	check(t, "place", x.saved(t).Progress.Position, 0)
+	check(t, "done", x.saved(t).Progress.Done, true)
+	x.ops()
+	x.press("play").answer(t, "lesson")
+	check(t, "player", x.ops(), "load, captions he, seek 0, play")
 }
 
 // A browser can refuse to play without another press, and the video can be

@@ -15,7 +15,7 @@ import (
 const (
 	saving = 2000 // milliseconds of video between two saves
 	step   = 5000 // milliseconds that an arrow key skips
-	early  = 1000 // milliseconds before the end of the lesson at which a video can't be over
+	last   = 1000 // milliseconds before the end of the lesson from which it counts as over
 )
 
 // Play starts the video, or fetches what it needs first.
@@ -60,7 +60,15 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 		return
 	}
 	s.Wrong = false
-	b.Empty("video")
+	if s.Tries == 0 {
+		// The page itself has no video element, because Safari shows it much later
+		// with one: 1.7 seconds after someone left a lesson that was playing.
+		b.Add("screen", "video", "video")
+		b.SetAttr("video", "aria-labelledby", "title")
+		b.SetAttr("video", "playsinline", "")
+		b.SetAttr("video", "preload", "none")
+		b.SetAttr("video", "tabindex", "0")
+	}
 	for i, t := range l.Captions {
 		id := "track-" + strconv.Itoa(i)
 		b.Add("video", "track", id)
@@ -86,9 +94,6 @@ func Arrived(s *lesson.State, b *web.Browser, e web.Event) {
 	media.Captions(b, "video", s.Lang)
 	s.Ready = true
 	b.Show("poster", false)
-	// The page has the video without the browser's controls, because Safari needs a
-	// tenth of a second to make them, and would show the page later.
-	b.SetAttr("video", "controls", "")
 	b.Show("video", true)
 	b.Enable("captions", true)
 	start(s, b)
@@ -118,6 +123,9 @@ func Playing(s *lesson.State, b *web.Browser, e web.Event) {
 	lesson.Say(b, s.Setup.Words.Playing)
 	b.Show("play", false)
 	b.Show("clear", false)
+	// Safari needs a tenth of a second for its controls. Before this, that would
+	// delay the answer to the press on Play.
+	b.SetAttr("video", "controls", "")
 }
 
 // Refused runs when the browser wants another press before it plays.
@@ -191,10 +199,14 @@ func Ended(s *lesson.State, b *web.Browser, e web.Event) {
 	if !s.Ready {
 		return
 	}
-	if e.Num < s.Setup.Length-early {
+	if e.Num < s.Setup.Length-last {
 		Broken(s, b, e) // the rest of the file is missing
 		return
 	}
+	finish(s, b)
+}
+
+func finish(s *lesson.State, b *web.Browser) {
 	s.Phase = lesson.Ended
 	lesson.Change(s, b, 0, true)
 	lesson.Say(b, s.Setup.Words.Ended)
@@ -218,6 +230,10 @@ func Broken(s *lesson.State, b *web.Browser, e web.Event) {
 	b.Show("poster", true)
 	if s.Phase == lesson.Loading && e.Num == 0 {
 		wrong(s, b, s.Setup.Words.NoVideo)
+		return
+	}
+	if s.Phase == lesson.Playing && e.Num >= s.Setup.Length-last {
+		finish(s, b) // Safari's engine can fail on the last picture
 		return
 	}
 	// This is where it stopped, or where the person skipped to.

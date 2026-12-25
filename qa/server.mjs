@@ -27,11 +27,12 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /**
  * Starts a server on a free port.
  *
- * fault(entry) may return {wait, status, lose, change, cut, hold} for a request:
- * wait is a promise or a number of milliseconds, status replaces the answer by
- * an error, lose is "request" or "answer" and closes the connection before or
- * after the request is handled, change is a function that alters the body, and
- * cut closes the connection after that many bytes, once the promise hold is kept.
+ * fault(entry) may return {wait, status, lose, change, stop, cut, hold} for a
+ * request: wait is a promise or a number of milliseconds, status replaces the
+ * answer by an error, lose is "request" or "answer" and closes the connection
+ * before or after the request is handled, and change is a function that alters
+ * the body. After stop bytes nothing is sent until the promise hold is kept, and
+ * after cut bytes the connection closes then.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages by their path.
@@ -93,7 +94,7 @@ export async function serve({ dir, base = "/", to }) {
 			inner.end(body);
 		});
 
-	const send = async (request, response, entry, answer, { cut = Infinity, hold }) => {
+	const send = async (request, response, entry, answer, { stop = Infinity, cut = Infinity, hold }) => {
 		const { status, headers, type, tag, encoding } = answer;
 		let { body } = answer;
 		const head = { ...headers };
@@ -128,18 +129,21 @@ export async function serve({ dir, base = "/", to }) {
 		response.writeHead(answer.status, head);
 		if (request.method == "HEAD") return response.end();
 		const size = 16384;
-		for (let at = 0; at < body.length && !response.destroyed; at += size) {
-			const part = body.subarray(at, Math.min(at + size, cut));
+		const halt = Math.min(stop, cut);
+		for (let at = 0; !response.destroyed; ) {
+			if (at == halt) {
+				await hold;
+				if (halt == cut) return response.destroy();
+			}
+			if (at >= body.length) break;
+			const part = body.subarray(at, at < halt ? Math.min(at + size, halt) : at + size);
+			at += part.length;
 			if (site.rate) {
 				free = Math.max(free, performance.now()) + (part.length / site.rate) * 1000;
 				await sleep(free - performance.now());
 			}
 			const ready = response.write(part);
 			entry.bytes += part.length;
-			if (at + size >= cut) {
-				await hold;
-				return response.destroy();
-			}
 			if (!ready) {
 				await new Promise((done) => {
 					const go = () => done(response.off("drain", go).off("close", go));

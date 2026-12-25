@@ -26,8 +26,8 @@ const later = () => {
 	return { promise, done };
 };
 
-/** The WebM files are rubbish after their first 80,000 bytes, about 4 seconds. */
-const damaged = (entry) => /\.webm/.test(entry.path) && { change: (body) => Buffer.concat([body.subarray(0, 80000), Buffer.alloc(body.length - 80000, 0x55)]) };
+/** The WebM file is rubbish after some number of bytes. 80,000 are about 4 seconds. */
+const damaged = (from) => (entry) => /\.webm/.test(entry.path) && { change: (body) => Buffer.concat([body.subarray(0, from), Buffer.alloc(body.length - from, 0x55)]) };
 
 /** After a damaged video, Play goes on at a time in seconds with the other format. */
 const other = async (t, page, from) => {
@@ -35,7 +35,8 @@ const other = async (t, page, from) => {
 	const { position = 0, done = false } = (await stored(page))?.progress ?? {};
 	t.notes.stoppedAt = position / 1000;
 	ok(!done, "the lesson counts as finished");
-	if (from != undefined) is(position / 1000, from, "the place");
+	// A browser may name a place that is a millisecond off.
+	if (from != undefined) ok(Math.abs(position / 1000 - from) < 0.01, `the place is ${position / 1000}, not ${from}`);
 	if (!(await page.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.64001f, mp4a.40.2"')))) return "this browser can't play the other format";
 	await page.click("#play");
 	await plays(page, position / 1000 + 1);
@@ -248,7 +249,7 @@ export default [
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
-			site.fault = damaged;
+			site.fault = damaged(80000);
 			await page.click("#play");
 			// Safari looks at the whole file first, and then doesn't start it, without
 			// a word. The page notices that after 15 seconds.
@@ -263,9 +264,9 @@ export default [
 		run: async (t) => {
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
-			site.fault = damaged;
+			site.fault = damaged(200000);
 			await page.click("#play");
-			await until(page, "the video", () => document.getElementById("video").currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent));
+			await until(page, "the video", () => document.getElementById("video")?.currentTime > 0.5 || /played$/.test(document.getElementById("status").textContent), undefined, 30000);
 			if (!(await shown(page, "video"))) return "this browser doesn't start a file that is damaged later on";
 			await page.click("#line-4 button");
 			await says(page, "status", /^The video stopped loading/);
