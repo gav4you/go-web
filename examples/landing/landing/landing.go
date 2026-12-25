@@ -1,0 +1,52 @@
+// Package landing is the code of the page. It turns into JavaScript with
+//
+//	go generate
+//
+// This package opens the page and switches between the three examples. The code
+// for the form is in a package of its own, so a browser only gets it when someone
+// starts to fill the form in.
+package landing
+
+import (
+	"example.org/landing/landing/form"
+	"github.com/gav4you/go-web/platform/web"
+)
+
+// Page connects the elements of the page to functions.
+var Page = web.Page[form.State]{
+	Open:    Open,
+	Loading: Loading,
+	Actions: []web.Action[form.State]{
+		{Name: "example", On: "submit", Form: "examples", Do: Example},
+		{Name: "typed", On: "input", Form: "order", Do: form.Typed},
+		{Name: "send", On: "submit", Form: "order", Do: form.Send},
+		{Name: "answer", Do: form.Answer},
+	},
+}
+
+// Open runs when the page opens. From now on the page shows its own messages in
+// place of the browser's.
+func Open(s *form.State, b *web.Browser, start web.Start) {
+	b.SetAttr("order", "novalidate", "")
+}
+
+// Example shows one of the examples. Without this code, the same buttons get the
+// page with that example from the server.
+func Example(s *form.State, b *web.Browser, e web.Event) {
+	picked := e.Form().Get("example")
+	for _, name := range []string{"recipes", "guide", "story"} {
+		b.Show("example-"+name, name == picked)
+		if name == picked {
+			b.SetAttr("show-"+name, "aria-current", "true")
+		} else {
+			b.RemoveAttr("show-"+name, "aria-current")
+		}
+	}
+}
+
+// Loading runs when the code for the form is on its way.
+func Loading(s *form.State, b *web.Browser, load web.Load) {
+	if load.Failed {
+		b.SetText("status", "Something did not load: "+load.Reason+". Your answers are still here. Please press Send again.")
+	}
+}

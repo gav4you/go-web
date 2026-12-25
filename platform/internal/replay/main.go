@@ -177,7 +177,7 @@ const html = `<!doctype html>
 
 // fields is what the pages of package parts work with.
 const fields = `
-<p id="buttons"><button id="button" value="seven">A <b id="inner">button</b></button> <i id="none">none</i></p>
+<p id="buttons"><button id="button" value="seven">A <b id="inner">button</b></button> <i id="none">none</i> <progress id="bar" value="3" max="7"></progress></p>
 <ul id="list"><li id="old">old</li></ul>
 <input id="field" value="old">
 <input id="box" type="checkbox" value="tick">

@@ -128,9 +128,14 @@ export class Test {
 		return site;
 	}
 
-	/** Starts the native Go server with a server in front that can lose things. */
-	async native(...args) {
-		const child = spawn(this.world.goweb, ["serve", "--addr", "127.0.0.1:0", "--base", "/repo/", ...args], { cwd: platform });
+	/** Starts the native Go server of the courses. */
+	native(...args) {
+		return this.program("/repo/", this.world.goweb, "serve", "--addr", "127.0.0.1:0", "--base", "/repo/", ...args);
+	}
+
+	/** Starts a program that is a server, with a server in front that can lose things. */
+	async program(base, file, ...args) {
+		const child = spawn(file, args, { cwd: platform });
 		this.open.push({ close: () => child.kill() });
 		const to = await new Promise((done, fail) => {
 			let text = "";
@@ -139,9 +144,9 @@ export class Test {
 				const found = /open (http:\S+)/.exec(text);
 				if (found) done(found[1]);
 			});
-			child.on("exit", () => fail(Error("the native server stopped: " + text)));
+			child.on("exit", () => fail(Error("the server stopped: " + text)));
 		});
-		const site = await serve({ to, base: "/repo/" });
+		const site = await serve({ to, base });
 		this.open.push(site);
 		await this.world.browser.reach?.(site);
 		return site;

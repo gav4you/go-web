@@ -55,6 +55,35 @@ jobs:
           cache: false # there is nothing to download
       - run: go vet ./...
       - run: go test -timeout 5m ./...
+      - run: go vet ./... && go test -timeout 5m ./...
+        working-directory: examples/landing
+
+  # The example as a project somewhere else, which takes the platform from GitHub
+  # at this version.
+  import:
+    name: Import into another project
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          cp -r examples/landing "$RUNNER_TEMP/project"
+          cd "$RUNNER_TEMP/project"
+          go mod edit -dropreplace "$PLATFORM" -droprequire "$PLATFORM"
+          go get -tool "$PLATFORM/cmd/goweb@$COMMIT"
+          cat go.mod
+          go tool goweb build --check --out static ./landing
+          go vet ./...
+          go test -timeout 5m ./...
+        env:
+          PLATFORM: github.com/gav4you/go-web/platform
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          GOPRIVATE: github.com/gav4you # straight from GitHub
 
   browser:
     name: ${{ matrix.browser }}, ${{ matrix.os }}
@@ -217,7 +246,7 @@ jobs:
   publish:
     name: Publish the demo
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
-    needs: [go, browser, mac, android, pages]
+    needs: [go, import, browser, mac, android, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

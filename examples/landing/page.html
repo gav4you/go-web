@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paperboat, printers of short books</title>
+<meta name="description" content="We print short books in small numbers. A made-up shop that shows a page written in Go.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+{{.Head}}
+</head>
+<body>
+<header>
+<p class="brand">Paperboat</p>
+<h1>Short books, printed in small numbers</h1>
+<p class="lead">Bring a text and a few pictures. We set it, print it and sew it, from one copy to five hundred.</p>
+</header>
+<main>
+<section aria-labelledby="examples-title">
+<h2 id="examples-title">Three that we printed</h2>
+<form id="examples" class="tabs" action="/#examples-title">
+{{range .Examples}}<button id="show-{{.Name}}" name="example" value="{{.Name}}"{{if eq .Name $.Example}} aria-current="true"{{end}}>{{.Title}}</button>
+{{end}}</form>
+{{range .Examples}}<article id="example-{{.Name}}" class="example {{.Name}}"{{if ne .Name $.Example}} hidden{{end}}>
+<div class="book" aria-hidden="true">{{.Title}}</div>
+<div><h3>{{.Title}}</h3><p>{{.Text}}</p><p class="facts">{{.Facts}}</p></div>
+</article>
+{{end}}</section>
+
+<section aria-labelledby="order-title">
+<h2 id="order-title">Ask for yours</h2>
+<div id="thanks" class="thanks" tabindex="-1"{{if not .Number}} hidden{{end}}>
+<h3>Thank you</h3>
+<p>Your order has the number <strong id="number">{{.Number}}</strong>. This shop is made up, so nobody will print it.</p>
+</div>
+<form id="order" method="post" action="/orders#order-title"{{if .Number}} hidden{{end}}>
+<input type="hidden" name="key" value="{{.Key}}">
+<div class="field"><label for="name">Your name</label>
+<input id="name" name="name" autocomplete="name" required maxlength="80" aria-describedby="name-wrong" value="{{.Answers.Get "name"}}"{{with .Wrong.name}} aria-invalid="true"{{end}}>
+<p id="name-wrong" class="wrong">{{.Wrong.name}}</p></div>
+<div class="field"><label for="mail">Your mail address</label>
+<input id="mail" name="mail" type="email" autocomplete="email" required aria-describedby="mail-wrong" value="{{.Answers.Get "mail"}}"{{with .Wrong.mail}} aria-invalid="true"{{end}}>
+<p id="mail-wrong" class="wrong">{{.Wrong.mail}}</p></div>
+<fieldset id="kind" class="field wide" tabindex="-1" aria-describedby="kind-wrong"{{with .Wrong.kind}} aria-invalid="true"{{end}}><legend>What kind of book is it?</legend>
+<label><input type="radio" name="kind" value="recipes" required{{if .Is "kind" "recipes"}} checked{{end}}> Recipes</label>
+<label><input type="radio" name="kind" value="guide"{{if .Is "kind" "guide"}} checked{{end}}> A guide</label>
+<label><input type="radio" name="kind" value="story"{{if .Is "kind" "story"}} checked{{end}}> A story</label>
+<label><input type="radio" name="kind" value="other"{{if .Is "kind" "other"}} checked{{end}}> Something else</label>
+<p id="kind-wrong" class="wrong">{{.Wrong.kind}}</p></fieldset>
+<div class="field"><label for="pages">How many pages?</label>
+<input id="pages" name="pages" type="number" inputmode="numeric" required min="16" max="200" step="4" aria-describedby="pages-wrong" value="{{.Answers.Get "pages"}}"{{with .Wrong.pages}} aria-invalid="true"{{end}}>
+<p id="pages-wrong" class="wrong">{{.Wrong.pages}}</p></div>
+<div class="field"><label for="copies">How many copies?</label>
+<input id="copies" name="copies" type="number" inputmode="numeric" required min="1" max="500" aria-describedby="copies-wrong" value="{{.Answers.Get "copies"}}"{{with .Wrong.copies}} aria-invalid="true"{{end}}>
+<p id="copies-wrong" class="wrong">{{.Wrong.copies}}</p></div>
+<fieldset id="extras" class="field wide" tabindex="-1" aria-describedby="extras-wrong"{{with .Wrong.extras}} aria-invalid="true"{{end}}><legend>Would you like something extra?</legend>
+<label><input type="checkbox" name="extras" value="cover"{{if .Is "extras" "cover"}} checked{{end}}> Hard cover</label>
+<label><input type="checkbox" name="extras" value="ribbon"{{if .Is "extras" "ribbon"}} checked{{end}}> Ribbon</label>
+<label><input type="checkbox" name="extras" value="box"{{if .Is "extras" "box"}} checked{{end}}> Gift box</label>
+<p id="extras-wrong" class="wrong">{{.Wrong.extras}}</p></fieldset>
+<div class="field wide"><label for="wish">Anything else?</label>
+<textarea id="wish" name="wish" rows="3" maxlength="1000" aria-describedby="wish-wrong"{{with .Wrong.wish}} aria-invalid="true"{{end}}>{{.Answers.Get "wish"}}</textarea>
+<p id="wish-wrong" class="wrong">{{.Wrong.wish}}</p></div>
+<div class="end">
+<button id="send" class="main">Send</button>
+<p id="price" class="price"></p>
+<p id="status" role="status">{{if .Wrong}}Please look at the marked answers.{{end}}</p>
+<p id="goweb-stopped" role="alert" hidden>This page stopped because of a mistake in its program. Reload the page to continue.</p>
+</div>
+</form>
+</section>
+</main>
+<footer><p>Paperboat is made up. Its page shows what the <a href="https://github.com/gav4you/go-web">Go Web Platform</a> does.</p></footer>
+{{.Body}}
+</body>
+</html>

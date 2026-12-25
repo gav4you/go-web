@@ -15,7 +15,9 @@ import { parseArgs } from "node:util";
 import { launch, NotHere, platform, run, Test } from "./lib.mjs";
 import delivery from "./checks/delivery.mjs";
 import failures from "./checks/failures.mjs";
+import landing from "./checks/landing.mjs";
 import native from "./checks/native.mjs";
+import parts from "./checks/parts.mjs";
 import release from "./checks/release.mjs";
 import same from "./checks/same.mjs";
 import timing from "./checks/timing.mjs";
@@ -33,18 +35,18 @@ const { values: flags } = parseArgs({
 });
 const out = resolve(flags.out);
 const exe = process.platform == "win32" ? ".exe" : "";
-const world = { name: flags.browser, out, goweb: join(out, "goweb" + exe), replay: join(out, "replay" + exe), bases: { root: "/" } };
+const world = { name: flags.browser, out, goweb: join(out, "goweb" + exe), replay: join(out, "replay" + exe), landing: join(out, "landing" + exe), bases: { root: "/" } };
 
 const only = flags.only.split(",").filter(Boolean);
-const [part, parts] = flags.part.split("/").map(Number);
-const checks = [...use, ...delivery, ...failures, ...native, ...release, ...same, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % parts == part - 1);
+const [part, of] = flags.part.split("/").map(Number);
+const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
 if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.
 const began = performance.now();
 mkdirSync(join(out, "sites"), { recursive: true });
 rmSync(join(out, "traces", world.name), { recursive: true, force: true });
-await Promise.all([run("go", "build", "-o", world.goweb, "./cmd/goweb"), run("go", "build", "-o", world.replay, "./internal/replay")]);
+await Promise.all([run("go", "build", "-o", world.goweb, "./cmd/goweb"), run("go", "build", "-o", world.replay, "./internal/replay"), run("go", "build", "-C", "../examples/landing", "-o", world.landing, ".")]);
 const sites = {
 	repo: [],
 	root: ["--base", "/"],
