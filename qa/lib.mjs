@@ -65,7 +65,8 @@ export function match(got, pattern, what) {
 
 // watch runs before the page's own code. It counts every use of WebAssembly and
 // every worker, and notes what the page said when, and when a click showed its
-// first result and the first picture of the video.
+// first result and the first picture of the video. Browsers that are too old for
+// Go Web can run it, too.
 const watch = () => {
 	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
@@ -89,7 +90,7 @@ const watch = () => {
 	for (const name of ["Worker", "SharedWorker", "AudioWorkletNode"]) count(globalThis, name, seen.workers);
 	count(globalThis.ServiceWorkerContainer?.prototype, "register", seen.workers);
 	addEventListener("click", () => (seen.marks = { click: performance.now() }), true);
-	new MutationObserver(() => (seen.ready ??= performance.now())).observe(document, { subtree: true, attributeFilter: ["disabled"] });
+	new MutationObserver(() => (seen.ready = seen.ready || performance.now())).observe(document, { subtree: true, attributeFilter: ["disabled"] });
 	new MutationObserver((list) => {
 		for (const e of new Set(list.map(({ target: t }) => (t.nodeType == 3 ? t.parentNode : t)))) {
 			if (/^(status|server|count|scene-status)$/.test(e?.id)) seen.said.push([performance.now(), e.id, e.textContent]);
@@ -98,7 +99,7 @@ const watch = () => {
 	document.addEventListener("DOMContentLoaded", () => {
 		const screen = document.getElementById("screen");
 		if (!screen) return;
-		new MutationObserver(() => requestAnimationFrame(() => setTimeout(() => (seen.marks.shown ??= performance.now())))).observe(document.getElementById("status"), { childList: true });
+		new MutationObserver(() => requestAnimationFrame(() => setTimeout(() => (seen.marks.shown = seen.marks.shown || performance.now())))).observe(document.getElementById("status"), { childList: true });
 		// The first Play adds the video.
 		new MutationObserver(([{ addedNodes: [video] }]) => {
 			video.addEventListener("error", (e) => seen.video.push(`error ${video.error?.code} at ${video.currentTime} in ${(e.target.src || video.currentSrc).split("/").pop()}: ${video.error?.message}`), true);
@@ -114,7 +115,7 @@ const watch = () => {
 			video.addEventListener("seeking", () => (seen.skips.push(video.currentTime - at), begins()));
 			video.addEventListener("play", () => (starts = true));
 			video.addEventListener("playing", () => starts && begins());
-			const frame = () => (seen.marks.frame ??= performance.now());
+			const frame = () => (seen.marks.frame = seen.marks.frame || performance.now());
 			const next = () => (video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => (frame(), next())) : video.addEventListener("playing", frame));
 			next();
 		}).observe(screen, { childList: true });

@@ -27,11 +27,11 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /**
  * Starts a server on a free port.
  *
- * fault(entry) may return {wait, status, lose, change, stop, cut, hold} for a
- * request: wait is a promise or a number of milliseconds, status replaces the
+ * fault(entry) may return {wait, status, lose, change, page, stop, cut, hold} for
+ * a request: wait is a promise or a number of milliseconds, status replaces the
  * answer by an error, lose is "request" or "answer" and closes the connection
- * before or after the request is handled, and change is a function that alters
- * the body. Bytes of the file from number stop on are sent when the promise hold
+ * before or after the request is handled, change is a function that alters the
+ * body, and page is the HTML of a page that comes instead. Bytes of the file from number stop on are sent when the promise hold
  * is kept. At byte number cut the connection closes then.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
@@ -183,7 +183,11 @@ export async function serve({ dir, base = "/", to }) {
 			let answer = to ? await forward(request, body) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]));
 			if (fault.lose == "answer") return response.destroy();
 			if (fault.status) answer = { status: fault.status, type: "text/plain", body: Buffer.from("made to fail") };
-			if (fault.change) answer = { ...answer, tag: undefined, body: fault.change(answer.body) };
+			if (fault.page) answer = { status: 200, type: types[".html"], body: Buffer.from(fault.page) };
+			if (fault.change) {
+				const { "content-encoding": zipped, ...headers } = answer.headers ?? {};
+				answer = { ...answer, headers: answer.headers && headers, tag: undefined, body: fault.change(zipped ? gunzipSync(answer.body) : answer.body) };
+			}
 			await send(request, response, entry, answer, fault);
 		} catch (e) {
 			entry.error = e.message;

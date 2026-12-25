@@ -96,7 +96,9 @@ func (d *decl) bodies() []body {
 	var list []body
 	switch {
 	case d.src != nil:
-		list = append(list, body{d.pkg, d.src.Body})
+		if d.src.Body != nil { // it was refused otherwise
+			list = append(list, body{d.pkg, d.src.Body})
+		}
 	case d.init != nil:
 		list = append(list, body{d.pkg, d.init})
 	case d.kind == startDecl && d.pkg != nil:

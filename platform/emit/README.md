@@ -19,6 +19,7 @@ around it. When anything is refused, no file is written.
 | `math` | `Abs`, `Ceil`, `Floor`, `IsNaN`, `Sqrt`, `Trunc`, and all constants |
 | `encoding/json` | `Marshal`, and `Unmarshal` into a struct |
 | `errors`, `unicode/utf8` | `errors.New`, `utf8.RuneCountInString` |
+| `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
 gives the zero value, and an index out of range is an error: what you know from Go stays true.
@@ -43,6 +44,8 @@ gives the zero value, and an index out of range is an error: what you know from 
   `float32`, and names with characters other than letters, digits, `_` and `-`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
   standard library, cgo and assembly.
+* **Values from outside of the source:** `embed.FS`, `//go:embed` with several files or with `*`, `?` or
+  `[`, functions without a body, and variables with `//go:linkname`.
 * **Sending twice:** an action for `input` or `change` that sends something to the server, unless its
   code looks at `Restored` in the `web.Event`. When someone comes back to a page, the browser fills in
   the fields again, and page code hears about that without anybody choosing anything.
@@ -97,7 +100,7 @@ that it uses:
 
 | File | What it does |
 |---|---|
-| `../web/web.js` | Starts the page, turns browser events into `web.Event`, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Stops the page after a mistake, and shows the element `goweb-stopped`. |
+| `../web/web.js` | Starts the page, once somebody opens it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Stops the page after a mistake, and shows the element `goweb-stopped`. |
 | `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |

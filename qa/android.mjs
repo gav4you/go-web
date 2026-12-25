@@ -45,12 +45,15 @@ export async function launchAndroid(android, args = []) {
 				const open = context.newPage.bind(context);
 				context.newPage = async () => {
 					const page = await open();
-					// There is no mouse. Chrome ignores a tap before it has drawn the page. And
-					// while the keyboard is open, only a part of the page can be seen, and
-					// Playwright would tap beside the element.
+					// There is no mouse. Chrome ignores taps for a moment after it has drawn the
+					// page. And while the keyboard is open, only a part of the page can be seen,
+					// and Playwright would tap beside the element.
 					page.click = async (selector) => {
 						await page.evaluate((selector) => document.querySelector(selector)?.contains(document.activeElement) || document.activeElement?.blur(), selector);
-						const shown = () => performance.getEntriesByType("paint").length > 0 && visualViewport.height * visualViewport.scale > innerHeight - 1;
+						const shown = () => {
+							const times = [...performance.getEntriesByType("paint").map((e) => e.startTime), performance.getEntriesByType("navigation")[0].loadEventEnd || Infinity];
+							return times.length > 1 && performance.now() - Math.max(...times) > 1000 && visualViewport.height * visualViewport.scale > innerHeight - 1;
+						};
 						for (const end = performance.now() + 20000; performance.now() < end && !(await page.evaluate(shown)); ) await sleep(50);
 						return page.tap(selector);
 					};

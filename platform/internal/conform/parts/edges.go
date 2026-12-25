@@ -42,6 +42,18 @@ func nested(s *State, b *web.Browser, start web.Start) {
 // Inner listens for keys around elements that use keys themselves.
 var Inner = page{Open: quiet, Actions: []action{{Name: "key", On: "keydown", ID: "region", Keys: "Space Enter ArrowLeft Home a ?", Do: event}}}
 
+// Swapped listens on elements that another script replaces, or adds later, and in
+// a form with fields that stand elsewhere.
+var Swapped = page{Open: quiet, Actions: []action{
+	{Name: "press", On: "click", ID: "button", Do: event},
+	{Name: "late", On: "click", ID: "later", Do: event, Optional: true},
+	{Name: "typed", On: "input", Form: "form", Do: where},
+	{Name: "other", On: "change", Form: "extra", Do: where, Optional: true},
+}}
+
+// where says which field of a form it was, without the others.
+func where(s *State, b *web.Browser, e web.Event) { say(s, b, e.Name+" "+e.ID) }
+
 // Upper writes what people type back in capital letters.
 var Upper = page{Open: quiet, Actions: []action{
 	{Name: "typed", On: "input", ID: "field", Do: upper},

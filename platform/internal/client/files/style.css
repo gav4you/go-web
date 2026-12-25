@@ -136,6 +136,7 @@ a {
 	margin: 1rem 0;
 }
 .bar label {
+	min-width: 0;
 	color: var(--soft);
 }
 button,
@@ -148,6 +149,9 @@ input {
 	background: var(--card);
 	color: var(--ink);
 	font: inherit;
+}
+input {
+	max-width: 100%;
 }
 select {
 	height: 2.75rem;

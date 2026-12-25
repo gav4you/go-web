@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -86,6 +87,7 @@ type action struct {
 	name, on, id, keys string
 	form               bool // id is that of a form, and its fields come along
 	native             bool // the browser may send the form itself
+	optional           bool // the page may lack the element
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -206,12 +208,14 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 				*to = constant.StringVal(value)
 			}
 		}
-		if e := fields["Native"]; e != nil {
-			value := p.info.Types[e].Value
-			if value == nil {
-				return nil, prog.errorf(e.Pos(), "Native has to be a constant")
+		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional} {
+			if e := fields[field]; e != nil {
+				value := p.info.Types[e].Value
+				if value == nil {
+					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
+				}
+				*to = constant.BoolVal(value)
 			}
-			a.native = constant.BoolVal(value)
 		}
 		if a.fn, err = prog.named(p, entry, fields["Do"]); err != nil {
 			return nil, err
@@ -233,6 +237,8 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
 		case a.on != "submit" && a.native:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
+		case a.id == "" && form == "" && a.optional:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Optional, but no element that could be missing", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
 		}
@@ -293,10 +299,9 @@ type layout struct {
 	web      string    // the adapter that connects the page to the browser
 }
 
-// feature is a Go package whose functions are only needed for some actions.
-// A feature is a Go package with actions, apart from that of the page. It goes
-// by the package's name, or by its import path if the page has another one with
-// that name.
+// A feature is a Go package whose functions are only needed for some actions. It
+// goes by the package's name, or by its import path if the page has another one
+// with that name.
 type feature struct {
 	name    string
 	pkg     *pkg
@@ -757,7 +762,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 			s.name(d)
 		}
 	}
-	from := routes(roots)
+	why := l.chains(roots)
 	for _, d := range list {
 		if d.kind == adapterDecl || d == l.entry {
 			continue
@@ -774,7 +779,7 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 		if l.b.readable {
 			out.WriteByte('\n')
 		}
-		m.Parts = append(m.Parts, l.part(d, len(code), from))
+		m.Parts = append(m.Parts, l.part(d, len(code), why(d)))
 	}
 	return out.String()
 }
@@ -790,8 +795,8 @@ func (l *layout) tidy(code string) string {
 }
 
 // part describes d, and why it is needed. from comes from routes.
-func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
-	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size}
+func (l *layout) part(d *decl, size int, why []string) Part {
+	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size, Why: why}
 	switch d.kind {
 	case funcDecl:
 		p.Kind = "Go function"
@@ -806,25 +811,34 @@ func (l *layout) part(d *decl, size int, from map[*decl]*decl) Part {
 	case startDecl:
 		p.Kind = "start-up code"
 	}
-	var chain []*decl
-	for x := d; from[x] != nil; x = from[x] {
-		chain = append(chain, x)
-		if from[x] == x {
-			break
-		}
-	}
-	slices.Reverse(chain)
-	for i, x := range chain {
-		switch {
-		case i == 0 && l.why[x] != "":
-			p.Why = append(p.Why, l.why[x])
-		case i > 0 && chain[i-1] != l.entry:
-			p.Why = append(p.Why, l.b.prog.where(chain[i-1].where[x])+" uses "+strings.TrimPrefix(strings.ReplaceAll(x.name, "$", "."), "."))
-		case i > 0:
-			p.Why = append(p.Why, "the browser adapter")
-		}
-	}
 	return p
+}
+
+// chains returns a function that gives the uses which bring a part in, starting
+// at one of the roots. Many chains begin alike, so it works out each use once.
+func (l *layout) chains(roots []*decl) func(*decl) []string {
+	from, known := routes(roots), map[*decl][]string{}
+	var chain func(d *decl) []string
+	chain = func(d *decl) []string {
+		by := from[d]
+		if known[d] != nil || by == nil {
+			return known[d]
+		}
+		var why []string
+		switch {
+		case by != d:
+			use := "the browser adapter"
+			if by != l.entry {
+				use = l.b.prog.where(by.where[d]) + " uses " + strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
+			}
+			why = append(slices.Clip(chain(by)), use)
+		case l.why[d] != "":
+			why = []string{l.why[d]}
+		}
+		known[d] = why
+		return why
+	}
+	return chain
 }
 
 // key is the name under which the opening module hands out a part. It doesn't
@@ -857,11 +871,14 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			m.need(a)
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
-		if a.form {
-			row = append(row, "1")
+		is := 0
+		for bit, set := range []bool{a.form, a.native, a.optional} {
+			if set {
+				is |= 1 << bit
+			}
 		}
-		if a.native {
-			row = append(row, "1")
+		if is > 0 {
+			row = append(row, strconv.Itoa(is))
 		}
 		for len(row) > 2 && row[len(row)-1] == `""` {
 			row = row[:len(row)-1]
@@ -873,7 +890,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		case d.kind == adapterDecl:
 			js := l.adapterCode(d.code, len(owner) > 0)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), routes(roots)))
+			m.Parts = append(m.Parts, l.part(d, len(js), l.chains(roots)(d)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -961,7 +978,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 		if d.kind == adapterDecl {
 			js := l.adapterCode(d.code, true)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), routes(f.roots)))
+			m.Parts = append(m.Parts, l.part(d, len(js), l.chains(f.roots)(d)))
 		}
 	}
 	m.Code = code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n"

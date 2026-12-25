@@ -134,7 +134,10 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.SwitchStmt:
 		f.switchStmt(x, "")
 	case *ast.LabeledStmt:
-		label := f.local(f.p.info.Defs[x.Label]) + ":"
+		label := ""
+		if o := f.p.info.Defs[x.Label]; o != nil { // nothing can jump to _
+			label = f.local(o) + ":"
+		}
 		switch y := x.Stmt.(type) {
 		case *ast.ForStmt:
 			f.forStmt(y, label)

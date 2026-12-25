@@ -199,20 +199,23 @@ const firefoxSettings = {
 
 const running = new Map();
 
-/** Starts the program with a profile of its own, and returns how to stop it. */
+/** Starts the program with a profile of its own, and returns how to stop it. It
+ * needs no screen, but with one, such as from xvfb-run, old versions of Firefox
+ * can also draw in 3D. */
 const start = (program, { args = [], firefoxUserPrefs }, { width, height }, url) => {
 	const profile = mkdtempSync(join(tmpdir(), "alone-"));
+	const hidden = process.env.DISPLAY ? [] : ["--headless"];
 	if (firefoxUserPrefs) {
 		const settings = Object.entries({ ...firefoxSettings, ...firefoxUserPrefs });
 		writeFileSync(join(profile, "user.js"), settings.map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${value});\n`).join(""));
-		args = ["--headless", "--no-remote", "--profile", profile];
+		args = [...hidden, "--no-remote", "--profile", profile];
 	} else {
 		// Without the port, Chromium's old kind of "headless" ends with the first page.
-		args = ["--headless", "--remote-debugging-port=0", "--no-sandbox", "--no-first-run", "--no-proxy-server", "--disable-background-networking", "--disable-popup-blocking", "--autoplay-policy=no-user-gesture-required", "--mute-audio", `--window-size=${width},${height}`, "--user-data-dir=" + profile, ...args];
+		args = [...hidden, "--remote-debugging-port=0", "--no-sandbox", "--no-first-run", "--no-proxy-server", "--disable-background-networking", "--disable-popup-blocking", "--autoplay-policy=no-user-gesture-required", "--mute-audio", `--window-size=${width},${height}`, "--user-data-dir=" + profile, ...args];
 	}
 	// In a group of its own, all processes of a browser can be stopped at once.
-	// The sandbox of Firefox before 80 doesn't know today's Linux.
-	const env = { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: "1" };
+	// The sandboxes of old versions of Firefox don't know today's Linux.
+	const env = { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: "1", MOZ_DISABLE_RDD_SANDBOX: "1", MOZ_DISABLE_GMP_SANDBOX: "1" };
 	const child = spawn(program, [...args, url], { stdio: "ignore", detached: true, env });
 	const gone = new Promise((done) => child.on("exit", done).on("error", done));
 	const kill = () => child.exitCode == null && child.pid && process.kill(-child.pid, "SIGKILL");
@@ -333,7 +336,8 @@ class Window extends Page {
 		for (const [, fail] of this.calls.values()) fail(Error(why));
 		this.calls.clear();
 	}
-	evaluate(f, arg = null) {
+	async evaluate(f, arg = null) {
+		if (!this.state) throw Error("nothing has been opened in this window that could answer");
 		const call = String(++count);
 		const answer = new Promise((done, fail) => this.calls.set(call, [done, fail]));
 		this.ask({ act: "run", text: JSON.stringify({ call, f: String(f), arg }) });

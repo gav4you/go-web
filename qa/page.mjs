@@ -40,8 +40,21 @@ export class Page {
 			[selector, value, events],
 		);
 	}
+	/** Writes in place of everything in a field, as someone does. If only a script
+	 * did it, the browser wouldn't tell afterwards that the field has changed. */
 	fill(selector, value) {
-		return this.set(selector, value, ["input"]);
+		return this.evaluate(
+			([selector, value]) => {
+				const e = document.querySelector(selector);
+				e.focus();
+				e.select?.();
+				document.execCommand(value ? "insertText" : "delete", false, value);
+				if (e.value == value) return;
+				e.value = value; // a date, for example
+				e.dispatchEvent(new Event("input", { bubbles: true }));
+			},
+			[selector, value],
+		);
 	}
 	selectOption(selector, value) {
 		return this.set(selector, value, ["input", "change"]);

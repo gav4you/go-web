@@ -141,6 +141,7 @@ outer:
 			s.Int(i*10 + j)
 		}
 	}
+_: // a label that nothing can jump to
 	for i, _ := 0, 1; i < 2; i++ {
 		s.Int(i)
 	}

@@ -63,7 +63,8 @@ type pkg struct {
 	info    *types.Info
 	funcs   map[*types.Func]*ast.FuncDecl
 	inits   []*ast.FuncDecl
-	adapter string // JavaScript that goes with the package, or ""
+	adapter string            // JavaScript that goes with the package, or ""
+	unset   map[string]string // variables that get their value outside of the source, and how
 	// old holds the files for Go 1.21 or older, where all rounds of a loop share
 	// its variables.
 	old map[*token.File]bool
@@ -213,7 +214,7 @@ type importFunc func(path string) (*types.Package, error)
 func (f importFunc) Import(path string) (*types.Package, error) { return f(path) }
 
 func (prog *Program) check(l *listed, std types.Importer) error {
-	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, old: map[*token.File]bool{}}
+	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, unset: map[string]string{}, old: map[*token.File]bool{}}
 	if len(l.SFiles) > 0 {
 		return fmt.Errorf("%s contains assembly, which can't run in a browser", l.ImportPath)
 	}
@@ -232,6 +233,9 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			return err
 		}
 		p.files = append(p.files, f)
+		if err := prog.embed(p, f); err != nil {
+			return err
+		}
 		for _, group := range f.Comments {
 			for _, c := range group.List {
 				name, ok := strings.CutPrefix(c.Text, "//goweb:adapter ")

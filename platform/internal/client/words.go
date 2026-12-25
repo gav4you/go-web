@@ -20,7 +20,7 @@ var texts = map[string]Text{
 		Help:     "The left and right arrow keys change the day. Up and down walk around the Moon. Escape closes the model.",
 		NoScript: "The player needs JavaScript. You can still read the transcript below.", Watch: "Open the video on its own",
 		Stopped: "This page stopped because of a mistake in its program. Your saved place is safe. Reload the page to continue.",
-		NotYet:  "The buttons don't work yet, because a part of this page is missing.", Reload: "Load the page again",
+		NotYet:  "The buttons don't work yet: a part of this page is missing, or this browser is too old for it.", Reload: "Load the page again",
 	},
 	"he": {
 		All: "כל הקורסים", Skip: "דילוג לשיעור", Lesson: "שיעור", Captions: "כתוביות", Off: "ללא",
@@ -31,7 +31,7 @@ var texts = map[string]Text{
 		Help:     "החיצים ימינה ושמאלה מחליפים את היום. למעלה ולמטה הולכים סביב הירח. Escape סוגר את המודל.",
 		NoScript: "הנגן צריך JavaScript. אפשר לקרוא את התמליל למטה.", Watch: "לפתוח את הסרטון לבד",
 		Stopped: "הדף נעצר בגלל טעות בתוכנה שלו. המקום ששמרנו לא נפגע. אפשר לטעון את הדף מחדש ולהמשיך.",
-		NotYet:  "הכפתורים עוד לא עובדים, כי חלק מהדף חסר.", Reload: "לטעון את הדף מחדש",
+		NotYet:  "הכפתורים עוד לא עובדים: חלק מהדף חסר, או שהדפדפן ישן מדי בשבילו.", Reload: "לטעון את הדף מחדש",
 	},
 }
 

@@ -16,15 +16,15 @@
 //	take()          the requests that page code made, as an Array of web.Effect
 //	start           runs the start-up code of the Go packages
 //	open, loading   the functions of the same name in the web.Page
-//	actions         [name, function or feature, event, id, keys, form, native],
-//	                one per action
+//	actions         [name, function or feature, event, id, keys, is], one per
+//	                action, see listen
 //	adapters        the adapters that came with the opening module
 //	shared          what on-demand modules need from the opening module
 //
 // Two JSON elements in the page belong to it. "goweb-data" is the page's own
 // data and reaches Open as it is. "goweb" holds key, the name to save under, and
-// modules, which gives each feature its address. If there are any, the page has
-// an import map with their digests. Tags in package emit writes all of them.
+// modules, which has the address and the digest of each feature. Package pages
+// writes both.
 //
 // Handlers run one at a time, in the order of their events. The requests of a
 // handler are carried out in order before the next one runs. When a handler
@@ -38,6 +38,11 @@ export default (p) => {
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
 	//goweb:if late
 	const features = new Map();
+	// A page can demand that addresses of scripts come from a policy with a name.
+	let policy;
+	try {
+		policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
+	} catch {} // this browser doesn't know that, or the page forbids this name
 	//goweb:end
 	//goweb:if fetch put post postform after cancel
 	const pending = new Map();
@@ -130,18 +135,16 @@ export default (p) => {
 		if (!f.busy) load(f);
 	};
 
-	// load downloads the code of a feature. The browser checks its digest: Safari
-	// with the import map, and others also with modulepreload. A module that
+	// load downloads the code of a feature. A script element does that, because every
+	// browser checks its digest, and import gives the same module then. One that
 	// failed keeps failing under the same address in some browsers, and some keep a
-	// wrong answer until the next visit, so another attempt uses a new address. The
-	// import map doesn't know that one, so then fetch checks the digest first.
+	// wrong answer until the next visit, so another attempt uses a new address.
 	// Nothing is repeated without an event.
 	const load = async (f) => {
-		const address = config.modules[f.name];
-		const again = new URL(address, document.baseURI);
-		if (f.tries) again.searchParams.set("retry", Date.now());
-		const url = again.href;
-		const integrity = JSON.parse(document.querySelector("script[type=importmap]").textContent).integrity[address];
+		const [address, integrity] = config.modules[f.name];
+		const url = new URL(address, document.baseURI);
+		if (f.tries++) url.searchParams.set("retry", Date.now());
+		const script = document.createElement("script");
 		f.busy = true;
 		f.slow = false;
 		const slow = setTimeout(() => {
@@ -153,18 +156,11 @@ export default (p) => {
 		const after = (ms) => new Promise((_, no) => (timer = setTimeout(no, ms, limit)));
 		const late = after(20000);
 		try {
-			if (f.tries++) await Promise.race([fetch(url, { integrity }), late]);
-			const link = document.createElement("link");
-			const checked =
-				link.relList.supports("modulepreload") &&
-				new Promise((yes, no) => {
-					link.rel = "modulepreload";
-					link.integrity = integrity;
-					link.href = url;
-					link.onload = yes;
-					link.onerror = () => no(Error("the download failed"));
-					document.head.append(link);
-				});
+			const checked = new Promise((yes, no) => {
+				Object.assign(script, { type: "module", integrity, src: policy ? policy.createScriptURL(url) : url, fetchPriority: "high", onload: yes });
+				script.onerror = () => no(Error("the download failed"));
+				document.head.append(script);
+			});
 			await Promise.race([checked, late]);
 			const module = (await Promise.race([import(url), late])).default(p.shared);
 			add(module.adapters);
@@ -174,9 +170,11 @@ export default (p) => {
 			});
 		} catch (e) {
 			// The error doesn't say whether the server is there and still has the file.
+			// Some servers send their first page for a file that they don't have.
 			let status = 0;
 			clearTimeout(timer);
-			if (e != limit) await Promise.race([after(3000), fetch(address, { method: "HEAD", cache: "no-store" })]).then((r) => (status = r.status), () => {});
+			const ask = fetch(address, { method: "HEAD", cache: "no-store" });
+			if (e != limit) await Promise.race([after(3000), ask]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 			run(() => {
 				const waiting = f.waiting.splice(0);
 				if (!waiting.length) return;
@@ -189,6 +187,7 @@ export default (p) => {
 		}
 		clearTimeout(slow);
 		clearTimeout(timer);
+		script.remove();
 		f.busy = false;
 	};
 	//goweb:end
@@ -265,10 +264,14 @@ export default (p) => {
 	//goweb:end
 
 	//goweb:if form
-	// Browsers before 2023 leave out the button that was pressed.
+	// Browsers before 2023 leave out the button that was pressed, and Firefox before
+	// 2021 gives a text for a field without a file.
 	const probe = document.createElement("form");
 	probe.appendChild(document.createElement("button")).name = "a";
-	const complete = new FormData(probe, probe.firstChild).has("a");
+	Object.assign(probe.appendChild(document.createElement("input")), { type: "file", name: "b" });
+	const example = new FormData(probe, probe.firstChild);
+	const complete = example.has("a");
+	const files = example.get("b") === "" ? "input[type=file]" : "none";
 
 	// fields reads a form the way the browser would send it, without files.
 	const fields = (form, button) => {
@@ -282,8 +285,9 @@ export default (p) => {
 		}
 		const data = new FormData(form, button);
 		field.remove();
+		const empty = [...document.querySelectorAll(files)].filter((x) => x.form == form).map((x) => x.name);
 		for (const [name, value] of data) {
-			if (typeof value == "string") (Fields[lines(name)] ||= []).push(lines(value));
+			if (typeof value == "string" && (value || !empty.includes(name))) (Fields[lines(name)] ||= []).push(lines(value));
 		}
 		return JSON.stringify({ Fields });
 	};
@@ -435,16 +439,22 @@ export default (p) => {
 	let restored = false;
 	//goweb:end
 
-	// listen turns a browser event into a web.Event.
-	const listen = ([name, , on, id, keys, form, plain]) => {
+	const places = []; // finds the elements again that actions listen on
+	// listen turns a browser event into a web.Event. is has 1 for a form, 2 for one
+	// that the browser may send itself, and 4 for an element that can be missing.
+	const listen = ([name, , on, id, keys, is]) => {
 		if (!on) return;
+		const form = is & 1;
+		const plain = is & 2;
 		//goweb:if on:storage
 		// WebKit tells nothing to a page that has not used the storage itself.
 		try {
 			if (on == "storage") localStorage.length;
 		} catch {}
 		//goweb:end
-		const here = id ? find(id) : window;
+		// A field can stand outside of its form.
+		const far = form && on != "submit";
+		let here = window;
 		const hear = (e) => {
 			//goweb:if native
 			if (plain && (native || stopped)) return;
@@ -452,6 +462,9 @@ export default (p) => {
 			if (stopped && on != "submit") return;
 			const x = { ID: id || "" };
 			const t = e.target;
+			//goweb:if form
+			if (far && t != here && (!here || (t.form || t.closest?.("form")) != here)) return;
+			//goweb:end
 			//goweb:if on:input on:change
 			if (restored) x.Restored = true;
 			//goweb:end
@@ -477,7 +490,7 @@ export default (p) => {
 			//goweb:if on:click
 			if (on == "click") {
 				const b = t.closest?.("[value]");
-				if (b) Object.assign(x, { ID: b.id, Value: text(b.localName == "input" ? b.value : b.getAttribute("value")) });
+				if (b && (!id || here.contains(b))) Object.assign(x, { ID: b.id, Value: text(b.localName == "input" ? b.value : b.getAttribute("value")) });
 			} else
 			//goweb:end
 			//goweb:if form
@@ -503,9 +516,21 @@ export default (p) => {
 			}
 			fire(name, x);
 		};
-		here.addEventListener(on, hear);
+		const place = () => {
+			const x = document.getElementById(id);
+			if (x == here) return;
+			here?.removeEventListener(on, hear);
+			here = x;
+			if (!far) here?.addEventListener(on, hear);
+		};
+		if (id) {
+			place();
+			if (!here && !(is & 4)) throw Error(`the page has no element ${id}, and the action ${name} isn't Optional`);
+			places.push(place);
+		}
+		if (far || !id) (id ? document : window).addEventListener(on, hear);
 		//goweb:if on:click on:submit on:keydown
-		if (/^(click|submit|keydown)$/.test(on)) heard.push([on, id ? here : document, hear]);
+		if (/^(click|submit|keydown)$/.test(on)) heard.push([on, () => (id ? here : document), hear]);
 		//goweb:end
 	};
 
@@ -564,13 +589,20 @@ export default (p) => {
 	//goweb:end
 	//goweb:end
 
-	run(() => {
-		document.getElementById("goweb-waiting")?.remove();
+	const open = () => {
+		if (document.querySelectorAll("#goweb").length > 1) throw Error("one document can only have one page of Go code");
 		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
-		config = JSON.parse(document.getElementById("goweb").textContent);
+		const element = document.getElementById("goweb");
+		config = JSON.parse(element.textContent);
 		add(p.adapters);
 		p.start();
 		p.actions.forEach(listen);
+		// Another script can put a new element in the place of an old one. When it
+		// replaces the whole page, the elements are no longer ours.
+		new MutationObserver(() => {
+			if (element.isConnected) places.forEach((f) => f());
+			else stopped = true;
+		}).observe(document, { childList: true, subtree: true });
 		let Saved = "";
 		let Blocked = false;
 		//goweb:if saved
@@ -598,12 +630,19 @@ export default (p) => {
 		// What Open wrote into a field is no news.
 		for (const [x, value] of written) if (value == now(x)) changed(x);
 		//goweb:end
-	});
-	//goweb:if on:click on:submit on:keydown
-	for (const e of early) {
-		if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
-		for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here == x) hear(e);
-	}
-	//goweb:end
-	early.length = 0;
+	};
+	const begin = () => {
+		run(open);
+		//goweb:if on:click on:submit on:keydown
+		for (const e of early) {
+			if ((e.submitter || e.target).closest?.(":disabled")) continue; // since the last press
+			for (let x = e.target; x; x = x.parentNode) for (const [on, here, hear] of heard) if (on == e.type && here() == x) hear(e);
+		}
+		//goweb:end
+		early.length = 0;
+	};
+	document.getElementById("goweb-waiting")?.remove();
+	// Chrome can prepare a page that somebody may never open.
+	if (document.prerendering) document.addEventListener("prerenderingchange", begin, { once: true });
+	else begin();
 };
