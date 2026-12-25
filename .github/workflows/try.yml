@@ -4,10 +4,24 @@ on:
     branches: [try-*]
 permissions:
   contents: read
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  webkit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  try:
+    name: ${{ matrix.browser }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: webkit }
+          - { os: ubuntu-latest, browser: firefox }
+          - { os: windows-latest, browser: firefox }
+          - { os: windows-latest, browser: msedge }
+          - { os: macos-26-intel, browser: webkit }
+          - { os: macos-15-intel, browser: safari }
     defaults:
       run:
         working-directory: qa
@@ -21,5 +35,13 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps webkit
-      - run: node run.mjs --browser webkit --only fail-video-again,delivery-bundle-100 --repeat 20 --out ${{ runner.temp }}/qa
+      - if: ${{ !contains(fromJSON('["msedge", "safari"]'), matrix.browser) }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - if: ${{ matrix.browser == 'safari' }}
+        run: sudo safaridriver --enable
+      - run: node run.mjs --browser ${{ matrix.browser }} --only parts,order,keys,fields,early,back,elements,saving,mistakes,told,fail-opening,fail-module-old,fail-module-slow,fail-search,fail-video-late,fail-video-later,fail-video-ahead,fail-video-again,landing,native-same,same-auto,stops-auto --repeat 3 --out ${{ runner.temp }}/qa
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.browser }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/qa/*.json
