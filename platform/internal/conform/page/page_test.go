@@ -16,7 +16,7 @@ const path = "github.com/gav4you/go-web/platform/internal/conform/page"
 func TestChecksRun(t *testing.T) {
 	s := webtest.Open(Page, web.Start{Data: "data"})
 	for _, a := range Page.Actions {
-		if a.Name != "stop" && a.Name != "count" {
+		if a.Name != "stop" && a.Name != "fail" && a.Name != "count" {
 			s.Fire(a.Name, web.Event{OK: true})
 		}
 	}

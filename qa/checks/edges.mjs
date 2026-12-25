@@ -17,8 +17,10 @@ const form = (page) =>
 	page.evaluate(() => {
 		const known = gowebSteps.filter(([name]) => name == "typed" || name == "changed").pop()?.[1].Value;
 		const there = Object.create(null); // one field is called __proto__
-		for (const [name, value] of new FormData(document.getElementById("form"))) {
-			if (typeof value == "string") (there[name] ??= []).push(value.replace(/\r\n?|\n/g, "\r\n"));
+		const form = document.getElementById("form");
+		const files = [...form.elements].filter((x) => x.type == "file").map((x) => x.name); // in Firefox before 2021, an empty one is a text
+		for (const [name, value] of new FormData(form)) {
+			if (!files.includes(name)) (there[name] ??= []).push(value.replace(/\r\n?|\n/g, "\r\n"));
 		}
 		const text = (fields) => JSON.stringify(Object.entries(fields).sort());
 		return { known: known && text(JSON.parse(known).Fields), there: text(there) };
@@ -32,6 +34,7 @@ const mistakes = {
 	script: /can't add a script/,
 	handler: /can't set onclick/,
 	document: /can't set srcdoc/,
+	name: /attribute|name|character/i, // the browser's own words
 	action: /has no action nobody/,
 	operation: /no adapter for nothing/,
 	code: /on purpose/,
@@ -50,7 +53,7 @@ export default [
 			const site = await t.site("conform", { base: "/" });
 			const page = await (await t.profile({ record: true })).newPage();
 			let send;
-			site.fault = (entry) => /late\.js/.test(entry.path) && { wait: new Promise((done) => (send = done)) };
+			site.fault = (entry) => /\/page-late-/.test(entry.path) && { wait: new Promise((done) => (send = done)) };
 			await page.goto(site.url + "auto/");
 			await opened(page);
 			await page.evaluate(() => ["late", "both", "late", "drop"].forEach((name) => dispatchEvent(new Event(name))));
@@ -289,7 +292,7 @@ export default [
 			const site = await t.site("conform", { base: "/" });
 			const page = await (await t.profile({ record: true })).newPage();
 			let send;
-			site.fault = (entry) => /page\.js/.test(entry.path) && { wait: new Promise((done) => (send = done)) };
+			site.fault = (entry) => /\/page-/.test(entry.path) && { wait: new Promise((done) => (send = done)) };
 			await page.goto(site.url + "parts/Upper/", { waitUntil: "commit" });
 			await eventually("asking for the page's code", () => send);
 			await page.fill("#field", "");
@@ -474,24 +477,31 @@ export default [
 	{
 		id: "mistakes",
 		area: "Correctness",
-		name: `${Object.keys(mistakes).length + 3} mistakes in page code stop the page with a message to the person and an error that others can collect, also when the page can't even open. What is being saved goes on`,
+		name: `${Object.keys(mistakes).length + 3} mistakes in page code stop the page with a message to the person, one to the server and an error that others can collect, also when the page can't even open. What is being saved goes on`,
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
 			const context = await t.profile({ record: true });
 			const stops = async (name, pattern, shows, profile = context) => {
+				site.log.length = 0;
 				const page = await opens(profile, site, name);
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
 				await until(page, "the error", () => qa.problems.length > 0);
 				match((await page.evaluate(() => qa.problems)).join("; "), pattern, "the error");
+				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes"));
 				await sleep(150);
+				const told = site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+				is(told.length, 1, "how often the server heard of it");
+				match(told[0], pattern, "what the server heard");
 				is(await page.evaluate(() => [document.getElementById("out").textContent, document.getElementById("out").title]), [shows, ""], "what the page did before and after");
 				await page.close();
+				return told[0];
 			};
 			for (const [name, pattern] of Object.entries(mistakes)) {
 				const first = await opens(context, site, "Elements");
 				await first.evaluate(([key, name]) => void (localStorage[key] = name), [key, name]);
 				await first.close();
-				await stops("Wrong", pattern, name == "code" ? "" : "open");
+				const told = await stops("Wrong", pattern, name == "code" ? "" : "open");
+				is(/The action open asked for this/.test(told), name != "code", `the server hears of the action after the mistake "${name}"`);
 			}
 			await stops("Missing", /has no element nobody/, "");
 			await stops("Broken", /index out of range/, "");

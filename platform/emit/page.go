@@ -8,12 +8,15 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"path"
 	"regexp"
 	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/gav4you/go-web/platform/internal/sourcemap"
 )
 
 // Mode says how the code of a page is divided.
@@ -61,6 +64,9 @@ type Module struct {
 	Events  []string // what starts those actions in a browser, such as "click on play"
 	Why     string   // why it is downloaded when it is
 	Parts   []Part   // what it is made of
+	Map     []byte   // a source map, which leads from Code to the lines of Go
+
+	pieces []sourcemap.Piece
 }
 
 // Part is a function, variable or helper in a module.
@@ -447,7 +453,7 @@ func (l *layout) startup() {
 		}
 		for _, i := range p.computed() {
 			step()
-			b.now = i.Rhs.Pos()
+			b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
 			if len(i.Lhs) == 1 {
 				v := i.Lhs[0]
 				if v.Name() == "_" {
@@ -488,11 +494,12 @@ func (l *layout) startup() {
 				f.block(src.Body.List)
 				continue
 			}
-			f.line("(()=>{")
+			f.at = src.Pos()
+			f.line(f.own("(()=>{"))
 			f.enter(p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
 			f.block(src.Body.List)
 			f.leave()
-			f.line("})();")
+			f.line(f.own("})();"))
 		}
 		if d != nil {
 			d.code = "function " + b.ref(d, d) + "(){" + f.out.String() + "\n}"
@@ -564,6 +571,7 @@ func (l *layout) build(mode Mode) (*Output, error) {
 				m.Why = reasons[f]
 			}
 		}
+		m.Map = sourcemap.Encode(m.pieces)
 		out.Modules = append(out.Modules, m)
 	}
 	out.Modules[0].Why = "the page opens"
@@ -775,13 +783,13 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 		if !strings.HasSuffix(code, "}") || !strings.HasPrefix(code, "function") && !strings.HasPrefix(code, "class") {
 			code += ";"
 		}
-		out.WriteString(code)
+		out.WriteString(l.b.mark(l.b.origin(d)) + code)
 		if l.b.readable {
 			out.WriteByte('\n')
 		}
-		m.Parts = append(m.Parts, l.part(d, len(code), why(d)))
+		m.Parts = append(m.Parts, l.part(d, code, why(d)))
 	}
-	return out.String()
+	return out.String() + l.b.mark(srcLine{})
 }
 
 var breaksRE = regexp.MustCompile(`\n\t*`)
@@ -794,9 +802,10 @@ func (l *layout) tidy(code string) string {
 	return breaksRE.ReplaceAllString(code, "")
 }
 
-// part describes d, and why it is needed. from comes from routes.
-func (l *layout) part(d *decl, size int, why []string) Part {
-	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: size, Why: why}
+// part describes d with its code, and why it is needed.
+func (l *layout) part(d *decl, code string, why []string) Part {
+	code, _ = l.b.finish(code)
+	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: len(code), Why: why}
 	switch d.kind {
 	case funcDecl:
 		p.Kind = "Go function"
@@ -888,9 +897,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, d := range ordered(set) {
 		switch {
 		case d.kind == adapterDecl:
-			js := l.adapterCode(d.code, len(owner) > 0)
+			js := l.adapterCode(d.pkg, d.code, len(owner) > 0)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), l.chains(roots)(d)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots)(d)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -907,11 +916,12 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	if l.t.loading != nil {
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
-	adapter := l.adapterCode(l.web, len(owner) > 0)
-	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(adapter), Why: []string{"the page opens"}})
+	adapter := l.adapterCode(l.b.prog.pkgs[WebPath], l.web, len(owner) > 0)
+	size, _ := l.b.finish(adapter)
+	m.Parts = append(m.Parts, Part{Name: "web", Kind: "adapter", Bytes: len(size), Why: []string{"the page opens"}})
 	b := s.text(l.zeros[1])
 	code += "((state,browser)=>(" + adapter + ")({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ");"
-	m.Code = code + "\n"
+	m.Code, m.pieces = l.b.finish(code + "\n")
 	return m
 }
 
@@ -976,23 +986,24 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	}
 	for _, d := range ordered(own) {
 		if d.kind == adapterDecl {
-			js := l.adapterCode(d.code, true)
+			js := l.adapterCode(d.pkg, d.code, true)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, len(js), l.chains(f.roots)(d)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots)(d)))
 		}
 	}
-	m.Code = code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n"
+	m.Code, m.pieces = l.b.finish(code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n")
 	return m
 }
 
-// adapterCode takes an adapter out of its file. Adapters are written as
+// adapterCode takes the adapter of a package out of its file. Adapters are
+// written as
 //
 //	export default <expression>;
 //
 // with comments on lines of their own, so that this needs no JavaScript parser.
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
-func (l *layout) adapterCode(js string, late bool) string {
+func (l *layout) adapterCode(p *pkg, js string, late bool) string {
 	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved()}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
@@ -1006,8 +1017,10 @@ func (l *layout) adapterCode(js string, late bool) string {
 		return l.b.ops[name] || l.b.ops[""]
 	}
 	needed := []bool{true}
-	var out strings.Builder
+	var out []string
+	at := srcLine{file: path.Join(p.path, p.script)}
 	for line := range strings.Lines(js) {
+		at.line++
 		line = strings.TrimRight(line, " \t\r\n")
 		trimmed := strings.TrimLeft(line, " \t")
 		if names, ok := strings.CutPrefix(trimmed, "//goweb:if "); ok {
@@ -1024,9 +1037,13 @@ func (l *layout) adapterCode(js string, late bool) string {
 		if !l.b.readable {
 			line = trimmed
 		}
-		out.WriteString(line + "\n")
+		if len(out) == 0 {
+			line = strings.TrimPrefix(trimmed, "export default ")
+		}
+		if js == p.adapter { // and not one from a test
+			line = l.b.mark(at) + line
+		}
+		out = append(out, line)
 	}
-	code := strings.TrimSpace(out.String())
-	code = strings.TrimPrefix(code, "export default ")
-	return strings.TrimSuffix(code, ";")
+	return strings.TrimSuffix(strings.Join(out, "\n"), ";") + l.b.mark(srcLine{})
 }

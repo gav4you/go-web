@@ -66,6 +66,7 @@ var Page = web.Page[conform.State]{
 		{Name: "month", On: "month", Do: month},
 		{Name: "count", On: "count", Do: count},
 		{Name: "stop", On: "stop", Do: stops.Stop},
+		{Name: "fail", On: "fail", Do: late.Fail},
 	},
 }
 

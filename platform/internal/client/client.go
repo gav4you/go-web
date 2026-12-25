@@ -171,8 +171,9 @@ func (s *Site) fixed(name, kind string, data []byte, trigger string) *asset.File
 // need later, so that no module holds the address of another one.
 func (s *Site) modules(name string, out *emit.Output, opens string) {
 	add := func(file, trigger string, m *emit.Module) pages.File {
-		code := []byte(m.Code)
-		return pages.File{Address: s.url(s.fixed("assets/"+file, "text/javascript; charset=utf-8", code, trigger)), Code: code}
+		f, source := asset.Code("assets/"+file, m.Code, m.Map, trigger)
+		s.Files[f.Path], s.Files[source.Path] = f, source
+		return pages.File{Address: s.url(f), Code: f.Data}
 	}
 	later := map[string]pages.File{}
 	for _, m := range out.Modules[1:] {

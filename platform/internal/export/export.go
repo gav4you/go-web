@@ -306,7 +306,7 @@ func retain(w *writer, m *Manifest, from ...string) error {
 		}
 		mine := Earlier{Release: old.Release}
 		for _, f := range old.Files {
-			if f.Fixed {
+			if f.Fixed || strings.HasSuffix(f.URL, ".js.map") { // a source map goes with its file
 				mine.Files = append(mine.Files, f.URL)
 			}
 		}

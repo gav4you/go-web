@@ -17,6 +17,7 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -72,6 +73,7 @@ func handler() (http.Handler, error) {
 	if s.code, err = code.Page("landing"); err != nil {
 		return nil, err
 	}
+	s.code.Report = "/mistakes"
 	if s.html, err = template.ParseFS(files, "page.html"); err != nil {
 		return nil, err
 	}
@@ -82,6 +84,16 @@ func handler() (http.Handler, error) {
 		s.page(w, http.StatusOK, view{Example: r.FormValue("example")})
 	})
 	mux.HandleFunc("POST /orders", s.order)
+	mux.HandleFunc("POST /mistakes", func(w http.ResponseWriter, r *http.Request) {
+		text, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
+		if err != nil {
+			http.Error(w, "this is too long", http.StatusBadRequest)
+			return
+		}
+		// Anyone can send anything. In quotes, a text can't look like other lines of the log.
+		log.Printf("page code went wrong at %q in %q: %q", r.Referer(), r.UserAgent(), code.Where(string(text)))
+		w.WriteHeader(http.StatusNoContent)
+	})
 	// Other websites can't send the form in the name of a visitor.
 	return http.NewCrossOriginProtection().Handler(mux), nil
 }

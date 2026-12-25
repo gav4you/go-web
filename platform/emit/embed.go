@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // embed puts the text of a file into each variable that a go:embed comment stands
@@ -55,6 +56,10 @@ func (prog *Program) embed(p *pkg, f *ast.File) error {
 			text, err := fs.ReadFile(os.DirFS(p.dir), name)
 			if err != nil {
 				return prog.errorf(c.Pos(), "%v", err)
+			}
+			if !utf8.Valid(text) {
+				p.unset[v.Names[0].Name] = "go:embed only works for text, and " + name + " is not valid UTF-8. An address of the file, such as in an element img, works for pictures"
+				continue
 			}
 			var value ast.Expr = &ast.BasicLit{ValuePos: v.Pos(), Kind: token.STRING, Value: strconv.Quote(string(text))}
 			if kind == "[]byte" {

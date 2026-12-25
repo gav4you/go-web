@@ -87,9 +87,16 @@ export default (p) => {
 		const list = p.take();
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		for (const e of list) {
-			if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
-			e.Num = Number(e.Num); // more than 2^53 is a BigInt in translated code
-			effects[e.Op](e);
+			try {
+				if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
+				e.Num = Number(e.Num); // more than 2^53 is a BigInt in translated code
+				effects[e.Op](e);
+			} catch (x) {
+				// The function has already returned, so its line isn't in the message. Nobody
+				// may write into the message of an error that comes from the browser.
+				if (x instanceof Error) Object.defineProperty(x, "message", { value: `${x.message}. The action ${name} asked for this` });
+				throw x;
+			}
 		}
 	};
 
@@ -157,7 +164,8 @@ export default (p) => {
 		const late = after(20000);
 		try {
 			const checked = new Promise((yes, no) => {
-				Object.assign(script, { type: "module", integrity, src: policy ? policy.createScriptURL(url) : url, fetchPriority: "high", onload: yes });
+				const nonce = document.getElementById("goweb-code")?.nonce || "";
+				Object.assign(script, { type: "module", integrity, nonce, src: policy ? policy.createScriptURL(url) : url, fetchPriority: "high", onload: yes });
 				script.onerror = () => no(Error("the download failed"));
 				document.head.append(script);
 			});
@@ -399,7 +407,9 @@ export default (p) => {
 		//goweb:end
 		//goweb:if after
 		after: (e) => {
-			const wanted = hold(e.ID, later(() => wanted() && fire(e.ID, {}), e.Num));
+			let stop; // the timer starts only if the page has the action
+			const wanted = hold(e.ID, () => stop());
+			stop = later(() => wanted() && fire(e.ID, {}), e.Num);
 		},
 		//goweb:end
 		fire: (e) => {

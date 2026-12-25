@@ -79,7 +79,8 @@ page with a form that the browser and the server check with the same Go code.
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
    besides `'self'`. A page also has to reach your server with `connect-src`, for example with
    `'self'`, to ask again when something didn't arrive. If the policy has `trusted-types`, add
-   `goweb goweb-first` there.
+   `goweb goweb-first` there. If it only trusts scripts with a nonce, set `page.Nonce` for each
+   answer, in a copy of the page.
 
 5. Add two messages for the day when something goes wrong, each with the id that the platform looks
    for:
@@ -92,8 +93,8 @@ page with a form that the browser and the server check with the same Go code.
    The first one is removed as soon as the page's code runs. A few lines in your style sheet show it
    when that takes more than four seconds, as in
    [the example](examples/landing/style.css). It also stays when someone opens a page from the disk,
-   because browsers run its code only when it comes from a web server. The second one appears if page
-   code makes a mistake, because then nobody can trust what the page would do next.
+   because most browsers run its code only when it comes from a web server. The second one appears if
+   page code makes a mistake, because then nobody can trust what the page would do next.
 
 `go tool goweb build --check` tells a test or a build server whether someone forgot step 3. The
 translator is not part of the finished server.
@@ -144,6 +145,35 @@ whole page without loading it, as Turbo does, doesn't start it again yet.
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
+
+### When something goes wrong
+
+A mistake leads to its line in Go. Beside each file with page code, `goweb build` writes a source map
+(`.js.map`). It has the names of functions and files and the numbers of lines, but no code. Browsers
+ask for it only when someone opens their tools for developers, which then show the lines of Go.
+
+To hear of mistakes that visitors had, name an address of your server in the page:
+
+```go
+page.Report = "/mistakes" // before page.Head()
+
+mux.HandleFunc("POST /mistakes", func(w http.ResponseWriter, r *http.Request) {
+	text, _ := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
+	log.Printf("page code went wrong at %q in %q: %q", r.Referer(), r.UserAgent(), code.Where(string(text)))
+})
+```
+
+The browser sends one request there when page code stops the page, when it can't read the code, or
+when the code doesn't come. `Where` puts the lines of Go into the text:
+
+```
+Error: index out of range [3] with length 3
+    at form.price (example.org/shop/form/form.go:41)
+    at form.Typed (example.org/shop/form/form.go:27)
+```
+
+For a text from somewhere else, such as an e-mail, there is `go tool goweb where --out static error.txt`.
+If your server doesn't give out the maps, `Where` works all the same.
 
 ## Folders
 

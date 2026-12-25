@@ -2,7 +2,7 @@
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { beganAt, clock, healthy, is, match, ok, pause, plays, requests, saidAt, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, clock, eventually, healthy, is, match, ok, pause, plays, requests, saidAt, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 const player = /lesson-player-/;
 const data = /\/data\/course-1-/;
@@ -509,6 +509,13 @@ export default [
 			await page.click("#goweb-waiting a");
 			await until(page, "opening the page again", () => document.getElementById("play")?.disabled == false);
 			ok(!(await page.evaluate(() => document.getElementById("goweb-waiting"))), "the message is still there");
+			// The server hears of it, once.
+			const conform = await t.site("conform", { base: "/" });
+			fail(conform, /\/page-/, { status: 404 }, Infinity);
+			const other = await (await t.profile()).newPage();
+			await other.goto(conform.url + "auto/");
+			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes"));
+			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+\n$/, "what the server heard");
 			const plain = await (await t.profile({ javaScriptEnabled: false })).newPage();
 			await plain.goto(site.url + "course/1/");
 			match(await plain.locator("noscript a").getAttribute("href"), /^\/repo\/media\/moon-[0-9a-f]{16}\.mp4$/, "the link to the video");
@@ -558,15 +565,17 @@ export default [
 			await page.click("#second");
 			await sleep(500);
 			is(await page.evaluate(() => [location.pathname, document.getElementById("text").value]), ["/parts/Pressed/", "typed"], "the address and the field");
+			match(conform.log.find((e) => e.path == "/mistakes")?.sent, /SyntaxError/, "what the server heard");
 		},
 	},
 	{
 		id: "fail-disk",
 		area: "Experience",
-		name: "A page that is opened from the disk, where browsers don't run its code: it says so within five seconds, and the console says what it needs",
+		name: "A page that is opened from the disk, where most browsers don't run its code: it says so within five seconds, and the console says what it needs",
 		run: async (t) => {
 			const { program, out, browser } = t.world;
-			if (program || browser.phone) return "only a person can open a file of the disk in this browser";
+			// Safari shows its driver "outside the sandbox" in place of the file.
+			if (program || browser.phone || browser.browserType().name() == "safari") return "only a person can open a file of the disk in this browser";
 			const note = `<script>globalThis.qa = {}; console.error = (x) => (qa.console = x); (${message})();</script>`;
 			const folder = mkdtempSync(join(out, "disk-"));
 			cpSync(join(out, "sites", "repo", "assets"), join(folder, "assets"), { recursive: true });
@@ -579,10 +588,17 @@ export default [
 				if (base == "./") html = html.replaceAll('"/repo/', '"./').replace(/(<link rel="stylesheet" [^>]*) integrity="[^"]*"/, "$1");
 				writeFileSync(join(folder, name), html);
 				await page.goto(pathToFileURL(join(folder, name)).href);
+				await until(page, "the message or the code", () => qa.told || !document.getElementById("goweb-waiting"));
+				const runs = await page.evaluate(() => !document.getElementById("goweb-waiting"));
+				is(await page.evaluate(() => document.getElementById("play").disabled), !runs, "Play is off");
+				if (runs) {
+					is(base, "./", "the addresses of a page that finds its code");
+					t.notes.beside = "this browser runs code that lies beside the page";
+					continue;
+				}
 				if (base == "./") t.notes.toldAfter = await missing(page);
 				else await until(page, "the message", () => qa.told < 5);
 				match(await page.evaluate(() => qa.console), /only when it comes from a web server/, "what the console says");
-				is(await page.evaluate(() => document.getElementById("play").disabled), true, "Play is off");
 			}
 		},
 	},
@@ -614,6 +630,31 @@ export default [
 				return "nothing";
 			});
 			ok(t.notes.demands != "nothing", "the browser didn't demand a policy");
+		},
+	},
+	{
+		id: "nonce",
+		area: "Delivery",
+		name: "A page whose server only trusts scripts with a nonce opens at the second attempt, and gets the code that comes later",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			site.nonce = "b25jZQ==";
+			let first = true;
+			site.fault = ({ path }) => {
+				if (!/\/page-[0-9a-f]{16}\.js/.test(path) || !first) return;
+				first = false;
+				return { status: 503 };
+			};
+			const page = await t.page({}, site.url + "parts/Nonce/");
+			await until(page, "the page's start", () => document.getElementById("goweb-code").src.includes("retry="));
+			await page.click("#button");
+			await until(page, "the code that comes later", () => /one: the first twin/.test(document.getElementById("out").textContent));
+			ok(!first, "the first attempt has to fail");
+			const ran = await page.evaluate(() => {
+				document.head.append(Object.assign(document.createElement("script"), { textContent: "globalThis.ran = true" }));
+				return globalThis.ran;
+			});
+			is(ran, undefined, "whether a script without the nonce ran");
 		},
 	},
 	{
@@ -667,7 +708,7 @@ export default [
 			// After a failure the five seconds begin again.
 			const other = await t.site("conform", { base: "/" });
 			const late = [{ status: 503 }, { wait: new Promise(() => {}) }];
-			other.fault = (entry) => (/late\.js/.test(entry.path) && entry.method != "HEAD" ? late.shift() : undefined);
+			other.fault = (entry) => (/\/page-late-/.test(entry.path) && entry.method != "HEAD" ? late.shift() : undefined);
 			const again = await (await t.profile({ record: true })).newPage();
 			await again.goto(other.url + "auto/");
 			const news = (what) =>

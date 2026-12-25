@@ -199,12 +199,25 @@ const firefoxSettings = {
 
 const running = new Map();
 
-/** Starts the program with a profile of its own, and returns how to stop it. It
- * needs no screen, but with one, such as from xvfb-run, old versions of Firefox
- * can also draw in 3D. */
-const start = (program, { args = [], firefoxUserPrefs }, { width, height }, url) => {
+/** Starts a screen that nobody sees, if Xvfb is installed. On a screen of its own,
+ * the window of a browser has the focus, as it has for a visitor, and old versions
+ * of Firefox can draw in 3D. */
+const screen = () =>
+	new Promise((done, fail) => {
+		const child = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1600x1200x24", "-nolisten", "tcp"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+		const kill = () => child.kill();
+		let name = "";
+		child.on("error", () => done()).on("exit", () => (running.delete(child), fail(Error("Xvfb didn't start"))));
+		child.stdio[3].on("data", (text) => (name += text)).on("end", () => name && done({ name: ":" + name.trim(), kill }));
+		running.set(child, kill);
+	});
+
+/** Starts the program with a profile and a screen of its own, and returns how to
+ * stop it. */
+const start = async (program, { args = [], firefoxUserPrefs }, { width, height }, url) => {
 	const profile = mkdtempSync(join(tmpdir(), "alone-"));
-	const hidden = process.env.DISPLAY ? [] : ["--headless"];
+	const own = await screen();
+	const hidden = own ? [] : ["--headless"];
 	if (firefoxUserPrefs) {
 		const settings = Object.entries({ ...firefoxSettings, ...firefoxUserPrefs });
 		writeFileSync(join(profile, "user.js"), settings.map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${value});\n`).join(""));
@@ -215,7 +228,7 @@ const start = (program, { args = [], firefoxUserPrefs }, { width, height }, url)
 	}
 	// In a group of its own, all processes of a browser can be stopped at once.
 	// The sandboxes of old versions of Firefox don't know today's Linux.
-	const env = { ...process.env, MOZ_DISABLE_CONTENT_SANDBOX: "1", MOZ_DISABLE_RDD_SANDBOX: "1", MOZ_DISABLE_GMP_SANDBOX: "1" };
+	const env = { ...process.env, DISPLAY: own?.name, MOZ_DISABLE_CONTENT_SANDBOX: "1", MOZ_DISABLE_RDD_SANDBOX: "1", MOZ_DISABLE_GMP_SANDBOX: "1" };
 	const child = spawn(program, [...args, url], { stdio: "ignore", detached: true, env });
 	const gone = new Promise((done) => child.on("exit", done).on("error", done));
 	const kill = () => child.exitCode == null && child.pid && process.kill(-child.pid, "SIGKILL");
@@ -224,6 +237,7 @@ const start = (program, { args = [], firefoxUserPrefs }, { width, height }, url)
 	return async () => {
 		kill();
 		await gone;
+		own?.kill();
 		await rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 	};
 };
@@ -263,7 +277,7 @@ class Context {
 	}
 	async start(program, options) {
 		desks.set(this.id, this);
-		this.stop = start(program, options, this.size, `${await serveDesks()}${this.id}/`);
+		this.stop = await start(program, options, this.size, `${await serveDesks()}${this.id}/`);
 		for (const end = performance.now() + 60000; !this.agent; await sleep(5)) {
 			if (performance.now() < end) continue;
 			await this.close();

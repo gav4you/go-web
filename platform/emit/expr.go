@@ -48,7 +48,7 @@ func (e js) at(prec int) string {
 
 func binary(x js, op string, prec int, y js) js {
 	l, r := x.at(prec), y.at(prec+1)
-	if (op == "+" || op == "-") && strings.HasPrefix(r, op) {
+	if (op == "+" || op == "-") && strings.HasPrefix(bare(r), op) {
 		r = " " + r
 	}
 	return js{l + op + r, prec}
@@ -70,6 +70,7 @@ type fn struct {
 	lent     map[*types.Var]bool // variables whose struct still belongs to a list or map
 	kept     map[ast.Expr]string // expressions that were evaluated before their turn
 	looks    map[string]string   // numbers for the texts that are looked into, see look
+	at       token.Pos           // the code that is being translated, see from
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -213,11 +214,10 @@ func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 	if classOf(t) == noClass {
 		return f.unsupported(e, "%s", f.b.prog.badType(t))
 	}
-	x := f.expr(e)
 	if owned(t) && !f.fresh(e) {
-		return call(f.b.copying(f.d, t, x.at(precCall)))
+		return f.from(spot(e), func() js { return call(f.b.copying(f.d, t, f.expr(e).at(precCall))) })
 	}
-	return x
+	return f.expr(e)
 }
 
 // fresh reports whether the struct or array that e gives belongs to nobody yet.
@@ -248,6 +248,13 @@ func (f *fn) expr(e ast.Expr) js {
 		return f.expr(x.X)
 	case *ast.Ident:
 		return f.ident(x, f.p.info.Uses[x])
+	}
+	return f.from(spot(e), func() js { return f.operation(e) })
+}
+
+// operation translates an expression that does something.
+func (f *fn) operation(e ast.Expr) js {
+	switch x := e.(type) {
 	case *ast.CompositeLit:
 		return f.composite(x, f.typeOf(x))
 	case *ast.FuncLit:
@@ -477,7 +484,7 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 	}
 	code := "[" + strings.Join(list, ",") + "]"
 	if names != nil {
-		code = "((" + strings.Join(names, ",") + ")=>" + code + ")(" + strings.Join(values, ",") + ")"
+		code = f.own("(("+strings.Join(names, ",")+")=>") + code + f.own(")(") + strings.Join(values, ",") + ")"
 	}
 	return code
 }
@@ -493,7 +500,7 @@ func (f *fn) literal(x *ast.FuncLit) js {
 	body := f.out.String()
 	f.out.Reset()
 	f.out.WriteString(outer)
-	return js{"(" + params + ")=>{" + body + f.margin() + "}", precAssign}
+	return js{"(" + params + ")=>{" + body + f.margin() + "}" + f.here(), precAssign}
 }
 
 func (f *fn) selector(x *ast.SelectorExpr) js {
@@ -511,7 +518,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
 		f.asks(m, nil)
-		return call("(r=>(...a)=>" + f.ref(f.b.function(m)) + "(r,...a))(" + f.receiver(x, s) + ")")
+		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"(r,...a)") + ")(" + f.receiver(x, s) + ")")
 	}
 	m := s.Obj().(*types.Func)
 	if f.b.prog.standard(m.Pkg()) {
@@ -629,7 +636,7 @@ func (f *fn) slicing(x *ast.SliceExpr) js {
 // the struct in &*p, so that fails if p is nil.
 func (f *fn) address(e ast.Expr) js {
 	if _, ok := ast.Unparen(e).(*ast.StarExpr); ok {
-		return call("(p=>(p.$,p))(" + f.expr(e).at(precAssign) + ")")
+		return call("(p=>" + f.own("(p.$,p)") + ")(" + f.expr(e).at(precAssign) + ")")
 	}
 	return f.expr(e)
 }
@@ -655,7 +662,7 @@ func (f *fn) unary(x *ast.UnaryExpr) js {
 	case token.SUB:
 		if classOf(t) == floating {
 			v := f.expr(x.X).at(precUnary)
-			if strings.HasPrefix(v, "-") {
+			if strings.HasPrefix(bare(v), "-") {
 				v = " " + v
 			}
 			return js{"-" + v, precUnary}
@@ -1215,7 +1222,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 				c = arg(2).at(precAssign)
 			} else if f.p.info.Types[x.Args[1]].Value == nil {
 				v := f.temp()
-				return call("(" + v + "=>" + f.use("$make") + "(" + v + "," + v + ",()=>" + f.b.zero(f.d, elemOf(t)) + "))(" + n + ")")
+				return call("(" + v + "=>" + f.own(f.use("$make")+"("+v+","+v+",()=>"+f.b.zero(f.d, elemOf(t))+")") + ")(" + n + ")")
 			}
 			return call(f.use("$make") + "(" + n + "," + c + ",()=>" + f.b.zero(f.d, elemOf(t)) + ")")
 		}
@@ -1287,7 +1294,7 @@ func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
 		return f.unsupported(x, "%s as a value", callee.FullName())
 	}
 	code := f.library(x, callee, func(i int) js { return call(names[i : i+1]) })
-	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + code.at(precAssign), precAssign}
+	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + f.own(code.at(precAssign)), precAssign}
 }
 
 // library translates the use of a library function. arg gives its arguments.
