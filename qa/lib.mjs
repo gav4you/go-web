@@ -22,13 +22,12 @@ export async function run(program, ...args) {
 }
 
 const engines = { chromium: "chromium", chrome: "chromium", msedge: "chromium", firefox: "firefox", webkit: "webkit", safari: "safari" };
-let safari;
 
 /** Starts a browser, if wanted without WebAssembly or without graphics card. */
 export function launch(name, { wasm = true, gpu = true } = {}) {
 	const engine = engines[name];
 	if (!engine) throw Error("unknown browser " + name + ", choose one of " + Object.keys(engines).join(", "));
-	if (engine == "safari") return (safari ??= launchSafari()); // there is only one
+	if (engine == "safari") return launchSafari();
 	const options = {};
 	if (name != engine) options.channel = name;
 	if (engine == "chromium") {
@@ -36,7 +35,8 @@ export function launch(name, { wasm = true, gpu = true } = {}) {
 		options.args = [gpu ? "--enable-unsafe-swiftshader" : "--disable-gpu"];
 		if (!wasm) options.args.push("--js-flags=--noexpose-wasm");
 	} else if (engine == "firefox") {
-		options.firefoxUserPrefs = { "javascript.options.wasm": wasm, "webgl.disabled": !gpu };
+		// Firefox draws in software only when told to.
+		options.firefoxUserPrefs = { "javascript.options.wasm": wasm, "webgl.disabled": !gpu, "webgl.force-enabled": gpu };
 	} else if (!wasm) {
 		options.env = { ...process.env, JSC_useWebAssembly: "0", __XPC_JSC_useWebAssembly: "0" };
 	}
@@ -48,7 +48,8 @@ export function ok(value, what) {
 }
 
 export function is(got, want, what) {
-	const [a, b] = [JSON.stringify(got), JSON.stringify(want)];
+	const sorted = (_, v) => (v && typeof v == "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
+	const [a, b] = [JSON.stringify(got, sorted), JSON.stringify(want, sorted)];
 	if (a !== b) throw Error(`${what}: got ${a}, want ${b}`);
 }
 
@@ -212,6 +213,8 @@ export const plays = (page, seconds = 0.1) =>
 	);
 
 export const time = (page) => page.evaluate(() => document.getElementById("video").currentTime);
+/** Writes a time in seconds as the pages do. */
+export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 export const pause = async (page) => {
 	await page.evaluate(() => document.getElementById("video").pause());
 	await says(page, "status", /Paused|בהשהיה/);
@@ -241,7 +244,7 @@ const plain = (path, base) => path.slice(base.length).replace(/-[0-9a-f]{16}(?=\
 export function requests(site) {
 	const list = site.log.slice(site.read ?? 0);
 	site.read = site.log.length;
-	const rest = list.filter((entry) => !film(entry) && !/icon-|favicon/.test(entry.path));
+	const rest = list.filter((entry) => !film(entry) && !/icon/.test(entry.path));
 	return {
 		names: rest.map((entry) => plain(entry.path, site.base) + (entry.status == 304 ? " (not changed)" : "")).sort(),
 		bytes: rest.reduce((sum, entry) => sum + entry.bytes, 0),

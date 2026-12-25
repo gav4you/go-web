@@ -37,9 +37,9 @@ export default [
 			await back.click("#play");
 			await plays(back, 0.3);
 			await healthy(back);
-			const [a, b, c] = code(site);
-			is([a != b, c == a], [true, true], "each page uses the code of its own release");
-			t.notes.code = [a, b, c];
+			const [a, b, ...last] = code(site); // the last page may have it already
+			is([a != b, last.every((c) => c == a)], [true, true], "each page uses the code of its own release");
+			t.notes.code = [a, b, ...last];
 		},
 	},
 	{

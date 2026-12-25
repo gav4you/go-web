@@ -1,5 +1,5 @@
 // Things that go wrong between the browser and the server, and in the browser.
-import { healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { clock, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 const player = /lesson-player-/;
 const data = /\/data\/course-1-/;
@@ -292,7 +292,7 @@ export default [
 			await page.click("#play");
 			await plays(page, 2.5);
 			await pause(page);
-			is(await text(page, "play"), "Continue from 0:02", "the button");
+			is(await text(page, "play"), "Continue from " + clock(await time(page)), "the button");
 			await healthy(page);
 
 			page = await t.page({}, site.url + "course/1/");
@@ -324,7 +324,7 @@ export default [
 			await a.click("#play");
 			await plays(a, 2.5);
 			await says(b, "status", /in another tab/);
-			is(await text(b, "play"), "Continue from 0:02", "the button in the other tab");
+			is(await text(b, "play"), "Continue from " + clock(await time(a)), "the button in the other tab");
 			await pause(a);
 			await b.bringToFront();
 			await b.click("#line-3 button");

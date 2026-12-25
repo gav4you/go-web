@@ -3,8 +3,8 @@
 // same engine in another program.
 //
 // Safari can't run a script before the page's own code, so the test server
-// writes such scripts into the pages. It also allows one session at a time, so
-// there is one browser profile, and checks that need two are left out.
+// writes such scripts into the pages. It also allows one session at a time. So
+// all windows share one browser profile, and checks that need two are left out.
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { sites, sleep } from "./server.mjs";
@@ -23,7 +23,17 @@ const freePort = () =>
 		});
 	});
 
+let running;
+
+/** Starts Safari, or returns the one that runs. */
 export async function launchSafari() {
+	running ??= start();
+	const browser = await running;
+	browser.users++;
+	return browser;
+}
+
+async function start() {
 	const port = await freePort();
 	const driver = spawn("safaridriver", ["-p", String(port)], { stdio: "inherit" });
 	const call = async (method, path, body) => {
@@ -41,7 +51,9 @@ export async function launchSafari() {
 	}
 	const id = "/" + session.sessionId;
 	const browser = new Browser((method, path, body) => call(method, id + path, body), session.capabilities.browserVersion);
+	browser.first = browser.current = await browser.call("GET", "/window"); // stays open, so that the session does
 	browser.stop = async () => {
+		running = undefined;
 		await call("DELETE", id).catch(() => {});
 		driver.kill();
 	};
@@ -49,18 +61,24 @@ export async function launchSafari() {
 }
 
 class Browser {
+	users = 0;
 	constructor(call, version) {
 		this.call = call;
 		this.version = () => version;
 		this.browserType = () => ({ name: () => "safari" });
 	}
+	/** Makes the next commands go to a window. */
+	async use(handle) {
+		if (this.current != handle) await this.call("POST", "/window", { handle });
+		this.current = handle;
+	}
 	async newContext({ viewport = {}, isMobile, javaScriptEnabled = true } = {}) {
-		if (isMobile) throw new NotHere("Safari on a Mac can't act as a phone");
+		if (isMobile || viewport.width < 600) throw new NotHere("Safari on a Mac can't act as a phone");
 		if (!javaScriptEnabled) throw new NotHere("Safari's driver can't switch JavaScript off");
 		return new Context(this, viewport);
 	}
-	close() {
-		return this.stop();
+	async close() {
+		if (--this.users == 0) await this.stop();
 	}
 }
 
@@ -78,6 +96,7 @@ class Context {
 		this.scripts.push(typeof script == "function" ? `(${script})();` : script);
 	}
 	async newPage() {
+		await this.browser.use(this.browser.first);
 		const { handle } = await this.browser.call("POST", "/window/new", { type: "window" });
 		const page = new Page(this, handle);
 		this.pages.push(page);
@@ -100,10 +119,7 @@ class Page {
 	/** Sends a command to this window. */
 	async call(method, path, body) {
 		const { browser } = this.context();
-		if (browser.current != this.handle) {
-			await browser.call("POST", "/window", { handle: this.handle });
-			browser.current = this.handle;
-		}
+		await browser.use(this.handle);
 		return browser.call(method, path, body);
 	}
 	async goto(url) {
@@ -123,9 +139,10 @@ class Page {
 		return this.call("GET", "/title");
 	}
 	async evaluate(f, arg) {
-		const script = `const done = arguments[arguments.length - 1];
-			(async () => (${f})(arguments[0]))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
-		const { value, error } = await this.call("POST", "/execute/async", { script, args: [arg ?? null] });
+		// JSON inside of JSON, because a driver doesn't have to accept half characters.
+		const script = `const [arg, done] = arguments;
+			(async () => (${f})(JSON.parse(arg)))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
+		const { value, error } = await this.call("POST", "/execute/async", { script, args: [JSON.stringify(arg ?? null)] });
 		if (error) throw Error(error);
 		return value;
 	}
@@ -145,6 +162,7 @@ class Page {
 	async click(selector) {
 		return this.call("POST", (await this.find(selector)) + "/click", {});
 	}
+	/** Presses a key like "a" or "Shift+Tab". */
 	async press(key) {
 		const list = key.split("+").map((k) => keys[k] ?? k);
 		const actions = [...list.map((value) => ({ type: "keyDown", value })), ...list.reverse().map((value) => ({ type: "keyUp", value }))];
@@ -183,8 +201,8 @@ class Page {
 			},
 		};
 	}
-	async bringToFront() {
-		await this.call("GET", "/title"); // switches to the window
+	bringToFront() {
+		return this.context().browser.use(this.handle);
 	}
 	async close() {
 		const context = this.context();

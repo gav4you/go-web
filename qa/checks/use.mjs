@@ -72,7 +72,7 @@ export default [
 			await page.click("header a");
 			await until(page, "the home page", () => document.title == "Small courses");
 			await page.goto(site.url + "course/2");
-			is(page.url(), site.url + "course/2/", "the address");
+			is(await page.url(), site.url + "course/2/", "the address");
 			const answer = await page.goto(site.url + "course/99/");
 			is([answer.status(), await page.title()], [404, "Page not found"], "the missing page");
 			await page.click("main a");
@@ -133,7 +133,7 @@ export default [
 			const site = await t.site("repo");
 			const page = await t.page({}, site.url + "course/1/");
 			// Safari on a Mac only moves between links and buttons with Option.
-			const tab = t.world.name == "webkit" && process.platform == "darwin" ? "Alt+Tab" : "Tab";
+			const tab = /webkit|safari/.test(t.world.name) && process.platform == "darwin" ? "Alt+Tab" : "Tab";
 			const go = async (id, back) => {
 				const path = [];
 				for (let i = 0; i < 25; i++) {
@@ -243,7 +243,7 @@ export default [
 					button: box("#line-1 button").left > box("#line-1 span").right,
 					play: box("#play").left > box("#captions").right,
 					title: box("h1").right > innerWidth / 2,
-					wide: document.documentElement.scrollWidth - innerWidth,
+					wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 				};
 			});
 			is(look, { lang: "he", dir: "rtl", button: true, play: true, title: true, wide: 0 }, "the page");
@@ -266,12 +266,15 @@ export default [
 			const page = await t.page({ viewport: { width: 640, height: 800 } }, site.url + "course/1/");
 			await sleep(300);
 			requests(site);
-			const renderer = await page.evaluate(() => {
-				const gl = document.createElement("canvas").getContext("webgl2");
+			const { renderer, why } = await page.evaluate(() => {
+				let why = "";
+				const canvas = document.createElement("canvas");
+				canvas.addEventListener("webglcontextcreationerror", (e) => (why = e.statusMessage));
+				const gl = canvas.getContext("webgl2");
 				const more = gl?.getExtension("WEBGL_debug_renderer_info");
-				return gl && gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+				return { renderer: gl && gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER), why };
 			});
-			if (!renderer) return "this browser has no WebGL 2 here";
+			if (!renderer) return "this browser has no WebGL 2 here. " + why;
 			t.notes.renderer = renderer;
 			await model(page);
 			if (/the graphics card stopped/.test(await text(page, "scene-status"))) {

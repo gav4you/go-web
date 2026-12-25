@@ -67,6 +67,8 @@ const one = async (check) => {
 	const result = { id: check.id, area: check.area, name: check.name, result: "passed" };
 	let timer;
 	try {
+		// "apart" checks need two browser profiles that know nothing of each other.
+		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
 		const limit = new Promise((_, fail) => (timer = setTimeout(fail, 180000, Error("took longer than 3 minutes"))));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });

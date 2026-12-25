@@ -17,10 +17,10 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 		sites: [mode + "-1"],
 		name: `Time with ${name}, ${mode == "auto" ? "automatic loading" : "one bundle"}`,
 		run: async (t) => {
-			const site = await t.site(mode + "-1");
-			Object.assign(site, { delay, rate });
 			const runs = [];
 			for (let i = 0; i < 5; i++) {
+				const site = await t.site(mode + "-1"); // an address that no cache knows
+				Object.assign(site, { delay, rate });
 				const context = await t.profile();
 				const page = await t.page(context, site.url + "course/1/");
 				await sleep(300);

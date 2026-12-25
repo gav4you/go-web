@@ -1,5 +1,5 @@
 // The same lesson with the native Go server, which keeps the place.
-import { eventually, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, text, time, until } from "../lib.mjs";
+import { clock, eventually, healthy, is, match, ok, pause, plays, requests, says, shown, sleep, text, time, until } from "../lib.mjs";
 
 const saves = (site) => site.log.filter((e) => e.method == "PUT").map((e) => ({ status: e.status, ...JSON.parse(e.sent) }));
 
@@ -19,6 +19,7 @@ const lost = [
 export default [
 	{
 		id: "native-resume",
+		apart: true,
 		area: "Native and static",
 		name: "With the Go server another browser goes on from the same place, and the place is kept when the page is left while the video plays",
 		run: async (t) => {
@@ -119,6 +120,7 @@ export default [
 	},
 	...["mine", "theirs"].map((choice) => ({
 		id: "native-conflict-" + choice,
+		apart: true,
 		area: "Correctness",
 		name: `Two browsers save different places: the second is asked, and chooses ${choice == "mine" ? "its own" : "the other one"}`,
 		run: async (t) => {
@@ -132,7 +134,7 @@ export default [
 			const theirs = (await kept(site)).position;
 			await b.click("#line-3 button");
 			await plays(b, 16.2);
-			await says(b, "server", `^The server has another place for this lesson: 0:0${Math.floor(theirs / 1000)}$`);
+			await says(b, "server", `^The server has another place for this lesson: ${clock(theirs / 1000)}$`);
 			await plays(b, 18.5);
 			is((await kept(site)).position, theirs, "the place on the server while the person is asked");
 			await b.click("#" + choice);
@@ -163,7 +165,7 @@ export default [
 			await plays(page, 2.3);
 			await pause(page);
 			await says(page, "server", /not on the server yet\. ./);
-			match(await text(page, "play"), /^Continue from 0:02$/, "the button");
+			is(await text(page, "play"), "Continue from " + clock(await time(page)), "the button");
 			broken = false;
 			await page.click("#send");
 			await says(page, "server", /^Your place is saved on the server$/);

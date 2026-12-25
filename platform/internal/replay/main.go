@@ -133,6 +133,7 @@ const html = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <title>Translation checks</title>
+<link rel="icon" href="data:,">
 %s
 <p id="out"></p>
 <p id="goweb-stopped" hidden>stopped</p>

@@ -43,7 +43,7 @@ export async function serve({ dir, base = "/", to }) {
 	let free = 0; // when the connection can carry more
 
 	const file = (path, accepts) => {
-		if (site.extra[path]) return { status: 200, type: types[".html"], body: Buffer.from(site.extra[path]) };
+		if (site.extra[path]) return { status: 200, type: types[".html"], body: Buffer.from(add(site.inject, site.extra[path])) };
 		if (!path.startsWith(base)) return { status: 404, type: "text/plain", body: Buffer.from("no site here") };
 		let name = join(site.dir, path.slice(base.length));
 		let status = 200;
@@ -56,7 +56,8 @@ export async function serve({ dir, base = "/", to }) {
 		if (!found || path.split("/").some((part) => part.startsWith("."))) {
 			status = 404;
 			name = join(site.dir, "404.html");
-			found = statSync(name);
+			found = statSync(name, { throwIfNoEntry: false });
+			if (!found) return { status, type: "text/plain", body: Buffer.from("not found") };
 		}
 		const inject = name.endsWith(".html") && site.inject ? site.inject : [];
 		const key = name + found.mtimeMs + found.size + inject;
@@ -69,7 +70,7 @@ export async function serve({ dir, base = "/", to }) {
 		return zipped && accepts ? { status, type, body: zipped, tag: `"${tag}-gzip"`, encoding: "gzip" } : { status, type, body, tag: `"${tag}"` };
 	};
 
-	const add = (scripts, page) => (scripts?.length ? page.toString().replace("<head>", () => "<head>" + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
+	const add = (scripts, page) => (scripts?.length ? page.toString().replace(/<head>|^/, (at) => at + scripts.map((s) => `<script>${s}</script>`).join("")) : page);
 
 	const forward = (request, body) =>
 		new Promise((done, fail) => {
@@ -80,7 +81,7 @@ export async function serve({ dir, base = "/", to }) {
 				answer.on("end", () => {
 					const { statusCode: status, headers } = answer;
 					let body = Buffer.concat(parts);
-					if (site.inject && /html/.test(headers["content-type"]) && status == 200) {
+					if (site.inject && /html/.test(headers["content-type"])) {
 						if (headers["content-encoding"]) body = gunzipSync(body);
 						delete headers["content-encoding"];
 						body = Buffer.from(add(site.inject, body));
@@ -99,7 +100,9 @@ export async function serve({ dir, base = "/", to }) {
 		for (const name of ["connection", "transfer-encoding", "content-length"]) delete head[name];
 		if (!headers) {
 			head["Content-Type"] = type;
-			head["Cache-Control"] = site.maxAge ? "max-age=" + site.maxAge : "no-cache";
+			// The next page may get other scripts, so the browser has to ask.
+			const changes = site.inject && type == types[".html"];
+			head["Cache-Control"] = site.maxAge && !changes ? "max-age=" + site.maxAge : "no-cache";
 			head.Vary = "Accept-Encoding";
 			if (tag) head.ETag = tag;
 			if (encoding) head["Content-Encoding"] = encoding;
