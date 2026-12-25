@@ -47,7 +47,7 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 |---|---|---|---|
 | Chrome 159 | 400 | 400 | 37 of 40 are different |
 | Firefox 162 | 400 | 400 | 36 of 40 are different |
-| Safari 27.2 | 400 | SAFARI | SAFARI of 40 are different |
+| Safari 27.2 | 400 | 400 | 39 of 40 are different |
 
 Earlier in the day, such forms in Chrome 93 to 111 and in Firefox 108 showed that browsers from before 2023 leave
 out the button that was pressed. That is repaired since

@@ -18,13 +18,17 @@ const hostile = [
 const told = (t) =>
 	t.until(`["goweb-waiting", "goweb-stopped"].some((id) => { const e = document.getElementById(id); return e?.offsetHeight > 0 && getComputedStyle(e).visibility == "visible"; })`, 6000);
 
+// away does something that opens another page. The driver gets its answer first, because Safari's driver can
+// wait forever for one from a page that has gone.
+const away = (t, action) => t.run(`void setTimeout(() => { ${action}; }, 0)`);
+
 // andBack opens other pages and comes back, so that the page starts again. It waits for the element id.
 const andBack = async (t, site, id) => {
 	for (let i = 1; i <= t.far; i++) {
 		await t.start(`${site}empty/${i}`);
 		await t.until(`location.pathname == "/empty/${i}" && document.readyState == "complete"`);
 	}
-	await t.run(`history.go(${-t.far})`);
+	await away(t, `history.go(${-t.far})`);
 	await t.until(`!!document.getElementById("${id}") && document.readyState == "complete"`);
 	await sleep(500);
 };
@@ -368,7 +372,7 @@ export const scenarios = [
 		area: "What a page shows", name: "Back returns to page 1 of a list", page: "Back", want: "page 2, page 1",
 		html: button("next", "Next") + `<p id="out">page 1</p>`,
 		plain: `const show = () => { out.textContent = "page " + (history.state || 1); }; next.onclick = () => { history.pushState(2, "", "?page=2"); show(); }; onpopstate = show;`,
-		check: async (t) => { await t.click("next"); const first = await t.text("out"); await t.run("history.back()"); await sleep(300); return first + ", " + ((await t.text("out")) || "the page is gone"); },
+		check: async (t) => { await t.click("next"); const first = await t.text("out"); await away(t, "history.back()"); await sleep(300); return first + ", " + ((await t.text("out")) || "the page is gone"); },
 	},
 	{
 		area: "What a page shows", name: "the newest message at the end of a long chat", page: "Chat", want: "it is seen, and the cursor stays",
@@ -449,7 +453,7 @@ export const scenarios = [
 		area: "What a page sends and gets", name: "a last word when somebody leaves", page: "Left", want: "bye",
 		html: out,
 		plain: `onpagehide = () => navigator.sendBeacon("/left", JSON.stringify("bye"));`,
-		check: async (t, { site, left }) => { left.length = 0; await t.run(`location.href = ${JSON.stringify(site + "empty")}`); await sleep(500); return left[0]?.replaceAll('"', "") || "nothing"; },
+		check: async (t, { site, left }) => { left.length = 0; await away(t, `location.href = ${JSON.stringify(site + "empty")}`); await sleep(500); return left[0]?.replaceAll('"', "") || "nothing"; },
 	},
 	{
 		area: "What a page sends and gets", name: "a visitor who is signed in with a cookie", page: "Visitor", want: "200 visitor=dana",
@@ -548,8 +552,8 @@ export const scenarios = [
 		plain: `let n = 0; count.onclick = () => { out.textContent = ++n; };`,
 		check: async (t, { site }) => {
 			await t.click("count"); await t.run(`addEventListener("pageshow", (e) => { window.kept = e.persisted; })`);
-			await t.run(`location.href = ${JSON.stringify(site + "empty")}`); await t.until("location.pathname == '/empty' && document.readyState == 'complete'");
-			await t.run("history.back()"); await t.until("!!document.getElementById('count')"); await sleep(200);
+			await away(t, `location.href = ${JSON.stringify(site + "empty")}`); await t.until("location.pathname == '/empty' && document.readyState == 'complete'");
+			await away(t, "history.back()"); await t.until("!!document.getElementById('count')"); await sleep(200);
 			if (!(await t.run("window.kept"))) throw new NotHere("this browser doesn't keep the page");
 			await t.click("count"); return (await t.text("out")) + ", from memory";
 		},

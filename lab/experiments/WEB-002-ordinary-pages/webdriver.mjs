@@ -153,7 +153,11 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 				await act("key", "keyboard", [{ type: "keyDown", value: "\uE009" }, { type: "keyDown", value: key }, { type: "keyUp", value: key }, { type: "keyUp", value: "\uE009" }]);
 				await sleep(20);
 			},
-			type: async (text) => { for (const letter of text) await t.press(letter); },
+			// Safari can lose the first letters when they come right after the click on a field.
+			type: async (text) => {
+				if (name == "safari" && (await t.until("document.activeElement != document.body", 1000))) await sleep(100);
+				for (const letter of text) await t.press(letter);
+			},
 			fill: async (id, text) => {
 				await t.run(`(() => { const f = document.getElementById(${JSON.stringify(id)}); f.focus(); f.select(); })()`);
 				await (text ? t.type(text) : t.run("document.execCommand('delete')"));
