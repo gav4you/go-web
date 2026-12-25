@@ -51,7 +51,7 @@ export default ({ find, fire }) => {
 		const place = places.get(v);
 		let end = reach(v);
 		let since = performance.now();
-		const enough = Math.min(end + 2, v.duration - 1);
+		const enough = Math.min(end + 2, at + 10, v.duration - 1);
 		const more = () => {
 			if (!place.held) return;
 			const now = reach(v);
