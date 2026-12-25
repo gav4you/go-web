@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -34,6 +35,11 @@ type gen struct {
 	depth   int                     // of statements inside statements
 	last    int                     // for new names
 	consts  []number                // without a type
+	used    map[string]bool         // names of functions that mean something in JavaScript
+	fixes   map[string]place        // which condition can be made true, and for what
+	stops   bool                    // the page may stop
+	main    bool                    // this is the page itself or an action, and not a function
+	nested  int                     // how many functions are around this
 	shown   map[*typ]string         // the functions that write down a value
 	heard   map[*typ]string         // the functions that write down a value and return it
 	keep    func([]variable) string // what the next loop does first, with the variables of its first line
@@ -81,10 +87,13 @@ func (g *gen) chance(percent int) bool { return g.n(100) < percent }
 
 func (g *gen) one(list ...string) string { return list[g.n(len(list))] }
 
+func (g *gen) one2(list ...int) int { return list[g.n(len(list))] }
+
 // generate returns the Go code of page number seed, in the package page.
 func generate(seed uint64) string {
-	g := &gen{state: seed * 0x2545f4914f6cdd1d, params: -1, byName: map[string]*typ{}, shown: map[*typ]string{}, heard: map[*typ]string{}, weighed: map[*typ]string{}}
+	g := &gen{state: seed * 0x2545f4914f6cdd1d, params: -1, byName: map[string]*typ{}, fixes: map[string]place{}, used: map[string]bool{}, shown: map[*typ]string{}, heard: map[*typ]string{}, weighed: map[*typ]string{}}
 	g.wide = g.chance(50)
+	g.stops = g.chance(30)
 	g.makeTypes()
 	g.scope = []variable{{name: "start", t: g.int}}
 
@@ -114,16 +123,22 @@ func generate(seed uint64) string {
 	}
 
 	for i := range 2 + g.n(4) {
-		g.function(fmt.Sprint("f", i))
+		name := fmt.Sprint("f", i)
+		if x := g.one("toString", "valueOf", "constructor", "then", "call", "apply", "length", "name", "prototype", "class", "eval", "await", "let", "parseInt", "String", "Number", "Object", "Set"); g.chance(10) && !g.used[x] {
+			g.used[x], name = true, x
+		}
+		g.function(name)
 	}
-	body := g.block(12 + g.n(10))
+	g.main = true
+	body := g.block(12+g.n(10)) + g.useAll(g.funcs)
+	g.main = false
 	for _, v := range g.scope {
 		body += g.show(v.t, v.name, "0") + "\n"
 	}
 	for i := range g.n(4) {
 		g.action(fmt.Sprint("act", i))
 	}
-	code := g.top.String() + "func body() {\n\tfuel, room = 300, 3000\n" + body + "}\n"
+	code := needed(g.top.String() + "func body() {\n\tfuel, room = 300, 3000\n" + body + "}\n")
 	head := ""
 	if g.chance(50) {
 		head = "// Readable: the JavaScript keeps the names.\n\n"
@@ -132,6 +147,9 @@ func generate(seed uint64) string {
 		head += fmt.Sprintf("// Divided %d: some of it is in other packages.\n\n", g.n(1000))
 	}
 
+	if g.chance(5) {
+		head += "//go:build go1.21\n\n" // all rounds of a loop share its variables
+	}
 	return imports(head + "package page\n\nimport (\n\t\"" + strings.Join(append(packages, notePath), "\"\n\t\"") + `"
 )
 
@@ -157,6 +175,25 @@ func runes(s string) []int32 { b := make([]int32, len([]int32(s))); copy(b, []in
 ` + code)
 }
 
+var helper = regexp.MustCompile(`(?m)^func ((?:show|weigh|hear)\d+)\(`)
+
+// needed takes out the functions for showing values that nothing needs. They come from tries that were given up.
+func needed(code string) string {
+	for {
+		again := false
+		for _, m := range helper.FindAllStringSubmatch(code, -1) {
+			if head := "func " + m[1] + "("; strings.Count(code, m[1]+"(") == 1 {
+				from := strings.Index(code, head)
+				code = code[:from] + code[from+strings.Index(code[from:], "\n}\n\n")+4:]
+				again = true
+			}
+		}
+		if !again {
+			return code
+		}
+	}
+}
+
 // action writes a function that is an action of its own. It has a few things that nothing else needs, and sees
 // only some of the others, so that it can be in another package.
 func (g *gen) action(name string) {
@@ -173,6 +210,7 @@ func (g *gen) action(name string) {
 		}
 	}
 	g.global = len(g.scope)
+	others := len(g.funcs)
 	g.safe = true
 	for range g.n(3) {
 		g.last++
@@ -186,12 +224,57 @@ func (g *gen) action(name string) {
 		g.last++
 		g.function(fmt.Sprint("m", g.last))
 	}
-	body := g.block(4 + g.n(8))
+	g.main = true
+	body := g.block(4+g.n(8)) + g.useAll(g.funcs[others:])
+	g.main = false
 	for _, v := range g.scope {
 		body += g.show(v.t, v.name, "0") + "\n"
 	}
 	g.top.WriteString("func " + name + "() {\n\tfuel, room = 300, 3000\n" + body + "}\n\n")
 	g.scope, g.funcs, g.global = scope, funcs, global
+}
+
+// useAll calls most of these functions with values that let them do something.
+func (g *gen) useAll(funcs []*fun) string {
+	s := ""
+	for _, f := range funcs {
+		if g.chance(15) {
+			continue
+		}
+		g.begin()
+		g.last++
+		s += "{\nfuel = 100\n"
+		name := f.name
+		if f.recv != nil {
+			name = fmt.Sprint("on", g.last)
+			s += fmt.Sprintf("var %s %s = %s\n", name, f.recv.name, g.rich(f.recv, 1))
+			name += "." + f.name
+		}
+		var in, out []string
+		for i, t := range f.in {
+			v := fmt.Sprintf("in%d_%d", g.last, i)
+			s += fmt.Sprintf("var %s %s = %s\n", v, t.name, g.rich(t, 1))
+			in = append(in, v)
+		}
+		if f.variadic {
+			in[len(in)-1] += "..."
+		}
+		for i := range f.out {
+			out = append(out, fmt.Sprintf("out%d_%d", g.last, i))
+		}
+		if len(out) > 0 {
+			s += strings.Join(out, ", ") + " := "
+		}
+		s += name + "(" + strings.Join(in, ", ") + ")\n"
+		for i, t := range f.out {
+			s += g.show(t, out[i], "0") + "\n"
+		}
+		if f.recv != nil {
+			s += g.show(f.recv, strings.TrimSuffix(name, "."+f.name), "0") + "\n"
+		}
+		s += "}\n"
+	}
+	return s
 }
 
 // pair declares two variables that get their values from one map, or from one function.
@@ -316,6 +399,14 @@ func (g *gen) receives() *typ {
 // function writes a function or a method.
 func (g *gen) function(name string) {
 	f := g.signature()
+	if t := f.recv; t != nil {
+		if t.kind == pointer {
+			t = t.elem
+		}
+		if t.has(name) {
+			f.recv = nil // a method can't be called like a field
+		}
+	}
 	f.name = name
 	head, scope := "func ", len(g.scope)
 	if f.recv != nil {
@@ -335,11 +426,13 @@ func (g *gen) function(name string) {
 
 // body returns the parameters, results and statements of a function.
 func (g *gen) body(in, out []*typ, variadic bool, size int) string {
-	guards, limits, calls, risk, results, names, loops, scope := g.guards, g.limits, g.calls, g.risk, g.results, g.names, g.loops, len(g.scope)
+	guards, limits, calls, risk, results, names, loops, main, scope := g.guards, g.limits, g.calls, g.risk, g.results, g.names, g.loops, g.main, len(g.scope)
 	defer func() {
-		g.guards, g.limits, g.calls, g.risk, g.results, g.names, g.loops, g.scope = guards, limits, calls, risk, results, names, loops, g.scope[:scope]
+		g.guards, g.limits, g.calls, g.risk, g.results, g.names, g.loops, g.main, g.scope = guards, limits, calls, risk, results, names, loops, main, g.scope[:scope]
+		g.nested--
 	}()
-	g.results, g.names, g.loops = nil, g.chance(30), nil
+	g.results, g.names, g.loops, g.main = nil, g.chance(30), nil, false
+	g.nested++
 
 	var params, zeros []string
 	taken := map[string]bool{}
@@ -437,7 +530,7 @@ func (g *gen) free() bool { return len(g.guards)+len(g.limits) == 0 }
 // risky says whether the current statement may stop the page here. A statement that does may not call
 // anything else, because Go doesn't say which of the two comes first.
 func (g *gen) risky() bool {
-	if g.safe || g.calls || !g.chance(1) {
+	if g.safe || g.calls || !g.stops || !g.chance(3) {
 		return false
 	}
 	g.risk = true
@@ -450,8 +543,8 @@ func (g *gen) name() string {
 	fresh := func(name string) bool {
 		return !slices.ContainsFunc(g.scope[min(g.here, len(g.scope)):], func(v variable) bool { return v.name == name })
 	}
-	if n := min(g.here, len(g.scope)); n > 0 && g.chance(3) {
-		if name := g.scope[g.n(n)].name; fresh(name) {
+	if n := min(g.here, len(g.scope)); n > 1 && g.chance(3) {
+		if name := g.scope[1+g.n(n-1)].name; fresh(name) { // the first is start, which has to stay a number
 			return name
 		}
 	}

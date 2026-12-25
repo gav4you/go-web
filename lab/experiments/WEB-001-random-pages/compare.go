@@ -38,7 +38,7 @@ const notePath = "example.test/note"
 const batch = 100
 
 // rounds is how often the translator is asked again about a page, without what it has just refused.
-const rounds = 20
+const rounds = 40
 
 // notePackage is what the pages write down with.
 const notePackage = `package note
@@ -208,7 +208,9 @@ func load(names ...string) (*emit.Program, error) {
 func translate(prog *emit.Program, name string) (code string, r refusal) {
 	page, _ := os.ReadFile(filepath.Join(name, "body.go"))
 	readable := strings.HasPrefix(string(page), "// Readable")
-	out, err := prog.Page("example.test/"+name, "Page", emit.Options{Readable: readable, Browser: "export default (page) => globalThis['a page'](page)"})
+	options := emit.Options{Readable: readable, Browser: "export default (page) => globalThis['a page'](page)"}
+	DIVIDE
+	out, err := prog.Page("example.test/"+name, "Page", options)
 	if err == nil {
 		// The modules that load later come first, because the page starts at once.
 		for _, m := range out.Modules[1:] {
@@ -244,6 +246,12 @@ func write(name, code string, r refusal) error {
 	return os.WriteFile(filepath.Join(name, "refused.json"), text, 0o644)
 }
 `
+
+// divideAll stands in place of DIVIDE, if the platform can do that: every second page that has several packages
+// downloads them later also where that makes it larger.
+const divideAll = `if _, n, ok := strings.Cut(string(page), "// Divided "); ok && n[strings.Index(n, ":")-1]%2 == 0 {
+		options.Mode = emit.Divided
+	}`
 
 const translateAll = `package main
 

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,11 +90,12 @@ func main() {
 		return
 	}
 	json.NewEncoder(os.Stdout).Encode(emit.Pieces)
+	debug.SetGCPercent(50)
 	go func() {
-		// A mistake can fill the memory.
+		// A mistake can fill the memory. Without one, a third of this is enough.
 		for range time.Tick(50 * time.Millisecond) {
 			var m runtime.MemStats
-			if runtime.ReadMemStats(&m); m.HeapAlloc > 2<<30 {
+			if runtime.ReadMemStats(&m); m.HeapAlloc > 3<<30 {
 				os.Exit(3)
 			}
 		}
@@ -263,12 +265,24 @@ type translator struct {
 	out       *bufio.Reader
 	pieces    map[string]string
 	first     []string // the names in its first question
+	crashed   string   // why, when it did for the last time
+	errs      *beginning
+}
+
+// A beginning keeps the first bytes that are written to it.
+type beginning struct{ text []byte }
+
+func (b *beginning) Write(p []byte) (int, error) {
+	b.text = append(b.text, p[:min(len(p), 300-len(b.text))]...)
+	return len(p), nil
 }
 
 func (t *translator) start() error {
 	t.cmd = exec.Command(t.tool)
 	t.cmd.Dir = t.dir
 	t.cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod", "GOWORK=off")
+	t.errs = &beginning{}
+	t.cmd.Stderr = t.errs
 	in, err1 := t.cmd.StdinPipe()
 	out, err2 := t.cmd.StdoutPipe()
 	if err := errors.Join(err1, err2, t.cmd.Start()); err != nil {
@@ -287,12 +301,14 @@ func (t *translator) start() error {
 	return err
 }
 
-func (t *translator) stop() {
+// stop ends the program, and returns how it ended if that was before.
+func (t *translator) stop() (err error) {
 	if t.cmd != nil {
 		t.cmd.Process.Kill()
-		t.cmd.Wait()
+		err = t.cmd.Wait()
 		t.cmd = nil
 	}
+	return err
 }
 
 // ask returns the reply to a question. If the program ends, or needs too long, that's the reply.
@@ -313,10 +329,9 @@ func (t *translator) ask(q question, limit time.Duration) (r reply, err error) {
 		line, err = t.out.ReadBytes('\n')
 	}
 	if intime := late.Stop(); err != nil {
-		t.stop()
-		r.Crashed = "the program ends"
+		r.Crashed = fmt.Sprintf("the program ends with %v: %q", t.stop(), t.errs.text)
 		if !intime {
-			r.Crashed = "hangs"
+			r.Crashed = "the program hangs"
 		}
 		return r, nil
 	}
@@ -354,9 +369,15 @@ type exam struct {
 	p       platform // with switches for mistakes
 	dir     string   // where all versions of the pages are
 	lessons []lesson
-	names   map[string]int // of the versions, and to which lesson they belong
-	asked   map[int][]int  // for each mistake in Go, the lessons that came to its place
+	names   map[string]int      // of the versions, and to which lesson they belong
+	asked   map[int][]int       // for each mistake in Go, the lessons that came to its place
+	came    map[string][]uint64 // for each version, one bit for every mistake to whose place it came
 	uses    map[string][]int
+}
+
+// needs says whether a version of a page came to the place of a mistake.
+func (e *exam) needs(version string, mistake int) bool {
+	return e.came[version][mistake/64]>>(mistake%64)&1 == 1
 }
 
 // mistakes puts every nth mistake into the platform and writes down what the pages say.
@@ -369,7 +390,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	if err != nil {
 		return err
 	}
-	e := &exam{c: c, dir: filepath.Join(dir, "pages"), names: map[string]int{}, asked: map[int][]int{}, uses: map[string][]int{}}
+	e := &exam{c: c, dir: filepath.Join(dir, "pages"), names: map[string]int{}, asked: map[int][]int{}, came: map[string][]uint64{}, uses: map[string][]int{}}
 	if e.p, err = newPlatform(c, filepath.Join(dir, "new"), filepath.Join(dir, "spoiled")); err != nil {
 		return err
 	}
@@ -382,7 +403,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	}
 	first := &translator{dir: e.dir, tool: e.p.tool}
 	defer first.stop()
-	if err := e.learn(first, right, c.samples(seed, pages)); err != nil {
+	if err := e.learn(first, right, c.samples(seed, pages), len(list)); err != nil {
 		return err
 	}
 	inGo := len(list)
@@ -429,7 +450,8 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 				}
 				findings[i] = finding{list[n], o, len(on), after}
 				// This takes hours, so what is known already comes at once.
-				fmt.Fprintf(os.Stderr, "%d of %d: %s: %s (%d pages, after %d)\n", i, len(findings), list[n], o, len(on), after)
+				fmt.Fprintf(os.Stderr, "%d of %d: %s: %s (%d pages, after %d) %s\n", i, len(findings), list[n], o, len(on), after, t.crashed)
+				t.crashed = ""
 			}
 		})
 	}
@@ -480,8 +502,8 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	return nil
 }
 
-// learn finds the versions of all pages, and what the last ones do in Go.
-func (e *exam) learn(t *translator, right platform, samples []sample) error {
+// learn finds the versions of all pages, and what the last ones do in Go. There are count mistakes in Go code.
+func (e *exam) learn(t *translator, right platform, samples []sample, count int) error {
 	for name, text := range map[string]string{"go.mod": e.p.goMod("example.test"), "note/note.go": notePackage, "run.mjs": script} {
 		if err := e.p.write(filepath.Join(e.dir, name), text); err != nil {
 			return err
@@ -524,19 +546,24 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 			break
 		}
 		fmt.Fprintln(os.Stderr, "round", round, "with", len(names), "pages")
-		r, err := t.ask(question{Learn: true, Names: names}, 10*time.Minute)
-		if err != nil || r.Crashed != "" {
-			return fmt.Errorf("without a mistake: %s, %w", r.Crashed, err)
-		}
-		for name, list := range r.Asked {
-			asked[name] = append(asked[name], list...)
-		}
-		for name, list := range r.Pieces {
-			uses[name] = list
+		refusals := map[string]refusal{}
+		for some := range slices.Chunk(names, atOnce) {
+			r, err := t.ask(question{Learn: true, Names: some}, 10*time.Minute)
+			if err != nil {
+				return err
+			}
+			if r.Crashed != "" {
+				return fmt.Errorf("without a mistake: %s", r.Crashed)
+			}
+			for name, list := range r.Asked {
+				asked[name] = append(asked[name], list...)
+			}
+			maps.Copy(uses, r.Pieces)
+			maps.Copy(refusals, r.Refusals)
 		}
 		for _, name := range names {
 			p := &pages[at[name]]
-			refused, is := r.Refusals[name]
+			refused, is := refusals[name]
 			if p.accepted {
 				if p.done = true; is {
 					// Only the whole page was accepted, and that has to stay the last version.
@@ -577,16 +604,14 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 		e.lessons = append(e.lessons, p.lesson)
 		of, needs := map[int]bool{}, map[string]bool{}
 		for _, name := range p.versions {
-			e.names[name] = n
-			for _, m := range asked[name] {
+			e.names[name], e.came[name] = n, make([]uint64, count/64+1)
+			for _, m := range slices.Concat(asked[name], asked[""]) {
 				of[m] = true
+				e.came[name][m/64] |= 1 << (m % 64)
 			}
 			for _, piece := range uses[name] {
 				needs[piece] = true
 			}
-		}
-		for _, m := range asked[""] {
-			of[m] = true
 		}
 		for m := range of {
 			e.asked[m] = append(e.asked[m], n)
@@ -598,11 +623,14 @@ func (e *exam) learn(t *translator, right platform, samples []sample) error {
 	return nil
 }
 
+// atOnce is how many pages the translator can have in its memory.
+const atOnce = 150
+
 // ask says what the lessons in list notice of a mistake, and how many random pages that needs.
 func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, int, error) {
 	best := never
 	var accepted []int
-	for size := 10; len(list) > 0; size *= 4 {
+	for size := 10; len(list) > 0; size = min(size*4, atOnce) {
 		some := list[:min(size, len(list))]
 		list = list[len(some):]
 		q.Names, q.Out = nil, out
@@ -611,7 +639,11 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 			if q.Piece != "" {
 				names = names[len(names)-1:] // the others have no JavaScript
 			}
-			q.Names = append(q.Names, names...)
+			for _, name := range names {
+				if q.Mistake < 0 || e.needs(name, q.Mistake) {
+					q.Names = append(q.Names, name)
+				}
+			}
 		}
 		best = max(best, nothing)
 		if err := os.RemoveAll(out); err != nil {
@@ -621,7 +653,7 @@ func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, 
 		if err != nil {
 			return best, 0, err
 		}
-		if r.Crashed != "" {
+		if t.crashed = r.Crashed; r.Crashed != "" {
 			return broken, some[0] + 1, nil
 		}
 		other := map[int]bool{} // lessons whose last version is another one now

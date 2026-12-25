@@ -81,12 +81,20 @@ func newPlatform(c *checker, dir, goweb string) (platform, error) {
 // build builds a program that translates pages.
 func (p *platform) build(dir, main string) error {
 	p.tool = filepath.Join(dir, "translate.exe")
-	for name, text := range map[string]string{"translate.go": translate, "main.go": main, "go.mod": p.goMod("example.test/translate")} {
+	options, err := os.ReadFile(filepath.Join(p.dir, "emit", "page.go"))
+	if err != nil {
+		return err
+	}
+	divide := ""
+	if strings.Contains(string(options), "\tDivided\n") {
+		divide = divideAll
+	}
+	for name, text := range map[string]string{"translate.go": strings.Replace(translate, "DIVIDE", divide, 1), "main.go": main, "go.mod": p.goMod("example.test/translate")} {
 		if err := p.write(filepath.Join(dir, name), text); err != nil {
 			return err
 		}
 	}
-	_, err := command(dir, usual, "go", "build", "-o", p.tool, ".")
+	_, err = command(dir, usual, "go", "build", "-o", p.tool, ".")
 	return err
 }
 

@@ -57,7 +57,7 @@ func (c *checker) check(code string) source {
 		return s
 	}
 	s.file = f
-	conf := types.Config{Importer: c, Error: func(err error) { s.errs = append(s.errs, err.(types.Error)) }}
+	conf := types.Config{GoVersion: "go1.26", Importer: c, Error: func(err error) { s.errs = append(s.errs, err.(types.Error)) }}
 	conf.Check("page", files, []*ast.File{f}, s.info)
 	return s
 }

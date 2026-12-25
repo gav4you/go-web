@@ -32,10 +32,22 @@ func (g *gen) guarded(make func() string) string {
 	if s == "" {
 		return ""
 	}
+	fix := g.fix(g.conditions(g.guards))
 	if cond := g.guard(); cond != "" {
-		return "if " + cond + " {\n" + s + "\n}"
+		return fix + "if " + cond + " {\n" + s + "\n}"
 	}
-	return s
+	return fix + s
+}
+
+// conditions returns each of them once.
+func (g *gen) conditions(list []string) []string {
+	var once []string
+	for _, x := range list {
+		if !slices.Contains(once, x) {
+			once = append(once, x)
+		}
+	}
+	return once
 }
 
 // guard returns the condition for what was read since the statement began.
@@ -44,19 +56,14 @@ func (g *gen) guard() string {
 	if g.risky() {
 		guards = nil
 	}
-	var list []string
-	for _, x := range slices.Concat(guards, g.limits) {
-		if !slices.Contains(list, x) {
-			list = append(list, x)
-		}
-	}
+	list := g.conditions(slices.Concat(guards, g.limits))
 	g.begin()
 	return strings.Join(list, " && ")
 }
 
 func (g *gen) statement() string {
 	g.begin()
-	simple := []func() string{g.declare, g.declare, g.declare, g.assign, g.assign, g.assign, g.operate, g.operate, g.parallel, g.parallel, g.several, g.receive, g.list, g.list, g.callOne, g.note, g.remove, g.write, g.parse, g.two, g.pair, g.ignore, g.constant, g.copied, g.copied, g.room}
+	simple := []func() string{g.declare, g.declare, g.declare, g.assign, g.assign, g.assign, g.operate, g.operate, g.parallel, g.parallel, g.several, g.receive, g.list, g.list, g.callOne, g.note, g.remove, g.write, g.parse, g.two, g.pair, g.ignore, g.constant, g.copied, g.copied, g.room, g.bytes, g.local}
 	nested := []func() string{g.ifs, g.count, g.count, g.each, g.each, g.eachKey, g.choose, g.inside, g.turns, g.jump}
 	for {
 		s := ""
@@ -81,13 +88,14 @@ func (g *gen) add(t *typ) string {
 func (g *gen) declare() string {
 	t := g.anyType()
 	e := g.expr(t, 2)
+	fix := g.fix(g.conditions(g.guards))
 	cond := g.guard()
 	if cond != "" {
 		v := g.add(t)
-		return fmt.Sprintf("var %s %s\nif %s {\n%s = %s\n}\n_ = %s", v, t.name, cond, v, e, v)
+		return fmt.Sprintf("%svar %s %s\nif %s {\n%s = %s\n}\n_ = %s", fix, v, t.name, cond, v, e, v)
 	}
-	switch g.n(3) {
-	case 0:
+	switch g.n(6) {
+	case 0, 2, 3:
 		v := g.add(t)
 		return fmt.Sprintf("var %s %s = %s\n_ = %s", v, t.name, e, v)
 	case 1:
@@ -184,11 +192,13 @@ func (g *gen) room() string {
 		}
 		i := g.n(3)
 		from, last := fmt.Sprintf("%s[:%d]", p.text, i), fmt.Sprint(i)
-		if n := 33 + g.n(300); g.chance(30) && p.t.elem.basic() {
+		size := ""
+		if n := 33 + g.n(300); g.chance(30) {
 			from, last = fmt.Sprintf("append(%s(nil), make(%s, %d)...)", p.t.name, p.t.name, n), fmt.Sprint(n)
 			if g.chance(50) {
-				from = fmt.Sprintf("append(append(%s(nil), make(%s, %d)...), %s)", p.t.name, p.t.name, n-1, p.t.elem.zero())
+				from = fmt.Sprintf("append(append(%s(nil), make(%s, %d)...), %s)", p.t.name, p.t.name, n-1, g.sure(p.t.elem, 0))
 			}
+			size = "note.Int(cap(%s))\nnote.Int(cap(%s))\n" // above 32 bytes it only depends on how large an element is
 		} else if g.chance(30) {
 			from = fmt.Sprintf("make(%s, %d, %d)", p.t.name, i, i+g.n(3))
 		} else {
@@ -196,10 +206,75 @@ func (g *gen) room() string {
 		}
 		g.last++
 		a, b, c := fmt.Sprint("list", g.last), fmt.Sprint("one", g.last), fmt.Sprint("two", g.last)
+		if size != "" {
+			size = fmt.Sprintf(size, a, b)
+		}
 		x, y := g.sure(p.t.elem, 1), g.sure(p.t.elem, 1)
-		return fmt.Sprintf("{\n%s := %s\n%s, %s := append(%s, %s), append(%s, %s)\n%s\n%s\n}", a, from, b, c, a, x, a, y,
+		return fmt.Sprintf("{\n%s := %s\n%s, %s := append(%s, %s), append(%s, %s)\n%s%s\n%s\n}", a, from, b, c, a, x, a, y, size,
 			g.show(p.t.elem, b+"["+last+"]", "0"), g.show(p.t.elem, c+"["+last+"]", "0"))
 	})
+}
+
+// bytes looks into a long text. Go counts bytes there, which JavaScript doesn't.
+func (g *gen) bytes() string {
+	g.last++
+	s, t, size := fmt.Sprint("s", g.last), fmt.Sprint("t", g.last), 7+g.n(30)
+	from := g.n(size)
+	to := from + g.n(size-from+1)
+	text := fmt.Sprintf("{\n%s := strings.Repeat(%q, %d)\n%s := %s[%d:%d]\n_ = %s\n", s, long, size, t, s, from*len(long), to*len(long), t)
+	for range 1 + g.n(4) {
+		of, n := s, size
+		if g.chance(60) {
+			of, n = t, to-from
+		}
+		if n == 0 {
+			text += "note.Int(len(" + of + "))\n"
+			continue
+		}
+		switch g.n(6) {
+		case 0:
+			text += fmt.Sprintf("note.Int(int(%s[%d]))\n", of, g.n(n*len(long)))
+		case 1:
+			text += fmt.Sprintf("for i := %d; i < len(%s); i += %d {\nnote.Int(int(%s[i]))\n}\n", g.n(9), of, 7+g.n(50), of)
+		case 2:
+			i := g.n(n)
+			text += fmt.Sprintf("note.Text(%s[%d:%d])\n", of, i*len(long), (i+g.n(n-i+1))*len(long))
+		case 3:
+			text += fmt.Sprintf("note.Int(strings.Index(%s[%d:], %s))\n", of, g.n(n)*len(long), g.one(`"👍"`, `"漢"`, `"👍a"`, `"x"`))
+		case 4:
+			text += fmt.Sprintf("for i, c := range %s {\nif i%%%d == 0 {\nnote.Int(int(c))\n}\n}\n", of, 10*(1+g.n(9))+g.one2(0, 1, 3, 6))
+		case 5:
+			text += fmt.Sprintf("note.Int(len(%s) + utf8.RuneCountInString(%s))\n", of, of)
+		}
+	}
+	return text + "}"
+}
+
+// local declares a type in the middle of a function. Others can have the same name.
+func (g *gen) local() string {
+	name := g.one("T", "T0", "V", "N0", "item")
+	fields, values := "", []string{}
+	var list []field
+	for i := range 1 + g.n(3) {
+		f := field{name: fmt.Sprintf("%c", 'P'+i), t: g.anyType()}
+		if f.t.name == name || strings.Contains(f.t.name, name) {
+			f.t = g.int // the new type isn't declared yet
+		}
+		list = append(list, f)
+		fields += f.name + " " + f.t.name + "\n"
+		values = append(values, f.name+": "+g.sure(f.t, 1))
+	}
+	g.last++
+	v, w, all := fmt.Sprint("one", g.last), fmt.Sprint("two", g.last), fmt.Sprint("all", g.last)
+	s := fmt.Sprintf("{\ntype %s struct {\n%sNext *%s\n}\n%s := %s{%s}\n%s := %s\n%s.Next = &%s\n", name, fields, name, v, name, strings.Join(values, ", "), w, v, w, v)
+	f := list[g.n(len(list))]
+	g.begin()
+	s += g.poke(place{text: g.one(v, w) + "." + f.name, t: f.t, set: true, addr: true}) + "\n"
+	s += fmt.Sprintf("%s := []%s{%s, %s, *%s.Next}\nfor _, x := range %s {\n", all, name, v, w, w, all)
+	for _, f := range list {
+		s += g.show(f.t, "x."+f.name, "0") + "\n"
+	}
+	return s + "}\n}"
 }
 
 // ignore calculates something for nothing. It can still stop the page.
@@ -468,6 +543,7 @@ func (g *gen) parse() string {
 		t, to := p.t, "&"+p.text
 		if t.kind == pointer {
 			t, to = t.elem, p.text
+			g.fixable(p, to+" != nil")
 			g.guards = append(g.guards, to+" != nil")
 		}
 		text := g.json(t, 3)
@@ -651,7 +727,7 @@ func (g *gen) count() string {
 	scope := len(g.scope)
 	defer func() { g.scope = g.scope[:scope] }()
 	return g.around(false, func() string {
-		end, t := g.n(4), g.int
+		end, t := []int{0, 1, 2, 2, 3, 3}[g.n(6)], g.int
 		if g.chance(20) {
 			t = g.other(integer)
 		}
@@ -794,7 +870,23 @@ func (g *gen) each() string {
 		if p.t.kind == array && !strings.Contains(used, ",") && !strings.HasPrefix(head, "_") && !strings.Contains(p.text, "(") && g.chance(50) {
 			cond = "" // Go knows how often, and doesn't look at the array
 		}
-		s := fmt.Sprintf("for %srange %s {\n%s%s\n%s}", head, p.text, turn, used, g.inner(heads...))
+		change := ""
+		none := p.t.kind == array && p.t.size == 0 // Go 1.27.5's compiler can't put a list into one of these
+		if i := strings.TrimSuffix(strings.Split(head, ",")[0], " := "); p.set && !p.calls && !none && g.chance(30) {
+			guards, limits := g.guards, g.limits
+			switch {
+			case p.t.kind == text:
+				change = p.text + ` = "z"`
+			case head != "" && i != "_" && (p.addr || p.t.kind == slice) && g.chance(70):
+				change = fmt.Sprintf("if %s+1 < len(%s) {\n%s[%s+1] = %s\n}", i, p.text, p.text, i, g.sure(elem, 1))
+			case p.t.kind == slice:
+				change = p.text + " = " + g.one("nil", p.text+"[:0]", g.sure(p.t, 1))
+			case p.addr:
+				change = p.text + " = " + g.sure(p.t, 1)
+			}
+			g.guards, g.limits = guards, limits
+		}
+		s := fmt.Sprintf("for %srange %s {\n%s%s\n%s\n%s}", head, p.text, turn, used, change, g.inner(heads...))
 		if cond != "" {
 			s = "if " + cond + " {\n" + s + "\n}"
 			if g.loops[len(g.loops)-1].used {
@@ -823,8 +915,8 @@ func (g *gen) eachKey() string {
 			return s + fmt.Sprintf("%s[%s] = %s\n}", q.text, k, v)
 		}
 		if p.t.elem.kind == integer && g.chance(60) {
-			sum := g.add(p.t.elem)
-			return fmt.Sprintf("var %s %s\n%s_ = %s\n%s %s %s\n}\n_ = %s", sum, p.t.elem.name, s, k, sum, g.one("+=", "^=", "-="), v, sum)
+			sum := "sum" + k
+			return fmt.Sprintf("{\nvar %s %s\n%s_ = %s\n%s %s %s\n}\n%s\n}", sum, p.t.elem.name, s, k, sum, g.one("+=", "^=", "-="), v, g.show(p.t.elem, sum, "0"))
 		}
 		if p.t.elem.kind == pointer && g.chance(60) {
 			for _, f := range p.t.elem.elem.visible() {
@@ -849,12 +941,11 @@ func (g *gen) choose() string {
 		e := g.typed(t, 2)
 		head := "switch (" + e + ") {\n"
 		cond := g.guard()
-		if g.chance(20) && cond == "" {
-			v := g.add(t)
-			head = fmt.Sprintf("switch %s := (%s); %s {\n", v, e, v)
-		}
 		if g.chance(30) {
 			head, t = "switch {\n", nil
+		} else if g.chance(20) && cond == "" {
+			v := g.add(t)
+			head = fmt.Sprintf("switch %s := (%s); %s {\n", v, e, v)
 		}
 		var seen []string
 		s, other := "", -1 // where the default case stands
@@ -924,11 +1015,11 @@ func (g *gen) jump() string {
 	}
 	what := ""
 	if len(g.loops) == 0 || g.chance(20) {
-		if g.depth < 2 {
+		if g.depth < 2 || g.main && g.chance(90) {
 			return ""
 		}
 		what = g.leave()
-		if !g.safe && g.chance(5) {
+		if g.stops && !g.safe && g.chance(15) {
 			what = g.one(`panic("x")`, `panic(errors.New("x"))`)
 		}
 	} else {
@@ -1006,13 +1097,37 @@ func (g *gen) show(t *typ, e, depth string) string {
 			body = "note.Bool(v == nil)\nif v != nil {\n" + g.show(t.elem, "*v", "d+1") + "\n}\n"
 		case function:
 			body = "note.Bool(v == nil)\n"
-			if len(t.in) == 0 && len(t.out) == 1 {
-				body += "if v != nil && d < 2 {\n" + g.show(t.out[0], "v()", "d+1") + "\n}\n"
-			}
+			body += "if v != nil && d < 2 && !spent() {\n" + g.called(t) + "}\n"
 		}
 		fmt.Fprintf(&g.top, "func %s(v %s, d int) {\nif d > 4 || full() {\nreturn\n}\n%s}\n\n", name, t.name, body)
 	}
 	return g.shown[t] + "(" + e + ", " + depth + ")"
+}
+
+// called calls v, which is a function, and shows what it returns.
+func (g *gen) called(t *typ) string {
+	scope, funcs, guards, limits, calls, risk := g.scope, g.funcs, g.guards, g.limits, g.calls, g.risk
+	consts := g.consts
+	defer func() {
+		g.scope, g.funcs, g.guards, g.limits, g.calls, g.risk, g.consts = scope, funcs, guards, limits, calls, risk, consts
+	}()
+	g.scope, g.funcs, g.consts = scope[:1:1], nil, nil // start is all that every package has
+	var in, out []string
+	for _, t := range t.in {
+		in = append(in, g.rich(t, 0))
+	}
+	s := ""
+	for i := range t.out {
+		out = append(out, fmt.Sprint("x", i))
+	}
+	if len(out) > 0 {
+		s = strings.Join(out, ", ") + " := "
+	}
+	s += "v(" + strings.Join(in, ", ") + ")\n"
+	for i, t := range t.out {
+		s += g.show(t, out[i], "d+1") + "\n"
+	}
+	return s
 }
 
 // weigh returns an expression that adds to n how many parts e has. The sum is at least 1000 if there are so

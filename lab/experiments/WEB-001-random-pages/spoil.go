@@ -36,7 +36,13 @@ func (m mistake) String() string {
 // switches is what the Go code with mistakes needs. A mistake is on when Mistake has its number.
 const switches = `package emit
 
-import "cmp"
+import (
+	"cmp"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+)
 
 // Mistake is the number of the mistake that is on. Asked counts how often the code came to each of them.
 var (
@@ -46,14 +52,27 @@ var (
 	lists   = map[string][]*listed{}
 )
 
-// goList asks the go command only once.
+// goList asks the go command only once for all packages in a directory, also when this program ends and starts
+// again. With thousands of packages, that takes minutes.
 func goList(dir string, args ...string) ([]*listed, error) {
-	key := dir + "\x00" + fmtArgs(args)
-	if list, ok := lists[key]; ok {
+	if !strings.HasSuffix(args[len(args)-1], "...") {
+		list, err := goListOnce(dir, args...)
+		return Only(list), err
+	}
+	if list, ok := lists[dir]; ok {
 		return Only(list), nil
 	}
-	list, err := goListOnce(dir, args...)
-	lists[key] = list
+	var list []*listed
+	file := filepath.Join(dir, ".list") // Go doesn't look into it
+	text, err := os.ReadFile(file)
+	if err == nil {
+		err = json.Unmarshal(text, &list)
+	} else if list, err = goListOnce(dir, args...); err == nil {
+		if text, err = json.Marshal(list); err == nil {
+			err = os.WriteFile(file, text, 0o644)
+		}
+	}
+	lists[dir] = list
 	return Only(list), err
 }
 
@@ -71,14 +90,6 @@ func Want(want func(path string) bool) {
 		}
 		return list
 	}
-}
-
-func fmtArgs(args []string) string {
-	text := ""
-	for _, a := range args {
-		text += a + "\x00"
-	}
-	return text
 }
 
 func mistaken(n int) bool {
