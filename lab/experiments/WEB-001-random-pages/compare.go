@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,7 @@ type platform struct {
 	tool   string // the program that translates pages with it
 	args   []string
 	limit  time.Duration // for translating a batch of pages, and for running it
+	flags  string        // for Go's compiler
 }
 
 func (p platform) write(name, text string) error {
@@ -178,6 +180,9 @@ func main() {
 }
 `
 
+//go:embed between/main.go
+var between string
+
 // translate turns a page into JavaScript, or says why and where it was refused.
 const translate = `package main
 
@@ -195,6 +200,12 @@ import (
 type refusal struct {
 	Refused string
 	At      []int
+}
+
+func init() {
+	// Go Web asks the program between and not the go command itself.
+	self, _ := os.Executable()
+	os.Setenv("PATH", filepath.Join(filepath.Dir(self), "between")+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func load(names ...string) (*emit.Program, error) {
@@ -332,21 +343,48 @@ type result struct {
 type verdict int
 
 const (
-	same    verdict = iota // or both stopped at the same place
-	refused                // with a reason
-	limit                  // stopped with a message that the guide of the platform lists
-	itself                 // Go gives another answer when it doesn't optimize, and Go Web gives that one
-	lost                   // there is no answer from Go, because the page ends the whole program
-	crashed                // there is no page, because the translator stopped in the middle
-	stopped                // stopped with another message, where Go goes on
-	wrong                  // another answer, and no message
+	same     verdict = iota // or both stopped at the same place
+	refused                 // with a reason
+	limit                   // stopped with a message that the guide of the platform lists
+	itself                  // Go gives another answer when it doesn't optimize, and Go Web gives that one
+	lost                    // Go gives no answer: the page ends the whole program, or its compiler
+	crashed                 // there is no page, because the translator stopped in the middle
+	surprise                // refused for a reason that isn't in reasons
+	stopped                 // stopped with another message, where Go goes on
+	wrong                   // another answer, and no message
 )
 
 func (v verdict) String() string {
-	return []string{"The same", "Refused", "Stops with a message", "Go disagrees with itself", "Too much for Go itself", "The translator crashes", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
+	return []string{"The same", "Refused", "Stops with a message", "Go disagrees with itself", "Go itself gives no answer", "The translator crashes", "REFUSED, BUT NEW", "STOPS, and Go doesn't", "ANOTHER ANSWER"}[v]
 }
 
 var limits = []string{"too large for exact arithmetic", "wraps around in Go", "doesn't fit the integer type", "not valid UTF-8", "slicing past the length"}
+
+// reasons are all for which Go Web refused something in random pages. Where a new one comes up, Go Web refuses
+// more than before by mistake, or a person adds it here.
+var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + strings.Join([]string{
+	`this value next to the call on line \d+, which can change it: `,
+	`.+ in the start-up code of .+, because one of them changes `,
+	`a left side that depends on another one: `,
+	`a pointer to a \[\d+\]\w+: `,
+	`\S+ between two calls: `,
+	`[!=]= between values of type \*\[\d+\]\w+$`,
+	`a switch on (error|\*.+)$`,
+	`a value for a field called _ that is not a constant$`,
+	`json\.Unmarshal into \*\[\d+\]\w+: `,
+	`JSON for (error|float32|func\(.+|map\[bool\].+|\[\]uint8|\w+\.L\d+|.+, which has an embedded field)$`,
+	`this loop: its file is for Go 1\.21 or older, `,
+}, "|") + `)`)
+
+// surprising returns the first reason that is new.
+func surprising(refused string) string {
+	for line := range strings.Lines(refused) {
+		if line = strings.TrimSpace(line); line != "" && !reasons.MatchString(line) {
+			return line
+		}
+	}
+	return ""
+}
 
 // bad says whether Go Web did something wrong.
 func (v verdict) bad() bool { return v >= crashed }
@@ -358,6 +396,9 @@ const crash = "crash: "
 func judge(real, web result) (verdict, string) {
 	if strings.HasPrefix(web.Refused, crash) {
 		return crashed, web.Refused
+	}
+	if why := surprising(web.Refused); why != "" {
+		return surprise, why
 	}
 	if web.Refused != "" {
 		return refused, web.Refused
@@ -532,6 +573,9 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 			if err := json.Unmarshal(text, &r); err != nil {
 				return nil, err
 			}
+			if surprising(r.Refused) != "" {
+				continue // so the page stays refused
+			}
 			if next := repair(pages[i], r.At...); len(r.At) > 0 && next != "" {
 				pages[i] = next
 				if err := errors.Join(put(i, true), os.Remove(file)); err != nil {
@@ -578,6 +622,9 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 				return nil, err
 			}
 			if _, err := command(dir, usual, "go", "build", "-gcflags="+flags, "-o", "native.exe", "."); err != nil {
+				if strings.Contains(err.Error(), "internal compiler error") {
+					return nil, fmt.Errorf("%w: %w", errRun, err) // one of the pages is too much for Go's own compiler
+				}
 				return nil, err
 			}
 			all, err := results(dir, p.limit, len(pages), filepath.Join(dir, "native.exe"))
@@ -599,7 +646,7 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 	var real, web []result
 	var errs [2]error
 	var group sync.WaitGroup
-	group.Go(func() { real, errs[0] = native("") })
+	group.Go(func() { real, errs[0] = native(p.flags) })
 	group.Go(func() {
 		if len(list) > 0 {
 			_, errs[1] = translate(list, nil)
@@ -633,9 +680,9 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 		a.code, a.real = pages[i], real[i]
 		differ = differ || a.verdict.bad()
 	}
-	if differ {
+	if differ && p.flags != plainly {
 		// Go's own compiler can be wrong, too. Then it usually disagrees with itself.
-		if real, err = native("example.test/...=-N -l"); err != nil {
+		if real, err = native(plainly); err != nil {
 			return nil, err
 		}
 		for i := range pages {
@@ -648,6 +695,9 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 	}
 	return answers, nil
 }
+
+// plainly makes Go's compiler not optimize the pages.
+const plainly = "example.test/...=-N -l"
 
 // errRun says that a program with pages ended before it was through.
 var errRun = errors.New("the pages were not done")

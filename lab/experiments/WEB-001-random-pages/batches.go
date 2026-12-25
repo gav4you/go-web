@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -89,13 +90,18 @@ func (p *platform) build(dir, main string) error {
 	if strings.Contains(string(options), "\tDivided\n") {
 		divide = divideAll
 	}
-	for name, text := range map[string]string{"translate.go": strings.Replace(translate, "DIVIDE", divide, 1), "main.go": main, "go.mod": p.goMod("example.test/translate")} {
+	for name, text := range map[string]string{"translate.go": strings.Replace(translate, "DIVIDE", divide, 1), "main.go": main, "between/main.go": between, "go.mod": p.goMod("example.test/translate")} {
 		if err := p.write(filepath.Join(dir, name), text); err != nil {
 			return err
 		}
 	}
-	_, err = command(dir, usual, "go", "build", "-o", p.tool, ".")
-	return err
+	name := "go"
+	if runtime.GOOS == "windows" {
+		name = "go.exe"
+	}
+	_, err1 := command(dir, usual, "go", "build", "-o", filepath.Join(dir, "between", name), "./between")
+	_, err2 := command(dir, usual, "go", "build", "-o", p.tool, ".")
+	return errors.Join(err1, err2)
 }
 
 // compareAll compares any number of pages, see compare.

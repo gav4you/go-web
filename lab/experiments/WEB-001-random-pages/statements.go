@@ -190,29 +190,56 @@ func (g *gen) room() string {
 		if !ok {
 			return ""
 		}
-		i := g.n(3)
+		i, elem := g.n(3), p.t.elem
 		from, last := fmt.Sprintf("%s[:%d]", p.text, i), fmt.Sprint(i)
-		size := ""
-		if n := 33 + g.n(300); g.chance(30) {
+		g.last++
+		a, b, c, at := fmt.Sprint("list", g.last), fmt.Sprint("one", g.last), fmt.Sprint("two", g.last), fmt.Sprint("at", g.last)
+		count := ""
+		if n := 33 + g.n(300); g.chance(40) {
 			from, last = fmt.Sprintf("append(%s(nil), make(%s, %d)...)", p.t.name, p.t.name, n), fmt.Sprint(n)
 			if g.chance(50) {
-				from = fmt.Sprintf("append(append(%s(nil), make(%s, %d)...), %s)", p.t.name, p.t.name, n-1, g.sure(p.t.elem, 0))
+				from = fmt.Sprintf("append(append(%s(nil), make(%s, %d)...), %s)", p.t.name, p.t.name, n-1, g.sure(elem, 0))
 			}
-			size = "note.Int(cap(%s))\nnote.Int(cap(%s))\n" // above 32 bytes it only depends on how large an element is
+			count = g.spare(a, elem)
 		} else if g.chance(30) {
 			from = fmt.Sprintf("make(%s, %d, %d)", p.t.name, i, i+g.n(3))
 		} else {
+			g.fixable(p, fmt.Sprintf("len(%s) > %d", p.text, i))
 			g.guards = append(g.guards, fmt.Sprintf("len(%s) > %d", p.text, i))
 		}
-		g.last++
-		a, b, c := fmt.Sprint("list", g.last), fmt.Sprint("one", g.last), fmt.Sprint("two", g.last)
-		if size != "" {
-			size = fmt.Sprintf(size, a, b)
+		x, y := g.sure(elem, 1), g.sure(elem, 1)
+		show := g.show(elem, b+"["+last+"]", "0") + "\n" + g.show(elem, c+"["+last+"]", "0") + "\n"
+		s := fmt.Sprintf("{\n%s := %s\n%s", a, from, count)
+		if elem.kind != structure || g.chance(50) {
+			return s + fmt.Sprintf("%s, %s := append(%s, %s), append(%s, %s)\n%s}", b, c, a, x, a, y, show)
 		}
-		x, y := g.sure(p.t.elem, 1), g.sure(p.t.elem, 1)
-		return fmt.Sprintf("{\n%s := %s\n%s, %s := append(%s, %s), append(%s, %s)\n%s%s\n%s\n}", a, from, b, c, a, x, a, y, size,
-			g.show(p.t.elem, b+"["+last+"]", "0"), g.show(p.t.elem, c+"["+last+"]", "0"))
+		// Somebody still points to the element when the second one takes its place.
+		s += fmt.Sprintf("%s := append(%s, %s)\n%s := &%s[%s]\n%s := append(%s, %s)\n%s", b, a, x, at, b, last, c, a, y, show)
+		guards, limits := g.guards, g.limits
+		g.guards, g.limits = nil, nil
+		s += g.poke(place{text: "(*" + at + ")", t: elem, set: true, addr: true}) + "\n" + show + g.show(elem, "*"+at, "0") + "\n}"
+		g.guards, g.limits = guards, limits
+		return s
 	})
+}
+
+// spare counts for how many more elements the list has room. Go Web refuses cap, which would say so. Above 32
+// bytes the room only depends on how large an element is, and whether it holds pointers.
+func (g *gen) spare(list string, elem *typ) string {
+	x, y, one := elem.zero(), "", ""
+	switch {
+	case elem.kind == structure && !elem.empty():
+		x, y, one = elem.name+"{}", elem.name+"{}", "&"
+	case elem.kind == boolean:
+		y = "true"
+	case elem.kind == text:
+		y = `"x"`
+	case elem.basic():
+		y = "1"
+	default:
+		return ""
+	}
+	return fmt.Sprintf("for l, n := %s, 0; ; n++ {\nx, y := append(l, %s), append(l, %s)\nif %sx[len(l)] != %sy[len(l)] || n > 999 {\nnote.Int(n)\nbreak\n}\nl = x\n}\n", list, x, y, one, one)
 }
 
 // bytes looks into a long text. Go counts bytes there, which JavaScript doesn't.
@@ -331,8 +358,50 @@ func (g *gen) operate() string {
 	})
 }
 
+// dependent sets a place together with something inside of it, or a counter together with the element that it
+// names. Go finds both places before it sets the first one.
+func (g *gen) dependent() string {
+	return g.guarded(func() string {
+		p, ok := g.target()
+		if !ok {
+			return ""
+		}
+		g.mapGuard(p)
+		var list []place
+		g.places(place{text: p.text, t: p.t, set: true, addr: p.addr}, 2, func(q place) {
+			if q.set && q.text != p.text {
+				list = append(list, q)
+			}
+		})
+		if i := g.counter(); i != "" && i != "start" && (p.t.kind == slice || p.t.kind == array && p.t.size > 0) {
+			// The counter is the first place, and the list keeps its value.
+			q := place{text: p.text + "[" + i + "]", t: p.t.elem, set: true, guards: []string{i + " >= 0", i + " < len(" + p.text + ")"}}
+			if v, ok := g.find(func(p place) bool { return p.text == i && p.set }); ok && g.chance(50) {
+				p, list = v, []place{q}
+			}
+		}
+		if len(list) == 0 {
+			return ""
+		}
+		q := list[g.n(len(list))]
+		g.guards = append(g.guards, q.guards...)
+		if !q.addr {
+			g.mapGuard(q)
+		}
+		left, right := []string{p.text, q.text}, []string{g.one(g.expr(p.t, 1), g.expr(p.t, 1), g.rich(p.t, 0)), g.expr(q.t, 1)}
+		if g.chance(30) {
+			slices.Reverse(left)
+			slices.Reverse(right)
+		}
+		return strings.Join(left, ", ") + " = " + strings.Join(right, ", ")
+	})
+}
+
 // parallel sets several places at once.
 func (g *gen) parallel() string {
+	if g.chance(30) {
+		return g.dependent()
+	}
 	return g.guarded(func() string {
 		var left, right []string
 		var places []place
@@ -709,6 +778,9 @@ func (g *gen) around(breaks bool, make func() string) string {
 	if l.used && s != "" {
 		return l.label + ":\n" + s
 	}
+	if (strings.HasPrefix(s, "for ") || strings.HasPrefix(s, "switch ")) && g.chance(1) {
+		return "_:\n" + s // nothing can jump there
+	}
 	return s
 }
 
@@ -956,6 +1028,8 @@ func (g *gen) choose() string {
 				other = g.n(cases)
 			}
 			cases++
+		} else if g.chance(5) {
+			cases = 0
 		}
 		for i := range cases {
 			g.begin()
@@ -1107,11 +1181,11 @@ func (g *gen) show(t *typ, e, depth string) string {
 // called calls v, which is a function, and shows what it returns.
 func (g *gen) called(t *typ) string {
 	scope, funcs, guards, limits, calls, risk := g.scope, g.funcs, g.guards, g.limits, g.calls, g.risk
-	consts := g.consts
+	consts, global := g.consts, g.global
 	defer func() {
-		g.scope, g.funcs, g.guards, g.limits, g.calls, g.risk, g.consts = scope, funcs, guards, limits, calls, risk, consts
+		g.scope, g.funcs, g.guards, g.limits, g.calls, g.risk, g.consts, g.global = scope, funcs, guards, limits, calls, risk, consts, global
 	}()
-	g.scope, g.funcs, g.consts = scope[:1:1], nil, nil // start is all that every package has
+	g.scope, g.funcs, g.consts, g.global = scope[:1:1], nil, nil, 1 // start is all that every package has
 	var in, out []string
 	for _, t := range t.in {
 		in = append(in, g.rich(t, 0))

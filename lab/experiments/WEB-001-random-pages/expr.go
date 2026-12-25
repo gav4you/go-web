@@ -339,7 +339,10 @@ func (g *gen) part(t *typ, depth int) string {
 // long is a piece of 10 bytes, for texts that are longer than 64.
 const long = "aé漢👍"
 
-var texts = []string{`""`, `"a"`, `"b"`, `"ab"`, `"é"`, `"漢"`, `"👍"`, `"a,b"`, `" x "`, `"A\x00"`, `"<&>"`, `"\u2028"`, `"\r\n"`, `"7"`, `"-3"`, `"ﬁ"`, `"\U0010ffff"`}
+// shifts are the numbers around which something changes.
+var shifts = []string{"1", "3", "7", "8", "15", "16", "20", "31", "32", "33", "40", "63", "64", "70"}
+
+var texts = []string{`""`, `"a"`, `"b"`, `"ab"`, `"é"`, `"漢"`, `"👍"`, `"a,b"`, `" x "`, `"A\x00"`, `"<&>"`, `"\u2028"`, `"\r\n"`, `"7"`, `"-3"`, `"ﬁ"`, `"\U0010ffff"`, `"ß"`, `"İ"`, `"ΑΣ"`, `"ǆ"`, `"\ufeffa\u00a0"`, `"\u0085x\u2003"`}
 
 // literal returns a value that is written down.
 func (g *gen) literal(t *typ, depth int) string {
@@ -357,7 +360,7 @@ func (g *gen) literal(t *typ, depth int) string {
 			list = append(list, fmt.Sprint(1<<min(t.bits, 40)-1), fmt.Sprint(1<<(min(t.bits, 40)-1)))
 		}
 		if g.wide && t.bits == 64 && t.signed {
-			list = append(list, "(1<<53)", "(1<<53 + 1)", "(1<<62)", "(1<<63 - 1)", "(-1 << 63)")
+			list = append(list, "(1<<53)", "(1<<53 + 1)", "(1<<62)", "(1<<63 - 1)", "(-1 << 63)", "(-1 << 53)", "(1 - 1<<53)")
 		} else if g.wide && t.bits == 64 {
 			list = append(list, "(1<<53)", "(1<<53 + 1)", "(1<<63)", "(1<<64 - 1)")
 		}
@@ -592,8 +595,18 @@ func (g *gen) compound(t *typ, depth int) string {
 		case 5:
 			return "(" + x() + " " + g.one("&", "|", "^", "&^") + " " + x() + ")"
 		case 6:
+			if g.chance(30) {
+				return g.small(t, g.varied(t, depth)+" << "+g.one(shifts...))
+			}
 			return g.small(t, g.varied(t, depth)+" << ("+g.typed(n, depth)+" & "+g.one("1", "7", "15", "63")+")")
 		case 7:
+			if g.chance(30) {
+				return "(" + g.varied(t, depth) + " >> " + g.one(shifts...) + ")"
+			}
+			if p, ok := g.find(func(p place) bool { return p.t.kind == integer && p.t.signed }); ok && g.chance(20) {
+				g.guards = append(g.guards, p.text+" >= 0") // it can be very large
+				return "(" + g.varied(t, depth) + g.one(" << ", " >> ") + p.text + ")"
+			}
 			return "(" + x() + " >> (" + g.typed(n, depth) + " & " + g.one("1", "7", "63") + "))"
 		case 8:
 			if t.signed || t.bits < 64 {
@@ -864,6 +877,9 @@ func (g *gen) callee(good func(out []*typ) bool) (name string, in []*typ, variad
 			}
 			if f.recv == nil {
 				return f.name, f.in, f.variadic
+			}
+			if g.chance(10) {
+				return "(" + f.recv.name + ")." + f.name, append([]*typ{f.recv}, f.in...), f.variadic
 			}
 			if p, ok := g.receiver(f); ok {
 				return p + "." + f.name, f.in, f.variadic

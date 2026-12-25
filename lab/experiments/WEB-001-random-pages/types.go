@@ -261,7 +261,7 @@ func (g *gen) makeTypes() {
 			}
 			f.key = f.name
 			if !f.embedded && g.chance(25) {
-				f.key = g.one("key"+fmt.Sprint(j), "Key"+fmt.Sprint(j), "x_"+fmt.Sprint(j), "-")
+				f.key = g.one("key"+fmt.Sprint(j), "Key"+fmt.Sprint(j), "x_"+fmt.Sprint(j), "a-z"+fmt.Sprint(j), fmt.Sprint(j)+"Z", "-")
 			}
 			t.fields = append(t.fields, f)
 		}

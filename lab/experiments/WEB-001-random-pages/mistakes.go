@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,11 +47,11 @@ import (
 )
 
 type question struct {
-	Mistake     int
-	Piece, Code string
-	Names       []string
-	Learn       bool
-	Out         string
+	Mistake      int
+	Piece, Code  string
+	Names, Among []string
+	Again, Learn bool
+	Out          string
 }
 
 type reply struct {
@@ -66,7 +67,11 @@ type known struct {
 	refusal
 }
 
-var right = map[string]known{}
+var (
+	right    = map[string]known{}
+	programs = map[string]*emit.Program{} // by the first of their names
+	kept     int                          // how many pages they have
+)
 
 func main() {
 	debug.SetMaxStack(64 << 20)
@@ -90,9 +95,9 @@ func main() {
 		return
 	}
 	json.NewEncoder(os.Stdout).Encode(emit.Pieces)
-	debug.SetGCPercent(50)
+	debug.SetMemoryLimit(2 << 30)
 	go func() {
-		// A mistake can fill the memory. Without one, a third of this is enough.
+		// A mistake can fill the memory. Without one, two thirds of this are enough.
 		for range time.Tick(50 * time.Millisecond) {
 			var m runtime.MemStats
 			if runtime.ReadMemStats(&m); m.HeapAlloc > 3<<30 {
@@ -151,18 +156,8 @@ func answer(q question) (r reply) {
 			emit.Pieces[q.Piece] = before
 		}
 	}()
-	wanted := map[string]bool{}
-	for _, name := range q.Names {
-		wanted[name] = true
-	}
-	emit.Want(func(path string) bool {
-		if !strings.HasPrefix(path, "example.test/p") {
-			return true
-		}
-		page, _, _ := strings.Cut(path[len("example.test/"):], "/")
-		return wanted[page]
-	})
-	prog, err := load("...")
+	r.Refusals = map[string]refusal{}
+	prog, err := program(q)
 	if err != nil {
 		r.Crashed = err.Error()
 		return r
@@ -179,6 +174,7 @@ func answer(q question) (r reply) {
 			r.Accepted = append(r.Accepted, name)
 		case now.Refused != k.Refused:
 			r.Refused = append(r.Refused, name)
+			r.Refusals[name] = now
 		default:
 			r.Changed = append(r.Changed, name)
 			os.MkdirAll(filepath.Join(q.Out, name), 0o755)
@@ -186,6 +182,36 @@ func answer(q question) (r reply) {
 		}
 	}
 	return r
+}
+
+// program returns pages that were read together. They stay in the memory, unless the mistake is in the code that
+// reads them.
+func program(q question) (*emit.Program, error) {
+	first := q.Among[0]
+	if prog := programs[first]; prog != nil && !q.Again {
+		return prog, nil
+	}
+	wanted := map[string]bool{}
+	for _, name := range q.Among {
+		wanted[name] = true
+	}
+	emit.Want(func(path string) bool {
+		if !strings.HasPrefix(path, "example.test/p") {
+			return true
+		}
+		page, _, _ := strings.Cut(path[len("example.test/"):], "/")
+		return wanted[page]
+	})
+	if !q.Again {
+		defer func(n int) { emit.Mistake = n }(emit.Mistake)
+		emit.Mistake = -1
+	}
+	prog, err := load("...")
+	if err == nil && !q.Again && kept+len(q.Among) <= 450 { // about 4 MB each
+		programs[first] = prog
+		kept += len(q.Among)
+	}
+	return prog, err
 }
 
 // all says whether every reason in old is also in now.
@@ -237,11 +263,11 @@ func learn(names []string) (r reply) {
 `
 
 type question struct {
-	Mistake     int
-	Piece, Code string
-	Names       []string
-	Learn       bool
-	Out         string
+	Mistake      int
+	Piece, Code  string
+	Names, Among []string // the pages, and those that are read together with them
+	Again, Learn bool     // read them again, or find out what they need
+	Out          string
 }
 
 type refusal struct {
@@ -264,8 +290,7 @@ type translator struct {
 	in        io.WriteCloser
 	out       *bufio.Reader
 	pieces    map[string]string
-	first     []string // the names in its first question
-	crashed   string   // why, when it did for the last time
+	crashed   string // why, when it did for the last time
 	errs      *beginning
 }
 
@@ -290,15 +315,7 @@ func (t *translator) start() error {
 	}
 	t.in, t.out = in, bufio.NewReader(out)
 	line, err := t.out.ReadBytes('\n')
-	if err := errors.Join(err, json.Unmarshal(line, &t.pieces)); err != nil || t.first == nil {
-		return err
-	}
-	// The first question takes longer, because the go command has to list all pages.
-	r, err := t.ask(question{Mistake: -1, Names: t.first}, 10*time.Minute)
-	if r.Crashed != "" {
-		return fmt.Errorf("without a mistake: %s", r.Crashed)
-	}
-	return err
+	return errors.Join(err, json.Unmarshal(line, &t.pieces))
 }
 
 // stop ends the program, and returns how it ended if that was before.
@@ -354,13 +371,25 @@ const (
 	never                   // no page came to its place
 	nothing                 // every page got the same JavaScript as before
 	harmless                // a page got other JavaScript, but not another answer
-	counted                 // more pages are refused, or stop with a message that the guide lists
+	counted                 // more is refused, or stops with a message that the guide lists
+	refusing                // something is refused for a new reason
 	broken                  // the translator crashes or never ends, or a page stops or never ends
 	answered                // another answer
 )
 
+// noticed returns the outcome for a page on which Go Web is wrong.
+func noticed(v verdict) outcome {
+	switch v {
+	case wrong:
+		return answered
+	case surprise:
+		return refusing
+	}
+	return broken
+}
+
 func (o outcome) String() string {
-	return []string{"Unclear, because the exam itself failed here", "No page needs this place", "The JavaScript stays the same", "Other JavaScript, but the same answers", "Only more refused, or stopped with a message that the guide lists", "Noticed: crashes, hangs, or stops where Go doesn't", "Noticed: another answer"}[o]
+	return []string{"Unclear, because the exam itself failed here", "No page needs this place", "The JavaScript stays the same", "Other JavaScript, but the same answers", "Only more refused, or stopped with a message that the guide lists", "Noticed: refuses something for a new reason", "Noticed: crashes, hangs, or stops where Go doesn't", "Noticed: another answer"}[o]
 }
 
 // An exam asks random pages about mistakes.
@@ -369,15 +398,41 @@ type exam struct {
 	p       platform // with switches for mistakes
 	dir     string   // where all versions of the pages are
 	lessons []lesson
+	rows    [][]string          // versions that the translator reads together, first those that Go Web accepts
 	names   map[string]int      // of the versions, and to which lesson they belong
-	asked   map[int][]int       // for each mistake in Go, the lessons that came to its place
-	came    map[string][]uint64 // for each version, one bit for every mistake to whose place it came
-	uses    map[string][]int
+	came    map[string][]uint64 // for each version, one bit for every mistake in Go to whose place it came
+	uses    map[string][]string // for each version, the pieces of JavaScript that it needs
+	reading []int               // the mistakes that already matter when pages are read
 }
 
-// needs says whether a version of a page came to the place of a mistake.
-func (e *exam) needs(version string, mistake int) bool {
-	return e.came[version][mistake/64]>>(mistake%64)&1 == 1
+// needs says whether a version of a page comes to the place of a mistake.
+func (e *exam) needs(version string, q question) bool {
+	switch {
+	case q.Piece != "":
+		return slices.Contains(e.uses[version], q.Piece)
+	case q.Mistake < 0:
+		return true
+	}
+	return e.came[version][q.Mistake/64]>>(q.Mistake%64)&1 == 1
+}
+
+// arrange puts the versions into rows. Those that Go Web accepts come first, because they notice the most.
+func (e *exam) arrange() {
+	for _, accepted := range []bool{true, false} {
+		for from, size := 0, 10; from < len(e.lessons); from, size = from+size, min(size*2, 40) {
+			var row []string
+			for _, l := range e.lessons[from:min(from+size, len(e.lessons))] {
+				if last := len(l.versions) - 1; accepted {
+					row = append(row, l.versions[last])
+				} else {
+					row = append(row, l.versions[:last]...)
+				}
+			}
+			if len(row) > 0 {
+				e.rows = append(e.rows, row)
+			}
+		}
+	}
 }
 
 // mistakes puts every nth mistake into the platform and writes down what the pages say.
@@ -390,7 +445,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	if err != nil {
 		return err
 	}
-	e := &exam{c: c, dir: filepath.Join(dir, "pages"), names: map[string]int{}, asked: map[int][]int{}, came: map[string][]uint64{}, uses: map[string][]int{}}
+	e := &exam{c: c, dir: filepath.Join(dir, "pages"), names: map[string]int{}, came: map[string][]uint64{}, uses: map[string][]string{}}
 	if e.p, err = newPlatform(c, filepath.Join(dir, "new"), filepath.Join(dir, "spoiled")); err != nil {
 		return err
 	}
@@ -414,13 +469,15 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	list = append(list, more...)
 	fmt.Printf("%d pages, %d mistakes in the translator's Go code and %d in its JavaScript\n", len(e.lessons), inGo, len(more))
 
-	// If a mistake that doesn't exist changes something, the comparison is wrong.
-	all := make([]int, len(e.lessons))
-	for i := range all {
-		all[i] = i
+	// Without a mistake nothing may change, otherwise the comparison is wrong.
+	unchanged := func(t *translator, out string) error {
+		if o, _, err := e.ask(t, question{Mistake: -1}, out); err != nil || o != nothing {
+			return fmt.Errorf("without a mistake: %v, %v", o, err)
+		}
+		return nil
 	}
-	if o, _, err := e.ask(first, question{Mistake: -1}, all, filepath.Join(dir, "none")); err != nil || o != nothing {
-		return fmt.Errorf("without a mistake: %v, %w", o, err)
+	if err := unchanged(first, filepath.Join(dir, "none")); err != nil {
+		return err
 	}
 	first.stop() // it has all pages in its memory
 
@@ -433,33 +490,46 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	findings := make([]finding, (len(list)+nth-1)/nth)
 	jobs := make(chan int)
 	var group sync.WaitGroup
-	for w := range 4 {
+	var after [workers]error
+	for w := range workers {
 		group.Go(func() {
-			t := &translator{dir: e.dir, tool: e.p.tool, first: e.lessons[0].versions}
+			t := &translator{dir: e.dir, tool: e.p.tool}
 			defer t.stop()
+			out := filepath.Join(dir, fmt.Sprint("out", w))
 			for i := range jobs {
 				n := i * nth
-				q, on := question{Mistake: n}, e.asked[n]
+				q := question{Mistake: n, Again: slices.Contains(e.reading, n)}
 				if n >= inGo {
-					q, on = question{Mistake: -1, Piece: list[n].Place, Code: list[n].Piece}, e.uses[list[n].Place]
+					q = question{Mistake: -1, Piece: list[n].Place, Code: list[n].Piece}
 				}
-				o, after, err := e.ask(t, q, on, filepath.Join(dir, fmt.Sprint("out", w)))
+				on := 0
+				for _, l := range e.lessons {
+					if slices.ContainsFunc(l.versions, func(name string) bool { return e.needs(name, q) }) {
+						on++
+					}
+				}
+				o, after, err := e.ask(t, q, out)
 				if err != nil {
 					fmt.Fprintln(os.Stderr, err)
 					o = unclear
 				}
-				findings[i] = finding{list[n], o, len(on), after}
-				// This takes hours, so what is known already comes at once.
-				fmt.Fprintf(os.Stderr, "%d of %d: %s: %s (%d pages, after %d) %s\n", i, len(findings), list[n], o, len(on), after, t.crashed)
+				findings[i] = finding{list[n], o, on, after}
+				// This takes long, so what is known already comes at once.
+				fmt.Fprintf(os.Stderr, "%d of %d: %s: %s (%d pages, after %d) %s\n", i, len(findings), list[n], o, on, after, t.crashed)
 				t.crashed = ""
 			}
+			after[w] = unchanged(t, out) // no mistake may leave something behind
 		})
 	}
-	for i := range findings {
+	// In this order, also a part of them is a fair sample.
+	for _, i := range rand.New(rand.NewPCG(seed, 0)).Perm(len(findings)) {
 		jobs <- i
 	}
 	close(jobs)
 	group.Wait()
+	if err := errors.Join(after[:]...); err != nil {
+		return err
+	}
 
 	fmt.Printf("\n%-68s%10s%12s\n", "", "in Go", "JavaScript")
 	inPieces := func(f finding) bool { return f.Piece != "" }
@@ -478,16 +548,16 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	}
 	fmt.Println("\nNoticed after so many random pages, of those that any page came to:")
 	for _, n := range []int{10, 30, 100, 300, 1000, 3000, 10000} {
-		var some, noticed int
+		var some, found int
 		for _, f := range findings {
 			if f.outcome > never {
 				some++
-				if f.outcome >= broken && f.after <= n {
-					noticed++
+				if f.outcome >= refusing && f.after <= n {
+					found++
 				}
 			}
 		}
-		if fmt.Printf("%6d  %5.1f%%\n", n, 100*float64(noticed)/float64(max(some, 1))); n >= pages {
+		if fmt.Printf("%6d  %5.1f%%\n", n, 100*float64(found)/float64(max(some, 1))); n >= pages {
 			break
 		}
 	}
@@ -595,6 +665,7 @@ func (e *exam) learn(t *translator, right platform, samples []sample, count int)
 	if err != nil {
 		return err
 	}
+	e.reading = slices.Compact(slices.Sorted(slices.Values(asked[""])))
 	for i, p := range pages {
 		if answers[i].verdict != same && answers[i].verdict != limit {
 			continue
@@ -602,127 +673,105 @@ func (e *exam) learn(t *translator, right platform, samples []sample, count int)
 		p.real, p.limited = answers[i].real, answers[i].verdict == limit
 		n := len(e.lessons)
 		e.lessons = append(e.lessons, p.lesson)
-		of, needs := map[int]bool{}, map[string]bool{}
 		for _, name := range p.versions {
-			e.names[name], e.came[name] = n, make([]uint64, count/64+1)
-			for _, m := range slices.Concat(asked[name], asked[""]) {
-				of[m] = true
+			e.names[name], e.uses[name], e.came[name] = n, uses[name], make([]uint64, count/64+1)
+			for _, m := range slices.Concat(asked[name], e.reading) {
 				e.came[name][m/64] |= 1 << (m % 64)
 			}
-			for _, piece := range uses[name] {
-				needs[piece] = true
-			}
-		}
-		for m := range of {
-			e.asked[m] = append(e.asked[m], n)
-		}
-		for piece := range needs {
-			e.uses[piece] = append(e.uses[piece], n)
 		}
 	}
+	e.arrange()
 	return nil
 }
 
-// atOnce is how many pages the translator can have in its memory.
-const atOnce = 150
+// atOnce is how many pages the translator reads together, and workers is how many translators work.
+const (
+	atOnce  = 150
+	workers = 4
+)
 
-// ask says what the lessons in list notice of a mistake, and how many random pages that needs.
-func (e *exam) ask(t *translator, q question, list []int, out string) (outcome, int, error) {
+// ask says what the random pages notice of a mistake, and how many of them that needs.
+func (e *exam) ask(t *translator, q question, out string) (outcome, int, error) {
 	best := never
 	var accepted []int
-	for size := 10; len(list) > 0; size = min(size*4, atOnce) {
-		some := list[:min(size, len(list))]
-		list = list[len(some):]
-		q.Names, q.Out = nil, out
-		for _, n := range some {
-			names := e.lessons[n].versions
-			if q.Piece != "" {
-				names = names[len(names)-1:] // the others have no JavaScript
+	for _, row := range e.rows {
+		q.Names, q.Among, q.Out = nil, row, out
+		for _, name := range row {
+			if e.needs(name, q) {
+				q.Names = append(q.Names, name)
 			}
-			for _, name := range names {
-				if q.Mistake < 0 || e.needs(name, q.Mistake) {
-					q.Names = append(q.Names, name)
-				}
-			}
+		}
+		if len(q.Names) == 0 {
+			continue
 		}
 		best = max(best, nothing)
 		if err := os.RemoveAll(out); err != nil {
 			return best, 0, err
 		}
-		r, err := t.ask(q, patience(len(q.Names)))
+		r, err := t.ask(q, patience(len(row)))
 		if err != nil {
 			return best, 0, err
 		}
 		if t.crashed = r.Crashed; r.Crashed != "" {
-			return broken, some[0] + 1, nil
+			return broken, e.names[q.Names[0]] + 1, nil
 		}
-		other := map[int]bool{} // lessons whose last version is another one now
-		for _, name := range slices.Concat(r.Refused, r.Accepted) {
-			other[e.names[name]] = true
-		}
-		if len(r.Refused) > 0 {
+		after := 1 << 30
+		for _, name := range r.Refused {
 			best = max(best, counted)
+			if surprising(r.Refusals[name].Refused) != "" {
+				best, after = max(best, refusing), min(after, e.names[name]+1)
+			}
 		}
 		for _, name := range r.Accepted {
 			if n := e.names[name]; !slices.Contains(accepted, n) {
 				accepted = append(accepted, n)
 			}
 		}
-		var changed []string
-		for _, name := range r.Changed {
-			if n := e.names[name]; !other[n] && name == e.lessons[n].versions[len(e.lessons[n].versions)-1] {
-				changed = append(changed, name)
-			}
+		if len(r.Changed) > 0 {
+			best = max(best, harmless)
 		}
-		if len(changed) == 0 {
-			continue
-		}
-		best = max(best, harmless)
-		answers, err := runChanged(out, changed)
+		answers, err := runChanged(out, r.Changed)
 		if err != nil {
-			return broken, e.names[changed[0]] + 1, nil // it never ends, or it fills the memory
+			return broken, e.names[r.Changed[0]] + 1, nil // it never ends, or it fills the memory
 		}
-		after := 1 << 30
-		for i, name := range changed {
+		for i, name := range r.Changed {
 			n := e.names[name]
 			v, _ := judge(e.lessons[n].real, answers[i])
 			if v == limit && !e.lessons[n].limited {
 				best = max(best, counted)
 			}
 			if v.bad() {
-				best = max(best, map[bool]outcome{true: answered, false: broken}[v == wrong])
+				best = max(best, noticed(v))
 				after = min(after, n+1)
 			}
 		}
-		if best >= broken {
+		if best >= refusing {
 			return best, after, nil
 		}
 	}
 	// What Go Web accepts by mistake can only be compared with Go anew.
-	if len(accepted) > 0 {
-		accepted = accepted[:min(len(accepted), 30)]
-		p := e.p
-		p.args = []string{"-mistake", fmt.Sprint(q.Mistake)}
-		p.limit = 30 * time.Second
+	p := e.p
+	p.args, p.limit, p.flags = []string{"-mistake", fmt.Sprint(q.Mistake)}, 30*time.Second, plainly
+	for some := range slices.Chunk(accepted[:min(len(accepted), 30)], 10) {
 		var codes []string
-		for _, n := range accepted {
+		for _, n := range some {
 			codes = append(codes, e.lessons[n].code)
 		}
 		answers, err := p.compare(codes, e.c.without)
 		if err != nil {
 			return best, 0, err
 		}
+		best = max(best, harmless)
 		after := 1 << 30
 		for i, a := range answers {
 			if a.verdict.bad() {
-				best = max(best, map[bool]outcome{true: answered, false: broken}[a.verdict == wrong])
-				after = min(after, accepted[i]+1)
+				best = max(best, noticed(a.verdict))
+				after = min(after, some[i]+1)
 			}
 		}
-		if best >= broken {
+		if best >= refusing {
 			return best, after, nil
 		}
-		best = max(best, harmless)
 	}
 	return best, 0, nil
 }
@@ -732,6 +781,9 @@ func patience(n int) time.Duration { return 10*time.Second + time.Duration(n)*10
 
 // runChanged runs the JavaScript of some pages in dir.
 func runChanged(dir string, names []string) ([]result, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
 	if err := writeFile(filepath.Join(dir, "run.mjs"), script); err != nil {
 		return nil, err
 	}
