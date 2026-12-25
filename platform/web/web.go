@@ -29,8 +29,8 @@ import "encoding/json"
 type Page[S any] struct {
 	// Open runs once, when the page opens.
 	Open func(s *S, b *Browser, start Start)
-	// Loading runs when code for an event has to be downloaded first, and again
-	// if that fails. It is optional.
+	// Loading runs when code for an event has to be downloaded first, again if
+	// that takes more than four seconds, and when it fails. It is optional.
 	Loading func(s *S, b *Browser, load Load)
 	// Actions lists the events the page reacts to.
 	Actions []Action[S]
@@ -52,6 +52,12 @@ type Action[S any] struct {
 	Form string
 	// Keys limits a "keydown" action to these keys, separated by spaces. The
 	// browser's own reaction to them is switched off. "Space" is the space bar.
+	//
+	// The action doesn't run when a field, button or link inside of the element, or
+	// anywhere on the page for an action without an ID, has the focus and needs the
+	// key itself. A field needs all letters, for example. Keys pressed together with
+	// Ctrl, Alt or the Windows or Command key don't count, nor those with a name,
+	// such as Enter, together with Shift.
 	Keys string
 	// Do is the function to run.
 	Do func(s *S, b *Browser, e Event)
@@ -63,24 +69,34 @@ type Start struct {
 	Saved   string // what Save stored on an earlier visit, or ""
 	Blocked bool   // the browser refuses to store anything
 	Visit   string // a random name for this visit
+	Time    int    // when the page opened, in milliseconds since 1970, see time.UnixMilli
 }
 
 // Load reports on code that is being downloaded.
 type Load struct {
 	Feature string // the name of the Go package being downloaded
-	Failed  bool   // false when the download starts, true when it failed
+	Slow    bool   // the download goes on, but it has taken four seconds
+	Failed  bool   // it failed. The next event that needs the code tries again
 	Reason  string // why it failed
 }
 
 // Event is something that happened in the browser.
+//
+// When a field changes, OK is false for a box that is not ticked, and for a
+// number or date that can't be read. Value is "" then for a number or date.
+//
+// When a page opens, its actions for "input" and "change" also get events for
+// the fields that someone filled in before the code was there, or on an earlier
+// visit, when the browser remembers that.
 type Event struct {
 	Name   string // the name of the action
-	ID     string // the id of the element, or of the field of a form that changed
+	ID     string // the id of the element, or of the field of a form that changed. For a reply, the address
 	Value  string // the value of a field or button, or the key. For a form, use Form
 	Num    int    // for media, the position in milliseconds
-	OK     bool   // false when something the page asked for failed
+	OK     bool   // false when something the page asked for failed. For a field, see above
 	Status int    // the HTTP status of a reply, or 0 if there was none
 	Body   string // the body of a reply, or why it failed
+	Time   int    // when it happened, in milliseconds since 1970, see time.UnixMilli
 }
 
 // Form returns the fields of a form. The event has to come from an action with
@@ -143,10 +159,16 @@ func (b *Browser) Take() []Effect {
 // SetText replaces the text of an element.
 func (b *Browser) SetText(id, text string) { b.Do(Effect{Op: "text", ID: id, Text: text}) }
 
-// SetValue replaces the value of a field.
+// SetValue replaces the value of a field. Whoever is writing in it stays at the
+// same place in the text.
 func (b *Browser) SetValue(id, value string) { b.Do(Effect{Op: "value", ID: id, Text: value}) }
 
-// SetAttr sets an attribute of an element.
+// SetAttr sets an attribute of an element. "checked", "selected", "muted" and the
+// "value" of an input also change what the element shows now.
+//
+// Attributes must not hold code, so onclick, srcdoc and the like stop the page.
+// An address with "javascript:" becomes "about:invalid", as it may come from a
+// visitor.
 func (b *Browser) SetAttr(id, name, value string) {
 	b.Do(Effect{Op: "attr", ID: id, Name: name, Text: value, On: true})
 }
@@ -154,16 +176,20 @@ func (b *Browser) SetAttr(id, name, value string) {
 // RemoveAttr removes an attribute from an element.
 func (b *Browser) RemoveAttr(id, name string) { b.Do(Effect{Op: "attr", ID: id, Name: name}) }
 
-// Show shows or hides an element.
+// Show shows or hides an element, with the attribute hidden. A style sheet that
+// gives the element a display can overrule that, unless it also says
+// [hidden] { display: none !important }.
 func (b *Browser) Show(id string, on bool) { b.Do(Effect{Op: "show", ID: id, On: on}) }
 
 // Enable makes a button or field usable, or not.
 func (b *Browser) Enable(id string, on bool) { b.Do(Effect{Op: "enable", ID: id, On: on}) }
 
-// Focus moves the keyboard focus to an element.
+// Focus moves the keyboard focus to an element. Text such as a heading can get it,
+// too.
 func (b *Browser) Focus(id string) { b.Do(Effect{Op: "focus", ID: id}) }
 
-// Add puts a new, empty element at the end of another one.
+// Add puts a new, empty element at the end of another one. Its id must be new, or
+// "". Inside of an svg element, it is a part of the picture.
 func (b *Browser) Add(parent, tag, id string) {
 	b.Do(Effect{Op: "add", ID: parent, Name: tag, Text: id})
 }
@@ -178,9 +204,12 @@ func (b *Browser) Save(text string) { b.Do(Effect{Op: "save", Text: text}) }
 // Forget removes what Save stored.
 func (b *Browser) Forget() { b.Do(Effect{Op: "forget"}) }
 
-// Fetch asks for a file. The reply goes to the named action. After timeout
-// milliseconds without a complete reply the request is dropped and the action
-// gets an event with OK false.
+// Fetch asks for a file. The reply goes to the named action, with the address in
+// Event.ID. After timeout milliseconds without a complete reply the request is
+// dropped and the action gets an event with OK false.
+//
+// The replies to several requests can come in any order. When only the last one
+// counts, as in a search, call Cancel first.
 func (b *Browser) Fetch(action, url string, timeout int) {
 	b.Do(Effect{Op: "fetch", ID: action, Name: url, Num: timeout})
 }
@@ -193,6 +222,9 @@ func (b *Browser) Refetch(action, url string, timeout int) {
 
 // Put sends JSON to the server with the PUT method. The reply goes to the named
 // action, as with Fetch. It is sent once: page code decides whether to repeat it.
+//
+// The request goes on when the page is closed, as long as all that are on their
+// way have less than 64 KB together. For more, the page has to stay open.
 func (b *Browser) Put(action, url, body string, timeout int) {
 	b.Do(Effect{Op: "put", ID: action, Name: url, Text: body, Num: timeout})
 }

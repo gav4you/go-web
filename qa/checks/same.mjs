@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { is, ok, pause, plays, says, sleep, until } from "../lib.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters echo both late again both started".split(" ");
-const stops = 38;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places echo both late again both started".split(" ");
+const stops = 39;
 
 const steps = (page) => page.evaluate(() => globalThis.gowebSteps);
 const fire = (page, name, times = 1) =>
@@ -71,7 +71,7 @@ export default [
 				await until(page, "counting to " + n, (n) => globalThis.gowebSteps.filter((s) => s[0] == "count").length == n - 1, n);
 				await fire(page, "stop");
 				await until(page, `stopping in case ${n}`, () => !document.getElementById("goweb-stopped").hidden);
-				ok((await page.evaluate(() => globalThis.qa.problems.length)) > 0, `case ${n} says nothing in the console`);
+				await until(page, `case ${n} reporting an error`, () => globalThis.qa.problems.length > 0);
 				const before = await count(page);
 				await fire(page, "integers");
 				await sleep(20);

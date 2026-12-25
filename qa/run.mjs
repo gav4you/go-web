@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { launch, NotHere, platform, run, Test } from "./lib.mjs";
 import delivery from "./checks/delivery.mjs";
+import edges from "./checks/edges.mjs";
 import failures from "./checks/failures.mjs";
 import landing from "./checks/landing.mjs";
 import native from "./checks/native.mjs";
@@ -39,7 +40,7 @@ const world = { name: flags.browser, out, goweb: join(out, "goweb" + exe), repla
 
 const only = flags.only.split(",").filter(Boolean);
 const [part, of] = flags.part.split("/").map(Number);
-const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
+const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...edges, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
 if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.
@@ -118,14 +119,15 @@ for (const r of list.filter((r) => r.result == "failed")) {
 	r.alone = await one(checks.find((c) => c.id == r.id), true);
 }
 const count = (kind) => list.filter((r) => r.result == kind).length;
+const git = (...args) => run("git", ...args).then((out) => out.trim(), () => "unknown"); // a copy may have no history
 const report = {
 	browser: world.name,
 	version: world.browser.version(),
 	system: world.browser.system ?? `${os.type()} ${os.release()} ${os.arch()}`,
 	processor: `${os.cpus().length} x ${os.cpus()[0]?.model}`,
 	machine: process.env.GITHUB_ACTIONS ? "GitHub Actions, " + process.env.ImageOS : "cloud container",
-	commit: process.env.COMMIT ?? (await run("git", "rev-parse", "HEAD")).trim(),
-	changed: !process.env.GITHUB_SHA && (await run("git", "status", "--porcelain", "..")).trim() != "",
+	commit: process.env.COMMIT ?? (await git("rev-parse", "HEAD")),
+	changed: !process.env.GITHUB_SHA && (await git("status", "--porcelain", "..")) != "",
 	go: (await run("go", "env", "GOVERSION")).trim(),
 	release: JSON.parse(readFileSync(join(out, "sites", "repo.manifest.json"))).release, // the same on every system
 	date: new Date().toISOString(),

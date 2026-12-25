@@ -52,6 +52,7 @@ var Page = web.Page[conform.State]{
 		{Name: "long", On: "long", Do: long},
 		{Name: "older", On: "older", Do: older},
 		{Name: "counters", On: "counters", Do: counters},
+		{Name: "places", On: "places", Do: places},
 
 		{Name: "late", On: "late", Do: late.Late},
 		{Name: "again", On: "again", Do: late.Again},
@@ -59,6 +60,7 @@ var Page = web.Page[conform.State]{
 		{Name: "echo", On: "echo", Do: says},
 		{Name: "echoed", Do: echoed},
 
+		{Name: "drop", On: "drop", Do: drop},
 		{Name: "month", On: "month", Do: month},
 		{Name: "count", On: "count", Do: count},
 		{Name: "stop", On: "stop", Do: stops.Stop},
@@ -71,6 +73,9 @@ func Open(s *conform.State, b *web.Browser, start web.Start) {
 	s.Text(start.Data)
 	b.SetText("out", "open")
 }
+
+// drop takes back an action whose code may still be on its way.
+func drop(s *conform.State, b *web.Browser, e web.Event) { b.Cancel("late") }
 
 // month asks for an action after 30 days. A browser's timer only has room for
 // 24.8 days.

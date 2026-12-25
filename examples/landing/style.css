@@ -14,6 +14,27 @@
 [hidden] {
 	display: none !important;
 }
+/* The page's code removes this when it starts. It shows if that takes more than
+   four seconds, and only with JavaScript. */
+#goweb-waiting {
+	height: 0;
+	margin: 0;
+	overflow: hidden;
+	visibility: hidden;
+	animation: waiting 0s 4s forwards;
+}
+@keyframes waiting {
+	to {
+		height: auto;
+		margin-block: 0.5rem;
+		visibility: visible;
+	}
+}
+@media (scripting: none) {
+	#goweb-waiting {
+		display: none;
+	}
+}
 body {
 	margin: 0;
 	background: var(--paper);

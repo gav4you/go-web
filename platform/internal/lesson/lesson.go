@@ -34,6 +34,8 @@ type Words struct {
 	Play      string `json:"play"`
 	Continue  string `json:"continue"` // followed by a time
 	Loading   string `json:"loading"`
+	Slow      string `json:"slow"`    // follows Loading after some seconds
+	Waiting   string `json:"waiting"` // while the video has to wait for data
 	Playing   string `json:"playing"`
 	Paused    string `json:"paused"`
 	Ended     string `json:"ended"`
@@ -109,12 +111,23 @@ type Saved struct {
 // Say shows a message to the person. Screen readers read it out.
 func Say(b *web.Browser, message string) { b.SetText("status", message) }
 
-const patience = 8000 // milliseconds to wait for the lesson's data
+const (
+	patience = 8000 // milliseconds to wait for the lesson's data
+	slow     = 4000 // milliseconds after which people hear that it takes longer
+)
 
-// Ask fetches what the player needs, unless it is there or on its way. The page
-// calls it as soon as someone presses Play, so that the data and the player's
-// code come at the same time.
-func Ask(s *State, b *web.Browser) {
+// Load fetches what the player needs, unless it is there or on its way, and says
+// so. The page calls it as soon as someone presses Play, so that the data and the
+// player's code come at the same time.
+func Load(s *State, b *web.Browser) {
+	if s.Phase != Loading {
+		s.Phase = Loading
+		Say(b, s.Setup.Words.Loading)
+		b.Enable("play", false)
+		b.Show("cancel", true)
+		b.Cancel("slow")
+		b.After("slow", slow)
+	}
 	if s.Ready || s.Asked {
 		return
 	}

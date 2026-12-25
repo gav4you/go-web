@@ -30,6 +30,7 @@ import (
 const (
 	conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
 	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
+	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
 )
 
 // small lists the pages of package parts by the names of their variables.
@@ -40,6 +41,9 @@ var small = map[string]web.Page[parts.State]{
 	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Unknown": parts.Unknown,
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
 	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
+	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
+	"Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
+	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Missing": parts.Missing,
 }
 
 func main() {
@@ -114,7 +118,7 @@ func checkOne(name string) error {
 
 // build writes the pages that check the translation.
 func build(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages)
+	prog, err := emit.Load(".", conformPage, partsPages, brokenPage)
 	if err != nil {
 		return err
 	}
@@ -127,16 +131,19 @@ func build(dir string) error {
 			return err
 		}
 	}
-	for name := range small {
-		out, err := prog.Page(partsPages, name, emit.Options{})
+	part := func(path, name, dir string) error {
+		out, err := prog.Page(path, name, emit.Options{})
 		if err != nil {
 			return err
 		}
-		if err := write(filepath.Join(dir, "parts", name), out, "fetch", fields); err != nil {
+		return write(dir, out, "fetch", fields)
+	}
+	for name := range small {
+		if err := part(partsPages, name, filepath.Join(dir, "parts", name)); err != nil {
 			return err
 		}
 	}
-	return nil
+	return part(brokenPage, "Page", filepath.Join(dir, "parts", "Broken"))
 }
 
 // write writes a page with its modules.
@@ -189,9 +196,9 @@ two</textarea>
 <input type="checkbox" name="many" value="a" checked>
 <input type="checkbox" name="many" value="b" id="many-b">
 <input type="checkbox" name="many" value="c" checked>
-<input type="radio" name="pick" value="x">
+<input type="radio" name="pick" value="x" id="x">
 <input type="radio" name="pick" value="y" checked>
-<select name="single"><option>s1<option selected>s2</select>
+<select name="single" id="single"><option id="s1">s1<option selected>s2</select>
 <select name="several" multiple><option selected>m1<option>m2<option selected>m3</select>
 <select name="nothing" multiple><option>n1</select>
 <input type="number" name="number" value="12">
@@ -204,4 +211,12 @@ two</textarea>
 <button id="first" name="button" value="first">First</button>
 <button id="second" name="button" value="second">Second</button>
 </form>
+<h2 id="title">Title</h2>
+<p><a id="link" href="#link">link</a> <input id="number" type="number"></p>
+<iframe id="frame" title="frame" hidden></iframe>
+<svg id="drawing" width="100" height="100" viewBox="0 0 100 100"><text id="label" y="50">label</text></svg>
+<video id="video" width="100" height="50"></video>
+<div id="region" tabindex="0"><p>region <input id="inside"> <textarea id="lines"></textarea></p>
+<p><button id="press">press</button> <a id="there" href="#there">there</a>
+<input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p></div>
 `

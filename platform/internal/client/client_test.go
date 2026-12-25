@@ -246,7 +246,8 @@ func TestNothingElse(t *testing.T) {
 				}
 			}
 			for _, m := range regexp.MustCompile(`https?://[^"' )<]+`).FindAll(f.Data, -1) {
-				if string(m) != "http://www.w3.org/2000/svg" {
+				// These name the languages of a document. Nobody asks that host for anything.
+				if string(m) != "http://www.w3.org/2000/svg" && string(m) != "http://www.w3.org/" {
 					t.Errorf("%s names another host: %s", path, m)
 				}
 			}

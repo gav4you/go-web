@@ -14,6 +14,7 @@ import (
 type State struct {
 	Log    []string
 	Fields string
+	Count  int
 }
 
 type (
@@ -137,7 +138,10 @@ var Click = page{Open: quiet, Actions: []action{{Name: "click", On: "click", ID:
 
 var Keys = page{Open: quiet, Actions: []action{{Name: "key", On: "keydown", ID: "field", Keys: "Space Enter", Do: event}}}
 
-var AnyKey = page{Open: quiet, Actions: []action{{Name: "key", On: "keyup", ID: "field", Do: event}}}
+var AnyKey = page{Open: quiet, Actions: []action{
+	{Name: "down", On: "keydown", ID: "field", Do: event},
+	{Name: "up", On: "keyup", ID: "field", Do: event},
+}}
 
 var Input = page{Open: quiet, Actions: []action{{Name: "input", On: "input", ID: "field", Do: event}}}
 

@@ -21,6 +21,7 @@ var Page = web.Page[form.State]{
 		{Name: "typed", On: "input", Form: "order", Do: form.Typed},
 		{Name: "send", On: "submit", Form: "order", Do: form.Send},
 		{Name: "answer", Do: form.Answer},
+		{Name: "slow", Do: form.Slow},
 	},
 }
 
@@ -48,5 +49,7 @@ func Example(s *form.State, b *web.Browser, e web.Event) {
 func Loading(s *form.State, b *web.Browser, load web.Load) {
 	if load.Failed {
 		b.SetText("status", "Something did not load: "+load.Reason+". Your answers are still here. Please press Send again.")
+	} else if load.Slow {
+		b.SetText("status", "This page takes longer than usual to load. Your answers are still here.")
 	}
 }

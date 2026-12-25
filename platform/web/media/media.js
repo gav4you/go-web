@@ -11,7 +11,7 @@ export default ({ find, fire, leaving }) => {
 	// than the clock, unless someone skips. So page code only hears of an end that
 	// can be true, and otherwise where the file broke.
 	const places = new Map();
-	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, ahead: false, held: false, over: false, said: false, again: 0, missed: false, next: null, lang: "" };
+	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, since: 0, ahead: false, held: false, over: false, said: false, again: 0, missed: false, next: null, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 	const far = (v) => {
 		const { at, when } = places.get(v);
@@ -29,6 +29,7 @@ export default ({ find, fire, leaving }) => {
 			const at = v.currentTime;
 			if (at == place.seen) {
 				if (v.ended) return end(v);
+				waits(v);
 				Object.assign(place, { at, when: performance.now() });
 				if (++place.quiet == 30) return broken(v, "nothing arrives");
 				if (stuck(v)) return hold(v, at);
@@ -36,6 +37,14 @@ export default ({ find, fire, leaving }) => {
 			place.seen = at;
 			watch(v);
 		}, 500);
+	};
+	// After four seconds without another picture, page code hears that the video
+	// waits. "missed" says that it has to hear "playing" next.
+	const waits = (v) => {
+		const place = places.get(v);
+		if (place.missed || performance.now() - place.since < 4000) return;
+		place.missed = true;
+		tell(v, "waiting", v.currentTime);
 	};
 	// Safari may not say that a video is over when it played for the second time.
 	const end = (v) => {
@@ -71,6 +80,7 @@ export default ({ find, fire, leaving }) => {
 		const enough = Math.min(end + 2, same(v, at) ? Infinity : at + 10, v.duration - 1);
 		const more = () => {
 			if (!place.held) return;
+			waits(v);
 			const now = reach(v);
 			if (now > end) [end, since] = [now, performance.now()];
 			if (performance.now() - since > 15000) broken(v, "nothing arrives");
@@ -125,7 +135,8 @@ export default ({ find, fire, leaving }) => {
 			watch(v);
 		};
 		const timer = setTimeout(go, 1000);
-		Object.assign(place, { next: go, over: false, from: at, at, when: performance.now() });
+		const now = performance.now();
+		Object.assign(place, { next: go, over: false, from: at, at, when: now, since: now });
 		v.addEventListener("seeked", go);
 		if (!v.seeking || v.currentTime != at) v.currentTime = at;
 	};
@@ -169,11 +180,13 @@ export default ({ find, fire, leaving }) => {
 		if (now < place.until && (at < 1 || v.ended) && Math.abs(at - place.asked) > 1) return broken(v, "the file is damaged", place.asked);
 		if (far(v) && type != "seeking") return broken(v, "the file is damaged");
 		if (type == "ended") Object.assign(place, { over: true, again: 0 });
+		const moves = type == "timeupdate" && at != place.at && !v.paused;
 		if (type != "timeupdate") place.from = at;
+		if (type == "play" || (at != place.at && !place.held)) place.since = now;
 		Object.assign(place, { at, seen: at, when: now });
 		if (!place.held) watch(v);
-		if (place.missed && !v.paused && type != "playing") tell(v, "playing", at);
-		place.missed = false;
+		if (moves && place.missed) tell(v, "playing", at);
+		if (moves || type == "playing" || type == "pause" || type == "ended") place.missed = false;
 		if (names[type]) tell(v, names[type], at);
 	};
 
@@ -185,7 +198,8 @@ export default ({ find, fire, leaving }) => {
 	const player = (id) => {
 		const v = find(id);
 		if (!places.has(v)) {
-			places.set(v, { ...start, at: v.currentTime, when: performance.now() });
+			const now = performance.now();
+			places.set(v, { ...start, at: v.currentTime, when: now, since: now });
 			for (const type in names) v.addEventListener(type, follow);
 			// After an error, WebKit on Linux no longer knows where the video was.
 			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime || places.get(v).at));
@@ -205,7 +219,8 @@ export default ({ find, fire, leaving }) => {
 			const v = player(e.ID);
 			clearTimeout(places.get(v).timer);
 			clearTimeout(places.get(v).stop);
-			Object.assign(places.get(v), start, { when: performance.now() });
+			const now = performance.now();
+			Object.assign(places.get(v), start, { when: now, since: now });
 			// The browser tries one file after the other, and only the <source> hears that
 			// its file doesn't work. If a file breaks while it plays, Firefox does the
 			// same, and would start the next one from the beginning.
@@ -245,7 +260,7 @@ export default ({ find, fire, leaving }) => {
 				// Some servers can't send a part of a file. Then a video can't skip.
 				const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
 				const when = performance.now();
-				Object.assign(places.get(v), { at, when, asked: at, until: can ? when + 250 : 0 });
+				Object.assign(places.get(v), { at, when, since: when, asked: at, until: can ? when + 250 : 0 });
 				v.currentTime = at;
 			};
 			// Before the length is known, not every browser remembers a position. The

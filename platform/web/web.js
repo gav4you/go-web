@@ -14,6 +14,7 @@
 //	state, browser  the page's state and its web.Browser
 //	event()         an empty web.Event
 //	take()          the requests that page code made, as an Array of web.Effect
+//	start           runs the start-up code of the Go packages
 //	open, loading   the functions of the same name in the web.Page
 //	actions         [name, function or feature, event, id, keys, form], one per
 //	                action
@@ -27,10 +28,12 @@
 //
 // Handlers run one at a time, in the order of their events. The requests of a
 // handler are carried out in order before the next one runs. When a handler
-// fails, the page stops, because its state can't be trusted any more: it shows
-// the element "goweb-stopped" and ignores later events.
+// fails, or the start of the page, the page stops, because its state can't be
+// trusted any more: it shows the element "goweb-stopped" and ignores later
+// events. The element "goweb-waiting" is for the time before this code is here,
+// and goes away when it starts.
 export default (p) => {
-	const config = JSON.parse(document.getElementById("goweb").textContent);
+	let config;
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
 	//goweb:if late
 	const features = {};
@@ -43,7 +46,7 @@ export default (p) => {
 	let stopped = false;
 
 	// Go strings hold whole characters only.
-	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder().decode(new TextEncoder().encode(s)));
+	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
 
 	const find = (id) => {
 		const e = document.getElementById(id);
@@ -51,16 +54,21 @@ export default (p) => {
 		return e;
 	};
 
-	const run = (job) => {
-		queue.push(job);
+	const run = (job, name) => {
+		if (stopped) return;
+		queue.push([job, name]);
 		if (running) return;
 		running = true;
 		while (queue.length && !stopped) {
 			try {
-				queue.shift()();
+				queue.shift()[0]();
 			} catch (e) {
 				stopped = true;
-				console.error(e);
+				// Thrown once more, so that it counts as an error of the page and those who
+				// collect such errors hear of it.
+				setTimeout(() => {
+					throw e;
+				});
 				//goweb:if fetch put post postform after cancel
 				for (const name of pending.keys()) drop(name);
 				//goweb:end
@@ -82,25 +90,33 @@ export default (p) => {
 		}
 	};
 
-	// fire runs an action, now or when its code has arrived.
+	// known stops the page when page code names an action that doesn't exist.
+	const known = (name) => {
+		if (!actions.has(name)) throw Error("the page has no action " + name);
+	};
+
+	// fire runs an action, now or when its code has arrived. What an adapter tells
+	// is ignored when the page has no action for it.
 	const fire = (name, x) =>
 		run(() => {
 			const a = actions.get(name);
 			if (!a) return;
-			const event = Object.assign(p.event(), { Name: name, OK: true }, x);
+			const event = Object.assign(p.event(), { Name: name, OK: true, Time: Date.now() }, x);
 			//goweb:if late
 			if (typeof a[1] == "string") return wait(a[1], event);
 			//goweb:end
 			step(a[1], name, event);
-		});
+		}, name);
 
 	//goweb:if late
+	const loading = (f, x) => p.loading && step(p.loading, "loading", { Feature: f.name, Slow: f.slow, Failed: false, Reason: "", ...x });
+
 	// wait runs an action of a feature once its code is here.
 	const wait = (name, event) => {
-		const f = (features[name] ||= { name, waiting: [], tries: 0 });
+		const f = (features[name] ||= { name, waiting: [], tries: 0, slow: false });
 		if (f.actions) return step(f.actions[event.Name], event.Name, event);
 		f.waiting.push(event);
-		if (p.loading) step(p.loading, "loading", { Feature: name, Failed: false, Reason: "" });
+		loading(f);
 		if (!f.busy) load(f);
 	};
 
@@ -114,6 +130,11 @@ export default (p) => {
 		const url = new URL(address + (f.tries ? "?retry=" + f.tries : ""), document.baseURI).href;
 		const integrity = JSON.parse(document.querySelector("script[type=importmap]").textContent).integrity[address];
 		f.busy = true;
+		f.slow = false;
+		const slow = setTimeout(() => {
+			f.slow = true;
+			run(() => f.waiting.length && loading(f));
+		}, 4000);
 		let timer;
 		try {
 			const late = new Promise((_, no) => (timer = setTimeout(no, 20000, Error("no reply in time"))));
@@ -138,9 +159,10 @@ export default (p) => {
 			});
 		} catch (e) {
 			run(() => {
-				if (f.waiting.splice(0).length && p.loading) step(p.loading, "loading", { Feature: f.name, Failed: true, Reason: e.message });
+				if (f.waiting.splice(0).length) loading(f, { Failed: true, Reason: e.message });
 			});
 		}
+		clearTimeout(slow);
 		clearTimeout(timer);
 		f.busy = false;
 	};
@@ -165,6 +187,7 @@ export default (p) => {
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
+		known(name);
 		const set = pending.get(name) || pending.set(name, new Set()).get(name);
 		set.add(stop);
 		return () => set.delete(stop);
@@ -177,6 +200,7 @@ export default (p) => {
 			set.delete(stop);
 			stop();
 		}
+		for (let i = queue.length; i--; ) if (queue[i][1] == name) queue.splice(i, 1);
 		//goweb:if late
 		for (const f of Object.values(features)) f.waiting = f.waiting.filter((x) => x.Name != name);
 		//goweb:end
@@ -184,7 +208,7 @@ export default (p) => {
 	//goweb:end
 
 	//goweb:if fetch put post postform
-	const request = (e, init) => {
+	const request = (e, init, done) => {
 		const abort = new AbortController();
 		const wanted = hold(e.ID, () => abort.abort());
 		let slow = false;
@@ -194,7 +218,8 @@ export default (p) => {
 		}, e.Num);
 		const reply = (x) => {
 			stop();
-			if (wanted()) fire(e.ID, x);
+			done?.();
+			if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 		};
 		fetch(e.Name, { ...init, signal: abort.signal })
 			.then(async (r) => reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) }))
@@ -203,18 +228,30 @@ export default (p) => {
 	//goweb:end
 
 	//goweb:if put post postform
-	// A request with keepalive goes on when the page is closed. Browsers allow
-	// that up to 64 KB.
-	const send = (e, method, body = e.Text) =>
-		request(e, { method, body, keepalive: e.Text.length < 2e4, headers: body == e.Text ? { "Content-Type": "application/json" } : {} });
+	// A request with keepalive goes on when the page is closed. Browsers allow that
+	// for 64 KB at a time, all requests together, and refuse what is more.
+	let kept = 0;
+	const send = (e, method, body = e.Text) => {
+		const size = new Blob([String(body)]).size + 1000;
+		const keepalive = kept + size < 65000;
+		if (keepalive) kept += size;
+		request(e, { method, body, keepalive, headers: body == e.Text ? { "Content-Type": "application/json" } : {} }, () => keepalive && (kept -= size));
+	};
 	//goweb:end
 
 	//goweb:if form
+	// Browsers before 2023 leave out the button that was pressed.
+	const probe = document.createElement("form");
+	probe.appendChild(document.createElement("button")).name = "a";
+	const complete = new FormData(probe, probe.firstChild).has("a");
+
 	// fields reads a form the way the browser would send it, without files.
 	const fields = (form, button) => {
 		const Fields = Object.create(null);
 		const lines = (s) => text(s).replace(/\r\n?|\n/g, "\r\n");
-		for (const [name, value] of new FormData(form, button)) {
+		const data = new FormData(form, button);
+		if (!complete && button?.name && button.type != "image") data.append(button.name, button.value);
+		for (const [name, value] of data) {
 			if (typeof value == "string") (Fields[lines(name)] ||= []).push(lines(value));
 		}
 		return JSON.stringify({ Fields });
@@ -228,16 +265,69 @@ export default (p) => {
 			if (x.textContent != e.Text) x.textContent = e.Text;
 		},
 		//goweb:if value
-		value: (e) => (find(e.ID).value = e.Text),
+		value: (e) => {
+			const x = find(e.ID);
+			if (!("value" in x)) throw Error(`the element ${e.ID} has no value`);
+			// A field for numbers says "" while a number isn't complete. Whoever is typing
+			// it can go on, and otherwise the field is emptied.
+			if (x.value == e.Text && !(x.validity?.badInput && x != document.activeElement)) return;
+			const { value, selectionStart, selectionEnd } = x;
+			x.value = e.Text;
+			if (selectionStart == null || x != document.activeElement) return;
+			// The browser moves the cursor to the end. It belongs before the same letters
+			// as before, or else at the same place.
+			const place = (at) => (x.value.endsWith(value.slice(at)) ? x.value.length - value.length + at : at);
+			x.setSelectionRange(place(selectionStart), place(selectionEnd));
+		},
 		//goweb:end
-		attr: (e) => (e.On ? find(e.ID).setAttribute(e.Name, e.Text) : find(e.ID).removeAttribute(e.Name)),
-		show: (e) => (find(e.ID).hidden = !e.On),
-		enable: (e) => (find(e.ID).disabled = !e.On),
+		attr: (e) => {
+			const x = find(e.ID);
+			const name = e.Name.toLowerCase();
+			if (name == "srcdoc" || (name.startsWith("on") && name in x)) throw Error(`page code can't set ${e.Name}, because that holds code`);
+			// An address can come from a visitor, so it must not hold code, either.
+			const code = /^(href|src|action|formaction|data|xlink:href)$/.test(name) && /^javascript:/i.test(e.Text.replace(/[\0- ]/g, ""));
+			if (e.On) x.setAttribute(e.Name, code ? "about:invalid" : e.Text);
+			else x.removeAttribute(e.Name);
+			// As attributes, these only say how something starts. They no longer show once
+			// someone has used it.
+			if (/^(checked|selected|muted)$/.test(name) && name in x) x[name] = e.On;
+			if (name == "value" && x.localName == "input" && x.type != "file") x.value = e.Text;
+		},
+		// Parts of a picture (SVG) can't be hidden like other elements.
+		show: (e) => {
+			const x = find(e.ID);
+			if ("hidden" in x) x.hidden = !e.On;
+			else x.style.display = e.On ? "" : "none";
+		},
+		enable: (e) => {
+			const x = find(e.ID);
+			if (!("disabled" in x)) throw Error(`the element ${e.ID} can't be switched off`);
+			x.disabled = !e.On;
+		},
 		//goweb:if focus
-		focus: (e) => find(e.ID).focus(),
+		focus: (e) => {
+			const x = find(e.ID);
+			x.focus();
+			// Text such as a heading has to be told that it can have the focus.
+			if (x == document.activeElement || x.tabIndex >= 0 || !x.getClientRects().length) return;
+			x.tabIndex = -1;
+			x.focus();
+		},
 		//goweb:end
 		//goweb:if add empty
-		add: (e) => (find(e.ID).appendChild(document.createElement(e.Name)).id = e.Text),
+		add: (e) => {
+			const to = find(e.ID);
+			if (/^script$/i.test(e.Name)) throw Error("page code can't add a script");
+			if (e.Text && document.getElementById(e.Text)) throw Error("the page already has an element " + e.Text);
+			// Pictures (SVG) and formulas (MathML) have elements of their own.
+			const w3 = "http://www.w3.org/";
+			let space = to.localName == "foreignObject" ? w3 + "1999/xhtml" : to.namespaceURI;
+			if (e.Name == "svg") space = w3 + "2000/svg";
+			if (e.Name == "math") space = w3 + "1998/Math/MathML";
+			const x = space.endsWith("xhtml") ? document.createElement(e.Name) : document.createElementNS(space, e.Name);
+			if (e.Text) x.id = e.Text;
+			to.append(x);
+		},
 		empty: (e) => find(e.ID).replaceChildren(),
 		//goweb:end
 		//goweb:if save forget
@@ -267,14 +357,20 @@ export default (p) => {
 		postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text)).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
 		//goweb:end
 		//goweb:if cancel
-		cancel: (e) => drop(e.ID),
+		cancel: (e) => {
+			known(e.ID);
+			drop(e.ID);
+		},
 		//goweb:end
 		//goweb:if after
 		after: (e) => {
 			const wanted = hold(e.ID, later(() => wanted() && fire(e.ID, {}), e.Num));
 		},
 		//goweb:end
-		fire: (e) => fire(e.ID, {}),
+		fire: (e) => {
+			known(e.ID);
+			fire(e.ID, {});
+		},
 	};
 
 	// An adapter can put a function into leaving. When someone leaves the page, it
@@ -285,34 +381,56 @@ export default (p) => {
 	const add = (list) => {
 		for (const make of list) Object.assign(effects, make({ find, fire, text, leaving }));
 	};
-	add(p.adapters);
+
+	//goweb:if on:keydown on:keyup
+	// uses says whether an element needs a key itself, such as a field all letters.
+	const uses = (t, key) => {
+		const kind = t.localName == "input" ? t.type : t.localName;
+		const press = /^(Space|Enter)$/.test(key);
+		const move = /^(Arrow|Home$|End$|Page)/.test(key);
+		if (/^(button|submit|reset|image|file|color|checkbox|summary)$/.test(kind)) return press;
+		if (/^(radio|range)$/.test(kind)) return press || move;
+		if (/^(a|area)$/.test(kind)) return t.href && key == "Enter";
+		return (/^(input|textarea|select)$/.test(t.localName) || t.isContentEditable) && (press || move || key.length == 1 || /^(Backspace|Delete)$/.test(key));
+	};
+	//goweb:end
 
 	// listen turns a browser event into a web.Event.
-	for (const [name, , on, id, keys, form] of p.actions) {
-		if (!on) continue;
+	const listen = ([name, , on, id, keys, form]) => {
+		if (!on) return;
+		//goweb:if on:storage
+		// WebKit tells nothing to a page that has not used the storage itself.
+		try {
+			if (on == "storage") localStorage.getItem(config.key);
+		} catch {}
+		//goweb:end
 		const here = id ? find(id) : window;
 		here.addEventListener(on, (e) => {
 			const x = { ID: id || "" };
 			const t = e.target;
 			//goweb:if on:storage
 			if (on == "storage") {
-				if (e.key != config.key) return;
+				if (e.key != null && e.key != config.key) return; // without a key, everything was removed
 				x.Value = text(e.newValue || "");
 			} else
 			//goweb:end
 			//goweb:if on:keydown on:keyup
-			if (e.key) {
+			if (on == "keydown" || on == "keyup") {
+				// Chrome sends events without a key when it fills in a form. And while someone
+				// writes Chinese or Japanese, the keys belong to the input method.
+				if (!e.key || e.isComposing || e.keyCode == 229) return;
 				x.Value = e.key == " " ? "Space" : text(e.key);
 				if (keys) {
-					if (e.ctrlKey || e.metaKey || e.altKey || !keys.split(" ").includes(x.Value)) return;
+					const inner = e.composedPath()[0];
+					if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && x.Value.length > 1) || !keys.split(" ").includes(x.Value) || (inner != here && uses(inner, x.Value))) return;
 					e.preventDefault();
 				}
 			} else
 			//goweb:end
 			//goweb:if on:click
 			if (on == "click") {
-				const b = t.closest("[value]");
-				if (b) Object.assign(x, { ID: b.id, Value: String(b.value) }); // that of an <li> is a number
+				const b = t.closest?.("[value]");
+				if (b) Object.assign(x, { ID: b.id, Value: text(b.localName == "input" ? b.value : b.getAttribute("value")) });
 			} else
 			//goweb:end
 			//goweb:if form
@@ -331,24 +449,64 @@ export default (p) => {
 				x.Num = Math.round(t.currentTime * 1000);
 			} else if (typeof t.value == "string") {
 				x.Value = text(t.value);
-				if (t.type == "checkbox") x.OK = t.checked;
+				x.OK = t.type == "checkbox" ? t.checked : !t.validity?.badInput;
 			}
 			fire(name, x);
 		});
-	}
+	};
 
-	let Saved = "";
-	let Blocked = false;
-	//goweb:if saved
-	// Storage can be missing, switched off or full.
-	try {
-		localStorage.setItem("goweb?", "");
-		localStorage.removeItem("goweb?");
-		Saved = text(localStorage.getItem(config.key) || "");
-	} catch {
-		Blocked = true;
-	}
+	//goweb:if on:input on:change
+	// People can write into a field before this code is here. And after Back, or
+	// when a page is loaded again, the browser fills in what was there. No event
+	// tells of that, so the page's actions get one for each field that is not as
+	// the page came: Firefox has filled them in by now, and Chrome does it between
+	// the events "load" and "pageshow".
+	const now = (x) => JSON.stringify([x.value, x.checked, [...(x.selectedOptions || [])].map((o) => o.index)]);
+	const look = () => new Map([...document.querySelectorAll("input:not([type=image]),select,textarea")].map((x) => [x, now(x)]));
+	const came = (x) => {
+		const form = document.createElement("form");
+		const copy = form.appendChild(x.cloneNode(true));
+		form.reset();
+		return now(copy);
+	};
+	const changed = (x) => {
+		if (x.type == "radio" && !x.checked) return; // the one that is on now says it
+		for (const on of ["input", "change"]) x.dispatchEvent(new Event(on, { bubbles: true }));
+	};
 	//goweb:end
-	const Visit = [...crypto.getRandomValues(new Uint8Array(9))].map((n) => (n % 36).toString(36)).join("");
-	run(() => step(p.open, "open", { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit }));
+
+	run(() => {
+		document.getElementById("goweb-waiting")?.remove();
+		config = JSON.parse(document.getElementById("goweb").textContent);
+		add(p.adapters);
+		p.start();
+		p.actions.forEach(listen);
+		let Saved = "";
+		let Blocked = false;
+		//goweb:if saved
+		// Storage can be missing, switched off or full.
+		try {
+			localStorage.setItem("goweb?", "");
+			localStorage.removeItem("goweb?");
+			Saved = text(localStorage.getItem(config.key) || "");
+		} catch {
+			Blocked = true;
+		}
+		//goweb:end
+		//goweb:if on:input on:change
+		const written = [...look()].filter(([x, value]) => value != came(x));
+		let loaded = new Map();
+		addEventListener("load", () => (loaded = look()));
+		addEventListener("pageshow", () => {
+			loaded.forEach((value, x) => value != now(x) && changed(x));
+			loaded.clear();
+		});
+		//goweb:end
+		const Visit = [...crypto.getRandomValues(new Uint8Array(9))].map((n) => (n % 36).toString(36)).join("");
+		step(p.open, "open", { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit, Time: Date.now() });
+		//goweb:if on:input on:change
+		// What Open wrote into a field is no news.
+		for (const [x, value] of written) if (value == now(x)) changed(x);
+		//goweb:end
+	});
 };

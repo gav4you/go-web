@@ -213,6 +213,10 @@ func TestOrder(t *testing.T) {
 	if len(p.sent) != 1 || p.sent[0].Name != "/orders" {
 		t.Fatalf("sent: %v", p.sent)
 	}
+	p.do("slow", web.Event{OK: true})
+	if p.text["status"] != "Sending takes longer than usual. Please wait." {
+		t.Errorf("status: %s", p.text["status"])
+	}
 	// The answer gets lost, so the person tries again.
 	answer := func() web.Event {
 		var f url.Values

@@ -25,7 +25,7 @@ var (
 
 func TestHead(t *testing.T) {
 	p := New(first, map[string]File{"a": second, "b": third})
-	head := regexp.MustCompile(`^<script type="importmap">(.*)</script>\n<script type="module" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
+	head := regexp.MustCompile(`^<script type="importmap">(.*)</script>\n<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
 	if head == nil {
 		t.Fatalf("head: %s", p.Head())
 	}
@@ -36,15 +36,19 @@ func TestHead(t *testing.T) {
 	if len(list.Integrity) != 2 || list.Integrity["/x/second.js"] != asset.Integrity(second.Code) || list.Integrity["/x/third.js"] != asset.Integrity(third.Code) {
 		t.Errorf("import map: %s", head[1])
 	}
-	if sum := sha256.Sum256([]byte(head[1])); p.Policy() != "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
-		t.Errorf("the policy %s is not about the import map", p.Policy())
+	digest := func(text string) string {
+		sum := sha256.Sum256([]byte(text))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	}
-	if head[2] != "/x/first.js" || head[3] != asset.Integrity(first.Code) {
+	if p.Policy() != digest(head[1])+" "+digest(head[2]) {
+		t.Errorf("the policy %s is not about the import map and the script", p.Policy())
+	}
+	if head[3] != "/x/first.js" || head[4] != asset.Integrity(first.Code) {
 		t.Errorf("opening module: %s", p.Head())
 	}
 
 	// One file needs no list.
-	if p := New(first, nil); p.Policy() != "" || strings.Contains(string(p.Head()), "importmap") {
+	if p := New(first, nil); p.Policy() != digest(head[2]) || strings.Contains(string(p.Head()), "importmap") {
 		t.Errorf("one file: %q and %s", p.Policy(), p.Head())
 	}
 }

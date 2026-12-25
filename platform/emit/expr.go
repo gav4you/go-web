@@ -1032,9 +1032,17 @@ func indexed(e ast.Expr) ast.Expr {
 	return e
 }
 
-// asks notes the operation of a call of Browser.Do.
+// asks notes the operation of a call of Browser.Do. For the other functions of
+// a Browser that name an action, it checks that the page has this action.
 func (f *fn) asks(callee *types.Func, args []ast.Expr) {
-	if callee.FullName() != "(*"+WebPath+".Browser).Do" {
+	switch strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser).") {
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "Cancel", "Fire", "After":
+		if name := f.p.info.Types[args[0]].Value; name != nil && !f.b.actions[constant.StringVal(name)] {
+			f.b.fail(args[0].Pos(), "the page has no action %s", name)
+		}
+		return
+	case "Do":
+	default:
 		return
 	}
 	op := ""
