@@ -41,7 +41,7 @@ export default ({ find, fire }) => {
 				gl.shaderSource(part, code);
 				gl.compileShader(part);
 				gl.attachShader(p, part);
-				if (!gl.getShaderParameter(part, gl.COMPILE_STATUS) && !gl.isContextLost()) return fail(gl.getShaderInfoLog(part));
+				if (!gl.getShaderParameter(part, gl.COMPILE_STATUS) && !gl.isContextLost()) return fail(gl.getShaderInfoLog(part) || "the graphics card stopped");
 			}
 			gl.linkProgram(p);
 			if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return fail(gl.getProgramInfoLog(p) || "the graphics card stopped");

@@ -214,8 +214,7 @@ export default (p) => {
 				}
 			} else if (on == "click") {
 				const b = t.closest("[value]");
-				x.Value = b ? b.value : "";
-				if (b) x.ID = b.id;
+				if (b) Object.assign(x, { ID: b.id, Value: String(b.value) }); // that of an <li> is a number
 			} else if (on == "submit") {
 				e.preventDefault();
 			} else if (on == "visibilitychange") {

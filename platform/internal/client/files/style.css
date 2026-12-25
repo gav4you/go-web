@@ -109,8 +109,9 @@ select {
 button {
 	cursor: pointer;
 	/* On a phone, two quick taps are two clicks and no zoom, and a slow one doesn't mark the text. */
+	/* Safari only knows the name with -webkit-. */
 	touch-action: manipulation;
-	-webkit-user-select: none; /* the name in Safari */
+	-webkit-user-select: none;
 	user-select: none;
 }
 button.main {
