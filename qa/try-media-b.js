@@ -1,0 +1,187 @@
+// The browser adapter of package media. The browser downloads, decodes and
+// shows video and sound. The page's preload="none" keeps it from fetching any
+// of it before Play.
+export default ({ find, fire }) => {
+	// What page code hears about, and the other signs that something happens.
+	const names = { playing: "playing", pause: "paused", timeupdate: "time", seeked: "seeked", ended: "ended", progress: "", seeking: "", waiting: "" };
+	const tell = (v, name, at, x) => fire(name, { ID: v.id, Num: Math.round(at * 1000), ...x });
+
+	// Where each video was last, and when. A position can't move faster than the
+	// clock, unless someone skips. Where a file is damaged, browsers may jump to
+	// its end and say that it is over. So page code only hears of an end that can
+	// be true, and otherwise where the file broke.
+	const places = new WeakMap();
+	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, still: false, quiet: 0, over: false, held: false, lang: "" };
+	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
+
+	// A browser can wait without an end: for a server that says nothing more, or,
+	// as Safari does, because of a damaged file. So a video that wants to go on
+	// counts as broken after it stood still for 15 seconds and nothing arrived.
+	const watch = (v) => {
+		const place = places.get(v);
+		clearTimeout(place.timer);
+		place.timer = setTimeout(() => {
+			if (v.paused || v.ended) return;
+			const at = v.currentTime;
+			if (at == place.seen) {
+				Object.assign(place, { at, when: performance.now(), still: true });
+				if (++place.quiet == 30) return broken(v, "nothing arrives");
+				if (stuck(v)) return hold(v, at);
+			}
+			place.seen = at;
+			watch(v);
+		}, 500);
+	};
+
+	const play = (v) =>
+		v.play().catch((x) => {
+			// AbortError only says that something else came first, such as Pause.
+			if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: v.id, OK: false, Body: x.message });
+		});
+
+	// Two browsers don't wait for late data as they should. So the adapter pauses
+	// the video until there is more, someone skips, or 15 seconds have passed. Page
+	// code doesn't hear of that pause.
+	const reach = (v) => {
+		let end = Infinity;
+		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = v.buffered.end(i);
+		return end;
+	};
+	const hold = (v, at) => {
+		const place = places.get(v);
+		let end = reach(v);
+		let since = performance.now();
+		const enough = Math.min(end + 2, v.duration - 1);
+		const more = () => {
+			if (!place.held) return;
+			const now = reach(v);
+			if (now > end) [end, since] = [now, performance.now()];
+			if (performance.now() - since > 15000) broken(v, "nothing arrives");
+			else if (Math.abs(v.currentTime - at) > 1) play(v);
+			else if (now >= enough) {
+				v.currentTime = at - 0.1;
+				v.addEventListener("seeked", () => play(v), { once: true });
+			}
+			else return (place.timer = setTimeout(more, 250));
+			place.held = false;
+		};
+		clearTimeout(place.timer);
+		place.timer = setTimeout(more, 250);
+		place.held = true;
+		place.over = false;
+		v.pause();
+		return true;
+	};
+	// Safari lets the clock of a WebM file run on, with a frozen picture and no
+	// sound. Browsers that wait by themselves may only guess where their data ends.
+	// They show new pictures after it, or were sent there.
+	const late = (v) => {
+		const place = places.get(v);
+		const end = reach(v);
+		if (v.paused || v.seeking || end < place.from || v.currentTime < end + 0.1 || !(end + 1 < v.duration)) return (place.over = false);
+		if (place.over) return hold(v, end);
+		place.over = true;
+		v.requestVideoFrameCallback?.(() => (place.over = false));
+	};
+	// WebKit on Linux stands still without saying "waiting". When the data comes, it
+	// leaves out as much as it stood, or says "waiting" then and forgets to go on.
+	const stuck = (v) => {
+		const place = places.get(v);
+		return !v.seeking && (place.at > place.from + 0.5 || (place.quiet == 4 && v.readyState == 2 && reach(v) > place.at + 2 && once(v)));
+	};
+	const once = (v) => {
+		const place = places.get(v);
+		return Math.abs(place.at - place.back) > 0.2 && ((place.back = place.at), true);
+	};
+	const follow = ({ target: v, type }) => {
+		const place = places.get(v);
+		place.quiet = 0;
+		if (type == "progress") return;
+		if (type == "playing") place.held = false; // someone pressed Play
+		if (place.held ? type == "pause" : type == "timeupdate" && late(v)) return;
+		if (type == "ended" && !v.ended) return; // it was moved since
+		const at = v.currentTime;
+		const now = performance.now();
+		// WebKit on Linux may start from the beginning when page code asks for a place
+		// in the damaged part.
+		if (now < place.until && Math.abs(at - place.asked) > 1) return broken(v, "the file is damaged", place.asked);
+		if (type != "seeking" && !v.seeking && (at - place.at) * 1000 > (now - place.when) * v.playbackRate + 1000) {
+			if (v.ended) return broken(v, "the file is damaged");
+			if (place.still && once(v)) return void (v.currentTime = place.at - 0.1);
+		}
+		if (type != "timeupdate") place.from = at;
+		Object.assign(place, { at, seen: at, when: now, still: place.still && Math.abs(at - place.at) < 0.2 });
+		if (!place.held) watch(v);
+		if (names[type]) tell(v, names[type], at);
+	};
+
+	// player finds a video or sound, and follows it from the first time on.
+	const player = (id) => {
+		const v = find(id);
+		if (!places.has(v)) {
+			places.set(v, { ...start, at: v.currentTime, when: performance.now() });
+			for (const type in names) v.addEventListener(type, follow);
+			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime));
+			// The browser's own controls switch captions, too, and a phone does it
+			// because of its settings.
+			v.textTracks.addEventListener("change", () => {
+				const Value = [...v.textTracks].find((t) => t.mode == "showing")?.language ?? "";
+				const place = places.get(v);
+				if (v.textTracks.length && Value != place.lang) fire("captioned", { ID: v.id, Value: (place.lang = Value) });
+			});
+		}
+		return v;
+	};
+
+	return {
+		"media.load": (e) => {
+			const v = player(e.ID);
+			Object.assign(places.get(v), start, { when: performance.now() });
+			// The browser tries one file after the other, and only the <source> hears that
+			// its file doesn't work. If a file breaks while it plays, Firefox does the
+			// same, and would start the next one from the beginning.
+			const files = v.querySelectorAll("source");
+			files.forEach((s, i) =>
+				s.addEventListener("error", () => {
+					if (places.get(v).at) broken(v, "the file is damaged");
+					else if (i == files.length - 1) broken(v, "no file can be played");
+				}),
+			);
+			v.load();
+		},
+		"media.play": (e) => {
+			const v = player(e.ID);
+			places.get(v).held = false;
+			play(v);
+			watch(v);
+		},
+		"media.pause": (e) => {
+			const v = player(e.ID);
+			const place = places.get(v);
+			if (place.held) tell(v, "paused", v.currentTime);
+			place.held = false;
+			v.pause();
+		},
+		"media.seek": (e) => {
+			const v = player(e.ID);
+			const at = e.Num / 1000;
+			const seek = (near) => {
+				if (Math.abs(v.currentTime - at) <= near) return;
+				// Some servers can't send a part of a file. Then a video can't skip.
+				const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
+				const when = performance.now();
+				Object.assign(places.get(v), { at, when, still: false, asked: at, until: can ? when + 500 : 0 });
+				v.currentTime = at;
+			};
+			// Before the length is known, not every browser remembers a position. The
+			// last one that was asked for runs last. WebKit may play a little by then.
+			if (v.readyState) seek(0.001);
+			else v.addEventListener("loadedmetadata", () => seek(0.3), { once: true });
+		},
+		"media.captions": (e) => {
+			const v = player(e.ID);
+			places.get(v).lang = e.Text;
+			for (const t of v.textTracks) t.mode = t.language == e.Text ? "showing" : "disabled";
+		},
+	};
+};

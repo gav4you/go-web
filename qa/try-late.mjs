@@ -92,11 +92,17 @@ for (let i = 1; i <= 24; i++)
 		await page.waitForFunction(() => document.getElementById("video")?.currentTime > 1.5, undefined, { timeout: 20000 });
 		if (i % 2 == 0) await page.click("#line-0 button");
 		await sleep((i > 6 ? 8500 : 4500) + 83 * i);
+		const look = () => page.evaluate(() => ({ time: document.getElementById("video").currentTime, now: performance.now(), says: document.getElementById("status").textContent, lines: globalThis.seen.length, seen: globalThis.seen }));
+		const before = await look();
 		go();
 		await sleep(4000);
-		const { time, says } = await page.evaluate(() => ({ time: document.getElementById("video").currentTime, says: document.getElementById("status").textContent }));
-		if (says == "Playing" && time > 4.5 && time < 8.4) return "as it should be, at " + time.toFixed(2);
-		await sleep(18000);
+		const after = await look();
+		const [played, passed] = [after.time - before.time, (after.now - before.now) / 1000];
+		const jumps = after.seen.slice(before.lines).filter((x) => /JUMP|\* /.test(x)).map((x) => x.split(" at ")[0]);
+		const how = `${before.time.toFixed(2)}, played ${played.toFixed(2)} in ${passed.toFixed(2)}, ${jumps.join(" | ")}`;
+		if (after.says == "Playing" && played > 0.5 && played < passed + 1) return "as it should be, " + how;
+		await sleep(14000);
+		page.how = how;
 	};
 for (let i = 1; i <= 12; i++)
 	cases["skipping to where it is damaged " + i] = async (site, page) => {
@@ -131,7 +137,7 @@ const one = async ([name, steps]) => {
 		lines.push(...(await page.evaluate(() => [...globalThis.seen, document.getElementById("status")?.textContent])).map((x) => "  " + x));
 		for (const e of site.log.filter((e) => film.test(e.path))) lines.push(`  request ${((e.at - began) / 1000).toFixed(1)} ${e.path.split("/").at(-1)} ${e.range ?? ""} ${e.status} ${e.bytes}${e.left ? ", hung up" : ""}`);
 	}
-	console.log(`\n== ${name}: ${right ?? "WRONG"}\n${lines.join("\n")}`);
+	console.log(`\n== ${name}: ${right ?? "WRONG " + (page.how ?? "")}\n${lines.join("\n")}`);
 	await context.close();
 	site.close();
 };

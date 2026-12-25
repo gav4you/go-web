@@ -11,7 +11,7 @@ export default ({ find, fire }) => {
 	// its end and say that it is over. So page code only hears of an end that can
 	// be true, and otherwise where the file broke.
 	const places = new WeakMap();
-	const start = { at: 0, from: 0, back: -1, asked: 0, until: 0, still: 0, quiet: 0, over: false, held: false, lang: "" };
+	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, still: false, quiet: 0, over: false, held: false, lang: "" };
 	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
 
 	// A browser can wait without an end: for a server that says nothing more, or,
@@ -22,13 +22,13 @@ export default ({ find, fire }) => {
 		clearTimeout(place.timer);
 		place.timer = setTimeout(() => {
 			if (v.paused || v.ended) return;
-			if (v.currentTime == place.at) {
-				place.when = performance.now();
-				place.still++;
+			const at = v.currentTime;
+			if (at == place.seen) {
+				Object.assign(place, { at, when: performance.now(), still: true });
 				if (++place.quiet == 30) return broken(v, "nothing arrives");
-				// WebKit on Linux can forget to go on after its data has come late.
-				if (place.quiet == 4 && place.still > 4 && v.readyState == 2 && reach(v) > place.at + 2) back(v);
+				if (stuck(v)) return hold(v, at);
 			}
+			place.seen = at;
 			watch(v);
 		}, 500);
 	};
@@ -39,33 +39,25 @@ export default ({ find, fire }) => {
 			if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: v.id, OK: false, Body: x.message });
 		});
 
-	// Safari lets the clock of a WebM file run on when its data is late, with a
-	// frozen picture and no sound. So the video pauses at the end of its data until
-	// there is more, or for 15 seconds, and page code doesn't hear of that pause.
-	// Browsers that wait by themselves may only guess where their data ends. They
-	// show new pictures after it, or were sent there.
+	// Two browsers don't wait for late data as they should. So the adapter pauses
+	// the video until there is more, someone skips, or 15 seconds have passed. Page
+	// code doesn't hear of that pause.
 	const reach = (v) => {
 		let end = Infinity;
 		for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime) end = v.buffered.end(i);
 		return end;
 	};
-	const late = (v) => {
+	const hold = (v, at) => {
 		const place = places.get(v);
-		const end = reach(v);
-		if (v.paused || v.seeking || end < place.from || v.currentTime < end + 0.1 || !(end + 1 < v.duration)) return (place.over = false);
-		if (place.over) return hold(v, end);
-		place.over = true;
-		v.requestVideoFrameCallback?.(() => (place.over = false));
-	};
-	const hold = (v, end) => {
-		const place = places.get(v);
+		let end = reach(v);
 		let since = performance.now();
+		const enough = Math.min(end + 2, v.duration - 1);
 		const more = () => {
 			if (!place.held) return;
 			const now = reach(v);
 			if (now > end) [end, since] = [now, performance.now()];
 			if (performance.now() - since > 15000) broken(v, "nothing arrives");
-			else if (now > v.currentTime + 2 || now + 1 > v.duration) play(v);
+			else if (now >= enough || Math.abs(v.currentTime - at) > 1) play(v);
 			else return (place.timer = setTimeout(more, 250));
 			place.held = false;
 		};
@@ -74,17 +66,29 @@ export default ({ find, fire }) => {
 		place.held = true;
 		place.over = false;
 		v.pause();
-		v.currentTime = end - 0.1;
+		v.currentTime = at - 0.1;
 		return true;
 	};
-	// back takes a video a tenth of a second back from where it was, and only once.
-	// If it can't leave a place then, the file is damaged there.
-	const back = (v) => {
+	// Safari lets the clock of a WebM file run on, with a frozen picture and no
+	// sound. Browsers that wait by themselves may only guess where their data ends.
+	// They show new pictures after it, or were sent there.
+	const late = (v) => {
 		const place = places.get(v);
-		if (Math.abs(place.at - place.back) < 0.2) return;
-		place.back = place.at;
-		v.currentTime = place.at - 0.1;
-		return true;
+		const end = reach(v);
+		if (v.paused || v.seeking || end < place.from || v.currentTime < end + 0.1 || !(end + 1 < v.duration)) return (place.over = false);
+		if (place.over) return hold(v, end);
+		place.over = true;
+		v.requestVideoFrameCallback?.(() => (place.over = false));
+	};
+	// WebKit on Linux stands still without saying "waiting". When the data comes, it
+	// leaves out as much as it stood, or says "waiting" then and forgets to go on.
+	const stuck = (v) => {
+		const place = places.get(v);
+		return !v.seeking && (place.at > place.from + 0.5 || (place.quiet == 4 && v.readyState == 2 && reach(v) > place.at + 2 && once(v)));
+	};
+	const once = (v) => {
+		const place = places.get(v);
+		return Math.abs(place.at - place.back) > 0.2 && ((place.back = place.at), true);
 	};
 	const follow = ({ target: v, type }) => {
 		const place = places.get(v);
@@ -100,11 +104,10 @@ export default ({ find, fire }) => {
 		if (now < place.until && Math.abs(at - place.asked) > 1) return broken(v, "the file is damaged", place.asked);
 		if (type != "seeking" && !v.seeking && (at - place.at) * 1000 > (now - place.when) * v.playbackRate + 1000) {
 			if (v.ended) return broken(v, "the file is damaged");
-			// It also leaves out as much as it waited for late data.
-			if (place.still && back(v)) return;
+			if (place.still && once(v)) return void (v.currentTime = place.at - 0.1);
 		}
 		if (type != "timeupdate") place.from = at;
-		Object.assign(place, { at, when: now, still: Math.abs(at - place.at) < 0.2 ? place.still : 0 });
+		Object.assign(place, { at, seen: at, when: now, still: place.still && Math.abs(at - place.at) < 0.2 });
 		if (!place.held) watch(v);
 		if (names[type]) tell(v, names[type], at);
 	};
@@ -164,7 +167,7 @@ export default ({ find, fire }) => {
 				// Some servers can't send a part of a file. Then a video can't skip.
 				const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
 				const when = performance.now();
-				Object.assign(places.get(v), { at, when, still: 0, asked: at, until: can ? when + 500 : 0 });
+				Object.assign(places.get(v), { at, when, still: false, asked: at, until: can ? when + 500 : 0 });
 				v.currentTime = at;
 			};
 			// Before the length is known, not every browser remembers a position. The

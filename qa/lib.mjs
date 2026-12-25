@@ -157,8 +157,9 @@ export class Test {
 		page.test = this;
 		page.problems = [];
 		page.on("pageerror", (e) => page.problems.push(e.message));
-		// WebKit on a Mac reports missing pictures of its own video controls.
-		page.on("console", (m) => m.type() == "error" && !/^Button failed to load, iconName/.test(m.text()) && page.problems.push(m.text()));
+		// WebKit on a Mac reports missing pictures of its own video controls, and that
+		// a virtual Mac can't draw in 3D. The page shows pictures then.
+		page.on("console", (m) => m.type() == "error" && !/^(Button failed to load, iconName|WebGL: context lost)/.test(m.text()) && page.problems.push(m.text()));
 		this.step = "opening " + url;
 		await page.goto(url);
 		await ready(page);
