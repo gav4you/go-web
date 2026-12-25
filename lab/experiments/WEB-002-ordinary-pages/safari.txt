@@ -25,6 +25,21 @@ What a visitor does
              the text is lost without a question
   -        a field that the browser fills again after Back
              not tested, because this browser came back to an empty field
+  works    a form with a field that is called id
+  works    a form with fields that are called submit, elements, reset and so on
+  works    a field that stands outside of its form
+  works    a check of two fields, and then the browser sends the form
+  works    a field that is somebody else's web component
+  works    a button in a row of a list with numbers
+  fails    a link that the page answers itself
+             the browser follows the link
+  fails    a section that opens and closes (details)
+             the page only gets "details  0" and "details  0"
+  fails    a button that copies a text
+             page code has nothing for the clipboard
+  works    a button that copies a text, with an adapter of one line
+  fails    Ctrl and S save, and S alone doesn't
+             S alone saves
 
 What a page shows
   works    a circle in a picture (SVG)
@@ -45,6 +60,11 @@ What a page shows
              the page only gets ""none"" and "0"
   fails    Back returns to page 1 of a list
              page 2, page 2
+  fails    the newest message at the end of a long chat
+             it stays below the edge, and the cursor stays
+  -        a time as the visitor's clock shows it
+             not tested, because its clock shows UTC
+  works    a table that becomes a file
 
 What a page sends and gets
   works    data in the page (JSON)
@@ -57,6 +77,16 @@ What a page sends and gets
              the server gets no cookie
   works    answers that come in another order than the questions
   works    a last word when somebody leaves
+  works    a visitor who is signed in with a cookie
+  works    data from another website
+  fails    a row that the server has made with a template (HTML)
+             the page shows "<li><b>Milk</b> 2.50</li>"
+  fails    an order, and then the page that the server names
+             the page stays
+  fails    a photo in a form
+             200 no photo
+  fails    news that the server sends by itself
+             page code has nothing for it
 
 What happens to a page
   -        opened from the disk, without a server
@@ -66,8 +96,7 @@ What happens to a page
   works    its code never arrives
   works    a new release comes while somebody fills in its form
   works    two clicks before its code has arrived
-  fails    a form is sent before its code has arrived
-             the browser sends it to the page's own address, and what was written is gone
+  works    a form is sent before its code has arrived
   works    translated by the browser
   works    left and opened again with Back
   works    open in two tabs
@@ -78,8 +107,21 @@ What happens to a page
              only after the calculation
   -        used for a long time: 100,000 clicks
              not tested, because it doesn't say how much memory a page uses
+  works    a button that only some visitors get
+  works    another script puts a button there anew, as HTMX and Turbo do
+  fails    two parts with code of their own
+             both stay empty, and the page says so
+  works    another script brings a button that wasn't there
+  fails    Turbo opens the page again without loading it
+             the button does nothing, and the page says so
+  fails    Turbo shows its copy of the page after Back
+             the button does nothing, without a message
+  -        prepared by the browser before somebody opens it
+             not tested, because this test can't let it prepare a page
+  works    it asks the server again and again, but not in a hidden tab
+  works    the connection goes away and comes back
 
-26 work, 16 fail, 3 are refused when they are built. All of them work when they are made by hand.
+42 work, 27 fail, 3 are refused when they are built. All of them work when they are made by hand.
 
 Well-known test apps, made with Go Web
   7GUIs, temperature converter: 3 of 3 right

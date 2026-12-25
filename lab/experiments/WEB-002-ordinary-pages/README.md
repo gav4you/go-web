@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | Can a page made with Go Web do what ordinary websites do, in Chrome, Firefox and Safari, and what happens to it where people really open it? |
-| **Answer** | In part. Of 78 small things that looked doubtful, 47 work, 28 fail, and 3 are refused when the page is built. Nearly all that fail are things that page code can't do yet. One is a mistake that nobody is told about. Known test apps nearly all work. The three browsers agree in everything that their tools can test |
+| **Answer** | In part. Of 78 small things that looked doubtful, 47 work, 28 fail, and 3 are refused when the page is built. Nearly all that fail are things that page code can't do yet. One is a mistake that nobody is told about. Known test apps nearly all work. The three browsers agree in all but one of the things that their tools can test |
 | **Evidence** | Level 3: every page ran in Chrome 159 and Firefox 162 on Linux and in Safari 27.2 on a Mac, and the same page made by hand in JavaScript passed the same check |
 | **Decision** | Next come the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -50,7 +50,7 @@ Six test apps come from other people, who also wrote down what they have to do: 
 
 It needs Go 1.26 or newer, Node.js 24, and a browser, and takes less than a minute for Chrome and for Firefox,
 because four of them share the work ([share.mjs](share.mjs)). Safari's driver allows only one, so that takes
-SAFARITIME. Firefox needs geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
+three to four minutes. Firefox needs geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
 
@@ -115,12 +115,15 @@ copied text shows it: one line of JavaScript, and it works. But that is what Go 
 |---|---|---|---|---|
 | Chrome 159 | 47 | 28 | 3 | |
 | Firefox 162 | 44 | 28 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
-| Safari 27.2 | SAFARI | | 3 | |
+| Safari 27.2 | 42 | 27 | 3 | 6: an address that the browser fills in, a field that it fills in again after Back, a page from the disk, a clock that isn't UTC, how much memory a page uses, and a page that the browser prepares |
 
-The prediction was right: no scenario differs. Of the second round, two came out better than predicted: a chat can
-show its newest message by moving the focus there and back, and a page can check two fields and switch the button
-off until they are right, so that the browser sends the form itself. What looked different between the browsers at
-first came from the drivers:
+One scenario differs, and it isn't one that the prediction had named. In Chrome and Firefox, a chat can show its newest
+message by moving the focus there and back. In Safari, the message stays below the edge. This is only a trick, because
+package `web` has nothing that scrolls. A maker who tries it in Chrome alone won't notice.
+
+Of the second round, two came out better than predicted: this chat, and a page that checks two fields and switches the
+button off until they are right, so that the browser sends the form itself. What else looked different between the
+browsers at first came from the drivers:
 
 - Safari's driver doesn't let a page read a file that it chose, so the test chooses a copy of it in the page.
   In a frame, it counts from the corner of the window instead of the frame's. It keeps the last two pages in
