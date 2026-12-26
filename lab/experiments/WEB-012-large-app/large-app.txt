@@ -1,0 +1,123 @@
+48 packages, and 1 more that reach the browser with syscall/js, with 302 functions
+2483 functions with 32314 lines in the 48 packages
+   842   34%  have nothing in their own code that is refused (24% of the lines)
+   257   10%  can be used in a page: neither they, nor what they call, nor start-up code is refused
+    28 of 48 packages can start in a page
+
+What a function's own code needs
+  feature, each with those above it                           accepted  needed by
+  now                                                          34%
+  interfaces and own error types                               67%       46%
+  the rest of strings, strconv, unicode, bytes, sort, slices   81%       16%
+  generic types and functions                                  85%        5%
+  time                                                         89%        4%
+  an order that Go leaves open                                 91%        2%
+  pointers to other things than structs                        93%        3%
+  some kinds of assignment                                     95%        2%
+  the rest of math                                             96%        2%
+  unsafe, uintptr, assembly                                    97%        1%
+  range over functions                                         98%        1%
+  maps with other keys                                         98%        1%
+  slices of arrays, cap, clear                                 99%        1%
+  something else                                               99%        0%
+  defer and recover                                           100%        0%
+  random numbers                                              100%        0%
+  locks (sync)                                                100%        0%
+
+What it needs with all that it calls, and with start-up code
+  feature, each with those above it                           accepted  needed by
+  now                                                          10%
+  locks (sync)                                                 22%       51%
+  interfaces and own error types                               36%       48%
+  the rest of strings, strconv, unicode, bytes, sort, slices   53%       50%
+  an order that Go leaves open                                 59%       22%
+  range over functions                                         63%       10%
+  some kinds of assignment                                     63%       18%
+  pointers to other things than structs                        68%       14%
+  maps with other keys                                         73%       13%
+  slices of arrays, cap, clear                                 78%        9%
+  the rest of math                                             84%        8%
+  time                                                         90%        7%
+  generic types and functions                                  95%        7%
+  defer and recover                                            96%        3%
+  something else                                               98%        3%
+  unsafe, uintptr, assembly                                   100%        2%
+  random numbers                                              100%        0%
+  goroutines and channels                                     100%        0%
+  files, network and system (os, io, net, log, runtime)       100%        0%
+
+The reasons that at least 5 functions have in their own code: how many functions, and at how many places
+   1118  1744  the interface T
+    457  1018  a method of the interface T
+    122   122  generic functions
+     99   143  the standard library type time.Time
+     70    94  strings.Cut
+     62    81  this value next to the call on line N, which can change it: Go doesn't say which comes first, so put one of them in a variable
+     46    61  strconv.FormatBool
+     37    37  the standard library type strings.Builder
+     33    52  an assignment to this
+     31    39  strings.IndexByte
+     29    89  (*strings.Builder).WriteString
+     29    34  (*strings.Builder).String
+     28    32  slices.ContainsFunc
+     26    30  slices.Clone
+     25    32  the interface interface{}
+     25    25  "… has no body in Go", which isn't true
+     23    27  nil as a T
+     21    24  this assignment
+     18    21  slices.Contains
+     17    20  strconv.FormatFloat
+     17    18  slices.IndexFunc
+     17    18  strings.CutPrefix
+     16    27  *string
+     15    21  *float64
+     15    15  the standard library type time.Location
+     13    13  range over iter.Seq
+     13    13  unicode/utf16.Decode
+     12    16  a generic function
+     11    25  (*strings.Builder).WriteByte
+     11    19  (time.Time).Hour
+     11    12  math.Hypot: its result can differ in the last digit between Go and browsers
+     11    11  strconv.ParseFloat
+     10    15  strconv.FormatInt
+      9    10  defer
+      9    10  strings.Replace
+      9    10  strings.Trim
+      9     9  (time.Time).Add
+      9     9  math.Round: its result can differ in the last digit between Go and browsers
+      9     9  slices.Equal
+      9     9  slices.Index
+      9     9  unicode/utf8.DecodeRuneInString
+      8    19  **T
+      8    12  a method of an interface as a value
+      8     9  (time.Time).In
+      8     9  slices.Insert
+      8     8  the variable time.UTC
+      7    10  *[]T
+      7    10  *bool
+      7     8  (time.Time).Location
+      7     8  (time.Time).Minute
+      7     7  (*strings.Builder).Grow
+      7     7  slices.Delete
+      7     7  slices.DeleteFunc
+      7     7  strings.LastIndexByte
+      7     7  strings.TrimPrefix
+      6     7  strings.ContainsAny
+      6     6  unicode/utf16.Encode
+      5     7  math.IsInf: its result can differ in the last digit between Go and browsers
+      5     6  *func()
+      5     5  (time.Time).After
+      5     5  strconv.FormatUint
+      5     5  strconv.ParseUint
+      5     5  strings.ToValidUTF8
+  and 111 more
+
+The 257 functions that a page can use, each called 24 times with Go and with Node.js
+    254  right
+      3  stops at a limit that the guide names
+      0  WRONG
+      0  not compared: Go itself gives another result each time
+      0  not run: this program can't make inputs for it
+      0  not run: the page that calls it is refused
+      0  not run: Go itself builds it only for browsers
+Of 6168 calls, 5680 gave the same result, and in 482 both stopped

@@ -2,7 +2,7 @@
 
 The goal is full coverage: whatever Go code somebody writes and whatever a website does, a page made with
 Go Web gets it right, or says clearly that it can't. This page asks where that isn't so. Every answer was
-tried with the real thing on 25 December 2026, with commit
+tried with the real thing on 25 December 2026 (the large app a day later), with commit
 [097766d](https://github.com/gav4you/go-web/commit/097766d) of
 [pull request 2](https://github.com/gav4you/go-web/pull/2), or with an earlier version of that day where the
 page says "measured once".
@@ -17,6 +17,7 @@ page says "measured once".
 
 - **Go code:** 223 of 1,054 of Go's own test programs are accepted, and all of these give the same answers as
   Go. The others are refused with a reason.
+- **A large app** that runs as WebAssembly today: a page could use 257 of its 2,483 functions, and these are right.
 - **Pages:** known test apps nearly all work. Of 78 small things that we suspected, 49 work, 26 fail and 3 are
   refused. The most important ones that fail are the address with the Back button, signing in with a token,
   prices and dates.
@@ -44,9 +45,12 @@ advertising and statistics scripts, too, so only their order means something. Th
 | 5 | **Every kind of request.** Loading, and sending JSON or a form, work now. Headers, DELETE, files and cookies don't, nor opening the page that the server names after saving | Without a header, nobody can sign in with a token. The [RealWorld app](https://docs.realworld.show/), a well-known example, needs 19 requests, and 7 are possible | All 19 are possible |
 | 6 | **Time and numbers.** There is a clock now. Dates, the visitor's time zone, chance, and numbers with decimals are missing | A price, a date, a dice. `strconv.ParseFloat`, `time.Now` and `fmt.Sprintf` are among the seven functions that popular modules use most and page code can't. 37% ask for the visitor's time zone or way to write a date | Its four scenarios work |
 | 7 | **More about each event:** where, which files, how wide the window is, how far it is scrolled, whether Ctrl was pressed. And a way to say no to what the browser does by itself | 73% ask how wide the window is, 71% where something is, and 58% how far it is scrolled. 58% can ask before somebody leaves | Its 10 scenarios work |
-| 8 | **Interfaces**, with type switches and own error types, then generic code and more of the standard library | They open the most Go code. Of 100 functions in popular modules, page code could use 6 now, 12 with interfaces, and 33 with generic code, `regexp`, `fmt` and all of `strings` and `strconv` | [WEB-004](experiments/WEB-004-ordinary-go) again, with nothing wrong |
+| 8 | **Interfaces**, with type switches and own error types, then generic code and more of the standard library | They open the most Go code. Of 100 functions in popular modules, page code could use 6 now, 12 with interfaces, and 33 with generic code, `regexp`, `fmt` and all of `strings` and `strconv`. In a large app, they bring it from 34 to 67 of 100, counting only a function's own code. There, `sync.OnceValue` in start-up code has to work, too, because it stops half of the app | [WEB-004](experiments/WEB-004-ordinary-go) and [WEB-012](experiments/WEB-012-large-app) again, with nothing wrong |
+| 16 | **Answers in the middle of a function.** Page code can only ask the browser for something, and an answer comes with a later event. So it can't put a menu next to a button, see that it doesn't fit, and move it before anybody sees it | A large app needs it for menus, dialogs, dragging, writing and drawing: 27 of its 86 kinds of requests give an answer at once. It changes the design, so it should be decided before gaps 7 and 10 are built | A function can go on with the place and the size of an element, a test with ordinary Go can give the same answer, and the [first small part of the app](experiments/WEB-012-large-app) works |
 | 14 | **Mistakes that nobody tells.** An event called `clik`, a key called `Esc`, a time limit in seconds, `SetText` for a field, `Form` with the id of a button: the page does nothing, and says nothing to its maker. And page code can't print anything | Whoever starts makes them first, and `goweb build` or the page could know most of them | [WEB-009](experiments/WEB-009-usual-mistakes): nobody tells only what no program can know |
 | 10 | **Drawing and long work:** a canvas, and calculations that don't stop the page | 37% draw on a canvas, 21% use a worker | Both scenarios work |
+| 17 | **Pages that belong together.** Pages don't share code: two that use the same 200 functions each bring all of them. And a mistake in one part of a page stops all of it | An app with many pages has most of its code in common, and a mistake in a menu shouldn't take away what somebody is writing | The second page of an app downloads only what the first one didn't have, and one part can stop alone |
+| 18 | **What an app does with elements, files and text:** put an element in the middle, move it or take it out, read a part of a file, make a picture smaller, send it with progress, and write bold text, lists and pictures with any keyboard | The [large app](experiments/WEB-012-large-app) does all of it. Gaps 5, 7 and 13 have the simple cases | Each has a scenario in WEB-002, and works |
 | 13 | **Smaller things that pages do:** HTML from the server, news that the server sends by itself, more rows at the end of a list, scrolling to something, the clipboard, a picture or another file that isn't text in `//go:embed` | 56% notice when something is scrolled into view, and 11% keep a connection open for news | Their scenarios work |
 
 Gap 11 decides whether Go Web is right. The others decide who can use it, and for what. Every new ability can bring
@@ -81,6 +85,7 @@ In the morning, this list began with gaps 1, 2, 3 and 9. These and two more have
 | Is everything else refused with a reason? | **Yes** | All 829 of Go's own tests that it refuses get a reason. Of 11,592 functions, none makes the translator fail. [WEB-004](experiments/WEB-004-ordinary-go) |
 | How much of the language works? | Half | 51 of 96 features. Missing are interfaces, generic code, `defer`, goroutines, pointers to numbers and texts, and others. [WEB-004](experiments/WEB-004-ordinary-go) |
 | How much of the standard library? | Little | 21 of the 150 most used functions. [WEB-004](experiments/WEB-004-ordinary-go) |
+| A large app? | A little | 257 of its 2,483 functions, and 842 if only their own code counts. Called 6,168 times, they gave nothing wrong. [WEB-012](experiments/WEB-012-large-app) |
 | Other people's modules? | Hardly | 285 of 6,222 functions of 64 popular modules. [WEB-004](experiments/WEB-004-ordinary-go) |
 | Texts from files, with `//go:embed`? | **Yes** | The same as in Go, also with Windows line ends, a byte order mark, signs of every language and 1 MB. A file that isn't text is refused, and the message says so. Measured once |
 | Large tables and long texts? | **Yes** | Measured once: a table with 30,000 rows in the code builds in 0.2 seconds. With 100,000 letters or items, everything that we tried took time in proportion to the length. JSON with 100,000 items takes 0.6 seconds to write or read, and in Go less than 0.1 |
@@ -163,6 +168,7 @@ of Go Web:
 | The language | The chapters of [Go's specification](https://go.dev/ref/spec), and the 1,082 programs with which Go tests itself |
 | The library and modules | 64 popular modules, and the 150 standard functions that most of them call |
 | Pages | [7GUIs](https://7guis.github.io/7guis/), [TodoMVC](https://todomvc.com/), the [W3C's 30 patterns](https://www.w3.org/WAI/ARIA/apg/patterns/), the [RealWorld app](https://docs.realworld.show/), and Chrome's statistics about what websites use |
+| An app | A large one with forms, menus, a text editor and a canvas, which runs as Go's own WebAssembly today. It is private |
 | Browsers | The shares of [caniuse](https://caniuse.com/) |
 | The tests | Small mistakes that a program puts in, one at a time |
 
