@@ -527,6 +527,7 @@ export default [
 		area: "Delivery",
 		name: "The server takes the request for the page's code and never answers: it hears of that after 20 seconds, once, also for a page that another script puts into the document. The page still opens when the code comes",
 		run: async (t) => {
+			if (t.world.name == "safari") return "Safari's driver waits for the page's code before it does anything";
 			const site = await t.site("conform", { base: "/" });
 			let go;
 			const hold = (name) => {

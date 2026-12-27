@@ -106,7 +106,7 @@ const visit = async (t, site, address) => {
 			await page.click("#to-" + to);
 			await until(page, "the next page", (name) => location.pathname == `/parts/${name}/` && document.getElementById("out")?.textContent == "" && document.getElementById("button"), name);
 			await eventually("the browser asking for its code", () => site.log.some(({ path }) => path.startsWith(`/parts/${name}/page-`)));
-			const code = await page.evaluate(() => [...document.querySelectorAll("#goweb-code")].at(-1).src);
+			const code = await page.evaluate(() => [...document.querySelectorAll("#goweb-code")].pop().src);
 			return async () => {
 				go();
 				await page.evaluate(
