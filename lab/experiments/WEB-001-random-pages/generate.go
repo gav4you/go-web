@@ -1,0 +1,370 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// gen writes the Go code of one random page.
+type gen struct {
+	state   uint64 // of the random numbers
+	top     strings.Builder
+	byName  map[string]*typ
+	types   []*typ // what anyType picks from
+	structs []*typ
+	named   []*typ // those that can have methods
+	int     *typ
+	string  *typ
+	bool    *typ
+	funcs   []*fun
+	values  []*typ // the types of functions that are in variables
+	scope   []variable
+	global  int      // how many of them belong to the package
+	here    int      // where the current block begins in scope
+	guards  []string // what has to be true so that the current statement can't stop the page
+	calls   bool     // the current statement calls a function of the page
+	risk    bool     // the current statement may stop the page
+	loops   []*loop
+	results []variable      // of the current function
+	names   bool            // they have names
+	depth   int             // of statements inside statements
+	last    int             // for new names
+	consts  []string        // without a type
+	shown   map[*typ]string // the functions that write down a value
+	weighed map[*typ]string // the functions that say how large a value is
+	safe    bool            // no statement may stop the page
+	wide    bool            // numbers use all of their 64 bits
+}
+
+type variable struct {
+	name  string
+	t     *typ
+	fixed bool // it can't be set
+}
+
+// A fun is a function or method of the page.
+type fun struct {
+	name     string
+	recv     *typ // T or *T of a method
+	in, out  []*typ
+	variadic bool // the last of in is a slice
+}
+
+type loop struct {
+	label  string
+	used   bool
+	breaks bool // a switch, in which continue means the loop around it
+}
+
+// n returns a random number from 0 to n-1. The same page always gets the same numbers.
+func (g *gen) n(n int) int {
+	g.state += 0x9e3779b97f4a7c15
+	z := g.state
+	z = (z ^ z>>30) * 0xbf58476d1ce4e5b9
+	z = (z ^ z>>27) * 0x94d049bb133111eb
+	return int((z ^ z>>31) >> 1 % uint64(n))
+}
+
+func (g *gen) chance(percent int) bool { return g.n(100) < percent }
+
+func (g *gen) one(list ...string) string { return list[g.n(len(list))] }
+
+// generate returns the Go code of page number seed, in the package page.
+func generate(seed uint64) string {
+	g := &gen{state: seed * 0x2545f4914f6cdd1d, byName: map[string]*typ{}, shown: map[*typ]string{}, weighed: map[*typ]string{}}
+	g.wide = g.chance(50)
+	g.makeTypes()
+	g.scope = []variable{{name: "start", t: g.int}}
+
+	g.safe = true
+	var globals []string
+	for range g.n(4) {
+		globals = append(globals, g.constant()+"\n\n")
+	}
+	for i := range 1 + g.n(4) {
+		v := variable{name: fmt.Sprint("g", i), t: g.anyType()}
+		globals = append(globals, fmt.Sprintf("var %s %s = %s\n\n", v.name, v.t.name, g.sure(v.t, 3)))
+		g.scope = append(g.scope, v)
+	}
+	if g.chance(30) {
+		globals = append(globals, g.pair()+"\n\n")
+	}
+	for range g.n(5) / 3 {
+		globals = append(globals, "func init() {\n"+g.block(1+g.n(4))+"}\n\n")
+	}
+	g.safe = false
+	g.global = len(g.scope)
+	// Go sorts variables by what they need, wherever they stand.
+	for len(globals) > 0 {
+		i := g.n(len(globals))
+		g.top.WriteString(globals[i])
+		globals = slices.Delete(globals, i, i+1)
+	}
+
+	for i := range 2 + g.n(4) {
+		g.function(fmt.Sprint("f", i))
+	}
+	body := g.block(12 + g.n(10))
+	for _, v := range g.scope {
+		body += g.show(v.t, v.name, "0") + "\n"
+	}
+	code := g.top.String() + "func body() {\n\tfuel, room = 300, 3000\n" + body + "}\n"
+	head := ""
+	if g.chance(50) {
+		head = "// Readable: the JavaScript keeps the names.\n\n"
+	}
+
+	return imports(head + "package page\n\nimport (\n\t\"" + strings.Join(append(packages, notePath), "\"\n\t\"") + `"
+)
+
+var fuel, room, start = 300, 3000, 1
+
+// spent and enough end functions and loops that would go on for ever, and full ends what they show.
+func spent() bool  { fuel--; return fuel < 0 }
+func enough() bool { return spent() || fuel%40 == 0 }
+func full() bool   { room--; return room < 0 }
+
+// clip keeps texts from growing without an end.
+func clip(s string) string {
+	if len(s) > 100 {
+		return ""
+	}
+	return s
+}
+
+// How much room a slice has that was a string is up to Go. These have none.
+func bytes(s string) []uint8 { b := make([]uint8, len(s)); copy(b, []uint8(s)); return b }
+func runes(s string) []int32 { b := make([]int32, len([]int32(s))); copy(b, []int32(s)); return b }
+
+` + code)
+}
+
+// pair declares two variables that get their values from one map, or from one function.
+func (g *gen) pair() string {
+	t, u := g.anyType(), g.anyType()
+	value := "func" + g.body(nil, []*typ{t, u}, false, 1+g.n(2)) + "()"
+	if g.chance(50) {
+		m := g.mapOf(g.keyType(), t)
+		value, u = "("+g.certain(m, 2)+")["+g.keyOf(m.key)+"]", g.bool
+	}
+	scope := len(g.scope)
+	a, b := g.add(t), g.add(u)
+	if a == b {
+		g.scope = g.scope[:scope]
+		return ""
+	}
+	return fmt.Sprintf("var %s, %s = %s", a, b, value)
+}
+
+// constant declares constants. Go calculates with them exactly, however large they get on the way.
+func (g *gen) constant() string {
+	name := func() string {
+		g.last++
+		return fmt.Sprint("c", g.last)
+	}
+	fixed := func(t *typ) string {
+		v := variable{name: name(), t: t, fixed: true}
+		g.scope = append(g.scope, v)
+		return v.name
+	}
+	switch g.n(4) {
+	case 0:
+		if t := g.types[g.n(len(g.types))]; t.basic() {
+			e := g.literal(t, 0)
+			return fmt.Sprintf("const %s %s = %s", fixed(t), t.name, e)
+		}
+	case 1:
+		t := g.other(integer)
+		rule := g.one("iota", "iota + 1", "1 << iota", "10 * iota", "2 - iota")
+		return fmt.Sprintf("const (\n%s %s = %s\n%s\n%s\n)", fixed(t), t.name, rule, fixed(t), fixed(t))
+	}
+	value := g.one("1<<70>>68", "7/2", "7/2.0", "1/3.0*3", "'a'+1", "len(\"é\")", "1e3", "(1<<62-1)/(1<<40)", "-7%3", "0.1+0.2", "^5", "1<<3|1", "6.0/4", "5.0")
+	g.consts = append(g.consts, name())
+	return fmt.Sprintf("const %s = %s", g.consts[len(g.consts)-1], value)
+}
+
+// signature returns a function without a name.
+func (g *gen) signature() *fun {
+	f := &fun{}
+	if len(g.values) > 0 && g.chance(40) {
+		// One that can be in a variable.
+		t := g.values[g.n(len(g.values))]
+		f.in, f.out = t.in, t.out
+		if len(f.in) > 0 && (f.in[0].kind == pointer || slices.Contains(g.named, f.in[0])) && g.chance(50) {
+			f.recv, f.in = f.in[0], f.in[1:] // T.f is such a function
+		} else if g.chance(50) {
+			f.recv = g.receives() // and so is x.f
+		}
+		return f
+	}
+	for range g.n(4) {
+		f.in = append(f.in, g.anyType())
+	}
+	for range g.n(3) {
+		f.out = append(f.out, g.anyType())
+	}
+	if len(g.funcs) > 0 && g.chance(20) {
+		// One whose results can be the arguments of another.
+		if h := g.funcs[g.n(len(g.funcs))]; !h.variadic {
+			f.out = h.in
+		}
+	}
+	if g.chance(20) {
+		f.in = append(f.in, g.sliceOf(g.types[g.n(len(g.types))]))
+		f.variadic = true
+	}
+	if g.chance(45) {
+		f.recv = g.receives()
+	}
+	return f
+}
+
+// receives returns a type that can have methods.
+func (g *gen) receives() *typ {
+	t := g.named[g.n(len(g.named))]
+	if t.kind == structure && !t.empty() && g.chance(50) {
+		return g.pointerTo(t)
+	}
+	return t
+}
+
+// function writes a function or a method.
+func (g *gen) function(name string) {
+	f := g.signature()
+	f.name = name
+	head, scope := "func ", len(g.scope)
+	if f.recv != nil {
+		g.last++
+		v := variable{name: fmt.Sprint("r", g.last), t: f.recv}
+		head += "(" + v.name + " " + v.t.name + ") "
+		g.scope = append(g.scope, v)
+	}
+	before := g.funcs
+	if g.chance(30) {
+		g.funcs = append(g.funcs, f) // so it can call itself
+	}
+	g.top.WriteString(head + name + g.body(f.in, f.out, f.variadic, 3+g.n(5)) + "\n\n")
+	g.scope = g.scope[:scope]
+	g.funcs = append(before[:len(before):len(before)], f)
+}
+
+// body returns the parameters, results and statements of a function.
+func (g *gen) body(in, out []*typ, variadic bool, size int) string {
+	guards, calls, risk, results, names, loops, scope := g.guards, g.calls, g.risk, g.results, g.names, g.loops, len(g.scope)
+	defer func() {
+		g.guards, g.calls, g.risk, g.results, g.names, g.loops, g.scope = guards, calls, risk, results, names, loops, g.scope[:scope]
+	}()
+	g.results, g.names, g.loops = nil, g.chance(30), nil
+
+	var params, zeros []string
+	taken := map[string]bool{}
+	name := func() string {
+		for {
+			if n := g.name(); !taken[n] {
+				taken[n] = true
+				return n
+			}
+		}
+	}
+	for i, t := range in {
+		v := variable{name: name(), t: t}
+		g.scope = append(g.scope, v)
+		if variadic && i == len(in)-1 {
+			params = append(params, v.name+" ..."+t.elem.name)
+		} else {
+			params = append(params, v.name+" "+t.name)
+		}
+	}
+	for _, t := range out {
+		g.results = append(g.results, variable{name: name(), t: t})
+		zeros = append(zeros, t.zero())
+	}
+	text := "(" + strings.Join(params, ", ") + ") "
+	if g.names && len(out) > 0 {
+		var list []string
+		for _, v := range g.results {
+			list = append(list, v.name+" "+v.t.name)
+		}
+		g.scope = append(g.scope, g.results...)
+		text += "(" + strings.Join(list, ", ") + ") "
+	} else if len(out) > 0 {
+		g.names = false
+		text += outs(out) + " "
+	}
+	text += "{\nif spent() {\nreturn " + strings.Join(zeros, ", ") + "\n}\n"
+	text += g.block(size)
+	if len(out) > 0 {
+		text += g.leave() + "\n"
+	}
+	return text + "}"
+}
+
+// leave returns a return statement.
+func (g *gen) leave() string {
+	g.begin()
+	if g.names && g.chance(50) || len(g.results) == 0 {
+		return "return"
+	}
+	if len(g.results) > 1 && g.chance(40) {
+		same := func(out []*typ) bool {
+			return slices.EqualFunc(out, g.results, func(t *typ, v variable) bool { return t == v.t })
+		}
+		if e := g.callAny(same, 2); e != "" && len(g.guards) == 0 {
+			return "return " + e
+		}
+	}
+	var values []string
+	for _, v := range g.results {
+		values = append(values, g.sure(v.t, 2))
+	}
+	return "return " + strings.Join(values, ", ")
+}
+
+// sure returns an expression that can't stop the page, where no condition can stand around it.
+func (g *gen) sure(t *typ, depth int) string {
+	guards := g.guards
+	defer func() { g.guards = guards }()
+	for range 5 {
+		g.guards = nil
+		if e := g.expr(t, depth); len(g.guards) == 0 || g.risky() {
+			return e
+		}
+	}
+	return t.zero()
+}
+
+// certain is like sure, and its type is t also where nothing else says so.
+func (g *gen) certain(t *typ, depth int) string {
+	e := g.sure(t, depth)
+	if t.basic() || t.nilable() {
+		return "(" + t.name + ")(" + e + ")"
+	}
+	return e
+}
+
+// begin begins a statement.
+func (g *gen) begin() { g.guards, g.calls, g.risk = nil, false, false }
+
+// risky says whether the current statement may stop the page here. A statement that does may not call
+// anything else, because Go doesn't say which of the two comes first.
+func (g *gen) risky() bool {
+	if g.safe || g.calls || !g.chance(1) {
+		return false
+	}
+	g.risk = true
+	return true
+}
+
+// name returns a name for a variable, now and then one that is used already, or one that means
+// something in JavaScript.
+func (g *gen) name() string {
+	if len(g.scope) > 0 && g.chance(3) {
+		return g.scope[g.n(len(g.scope))].name
+	}
+	if g.chance(8) {
+		return g.one("a", "b", "let", "class", "this", "arguments", "eval", "await", "undefined", "NaN", "Object", "Array", "Map", "Math", "Error", "new", "é", "constructor", "state", "page", "max", "len", "copy", "o", "x", "v2")
+	}
+	g.last++
+	return fmt.Sprint("v", g.last)
+}

@@ -1,0 +1,134 @@
+// Command WEB-001-random-pages writes random pages, and compares what they do with Go and with Go Web.
+//
+//	go run .                         the smallest page of every mistake that was found, and 500 random ones
+//	go run . -seed 1000 -pages 200   other random ones
+//	go run . -goweb DIR              with the Go Web in this directory, and not the one of this repository
+//	go run . -page FILE              only the page in this file
+//
+// With -shrink, a page that fails gets as small as possible.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+func main() {
+	goweb := flag.String("goweb", "../../..", "the directory with Go Web's folder platform")
+	seed := flag.Uint64("seed", 1, "the number of the first random page")
+	pages := flag.Int("pages", 500, "how many random pages")
+	page := flag.String("page", "", "only the page in this file, such as testdata/copy-pointer.go")
+	small := flag.Bool("shrink", false, "make the pages that fail smaller")
+	flag.Parse()
+	ok, err := run(*goweb, *seed, *pages, *page, *small)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	if !ok {
+		os.Exit(1)
+	}
+}
+
+func run(goweb string, seed uint64, pages int, page string, small bool) (bool, error) {
+	c, err := newChecker()
+	if err != nil {
+		return false, err
+	}
+	dir, err := os.MkdirTemp("", "WEB-001")
+	if err != nil {
+		return false, err
+	}
+	defer os.RemoveAll(dir)
+	// Thousands of pages would fill Go's own cache with gigabytes.
+	os.Setenv("GOCACHE", filepath.Join(dir, "cache"))
+	p, err := newPlatform(filepath.Join(dir, "new"), goweb)
+	if err != nil {
+		return false, err
+	}
+	if page != "" {
+		one, err := readSample(page)
+		if err != nil {
+			return false, err
+		}
+		_, ok, err := try(c, p, 1, func(int) []sample { return []sample{one} }, nil, small)
+		return ok, err
+	}
+
+	samples, err := readSamples("testdata")
+	if err != nil {
+		return false, err
+	}
+	if err := notices(filepath.Join(dir, "old"), samples); err != nil {
+		return false, err
+	}
+	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, small)
+	if err != nil {
+		return false, err
+	}
+	random, right, err := try(c, p, (pages+batch-1)/batch, func(i int) []sample {
+		return c.samples(seed+uint64(i*batch), min(batch, pages-i*batch))
+	}, c.without, small)
+	fmt.Print(count([]string{fmt.Sprint(len(first), " small pages"), fmt.Sprint(len(random), " random ones")}, first, random))
+	return ok && right, err
+}
+
+// notices returns an error if an old version with two of the mistakes seems to be right, because then this
+// program wouldn't notice a mistake.
+func notices(dir string, samples []sample) error {
+	if err := getOld(dir); err != nil {
+		return err
+	}
+	p, err := newPlatform(dir, dir)
+	if err != nil {
+		return err
+	}
+	answers, err := p.compareAll(samples, nil)
+	if err != nil {
+		return err
+	}
+	for i, s := range samples {
+		mistake := s.name == "left-replaced.go" || s.name == "package-counter.go"
+		if v := answers[i].verdict; mistake != (v > itself) {
+			return fmt.Errorf("this should be able to tell a right version from a wrong one, but with the old one, %s gives: %s", s.name, v)
+		}
+	}
+	return nil
+}
+
+// try compares batches of pages, and shows those where Go Web or Go is wrong. It returns all answers, and
+// true if Go Web is never wrong.
+func try(c *checker, p platform, batches int, make func(i int) []sample, repair func(string, ...int) string, small bool) ([]answer, bool, error) {
+	var lock sync.Mutex
+	var all []answer
+	ok := true
+	err := each(batches, 3, func(i int) error {
+		some := make(i)
+		answers, err := p.compareAll(some, repair)
+		if err != nil {
+			return err
+		}
+		for i, a := range answers {
+			answers[i].code = "" // there can be many
+			if a.verdict < itself && (repair != nil || a.verdict != refused) {
+				continue
+			}
+			text := fmt.Sprintf("%s: %s, %s\n", some[i].name, a.verdict, a.why)
+			if small {
+				text += pretty(c.shrink(p, a)) + "\n"
+			}
+			lock.Lock()
+			fmt.Print(text)
+			ok = ok && a.verdict == itself
+			lock.Unlock()
+		}
+		lock.Lock()
+		all = append(all, answers...)
+		lock.Unlock()
+		return nil
+	})
+	return all, ok, err
+}
