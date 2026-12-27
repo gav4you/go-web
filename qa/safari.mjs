@@ -174,7 +174,10 @@ class Window extends Page {
 				return text;
 			};
 			(async () => write(await (${f})(JSON.parse(arg))))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
-		const { value, error } = await this.call("POST", "/execute/async", { script, args: [JSON.stringify(arg ?? null)] });
+		const sent = JSON.stringify(arg ?? null);
+		const { value, error } = await this.call("POST", "/execute/async", { script, args: [sent] }).catch((e) => {
+			throw Error(`${e.message} (after sending ${sent.length} characters: ${sent.slice(0, 80)})`);
+		});
 		if (error) throw Error(error);
 		return value && JSON.parse(value);
 	}

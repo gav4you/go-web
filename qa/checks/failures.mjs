@@ -841,15 +841,17 @@ export default [
 				// Numbers that Go can hold, but no browser.
 				...["position", "version"].flatMap((x) => ["9007199254740993", "9007199254740991", "-9223372036854775808"].map((n) => [JSON.stringify({ progress: good }).replace(RegExp(`"${x}":\\d+`), `"${x}":${n}`), "Play"])),
 			];
+			// The page makes the long texts itself: Safari's driver seems to cut them off sometimes.
+			const short = (value) => (value.length > 1000 ? [value[0], value.length] : [value, 1]);
 			for (const [value, want] of texts) {
-				await page.evaluate((value) => localStorage.setItem("goweb /repo/course/1/", value), value);
+				await page.evaluate(([part, times]) => localStorage.setItem("goweb /repo/course/1/", part.repeat(times)), short(value));
 				await page.reload();
 				await until(page, "opening the page", () => !document.getElementById("play").disabled);
 				is(await text(page, "play"), want, "the button after " + value.slice(0, 80));
 			}
 			// Another tab can also write anything.
 			for (const [value] of texts) {
-				await page.evaluate((newValue) => dispatchEvent(new StorageEvent("storage", { key: "goweb /repo/course/1/", newValue })), value);
+				await page.evaluate(([part, times]) => dispatchEvent(new StorageEvent("storage", { key: "goweb /repo/course/1/", newValue: part.repeat(times) })), short(value));
 			}
 			await page.click("#play");
 			await plays(page, 0.3);

@@ -288,7 +288,11 @@ export default (p) => {
 			if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 		};
 		fetch(full(e.Name), { ...init, signal: abort.signal })
-			.then(async (r) => reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) }))
+			.then(async (r) => {
+				// When the connection breaks, Firefox 79 can make up a number, such as 0 or 58560.
+				if (r.status < 200 || r.status > 999) throw Error("no reply");
+				reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) });
+			})
 			.catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
 	};
 	//goweb:end
