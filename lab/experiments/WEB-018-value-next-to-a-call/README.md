@@ -44,7 +44,7 @@ At 16:30 UTC, twelve more places joined the table, and this was written before t
 - **How the value changes**, such as `n++`, `copy`, `delete` or JSON, each in all kinds of calls, such as a method, a
   function in a map, or one that another function calls.
 
-It leaves out what Go doesn't compile. That gives 43,201 small pages. They run with Go and Go Web, in the same way as
+It leaves out what Go doesn't compile. That gives 45,209 small pages. They run with Go and Go Web, in the same way as
 the random ones. For each page Go Web has to refuse the line, or give the same answer as Go.
 
 **The case that has to fail:** The program first tries an old version of Go Web, `3d8921d`, on the
@@ -53,7 +53,9 @@ version has, it stops.
 
 ## Result
 
-RESULT
+**On 25 December 2026, Go Web was wrong without a message** on 52 of the first 14,613 forms, and then on 80 of 26,138,
+all of these about one embedded pointer. Together with what the code of the check and a random page showed, these are
+eight kinds of mistakes. The struct behind a pointer is one of them, in two rows:
 
 | What a call changed without a message | Smallest page |
 |---|---|
@@ -67,13 +69,34 @@ RESULT
 | A struct through a pointer to another type with the same fields | [converted-next-to-call](../WEB-001-random-pages/testdata/converted-next-to-call.go) |
 | Another element, in a list with keys: `[]int{1: next(), 0: n}` | [list-with-keys](../WEB-001-random-pages/testdata/list-with-keys.go) |
 
+**On 29 December 2026, it was wrong on none.** This is [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1),
+which has the repairs, with [two more](../WEB-016-embedded-structs#result):
+
+| | Forms |
+|---|---:|
+| The same as in Go | 16,758 |
+| Go Web refuses them, with a reason | 28,451 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **45,209** |
+
+The converted pointer isn't in the tables, because no form showed it. Its small page is still wrong in `a7727b1`, and the
+next version of Go Web refuses it.
+
+This took two runs. The first one stopped after 34,580 forms, because I had deleted its folder while I cleared away
+old ones. The second one did the others.
+
 One more showed up on the way that has nothing to do with calls. A pointer to a struct that is embedded in another
 one still shows the old values after that struct is replaced, see
 [embedded-replaced](../WEB-001-random-pages/testdata/embedded-replaced.go).
 
 ### What the prediction was worth
 
-PREDICTION
+- **Other ways to change something showed no new kind.** 40 of 100 had been for one, and JSON, the likeliest, was
+  refused every time.
+- **Other ways to call showed none either,** as expected.
+- **63 of 100 forms are refused,** and I had said more than 60.
+- **Lists with keys and start-up code** had no other mistake. For the lists, 85 of 100 had been for that, and for the
+  start-up code 75.
 
 ## What this doesn't show
 

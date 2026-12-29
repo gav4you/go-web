@@ -14,7 +14,7 @@ import (
 
 // The tables that forms puts together. Their columns have two or more spaces between them.
 //
-//go:embed forms copies embedded lists json values
+//go:embed forms copies embedded lists loops json values
 var tables embed.FS
 
 // readTable reads a table. It leaves out empty lines and comments.
@@ -250,7 +250,9 @@ var common = sync.OnceValue(func() (list []declaration) {
 func declared(code, helpers string) string {
 	list := slices.Clone(common())
 	for text := range strings.SplitSeq(strings.TrimSpace(helpers), "\n\n") {
-		list = append(list, declare(text))
+		if text != "" {
+			list = append(list, declare(text))
+		}
 	}
 	needed := make([]bool, len(list))
 	names, selected := namesIn(code)

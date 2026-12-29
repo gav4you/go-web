@@ -1,0 +1,55 @@
+# WEB-026 Does every round of a loop do what it does in Go?
+
+| | |
+|---|---|
+| **Question** | In Go, each round of a loop has variables of its own, a list or an array that a loop goes through may change on the way, and `continue` and `break` can mean an outer loop. Does Go Web get all of that right, also when two things happen in the same round? |
+| **Answer** | Open |
+| **Repeat it** | `go run ../WEB-001-random-pages -loops` on Linux |
+| **Date** | 29 December 2026 |
+
+Random pages are full of loops, but most of them are plain. In [WEB-014](../WEB-014-copies-of-structs),
+[WEB-016](../WEB-016-embedded-structs) and [WEB-018](../WEB-018-value-next-to-a-call), the mistakes showed up where two
+things that are right alone came together. Loops are the last large part of the language that no such table had.
+
+## Prediction
+
+Written on 29 December 2026 at 19:43 UTC, before the first run. It is about `a7727b1`, the newest Go Web, with the repairs
+of WEB-016:
+
+- **At least one new kind of mistake shows up:** 30 of 100.
+- **If there is one, a function keeps a variable of a round,** and something changes it later: 60 of 100.
+- **Go Web refuses fewer than 5 of 100 lines:** 85 of 100.
+- **Go never disagrees with itself:** 95 of 100.
+- **The case that has to fail does:** `50db315` gets more than ten pages wrong: 60 of 100. I don't know a mistake with
+  loops in it, only that 25 other kinds were repaired later.
+
+## Test
+
+`go run ../WEB-001-random-pages -loops` puts together the tables in [loops](../WEB-001-random-pages/loops):
+
+- **28 loops:** with a counter up or down, with two variables, through a number, a list, an array, a text or a map,
+  without a condition, one in the other, in a `switch`, and in a function.
+- **64 things that can happen in a round,** such as `i++`, `continue out`, `l = append(l, i)`, or a function that keeps
+  `i` and changes it when somebody calls it after the loop.
+
+One page has one loop and one thing that happens. In the same round, something else happens before it or after it: all
+other things, one after another, each in a function of its own. What Go doesn't compile is left out. That gives 1,491
+pages with 161,278 pairs.
+
+A map has only one element here, because Go goes through a larger one in a different order each time.
+
+**The case that has to fail** is an old version, `50db315`.
+
+## Result
+
+RESULT26
+
+### What the prediction was worth
+
+PREDICTION26
+
+## What this doesn't show
+
+- **Three things in one round.**
+- **Maps with several elements that change during the loop.** Go leaves open whether it still comes to a new one.
+- **What Go Web refuses:** `goto`, `defer`, and loops through a function or into a variable that is there already.

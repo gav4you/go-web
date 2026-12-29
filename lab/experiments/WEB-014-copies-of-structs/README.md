@@ -48,11 +48,28 @@ struct when that struct is replaced.
 
 ## Result
 
-RESULT14
+On 29 December 2026, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1) and
+[two more repairs](../WEB-016-embedded-structs#result):
+
+| | Pages |
+|---|---:|
+| The same as in Go | 6,968 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **6,968** |
+
+Go Web refused fewer than 1 in 1,000 of their lines. **The old version failed,** as it had to: of every fifth page, 1,394
+in all, `097766d` got 82 wrong. All of them are about the embedded struct.
+
+**What went wrong on the way:** 1,008 of the pages weren't compared at first. When the program put several changes into
+one page, two of them used the same name, and Go didn't accept the page. The program took that for a page without a
+mistake. Now it stops when Go doesn't accept a page of these tables.
 
 ### What the prediction was worth
 
-PREDICTION14
+- **No new kind of mistake showed up.** 35 of 100 had been for one, so the likelier side came true.
+- **Fewer than 5 of 100 lines were refused.** It was nearly none. I had expected a message for pointers to arrays, but
+  the tables have only pointers to structs, because Go Web's guide allows no other ones.
+- **The old version got more than ten pages wrong,** 82 of every fifth one.
 
 ## What this doesn't show
 

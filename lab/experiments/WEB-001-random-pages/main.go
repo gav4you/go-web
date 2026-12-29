@@ -8,6 +8,7 @@
 //	go run . -copies                 every way to copy a struct or an array, and then to change one of the two
 //	go run . -embedded               all pairs of things that can happen to a struct that embeds something
 //	go run . -lists                  the same for a list, whose elements other lists may share
+//	go run . -loops                  the same for a loop and what happens in its rounds
 //	go run . -json                   thousands of texts in JSON, right ones and wrong ones, read into all kinds of fields
 //	go run . -values                 all calculations with numbers at the edges of every type, and with texts
 //
@@ -33,7 +34,7 @@ type options struct {
 	pages, nth                     int
 	shrink                         bool
 	forms, copies, embedded, lists bool
-	json, values                   bool
+	loops, json, values            bool
 }
 
 func main() {
@@ -46,6 +47,7 @@ func main() {
 	flag.BoolVar(&o.copies, "copies", false, "every way to copy a struct or an array, and nothing random")
 	flag.BoolVar(&o.embedded, "embedded", false, "all pairs of things that can happen to a struct that embeds something, and nothing random")
 	flag.BoolVar(&o.lists, "lists", false, "all pairs of things that can happen to a list, and nothing random")
+	flag.BoolVar(&o.loops, "loops", false, "all pairs of things that can happen in a loop, and nothing random")
 	flag.BoolVar(&o.json, "json", false, "thousands of texts in JSON, read into all kinds of fields, and nothing random")
 	flag.BoolVar(&o.values, "values", false, "all calculations with numbers at the edges of every type, and with texts, and nothing random")
 	flag.BoolVar(&o.shrink, "shrink", false, "make the pages that fail smaller")
@@ -105,6 +107,8 @@ func run(o options) (bool, error) {
 		return comparePairs(c, p, "embedded", o.shrink)
 	case o.lists:
 		return comparePairs(c, p, "lists", o.shrink)
+	case o.loops:
+		return compareLoops(c, p, o.shrink)
 	case o.json:
 		return compareTexts(c, p, o.shrink)
 	case o.values:
