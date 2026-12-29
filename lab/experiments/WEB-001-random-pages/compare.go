@@ -410,7 +410,7 @@ var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + string
 	`.+ in the start-up code of .+, because one of them changes `,
 	`a left side that depends on another one: `,
 	`a label here$`,
-	`a pointer to a \[\d+\]\w+: `,
+	`a pointer to a .+: only pointers to structs work$`,
 	`\S+ between two calls: `,
 	`[!=]= between values of type \*\[\d+\]\w+$`,
 	`a switch on (error|\*.+|\w+\.P|(\[\d\])+int)$`,

@@ -35,7 +35,12 @@ func (c *checker) pairs(dir string) (pages []sample, err error) {
 		if len(at.holder) > 2 {
 			code += "\n\n" + at.holder[2]
 		}
-		names := []string{"V", at.holder[0], "T", at.kind[0], "ONE", at.kind[2], "TWO", at.kind[3]}
+		names := []string{"V", at.holder[0]}
+		for i, name := range []string{"T", "", "ONE", "TWO", "NEW", "ELEMENT"} {
+			if name != "" && i < len(at.kind) {
+				names = append(names, name, at.kind[i])
+			}
+		}
 		return withImports(declared(replace(code, names...), replace(copyHelpers, "T", at.kind[0], "SHOW", at.kind[1])))
 	}
 	all, fit := make([][]sample, len(places)), make([][]int, len(places))

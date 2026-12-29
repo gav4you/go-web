@@ -99,7 +99,11 @@ note.Int(mp["a"].plus(X))                 mp["a"] = P{7, 8}
 note.Int(ap[n].plus(X))                   n = 2                               ap[1].x = 7
 note.Int(ap[n].add(X))                    n = 2                               ap[1].x = 7
 note.Int(P.plus(p, X))                    p = P{7, 8}                         p.x = 7
-note.Int((*P).add(q, X))                  q = &P{7, 8}                        q.x = 7
+note.Int((*P).plus(q, X))                 q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
+note.Int(EV.plus(ev, X))                  ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int((*EV).plus(&ev, X))              ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int(EP.plus(ep, X))                  ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+note.Int((*P).add(q, X))                  q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
 note.Int(P{n, 5}.plus(X))                 n = 2
 note.Int((&P{n, 5}).add(X))               n = 2
 note.Int(ep.plus(X))                      ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7

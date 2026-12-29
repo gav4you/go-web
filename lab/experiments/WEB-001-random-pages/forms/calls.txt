@@ -18,6 +18,9 @@ twice(change)                             func call(f func() int) int { return f
 call(func() int { return call(change) })  func call(f func() int) int { return f() }
 call(w0.change)                           type M struct{ k int }; func (w *M) change() int { CHANGE; return 1 }; var w0 = &M{}; func call(f func() int) int { return f() }
 call(M.change)                            type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }; func call(f func(M) int) int { return f(M{}) }
+M.change(M{1})                            type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }
+(*M).change(w0)                           type M struct{ k int }; func (w *M) change() int { CHANGE; return 1 }; var w0 = &M{}
+O.change(w0)                              type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }; type O struct{ M }; var w0 = O{}
 give()()                                  func give() func() int { return change }
 give()()                                  func give() func() int { return func() int { CHANGE; return 1 } }
 func() int { CHANGE; return 1 }()

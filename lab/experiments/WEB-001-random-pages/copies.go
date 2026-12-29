@@ -126,5 +126,5 @@ func joined(parts []string) string {
 	for i := range parts {
 		page += fmt.Sprintf("\tbody_%d()\n", i+1)
 	}
-	return withImports(page + "}\n")
+	return pretty(withImports(page + "}\n")) // with a line for each statement, to count those that are refused
 }

@@ -163,6 +163,12 @@ strings.ToUpper(s)            string          s = "xyzw"
 p.sum()                       int             p = P{7, 8}                             p.x = 7
 q.sum()                       int             q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
 q.first()                     int             q = &P{7, 8}                            q.x = 7
+P.sum(p)                      int             p = P{7, 8}                           p.x = 7
+(*P).sum(q)                   int             q = &P{7, 8}                          q.x = 7                        *q = P{7, 8}
+(*P).first(&p)                int             p = P{7, 8}                           p.x = 7
+EV.sum(ev)                    int             ev = EV{P{7, 8}}                      ev.P = P{7, 8}                 ev.x = 7
+(*EV).first(&ev)              int             ev = EV{P{7, 8}}                      ev.P = P{7, 8}                 ev.x = 7
+EP.sum(ep)                    int             ep = EP{&P{7, 8}}                     ep.P = &P{7, 8}                ep.x = 7               *ep.P = P{7, 8}
 func() int { return n }()     int             n = 2
 errors.New(s)                 error           s = "xyzw"
 len(strings.Repeat(s, n))     int             s = "xyzw"                              n = 2

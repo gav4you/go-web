@@ -71,6 +71,8 @@ in the browsers are in [STATUS.md](../evidence/STATUS.md).
 | Q-19 | Would its tests notice a mistake? | [EXP-055](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-055-deliberate-mistakes) again, when the 37 places that it found without a test have one | Tests for these places. Those for 26 of them are ready |
 | Q-24 | Do the random pages give the same answers in Firefox and Safari? | The pages of [WEB-001](experiments/WEB-001-random-pages) in both, compared with Go. Until now they ran in Node.js, which has the engine of Chrome | Nothing |
 | Q-25 | Which mistakes would the random pages not notice? | They found only three of the 25 kinds that reading the code had found. [WEB-007](experiments/WEB-007-what-random-pages-miss) puts small mistakes into Go Web, one at a time, and asks 1,000 random pages about each. What gets through says what the pages still need | Nothing |
+| Q-28 | In `f(n, next())`, Go doesn't say whether it reads `n` before or after the call. Does Go Web refuse every such line in which that matters? | [WEB-012](experiments/WEB-012-value-next-to-a-call) writes all forms of it, 43,201 small pages, and compares each with Go. RESULT28 | The repairs that it names, in this repository |
+| Q-30 | Does a copy of a struct or an array keep its own values? | [WEB-014](experiments/WEB-014-copies-of-structs) writes every way to copy one, and every way to change one of the two. RESULT30 | RESULT30B |
 
 Under "What it needs" stands in bold what GitHub's computers can't do: a real device, a person who didn't
 build the project, or the owner. Numbers are never used again.

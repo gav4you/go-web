@@ -9,11 +9,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // The tables that forms puts together. Their columns have two or more spaces between them.
 //
-//go:embed forms copies embedded
+//go:embed forms copies embedded lists
 var tables embed.FS
 
 // readTable reads a table. It leaves out empty lines and comments.
@@ -216,45 +217,74 @@ func (f form) page() string {
 	return "// Go Web may refuse this.\n" + withImports(code)
 }
 
-// declared puts the declarations of declared.txt and of helpers before code, but only those that it needs, so that
-// nothing else gets in the way.
-func declared(code, helpers string) string {
-	var rows []string
-	for _, row := range readTable("forms/declared.txt") {
-		rows = append(rows, strings.Join(row, " "))
-	}
-	rows = append(rows, strings.Split(strings.TrimSpace(helpers), "\n\n")...)
-	needed := make([]bool, len(rows))
-	names, selected := namesIn(code)
-	for more := true; more; {
-		more = false
-		for i, row := range rows {
-			m := declares.FindStringSubmatch(row)
-			kind, receiver, name := m[1], m[2], m[3]
-			if needed[i] || !names[name] && receiver == "" || receiver != "" && !(names[receiver] && selected[name]) {
-				continue
-			}
-			needed[i], more = true, true
-			some, others := namesIn(row)
-			for name := range some {
-				if kind != "type" || token.IsExported(name) { // the others are fields
-					names[name] = true
-				}
-			}
-			maps.Copy(selected, others)
-		}
-	}
-	all := ""
-	for i, row := range rows {
-		if needed[i] {
-			all += row + "\n\n"
-		}
-	}
-	return all + code
+// A declaration, and the names in it.
+type declaration struct {
+	text, kind, receiver, name string
+	names, selected            map[string]bool
 }
+
+// declare reads a declaration.
+var declare = remember(func(text string) declaration {
+	m := declares.FindStringSubmatch(text)
+	d := declaration{text: text, kind: m[1], receiver: m[2], name: m[3]}
+	d.names, d.selected = namesIn(text)
+	if d.kind == "type" { // the others are fields
+		maps.DeleteFunc(d.names, func(name string, _ bool) bool { return !token.IsExported(name) })
+	}
+	return d
+})
 
 // declares finds what a declaration is, its name, and for a method the type of its receiver.
 var declares = regexp.MustCompile(`^(type|var|func)(?: \(\w+ \*?(\w+)\))? (\w+)`)
+
+// common are the declarations that all pages can use.
+var common = sync.OnceValue(func() (list []declaration) {
+	for _, row := range readTable("forms/declared.txt") {
+		list = append(list, declare(strings.Join(row, " ")))
+	}
+	return list
+})
+
+// declared puts the declarations of declared.txt and of helpers before code, but only those that it needs, so that
+// nothing else gets in the way.
+func declared(code, helpers string) string {
+	list := slices.Clone(common())
+	for text := range strings.SplitSeq(strings.TrimSpace(helpers), "\n\n") {
+		list = append(list, declare(text))
+	}
+	needed := make([]bool, len(list))
+	names, selected := namesIn(code)
+	for more := true; more; {
+		more = false
+		for i, d := range list {
+			if needed[i] || !names[d.name] && d.receiver == "" || d.receiver != "" && !(names[d.receiver] && selected[d.name]) {
+				continue
+			}
+			needed[i], more = true, true
+			maps.Copy(names, d.names)
+			maps.Copy(selected, d.selected)
+		}
+	}
+	var all strings.Builder
+	for i, d := range list {
+		if needed[i] {
+			all.WriteString(d.text + "\n\n")
+		}
+	}
+	return all.String() + code
+}
+
+// remember returns a function that works out each result only once.
+func remember[T any](f func(string) T) func(string) T {
+	var known sync.Map
+	return func(s string) T {
+		v, ok := known.Load(s)
+		if !ok {
+			v, _ = known.LoadOrStore(s, f(s))
+		}
+		return v.(T)
+	}
+}
 
 func noPage(where string, row []string) error {
 	return fmt.Errorf("%s: Go accepts no page with %s", where, strings.Join(row, "  "))
@@ -297,10 +327,12 @@ var b0 = true
 // replace puts something else in the place of names.
 func replace(code string, pairs ...string) string {
 	for i := 0; i < len(pairs); i += 2 {
-		code = regexp.MustCompile(`\b`+pairs[i]+`\b`).ReplaceAllString(code, pairs[i+1])
+		code = word(pairs[i]).ReplaceAllString(code, pairs[i+1])
 	}
 	return code
 }
+
+var word = remember(func(name string) *regexp.Regexp { return regexp.MustCompile(`\b` + name + `\b`) })
 
 // namesIn returns the names in code, and apart from them those after a dot. It leaves out what is in a text, and the
 // names of fields that get a value.

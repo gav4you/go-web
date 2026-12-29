@@ -1,0 +1,15 @@
+# Where a list V of the type T is, the statements that put the list ONE there, and declarations. REST stands for what
+# happens then. Otherwise it comes after the statements.
+x           x := ONE
+x           var x T; x = ONE
+x           x := append(make(T, 0, 50), ONE...)
+x           x := append(ONE, ONE...)[1:]
+g0          g0 = ONE                                  var g0 T
+x[1]        x := []T{TWO, ONE}
+x[1]        x := [2]T{TWO, ONE}
+x["a"]      x := map[string]T{"a": ONE}
+x.v         x := struct{ k int; v T }{1, ONE}
+x.v         x := &struct{ v T }{ONE}
+x           for _, x := range []T{ONE} { REST }
+x           func(x T) { REST }(ONE)
+x           func(x ...ELEMENT) { REST }(ONE...)

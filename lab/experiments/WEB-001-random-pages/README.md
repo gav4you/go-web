@@ -51,12 +51,12 @@ these 20,000 run more than four times as much as the 30,000 did.
 `go run .` compares three things. Each page runs with Go and, translated by Go Web, with Node.js, and both write
 down what they see on the way:
 
-1. **The case that has to fail:** the small pages with an old version of Go Web, `3d8921d`, which has two of these
-   mistakes. If the program doesn't notice exactly these two, it stops, because then it proves nothing.
-2. The 24 small pages in [testdata](testdata): one for every mistake that was ever found, and one that has to stop
-   while it starts. None of them may be refused.
-3. 500 random pages. Go Web may refuse one with a reason, or stop it with a message that its guide lists. Anything
-   else that isn't like in Go is a mistake.
+1. **The case that has to fail:** the small pages with an old version of Go Web, `3d8921d`, which has 17 of these
+   mistakes. If the program doesn't notice exactly these 17, it stops, because then it proves nothing.
+2. The 40 small pages in [testdata](testdata): one for every mistake that was ever found, and two that have to stop.
+   Go Web may only refuse those that say so.
+3. 500 random pages. Go Web may refuse one, or stop it with a message that its guide lists. A reason for a refusal
+   that nobody has seen before counts as a mistake, and so does anything else that isn't like in Go.
 
 A random page has up to four packages, whose code may load later. What Go Web refuses in it is taken out, until it
 accepts the rest.
@@ -68,6 +68,9 @@ go run . -seed 5000 -pages 1000           # other pages, about 300 in a minute
 go run . -seed 5000 -pages 1000 -shrink   # and makes those that fail as small as possible
 go run . -page testdata/left-replaced.go  # only this one
 go run . -goweb DIR                       # with the Go Web in another folder
+go run . -forms                           # nothing random, but all forms of WEB-012
+go run . -copies                          # the same with the copies of WEB-014
+go run . -embedded                        # and with the embedded structs of WEB-016
 ```
 
 A new mistake gets its smallest page into `testdata`, so that it can't come back.
@@ -89,6 +92,7 @@ From 4000001 to 4030000, on 25 December 2026 with [d8710c3](https://github.com/g
 
 **The prediction was wrong.** It said that most likely another kind of mistake shows up, and none did. With 95%
 certainty, at most one page in 8,700 is wrong, but only for [the pages of that time](#what-these-pages-ran).
+[Better pages](#20000-numbers-with-better-pages) showed four kinds of mistakes in the same version on the same day.
 
 The other numbers gave no page that Go accepts, except these:
 
@@ -108,6 +112,50 @@ So the pages were written anew: they first make most conditions true, their list
 and they call nearly all of their functions. Now 30,210 of 92,229 statements run in 57 pages. That's still only a
 third of the code, but 530 statements on each page and not 92.
 
+### 20,000 numbers with better pages
+
+**FOURKINDS kinds of mistakes showed up that nobody knew, and none of them has a message:**
+
+| | What happens | Smallest page | First seen on |
+|---|---|---|---|
+| 1 | In `next := t.next`, the method gets a copy of `t`. Go makes a new copy for every call of `next`, and Go Web has one for all of them. So the second call sees what the first one changed | [method-value](testdata/method-value.go) | 10000398 |
+| 2 | In `a, b := n, call(f)`, Go reads `n` after the call. When `call` runs `f`, and `f` changes `n`, Go Web still takes the old value. It should refuse that, and does when `f()` stands there itself | [value-next-to-call](testdata/value-next-to-call.go) | 158 |
+| 3 | JSON goes into a list that is in its own first element. It gets one element too many | [json-cycle-grows](testdata/json-cycle-grows.go), [json-into-own-element](testdata/json-into-own-element.go) | 10001427 |
+| 4 | In `[]int{1: next(), 0: n}`, Go calls `next` before it reads `n`, because it goes in the order of the source. Go Web goes in the order of the keys | [list-with-keys](testdata/list-with-keys.go) | 10007132 |
+
+**Three of them are in ordinary code**, and all are as old as the translator, or nearly. `d8710c3`, whose 26,283 right
+pages hadn't shown them, has them, too.
+
+The second one was the first of a family: a call that changes the value next to it. [WEB-012](../WEB-012-value-next-to-a-call)
+went through all forms of that, and found six more kinds that these random pages hadn't shown.
+
+The first 2,000 numbers, from 10000001 on, ran with `71cd616` itself. Then the first two kinds were repaired in a
+copy of it, so that they couldn't hide others, and all 20,000 numbers ran with that copy:
+
+| | Pages |
+|---|---:|
+| The same as in Go | NSAME |
+| Go Web stops them with a message that its guide lists | NLIMIT |
+| Go Web refuses them, with a reason | NREFUSED |
+| Both stop, and Go first does a call that comes later in the same statement | NSOONER |
+| Go disagrees with itself | NITSELF |
+| Go gives no answer | NLOST |
+| **Another answer** | **NBAD** |
+| All | **NTOTAL** |
+
+BADPAGES
+
+**What the prediction was worth:** PREDICTION
+
+**When both stop,** as in `add(p.n, hear(5))` with a `p` that is nil, Go calls `hear` before it finds out that `p` is
+nil, and Go Web finds that out first. Go's specification allows both. Nobody who looks at the page can see it,
+because an action that stops doesn't change anything there.
+
+**When Go disagrees with itself,** ITSELF
+
+**When Go gives no answer,** its own JSON code stops with "reflect: slice index out of range". The pages put JSON
+into a list that is in its own element there, too.
+
 ### What went wrong on the way
 
 - **The test hid a crash of the translator.** What Go Web refuses is taken out of a page, and a crash of the
@@ -116,6 +164,15 @@ third of the code, but 530 statements on each page and not 92.
 - **Go's own compiler gave up on one page.** Go 1.27.5 ends with "internal compiler error" when a list is put into
   an element of an array that has no elements. Such pages don't come up anymore, and one that still does wouldn't
   take the others with it.
+- **The 20,000 numbers had to start five times.** The test took a label that it had left over itself for a new reason
+  to refuse a page. Then a page never ended, because the test had cut out the line that ends its loop, and 99 others
+  waited for it, five minutes each time. Now such a loop goes as a whole, and a page that never ends is named after
+  20 seconds. Then there was the second mistake to repair. And twice, somebody changed a file that the program was
+  just about to read. Since then it runs in a folder of its own.
+- **The test knew too few reasons to refuse a page.** WRONGREASONS
+- **Page 10001736 asked something that Go leaves open:** whether two pointers to a value without a size are equal.
+  Such pages don't come up anymore. Because of that, 3 of 100 numbers give another page than they did in this run,
+  which had the generator of [397e42c](https://github.com/gav4you/go-web/commit/397e42c).
 - **Two mistakes of Go Web showed up while planning these pages.** A page stopped at a click when two of its packages
   that load later had the same name, or when one was called `constructor`. Both are repaired in
   [9e96325](https://github.com/gav4you/go-web/commit/9e96325). The random pages couldn't have found them, because
