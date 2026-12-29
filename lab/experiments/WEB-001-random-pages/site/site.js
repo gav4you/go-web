@@ -33,8 +33,10 @@ const all = async () => {
 		const why = await differs(name);
 		if (why) answer.differences.push(`${titles[name] ?? name}: ${why}`);
 	}
-	// What this one should say was changed, so it has to differ.
+	// What this one should say was changed, so it has to differ. It doesn't count as a page.
+	const { notes, stops } = answer;
 	if (!(await differs(control))) answer.differences.push("control: nobody would notice a wrong answer here");
+	Object.assign(answer, { notes, stops });
 	for (const text of answer.differences) document.getElementById("differences").append(Object.assign(document.createElement("li"), { textContent: text }));
 	tell(answer.differences.length ? `${answer.differences.length} of ${pages.length} pages differ from Go in this browser:` : `All ${pages.length} pages give the answers of Go in this browser.`);
 	return answer;
