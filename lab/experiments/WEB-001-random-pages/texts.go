@@ -2,25 +2,10 @@ package main
 
 import (
 	"fmt"
-	"io/fs"
 	"math/rand/v2"
 	"strconv"
 	"strings"
 )
-
-// readLines returns the lines of a file as they are, without those that are empty or a comment.
-func readLines(name string) (lines []string) {
-	text, err := fs.ReadFile(tables, name)
-	if err != nil {
-		panic(err)
-	}
-	for line := range strings.SplitSeq(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n") {
-		if line != "" && !strings.HasPrefix(line, "#") {
-			lines = append(lines, line)
-		}
-	}
-	return lines
-}
 
 // marks stand for what can't be seen, or not at the end of a line.
 var marks = strings.NewReplacer("^t", "\t", "^n", "\n", "^r", "\r", "^0", "\x00", "^b", "\ufeff", "^u", "\u2028", "^d", "\x7f", "^s", " ", "^e", "")
@@ -98,9 +83,10 @@ DECLARED
 `
 
 // texts writes the pages that read all texts into fields of all types.
-func (c *checker) texts() (pages []sample, err error) {
-	texts := allTexts()
-	for i, row := range readTable("json/types.txt") {
+func (c *checker) texts() ([]list, error) {
+	var pages []sample
+	texts, types := allTexts(), readTable("json/types.txt")
+	for i, row := range types {
 		row = append(row, "")
 		// In another order for each type, so that the texts before one are not always like it.
 		r := rand.New(rand.NewPCG(0, uint64(i)))
@@ -121,16 +107,5 @@ func (c *checker) texts() (pages []sample, err error) {
 			pages = append(pages, sample{fmt.Sprintf("JSON into %s with %s: part %d", row[0], row[1], 1+len(pages)), code})
 		}
 	}
-	return pages, nil
-}
-
-// compareTexts does the same with JSON.
-func compareTexts(c *checker, p platform, small bool) (bool, error) {
-	pages, err := c.texts()
-	if err != nil {
-		return false, err
-	}
-	fmt.Printf("%d texts in JSON for %d types.\n", len(allTexts()), len(readTable("json/types.txt")))
-	p.ends = true
-	return compareLists(c, p, small, nil, list{"pages with JSON", pages})
+	return []list{{fmt.Sprintf("pages with %d texts in JSON for %d types", len(texts), len(types)), pages}}, nil
 }

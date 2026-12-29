@@ -74,13 +74,3 @@ func (c *checker) loops() (pages []sample, err error) {
 	}
 	return pages, err
 }
-
-// compareLoops compares them.
-func compareLoops(c *checker, p platform, small bool) (bool, error) {
-	pages, err := c.loops()
-	if err != nil {
-		return false, err
-	}
-	p.ends = true
-	return compareLists(c, p, small, c.without, list{"pages with loops", pages})
-}

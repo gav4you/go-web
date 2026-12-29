@@ -81,6 +81,7 @@ go run . -lists      # every two things that can happen to a list, WEB-020
 go run . -json       # every JSON text, in every type, WEB-022
 go run . -values     # every calculation with numbers and texts, WEB-024
 go run . -loops      # every two things that can happen in a round of a loop, WEB-026
+go run . -maps       # every two things that can happen to a map, WEB-028
 ```
 
 A new mistake gets its smallest page into `testdata`, so that it can't come back.

@@ -31,12 +31,11 @@ import (
 )
 
 type options struct {
-	goweb, page                    string
-	seed                           uint64
-	pages, nth                     int
-	shrink                         bool
-	forms, copies, embedded, lists bool
-	loops, maps, json, values      bool
+	goweb, page string
+	seed        uint64
+	pages, nth  int
+	shrink      bool
+	sets        []set
 }
 
 func main() {
@@ -45,14 +44,12 @@ func main() {
 	flag.Uint64Var(&o.seed, "seed", 1, "the number of the first random page")
 	flag.IntVar(&o.pages, "pages", 500, "how many random pages")
 	flag.StringVar(&o.page, "page", "", "only the page in this file, such as testdata/copy-pointer.go")
-	flag.BoolVar(&o.forms, "forms", false, "every form of a value next to a call that changes it, and nothing random")
-	flag.BoolVar(&o.copies, "copies", false, "every way to copy a struct or an array, and nothing random")
-	flag.BoolVar(&o.embedded, "embedded", false, "all pairs of things that can happen to a struct that embeds something, and nothing random")
-	flag.BoolVar(&o.lists, "lists", false, "all pairs of things that can happen to a list, and nothing random")
-	flag.BoolVar(&o.maps, "maps", false, "all pairs of things that can happen to a map, and nothing random")
-	flag.BoolVar(&o.loops, "loops", false, "all pairs of things that can happen in a loop, and nothing random")
-	flag.BoolVar(&o.json, "json", false, "thousands of texts in JSON, read into all kinds of fields, and nothing random")
-	flag.BoolVar(&o.values, "values", false, "all calculations with numbers at the edges of every type, and with texts, and nothing random")
+	for _, s := range sets {
+		flag.BoolFunc(s.name, s.usage+", and nothing random", func(string) error {
+			o.sets = append(o.sets, s)
+			return nil
+		})
+	}
 	flag.BoolVar(&o.shrink, "shrink", false, "make the pages that fail smaller")
 	flag.IntVar(&o.nth, "mistakes", 0, "put every nth small mistake into Go Web, and say which ones the pages notice")
 	flag.Parse()
@@ -79,14 +76,13 @@ func run(o options) (bool, error) {
 	// Thousands of pages would fill Go's own cache with gigabytes.
 	os.Setenv("GOCACHE", filepath.Join(dir, "cache"))
 	if o.nth > 0 {
-		pages, err := o.table(c)
-		if err != nil {
-			return false, err
+		pages := c.samples(o.seed, o.pages)
+		if len(o.sets) > 0 {
+			if pages, err = spread(c, o.sets, o.pages); err != nil {
+				return false, err
+			}
 		}
-		if pages == nil {
-			return true, mistakes(c, dir, o.goweb, o.seed, c.samples(o.seed, o.pages), o.nth, false)
-		}
-		return true, mistakes(c, dir, o.goweb, o.seed, spread(pages, o.pages), o.nth, true)
+		return true, mistakes(c, dir, o.goweb, o.seed, pages, o.nth, len(o.sets) > 0)
 	}
 	p, err := newPlatform(c, filepath.Join(dir, "new"), o.goweb)
 	if err != nil {
@@ -108,23 +104,16 @@ func run(o options) (bool, error) {
 	if err := notices(c, filepath.Join(dir, "old"), samples); err != nil {
 		return false, err
 	}
-	switch {
-	case o.forms:
-		return compareForms(c, p, o.shrink)
-	case o.copies:
-		return compareCopies(c, p, o.shrink)
-	case o.embedded:
-		return comparePairs(c, p, "embedded", o.shrink)
-	case o.lists:
-		return comparePairs(c, p, "lists", o.shrink)
-	case o.maps:
-		return comparePairs(c, p, "maps", o.shrink)
-	case o.loops:
-		return compareLoops(c, p, o.shrink)
-	case o.json:
-		return compareTexts(c, p, o.shrink)
-	case o.values:
-		return compareValues(c, p, o.shrink)
+	if len(o.sets) > 0 {
+		ok := true
+		for _, s := range o.sets {
+			right, err := s.compare(c, p, o.shrink)
+			if err != nil {
+				return false, err
+			}
+			ok = ok && right
+		}
+		return ok, nil
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, o.shrink)
 	if err != nil {
@@ -136,39 +125,6 @@ func run(o options) (bool, error) {
 	fmt.Print(count([]string{fmt.Sprint(len(first), " small pages"), fmt.Sprint(len(random), " random ones")}, first, random))
 	fmt.Print(takenOut(random))
 	return ok && right, err
-}
-
-// table returns the pages that aren't random, or nil.
-func (o options) table(c *checker) ([]sample, error) {
-	switch {
-	case o.forms:
-		values, lines, ways, err := c.forms()
-		return slices.Concat(values, lines, ways), err
-	case o.copies:
-		return c.copies()
-	case o.embedded:
-		return c.pairs("embedded")
-	case o.lists:
-		return c.pairs("lists")
-	case o.maps:
-		return c.pairs("maps")
-	case o.loops:
-		return c.loops()
-	case o.json:
-		return c.texts()
-	case o.values:
-		return c.values()
-	}
-	return nil, nil
-}
-
-// spread returns at most count pages, from all parts of the list.
-func spread(pages []sample, count int) []sample {
-	var some []sample
-	for i := range min(count, len(pages)) {
-		some = append(some, pages[i*len(pages)/min(count, len(pages))])
-	}
-	return some
 }
 
 // takenOut says how much of some pages Go Web refused.
@@ -217,9 +173,9 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 		}
 		for i, a := range answers {
 			answers[i].code = "" // there can be many
-			if why := a.hidden(); p.ends && why != "" {
+			if why := a.hidden(p.ends); why != "" {
 				lock.Lock()
-				fmt.Printf("%s: this page stops, so nobody compares the rest of it: %s\n", some[i].name, why)
+				fmt.Printf("%s: nobody compares the rest of this page, because %s\n", some[i].name, why)
 				ok = false
 				lock.Unlock()
 			}

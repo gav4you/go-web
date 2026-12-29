@@ -300,13 +300,3 @@ func body() {
 	}
 }
 `
-
-// compareValues compares them.
-func compareValues(c *checker, p platform, small bool) (bool, error) {
-	pages, err := c.values()
-	if err != nil {
-		return false, err
-	}
-	p.ends = true
-	return compareLists(c, p, small, c.without, list{"pages that calculate", pages})
-}

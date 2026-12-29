@@ -56,14 +56,21 @@ On 29 December 2026, with [a7727b1](https://github.com/gav4you/go-web/commit/a77
 | **Another answer, a crash, or a stop where Go goes on** | **0** |
 | All | **1,417** |
 
-Go Web refused nothing in any of their 138,111 lines. OLD24
+Go Web refused nothing in any of their 138,111 lines.
+
+**The old version gave no wrong answer,** so it doesn't show that these pages notice one. Of every twentieth page, 71 in
+all, `50db315` refused something on 35, because it knew integers only up to 2^53, and gave Go's answers on the other 36.
+PLANTED24
+
+**What went wrong on the way:** At first the old version seemed to crash on all 71 pages. That was a mistake of the
+test: a helper of its own couldn't handle pages that import nothing.
 
 ### What the prediction was worth
 
 - **No new kind of mistake showed up.** I had given that 75 of 100.
 - **Go Web refused nothing,** and I had given that only 50 of 100.
 - **Go never disagreed with itself.**
-- OLDPREDICTION24
+- **The old version got no page wrong.** I had given 85 of 100 for more than ten.
 
 ## What this doesn't show
 

@@ -43,8 +43,12 @@ const batch = 100
 // rounds is how often the translator is asked again about a page, without what it has just refused.
 const rounds = 40
 
+// most is how many results a page can write down, so that it can't fill the memory with them. The longest one so far
+// has 324,000, and nobody would compare what comes after this.
+const most = 1 << 20
+
 // notePackage is what the pages write down with.
-const notePackage = `package note
+var notePackage = strings.ReplaceAll(`package note
 
 type State struct{ Notes []Note }
 
@@ -60,7 +64,7 @@ type Note struct {
 var To *State
 
 func add(n Note) {
-	if To != nil && len(To.Notes) < 3000 {
+	if To != nil && len(To.Notes) < MOST {
 		To.Notes = append(To.Notes, n)
 	}
 }
@@ -69,7 +73,7 @@ func Int(n int)       { add(Note{Kind: 0, Int: n}) }
 func Float(x float64) { add(Note{Kind: 1, Float: x}) }
 func Text(s string)   { add(Note{Kind: 2, Text: s}) }
 func Bool(b bool)     { add(Note{Kind: 3, Bool: b}) }
-`
+`, "MOST", strconv.Itoa(most))
 
 // alarm ends the program when a page never ends, or before it fills the memory of the whole computer, and says
 // which one it was. It is there before any page starts. Go Web doesn't see it, because it reads the files for a
@@ -548,13 +552,15 @@ type answer struct {
 	cut     int    // and how many of them the repair took out
 }
 
-// hidden says why a page doesn't get to its end, if that's no mistake. Nobody compares what comes after that.
-func (a answer) hidden() string {
-	switch a.verdict {
-	case same:
-		return a.real.Stopped
-	case limit:
-		return a.why
+// hidden says why nobody compares all of a page, or returns "". ends says that no page may stop.
+func (a answer) hidden(ends bool) string {
+	switch {
+	case len(a.real.Notes) == most:
+		return "it writes down too much"
+	case ends && a.verdict == same && a.real.Stopped != "":
+		return "it stops: " + a.real.Stopped
+	case ends && a.verdict == limit:
+		return "it stops: " + a.why
 	}
 	return ""
 }

@@ -9,7 +9,7 @@
 
 Random pages are full of loops, but most of them are plain. In [WEB-014](../WEB-014-copies-of-structs),
 [WEB-016](../WEB-016-embedded-structs) and [WEB-018](../WEB-018-value-next-to-a-call), the mistakes showed up where two
-things that are right alone came together. Loops are the last large part of the language that no such table had.
+things that are right alone came together. No such table had loops yet.
 
 ## Prediction
 

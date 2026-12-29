@@ -1,10 +1,8 @@
 package main
 
 import (
-	"embed"
 	"fmt"
 	"go/token"
-	"io/fs"
 	"maps"
 	"regexp"
 	"slices"
@@ -12,32 +10,11 @@ import (
 	"sync"
 )
 
-// The tables that forms puts together. Their columns have two or more spaces between them.
-//
-//go:embed forms copies embedded lists loops maps json values
-var tables embed.FS
-
-// readTable reads a table. It leaves out empty lines and comments.
-func readTable(name string) [][]string {
-	text, err := fs.ReadFile(tables, name)
-	if err != nil {
-		panic(err)
-	}
-	var rows [][]string
-	for line := range strings.Lines(strings.ReplaceAll(string(text), "\r\n", "\n")) {
-		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
-			rows = append(rows, columns.Split(line, -1))
-		}
-	}
-	return rows
-}
-
-var columns = regexp.MustCompile(`  +`)
-
 // forms writes a page for every way in which a call can change a value that is read next to it: all values at all
 // places, whole lines, and all ways to change something in all kinds of calls. Pages that Go doesn't accept are left
 // out, but each row of a table has to be in a page.
-func (c *checker) forms() (values, lines, ways []sample, err error) {
+func (c *checker) forms() (_ []list, err error) {
+	var values, lines, ways []sample
 	kinds := map[string][]string{} // how to show a value of a type, and some values
 	for _, row := range readTable("forms/types.txt") {
 		kinds[row[0]] = row[1:]
@@ -142,62 +119,7 @@ func (c *checker) forms() (values, lines, ways []sample, err error) {
 			}
 		}
 	}
-	return values, lines, ways, err
-}
-
-// compareForms compares all forms, and shows those where Go Web is wrong. It returns true if there are none.
-func compareForms(c *checker, p platform, small bool) (bool, error) {
-	values, lines, ways, err := c.forms()
-	if err != nil {
-		return false, err
-	}
-	return compareLists(c, p, small, nil, list{"values", values}, list{"whole lines", lines}, list{"ways to change", ways})
-}
-
-// compareCopies does the same with all ways to copy something. What Go Web refuses in a page is taken out, like in a
-// random one.
-func compareCopies(c *checker, p platform, small bool) (bool, error) {
-	pages, err := c.copies()
-	if err != nil {
-		return false, err
-	}
-	p.ends = true
-	return compareLists(c, p, small, c.without, list{"pages with copies", pages})
-}
-
-// comparePairs does the same with everything that can happen to the values in a folder.
-func comparePairs(c *checker, p platform, dir string, small bool) (bool, error) {
-	pages, err := c.pairs(dir)
-	if err != nil {
-		return false, err
-	}
-	p.ends = true
-	return compareLists(c, p, small, c.without, list{"pages with pairs", pages})
-}
-
-type list struct {
-	title string
-	pages []sample
-}
-
-func compareLists(c *checker, p platform, small bool, repair func(string, ...int) string, lists ...list) (bool, error) {
-	var titles []string
-	var all [][]answer
-	ok := true
-	for _, l := range lists {
-		answers, right, err := try(c, p, (len(l.pages)+batch-1)/batch, func(i int) []sample {
-			return l.pages[i*batch : min((i+1)*batch, len(l.pages))]
-		}, repair, small)
-		if err != nil {
-			return false, err
-		}
-		titles, all, ok = append(titles, fmt.Sprint(len(answers), " ", l.title)), append(all, answers), ok && right
-	}
-	fmt.Print(count(titles, all...))
-	if repair != nil {
-		fmt.Print(takenOut(slices.Concat(all...)))
-	}
-	return ok, nil
+	return []list{{"values", values}, {"whole lines", lines}, {"ways to change", ways}}, err
 }
 
 // defined finds the variables that a line defines.

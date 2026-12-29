@@ -40,7 +40,7 @@ the same way as [WEB-020](../WEB-020-lists-that-share) does with lists:
 
 One page has one type, one place and one thing that happens. Between its halves, something else happens to the same
 map: all other things, one after another, each with types and variables of its own. At the end the page shows both maps.
-What Go doesn't compile is left out. That gives NPAGES pages with NPAIRS pairs.
+What Go doesn't compile is left out. That gives 5,640 pages with 442,500 pairs.
 
 Go goes through a map in another order each time, and Go Web in the order in which the keys came. So nothing on these
 pages may depend on it.
