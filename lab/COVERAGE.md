@@ -106,6 +106,7 @@ way to `main` with pull request 2, and so has most of gap 11:
 | Is a new release safe for people who have the old page open? | **Yes** | A new release while somebody fills in its form: [WEB-002](experiments/WEB-002-ordinary-pages), and its own checks |
 | Does it work on somebody else's server, such as GitHub Pages? | Unknown | Q-06 |
 | With a server's strict rules (`Content-Security-Policy`)? | **Yes** | With the rules that the guide names, with Trusted Types, and with a nonce. [WEB-003](experiments/WEB-003-missing-code) |
+| Behind [Go's own protection](https://pkg.go.dev/net/http#CrossOriginProtection) against what other websites send? | **Yes** | All that the pages of a shop send gets through: forms, notes that are stored when somebody leaves, and a clock. What another website sends is refused. [WEB-011](experiments/WEB-011-pages-in-one-document) |
 | Behind a host or a network that changes its pages? | Mostly | Smaller HTML, a bar on top and Cloudflare's Rocket Loader make no difference. When something changes the JavaScript, the page says that a part is missing. When the scripts come from another address, all but gap 20 works. [WEB-013](experiments/WEB-013-other-programs) |
 
 ### What a page does

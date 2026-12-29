@@ -27,6 +27,8 @@ if (process.env.LAB_HELPER != "1") {
 		let out = "";
 		server.stdout.on("data", (text) => (out += text).includes("\n") && yes(out.trim()));
 	});
+	const { status } = await fetch(process.env.SHOP + "nobody/browser/slow", { method: "POST", headers: { Origin: "http://another.test" } });
+	if (status != 403) throw Error("the shop takes what another website sends: " + status);
 }
 
 const start = async () => {

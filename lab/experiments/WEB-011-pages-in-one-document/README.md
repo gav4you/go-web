@@ -40,7 +40,9 @@ Nobody had predicted that a page sends its work to the wrong address.
 [The shop](_site) has seven pages. In one page people choose things, and the next one has them in a basket, which they
 can empty. A page stores notes a moment after the last letter, or when somebody leaves. One searches with the server's
 help, one tells the server every tenth of a second that it is open, and one loads more code when somebody asks. The
-last one has no Go code. The server sends each page in five ways:
+last one has no Go code. The server refuses what the pages of other websites send, with
+[Go's own protection](https://pkg.go.dev/net/http#CrossOriginProtection), and the test asks first whether it does. So
+all that these pages send has to get through it. The server sends each page in five ways:
 
 | | How one page follows the other |
 |---|---|

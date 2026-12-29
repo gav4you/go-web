@@ -210,7 +210,8 @@ func main() {
 		log.Fatal(err)
 	}
 	fmt.Println("http://" + l.Addr().String() + "/")
-	log.Fatal(http.Serve(l, nil))
+	// Go's own protection refuses what the pages of other websites send. All that these pages send has to get through.
+	log.Fatal(http.Serve(l, http.NewCrossOriginProtection().Handler(http.DefaultServeMux)))
 }
 
 func (c *copy) note(what string) {
