@@ -78,6 +78,7 @@ in the browsers are in [STATUS.md](../evidence/STATUS.md).
 | Q-38 | Does a page read every JSON text like Go does, also a wrong one? | Yes, as far as [WEB-022](experiments/WEB-022-json-texts) asks. It reads 5,663 texts into 57 kinds of fields, 322,791 pairs, and all of them are right. The random pages found one more thing: a list that is in its own element | The repair for that, in this repository |
 | Q-40 | Does every calculation with numbers and texts give the same result as in Go? | Yes, on all pages of [WEB-024](experiments/WEB-024-numbers-and-texts). It does every calculation with the numbers at the edges of every type, and everything that Go Web can do with 90 texts | Pull request 2 on `main`, because only its version was asked |
 | Q-42 | Does every round of a loop do what it does in Go? | [WEB-026](experiments/WEB-026-loops) puts together every two things that can happen in a round, 161,278 pairs. RESULT42 | RESULT42B |
+| Q-44 | Does a map do what it does in Go, whatever happens to it? | [WEB-028](experiments/WEB-028-maps) puts together every two things that can happen to a map. RESULT44 | RESULT44B |
 
 Under "What it needs" stands in bold what GitHub's computers can't do: a real device, a person who didn't
 build the project, or the owner. Numbers are never used again.

@@ -27,6 +27,7 @@ type platform struct {
 	args   []string
 	limit  time.Duration // for translating a batch of pages, and for running it
 	flags  string        // for Go's compiler
+	ends   bool          // every page has to get to its end
 }
 
 func (p platform) write(name, text string) error {
@@ -545,6 +546,17 @@ type answer struct {
 	real    result // what it does in Go
 	lines   int    // of the page before the repair
 	cut     int    // and how many of them the repair took out
+}
+
+// hidden says why a page doesn't get to its end, if that's no mistake. Nobody compares what comes after that.
+func (a answer) hidden() string {
+	switch a.verdict {
+	case same:
+		return a.real.Stopped
+	case limit:
+		return a.why
+	}
+	return ""
 }
 
 // like says whether two pages seem to fail for the same reason: with the same messages, if any.

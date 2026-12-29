@@ -17,6 +17,7 @@ type EL struct { Li; k int }
 type Ar [2]int
 type EA struct{ Ar }
 type Ma map[string]int
+type Ky string
 type EM struct{ Ma }
 type Ca int
 type EC struct{ Ca }
@@ -42,7 +43,10 @@ func (r Re) twice() int { return 2 * r.z }
 func (l Li) head() int { if len(l) == 0 { return 0 }; return l[0] }
 func (a Ar) last() int { return a[1] }
 func (m Ma) at(k string) int { return m[k] }
+func (m Ma) put(k string, n int) { if m != nil { m[k] = n } }
+func (m Ma) total() int { n := 0; for k, e := range m { n += (len(k) + 3) * e }; return n }
 func (c Ca) next() int { return int(c) + 1 }
+func (k Ky) longer() Ky { return k + "b" }
 func (f Fu) call(k int) int { return f(k) }
 func (p *P) self2() *P { return p }
 func same(p *P) *P { return p }
@@ -59,6 +63,7 @@ var b = true
 var s = "abc"
 var r = 'a'
 var c = uint8(200)
+var h0 int64 = 1 << 62
 var l = []int{1, 2, 3}
 var by = []byte("abc")
 var ru = []rune("abc")

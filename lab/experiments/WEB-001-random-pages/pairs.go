@@ -21,7 +21,7 @@ func (c *checker) pairs(dir string) (pages []sample, err error) {
 	part := func(at place, list ...[]string) string {
 		first, later := "", ""
 		for i, step := range list {
-			own := func(code string) string { return replace(code, "([wrf])9", "${1}"+string(rune('a'+i))) + "; " }
+			own := func(code string) string { return replace(code, "([a-z])9", "${1}"+string(rune('a'+i))) + "; " }
 			if step[0] != "-" {
 				first += own(step[0])
 			}
@@ -36,7 +36,7 @@ func (c *checker) pairs(dir string) (pages []sample, err error) {
 			code += "\n\n" + at.holder[2]
 		}
 		names := []string{"V", at.holder[0]}
-		for i, name := range []string{"T", "", "ONE", "TWO", "NEW", "ELEMENT"} {
+		for i, name := range []string{"T", "", "ONE", "TWO", "NEW", "ELEMENT", "KA", "KB", "KC"} {
 			if name != "" && i < len(at.kind) {
 				names = append(names, name, at.kind[i])
 			}

@@ -131,5 +131,6 @@ func compareTexts(c *checker, p platform, small bool) (bool, error) {
 		return false, err
 	}
 	fmt.Printf("%d texts in JSON for %d types.\n", len(allTexts()), len(readTable("json/types.txt")))
+	p.ends = true
 	return compareLists(c, p, small, nil, list{"pages with JSON", pages})
 }

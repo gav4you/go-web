@@ -21,7 +21,7 @@ import (
 )
 
 // With -mistakes, this program puts small mistakes into Go Web, one at a time, and says which of them its
-// random pages notice.
+// pages notice.
 
 //go:embed mistakes.mjs
 var listMistakes string
@@ -355,7 +355,7 @@ func (t *translator) ask(q question, limit time.Duration) (r reply, err error) {
 	return r, json.Unmarshal(line, &r)
 }
 
-// A lesson is a random page, with everything that Go Web refused on the way to a page that it accepts.
+// A lesson is a page, with everything that Go Web refused on the way to a page that it accepts.
 type lesson struct {
 	versions []string // the names of their directories
 	code     string   // of the first version
@@ -392,7 +392,7 @@ func (o outcome) String() string {
 	return []string{"Unclear, because the exam itself failed here", "No page needs this place", "The JavaScript stays the same", "Other JavaScript, but the same answers", "Only more refused, or stopped with a message that the guide lists", "Noticed: refuses something for a new reason", "Noticed: crashes, hangs, or stops where Go doesn't", "Noticed: another answer"}[o]
 }
 
-// An exam asks random pages about mistakes.
+// An exam asks pages about mistakes.
 type exam struct {
 	c       *checker
 	p       platform // with switches for mistakes
@@ -435,8 +435,9 @@ func (e *exam) arrange() {
 	}
 }
 
-// mistakes puts every nth mistake into the platform and writes down what the pages say.
-func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error {
+// mistakes puts every nth mistake into the platform and writes down what the pages say. Pages of a table are only asked
+// about the JavaScript that the platform adds to them.
+func mistakes(c *checker, dir, goweb string, seed uint64, pages []sample, nth int, table bool) error {
 	// The folder gets a copy, because the switches go into its files.
 	if err := os.CopyFS(filepath.Join(dir, "spoiled", "platform"), os.DirFS(filepath.Join(goweb, "platform"))); err != nil {
 		return err
@@ -458,8 +459,11 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 	}
 	first := &translator{dir: e.dir, tool: e.p.tool}
 	defer first.stop()
-	if err := e.learn(first, right, c.samples(seed, pages), len(list)); err != nil {
+	if err := e.learn(first, right, pages, len(list)); err != nil {
 		return err
+	}
+	if table {
+		list = nil
 	}
 	inGo := len(list)
 	more, err := pieceMistakes(dir, first.pieces)
@@ -485,7 +489,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 		mistake
 		outcome
 		pages int // that came to its place
-		after int // so many random pages it was noticed
+		after int // so many pages it was noticed
 	}
 	findings := make([]finding, (len(list)+nth-1)/nth)
 	jobs := make(chan int)
@@ -546,7 +550,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 		}
 		fmt.Printf("%-68s%10d%12d\n", o, n[0], n[1])
 	}
-	fmt.Println("\nNoticed after so many random pages, of those that any page came to:")
+	fmt.Println("\nNoticed after so many pages, of those that any page came to:")
 	for _, n := range []int{10, 30, 100, 300, 1000, 3000, 10000} {
 		var some, found int
 		for _, f := range findings {
@@ -557,7 +561,7 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages, nth int) error 
 				}
 			}
 		}
-		if fmt.Printf("%6d  %5.1f%%\n", n, 100*float64(found)/float64(max(some, 1))); n >= pages {
+		if fmt.Printf("%6d  %5.1f%%\n", n, 100*float64(found)/float64(max(some, 1))); n >= len(pages) {
 			break
 		}
 	}
@@ -690,7 +694,7 @@ const (
 	workers = 4
 )
 
-// ask says what the random pages notice of a mistake, and how many of them that needs.
+// ask says what the pages notice of a mistake, and how many of them that needs.
 func (e *exam) ask(t *translator, q question, out string) (outcome, int, error) {
 	best := never
 	var accepted []int
