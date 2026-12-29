@@ -1,6 +1,6 @@
 // Does the work of a test in several browsers at once. Most of its time goes into waiting, so that saves a lot.
 import { fork } from "node:child_process";
-import { Missing } from "./chrome.mjs";
+import { Missing, noAnswer } from "./chrome.mjs";
 
 const helper = process.env.LAB_HELPER == "1";
 
@@ -52,7 +52,7 @@ const help = async (start) => {
 		while (!messages.length) await new Promise((yes) => (wake = yes));
 		const { i, item, end } = messages.shift();
 		if (end) break;
-		const late = setTimeout(() => (console.error(`${work.name} gave no answer for 3 minutes: ${JSON.stringify(item)}`), process.exit(1)), 180000);
+		const late = setTimeout(() => (console.error(`${work.name} gave no answer for 3 minutes: ${JSON.stringify(item)}`), process.exit(noAnswer)), 180000);
 		process.send({ i, answer: await work.answer(item) });
 		clearTimeout(late);
 	}

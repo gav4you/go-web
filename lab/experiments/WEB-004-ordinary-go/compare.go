@@ -13,6 +13,7 @@ import (
 type test struct {
 	group, name string
 	code        string // package prog, with a function GoWebRun that leaves what it shows in GoWebOut
+	shuffled    bool   // what it prints comes in any order, because it goes through a map
 	result      string
 	refused     []string // the platform's reasons
 	detail      string
@@ -137,6 +138,9 @@ func (p *platform) compare(dir string, tests []*test) error {
 		}
 		js, jsPrints, jsErr := timed(patience, dir, nil, "node", folder(i)+"/page.mjs")
 		native, nativePrints, nativeErr := timed(patience, dir, nil, "go", "run", "./"+folder(i)+"/main")
+		if t.shuffled {
+			jsPrints, nativePrints = sorted(jsPrints), sorted(nativePrints)
+		}
 		switch {
 		case jsErr == nil && nativeErr == nil && js == native && jsPrints == nativePrints, jsErr != nil && nativeErr != nil:
 			t.result = right
@@ -153,6 +157,10 @@ func (p *platform) compare(dir string, tests []*test) error {
 		}
 		return nil
 	})
+}
+
+func sorted(lines string) string {
+	return strings.Join(slices.Sorted(strings.Lines(lines)), "")
 }
 
 // unbuildable takes the tests out of dir that Go itself can't build for a browser, and names them.

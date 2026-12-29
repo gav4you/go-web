@@ -245,6 +245,948 @@ refused  library | strconv.FormatBool
 refused  library | fmt.Sprintln
 refused  library | strings.IndexFunc
 refused  library | net/url.ParseRequestURI
+refused  examples | archive/tar Example_minimal
+refused  examples | archive/zip ExampleReader
+refused  examples | bufio ExampleScanner_Bytes
+refused  examples | bufio ExampleScanner_custom
+refused  examples | bufio ExampleScanner_earlyStop
+refused  examples | bufio ExampleScanner_emptyFinalToken
+refused  examples | bufio ExampleScanner_words
+refused  examples | bufio ExampleWriter
+refused  examples | bufio ExampleWriter_AvailableBuffer
+refused  examples | bufio ExampleWriter_ReadFrom
+refused  examples | bytes ExampleBuffer
+refused  examples | bytes ExampleBuffer_AvailableBuffer
+refused  examples | bytes ExampleBuffer_Bytes
+refused  examples | bytes ExampleBuffer_Cap
+refused  examples | bytes ExampleBuffer_Grow
+refused  examples | bytes ExampleBuffer_Len
+refused  examples | bytes ExampleBuffer_Next
+refused  examples | bytes ExampleBuffer_Read
+refused  examples | bytes ExampleBuffer_ReadByte
+refused  examples | bytes ExampleBuffer_reader
+refused  examples | bytes ExampleClone
+refused  examples | bytes ExampleContains
+refused  examples | bytes ExampleContainsAny
+refused  examples | bytes ExampleContainsFunc
+refused  examples | bytes ExampleContainsRune
+refused  examples | bytes ExampleCount
+refused  examples | bytes ExampleCut
+refused  examples | bytes ExampleCutPrefix
+refused  examples | bytes ExampleCutSuffix
+refused  examples | bytes ExampleEqual
+refused  examples | bytes ExampleEqualFold
+refused  examples | bytes ExampleFields
+refused  examples | bytes ExampleFieldsFunc
+refused  examples | bytes ExampleFieldsFuncSeq
+refused  examples | bytes ExampleFieldsSeq
+refused  examples | bytes ExampleHasPrefix
+refused  examples | bytes ExampleHasSuffix
+refused  examples | bytes ExampleIndex
+refused  examples | bytes ExampleIndexAny
+refused  examples | bytes ExampleIndexByte
+refused  examples | bytes ExampleIndexFunc
+refused  examples | bytes ExampleIndexRune
+refused  examples | bytes ExampleJoin
+refused  examples | bytes ExampleLastIndex
+refused  examples | bytes ExampleLastIndexAny
+refused  examples | bytes ExampleLastIndexByte
+refused  examples | bytes ExampleLastIndexFunc
+refused  examples | bytes ExampleLines
+refused  examples | bytes ExampleMap
+refused  examples | bytes ExampleReader_Len
+refused  examples | bytes ExampleRepeat
+refused  examples | bytes ExampleReplace
+refused  examples | bytes ExampleReplaceAll
+refused  examples | bytes ExampleRunes
+refused  examples | bytes ExampleSplit
+refused  examples | bytes ExampleSplitAfter
+refused  examples | bytes ExampleSplitAfterN
+refused  examples | bytes ExampleSplitAfterSeq
+refused  examples | bytes ExampleSplitN
+refused  examples | bytes ExampleSplitSeq
+refused  examples | bytes ExampleTitle
+refused  examples | bytes ExampleToLower
+refused  examples | bytes ExampleToLowerSpecial
+refused  examples | bytes ExampleToTitle
+refused  examples | bytes ExampleToTitleSpecial
+refused  examples | bytes ExampleToUpper
+refused  examples | bytes ExampleToUpperSpecial
+refused  examples | bytes ExampleToValidUTF8
+refused  examples | bytes ExampleTrim
+refused  examples | bytes ExampleTrimFunc
+refused  examples | bytes ExampleTrimLeft
+refused  examples | bytes ExampleTrimLeftFunc
+refused  examples | bytes ExampleTrimPrefix
+refused  examples | bytes ExampleTrimRight
+refused  examples | bytes ExampleTrimRightFunc
+refused  examples | bytes ExampleTrimSpace
+refused  examples | bytes ExampleTrimSuffix
+refused  examples | cmp ExampleCompare
+refused  examples | cmp ExampleLess
+refused  examples | cmp ExampleOr
+refused  examples | cmp ExampleOr_sort
+refused  examples | compress/flate Example_dictionary
+refused  examples | compress/flate Example_reset
+refused  examples | compress/flate Example_synchronization
+refused  examples | compress/gzip ExampleReader_Multistream
+refused  examples | compress/gzip Example_compressingReader
+refused  examples | compress/gzip Example_writerReader
+refused  examples | compress/zlib ExampleNewReader
+refused  examples | compress/zlib ExampleNewWriter
+refused  examples | container/heap Example_intHeap
+refused  examples | container/heap Example_priorityQueue
+refused  examples | container/list Example
+refused  examples | container/ring ExampleRing_Do
+refused  examples | container/ring ExampleRing_Len
+refused  examples | container/ring ExampleRing_Link
+refused  examples | container/ring ExampleRing_Move
+refused  examples | container/ring ExampleRing_Next
+refused  examples | container/ring ExampleRing_Prev
+refused  examples | container/ring ExampleRing_Unlink
+refused  examples | context ExampleAfterFunc_cond
+refused  examples | context ExampleAfterFunc_connection
+refused  examples | context ExampleAfterFunc_merge
+refused  examples | context ExampleWithCancel
+refused  examples | context ExampleWithValue
+refused  examples | crypto/cipher ExampleNewCBCDecrypter
+refused  examples | crypto/cipher ExampleNewCFBDecrypter
+refused  examples | crypto/cipher ExampleNewCTR
+refused  examples | crypto/cipher ExampleNewGCM_decrypt
+refused  examples | crypto/cipher ExampleNewOFB
+refused  examples | crypto/cipher ExampleStreamReader
+refused  examples | crypto/cipher ExampleStreamWriter
+refused  examples | crypto/hkdf Example_usage
+refused  examples | crypto/md5 ExampleNew
+refused  examples | crypto/md5 ExampleSum
+refused  examples | crypto/mldsa Example
+refused  examples | crypto/sha1 ExampleNew
+refused  examples | crypto/sha1 ExampleSum
+refused  examples | crypto/sha256 ExampleNew
+refused  examples | crypto/sha256 ExampleSum256
+refused  examples | encoding/base32 ExampleEncoding_Decode
+refused  examples | encoding/base32 ExampleEncoding_DecodeString
+refused  examples | encoding/base32 ExampleEncoding_Encode
+refused  examples | encoding/base32 ExampleEncoding_EncodeToString
+refused  examples | encoding/base32 ExampleNewEncoder
+refused  examples | encoding/base64 Example
+refused  examples | encoding/base64 ExampleEncoding_Decode
+refused  examples | encoding/base64 ExampleEncoding_DecodeString
+refused  examples | encoding/base64 ExampleEncoding_Encode
+refused  examples | encoding/base64 ExampleEncoding_EncodeToString
+refused  examples | encoding/base64 ExampleNewEncoder
+refused  examples | encoding/binary ExampleByteOrder_get
+refused  examples | encoding/binary ExampleByteOrder_put
+refused  examples | encoding/binary ExamplePutUvarint
+refused  examples | encoding/binary ExamplePutVarint
+refused  examples | encoding/binary ExampleRead
+refused  examples | encoding/binary ExampleRead_multi
+refused  examples | encoding/binary ExampleUvarint
+refused  examples | encoding/binary ExampleVarint
+refused  examples | encoding/binary ExampleWrite
+refused  examples | encoding/binary ExampleWrite_multi
+refused  examples | encoding/csv ExampleReader
+refused  examples | encoding/csv ExampleReader_ReadAll
+refused  examples | encoding/csv ExampleReader_options
+refused  examples | encoding/csv ExampleWriter
+refused  examples | encoding/csv ExampleWriter_WriteAll
+refused  examples | encoding/gob Example_basic
+refused  examples | encoding/gob Example_encodeDecode
+refused  examples | encoding/gob Example_interface
+refused  examples | encoding/hex ExampleDecode
+refused  examples | encoding/hex ExampleDecodeString
+refused  examples | encoding/hex ExampleDump
+refused  examples | encoding/hex ExampleDumper
+refused  examples | encoding/hex ExampleEncode
+refused  examples | encoding/hex ExampleEncodeToString
+refused  examples | encoding/json ExampleDecoder
+refused  examples | encoding/json ExampleDecoder_Decode_stream
+refused  examples | encoding/json ExampleDecoder_Token
+refused  examples | encoding/json ExampleHTMLEscape
+refused  examples | encoding/json ExampleIndent
+refused  examples | encoding/json ExampleMarshal
+refused  examples | encoding/json ExampleMarshalIndent
+refused  examples | encoding/json ExampleRawMessage_marshal
+refused  examples | encoding/json ExampleRawMessage_unmarshal
+refused  examples | encoding/json ExampleUnmarshal
+refused  examples | encoding/json ExampleValid
+refused  examples | encoding/json Example_customMarshalJSON
+refused  examples | encoding/json Example_textMarshalJSON
+refused  examples | encoding/json/jsontext ExampleEscapeForHTML
+refused  examples | encoding/json/jsontext ExampleMultiline
+refused  examples | encoding/json/jsontext Example_stringReplace
+refused  examples | encoding/json/v2 ExampleMarshal_multiline
+refused  examples | encoding/json/v2 ExampleMarshalerTo
+refused  examples | encoding/json/v2 ExampleUnmarshalDecode_stream
+refused  examples | encoding/json/v2 ExampleUnmarshalerFrom
+refused  examples | encoding/json/v2 ExampleWithMarshalers_errors
+refused  examples | encoding/json/v2 ExampleWithUnmarshalers_rawNumber
+refused  examples | encoding/json/v2 ExampleWithUnmarshalers_recordOffsets
+refused  examples | encoding/json/v2 Example_caseSensitivity
+refused  examples | encoding/json/v2 Example_embeddedFields
+refused  examples | encoding/json/v2 Example_fieldNames
+refused  examples | encoding/json/v2 Example_omitFields
+refused  examples | encoding/json/v2 Example_orderedObject
+refused  examples | encoding/json/v2 Example_textMarshal
+refused  examples | encoding/pem ExampleDecode
+refused  examples | encoding/pem ExampleEncode
+refused  examples | encoding/xml ExampleEncoder
+refused  examples | encoding/xml ExampleMarshalIndent
+refused  examples | encoding/xml ExampleUnmarshal
+refused  examples | encoding/xml Example_customMarshalXML
+refused  examples | encoding/xml Example_textMarshalXML
+refused  examples | errors Example
+refused  examples | errors ExampleAs
+refused  examples | errors ExampleAsType
+refused  examples | errors ExampleAsType_custom_match
+refused  examples | errors ExampleAs_custom_match
+refused  examples | errors ExampleIs
+refused  examples | errors ExampleIs_custom_match
+refused  examples | errors ExampleJoin
+right    examples | errors ExampleNew
+refused  examples | errors ExampleNew_errorf
+refused  examples | errors ExampleNew_unique
+refused  examples | errors ExampleUnwrap
+refused  examples | flag ExampleBoolFunc
+-        examples | flag ExampleFlagSet
+refused  examples | flag ExampleFunc
+refused  examples | flag ExampleTextVar
+refused  examples | flag ExampleValue
+refused  examples | fmt ExampleErrorf
+refused  examples | fmt ExampleFprint
+refused  examples | fmt ExampleFprintf
+refused  examples | fmt ExampleFprintln
+refused  examples | fmt ExampleFscanf
+refused  examples | fmt ExampleFscanln
+right    examples | fmt ExampleGoStringer
+right    examples | fmt ExamplePrint
+right    examples | fmt ExamplePrintf
+right    examples | fmt ExamplePrintln
+refused  examples | fmt ExampleSprint
+refused  examples | fmt ExampleSprintf
+refused  examples | fmt ExampleSprintln
+refused  examples | fmt ExampleSscanf
+refused  examples | fmt ExampleStringer
+refused  examples | fmt Example_formats
+refused  examples | fmt Example_printers
+refused  examples | go/ast ExampleCommentMap
+refused  examples | go/ast ExampleInspect
+refused  examples | go/ast ExamplePreorder
+refused  examples | go/ast ExamplePrint
+refused  examples | go/constant ExampleBinaryOp
+refused  examples | go/constant ExampleCompare
+refused  examples | go/constant ExampleSign
+refused  examples | go/constant ExampleUnaryOp
+refused  examples | go/constant ExampleVal
+refused  examples | go/constant Example_complexNumbers
+refused  examples | go/doc ExampleNewFromFiles
+refused  examples | go/format ExampleNode
+refused  examples | go/parser ExampleParseFile
+refused  examples | go/printer ExampleFprint
+refused  examples | go/scanner ExampleScanner_Scan
+refused  examples | go/token Example_retrievePositionInfo
+refused  examples | hash Example_binaryMarshaler
+refused  examples | hash/crc32 ExampleMakeTable
+refused  examples | hash/maphash Example_bloomFilter
+refused  examples | html ExampleEscapeString
+refused  examples | html ExampleUnescapeString
+refused  examples | html/template Example
+refused  examples | html/template ExampleTemplate_Delims
+refused  examples | html/template ExampleTemplate_block
+refused  examples | html/template ExampleTemplate_glob
+refused  examples | html/template ExampleTemplate_helpers
+refused  examples | html/template ExampleTemplate_parsefiles
+refused  examples | html/template ExampleTemplate_share
+refused  examples | html/template Example_autoescaping
+refused  examples | html/template Example_escape
+refused  examples | image Example
+refused  examples | image ExampleDecode_untrusted
+refused  examples | index/suffixarray ExampleIndex_Lookup
+refused  examples | io ExampleCopy
+refused  examples | io ExampleCopyBuffer
+refused  examples | io ExampleCopyN
+refused  examples | io ExampleLimitReader
+refused  examples | io ExampleMultiReader
+refused  examples | io ExampleMultiWriter
+refused  examples | io ExamplePipe
+refused  examples | io ExampleReadAll
+refused  examples | io ExampleReadAtLeast
+refused  examples | io ExampleReadFull
+refused  examples | io ExampleSectionReader
+refused  examples | io ExampleSectionReader_Read
+refused  examples | io ExampleSectionReader_ReadAt
+refused  examples | io ExampleSectionReader_Seek
+refused  examples | io ExampleSectionReader_Size
+refused  examples | io ExampleSeeker_Seek
+refused  examples | io ExampleTeeReader
+refused  examples | io ExampleWriteString
+refused  examples | io/fs ExampleGlob
+refused  examples | io/fs ExampleReadFile
+refused  examples | io/fs ExampleValidPath
+refused  examples | io/ioutil ExampleReadAll
+refused  examples | io/ioutil ExampleReadFile
+refused  examples | log ExampleLogger
+refused  examples | log ExampleLogger_Output
+refused  examples | log/slog ExampleGroup
+refused  examples | log/slog ExampleGroupAttrs
+refused  examples | log/slog ExampleHandlerOptions_customLevels
+refused  examples | log/slog ExampleHandler_levelHandler
+refused  examples | log/slog ExampleLogValuer_secret
+refused  examples | log/slog ExampleMultiHandler
+refused  examples | log/slog ExampleSetLogLoggerLevel_log
+refused  examples | log/slog ExampleSetLogLoggerLevel_slog
+refused  examples | log/slog Example_discardHandler
+refused  examples | log/slog Example_wrapping
+refused  examples | maps ExampleAll
+refused  examples | maps ExampleClone
+refused  examples | maps ExampleCollect
+refused  examples | maps ExampleCopy
+refused  examples | maps ExampleDeleteFunc
+refused  examples | maps ExampleEqual
+refused  examples | maps ExampleEqualFunc
+refused  examples | maps ExampleInsert
+refused  examples | maps ExampleKeys
+refused  examples | maps ExampleValues
+right    examples | math ExampleAbs
+refused  examples | math ExampleAcos
+refused  examples | math ExampleAcosh
+refused  examples | math ExampleAsin
+refused  examples | math ExampleAsinh
+refused  examples | math ExampleAtan
+refused  examples | math ExampleAtan2
+refused  examples | math ExampleAtanh
+refused  examples | math ExampleCbrt
+right    examples | math ExampleCeil
+refused  examples | math ExampleCopysign
+refused  examples | math ExampleCos
+refused  examples | math ExampleCosh
+refused  examples | math ExampleDim
+refused  examples | math ExampleExp
+refused  examples | math ExampleExp2
+refused  examples | math ExampleExpm1
+right    examples | math ExampleFloor
+refused  examples | math ExampleLog
+refused  examples | math ExampleLog10
+refused  examples | math ExampleLog2
+refused  examples | math ExampleMod
+refused  examples | math ExampleModf
+refused  examples | math ExamplePow
+refused  examples | math ExamplePow10
+refused  examples | math ExampleRemainder
+refused  examples | math ExampleRound
+refused  examples | math ExampleRoundToEven
+refused  examples | math ExampleSin
+refused  examples | math ExampleSincos
+refused  examples | math ExampleSinh
+right    examples | math ExampleSqrt
+refused  examples | math ExampleTan
+refused  examples | math ExampleTanh
+right    examples | math ExampleTrunc
+refused  examples | math/big ExampleFloat_Add
+refused  examples | math/big ExampleFloat_Cmp
+refused  examples | math/big ExampleFloat_Copy
+refused  examples | math/big ExampleFloat_Scan
+refused  examples | math/big ExampleFloat_SetString
+refused  examples | math/big ExampleFloat_shift
+refused  examples | math/big ExampleInt_Scan
+refused  examples | math/big ExampleInt_SetString
+refused  examples | math/big ExampleRat_Scan
+refused  examples | math/big ExampleRat_SetString
+refused  examples | math/big ExampleRoundingMode
+refused  examples | math/big Example_eConvergents
+refused  examples | math/big Example_fibonacci
+refused  examples | math/big Example_sqrt2
+refused  examples | math/bits ExampleAdd32
+refused  examples | math/bits ExampleAdd64
+refused  examples | math/bits ExampleDiv32
+refused  examples | math/bits ExampleDiv64
+refused  examples | math/bits ExampleLeadingZeros16
+refused  examples | math/bits ExampleLeadingZeros32
+refused  examples | math/bits ExampleLeadingZeros64
+refused  examples | math/bits ExampleLeadingZeros8
+refused  examples | math/bits ExampleLen16
+refused  examples | math/bits ExampleLen32
+refused  examples | math/bits ExampleLen64
+refused  examples | math/bits ExampleLen8
+refused  examples | math/bits ExampleMul32
+refused  examples | math/bits ExampleMul64
+refused  examples | math/bits ExampleOnesCount
+refused  examples | math/bits ExampleOnesCount16
+refused  examples | math/bits ExampleOnesCount32
+refused  examples | math/bits ExampleOnesCount64
+refused  examples | math/bits ExampleOnesCount8
+refused  examples | math/bits ExampleReverse16
+refused  examples | math/bits ExampleReverse32
+refused  examples | math/bits ExampleReverse64
+refused  examples | math/bits ExampleReverse8
+refused  examples | math/bits ExampleReverseBytes16
+refused  examples | math/bits ExampleReverseBytes32
+refused  examples | math/bits ExampleReverseBytes64
+refused  examples | math/bits ExampleRotateLeft16
+refused  examples | math/bits ExampleRotateLeft32
+refused  examples | math/bits ExampleRotateLeft64
+refused  examples | math/bits ExampleRotateLeft8
+refused  examples | math/bits ExampleSub32
+refused  examples | math/bits ExampleSub64
+refused  examples | math/bits ExampleTrailingZeros16
+refused  examples | math/bits ExampleTrailingZeros32
+refused  examples | math/bits ExampleTrailingZeros64
+refused  examples | math/bits ExampleTrailingZeros8
+refused  examples | math/cmplx ExampleAbs
+refused  examples | math/cmplx ExampleExp
+refused  examples | math/cmplx ExamplePolar
+refused  examples | math/rand ExamplePerm
+refused  examples | math/rand Example_rand
+refused  examples | math/rand/v2 ExamplePerm
+refused  examples | math/rand/v2 Example_rand
+refused  examples | mime ExampleFormatMediaType
+refused  examples | mime ExampleParseMediaType
+refused  examples | mime ExampleWordDecoder_Decode
+refused  examples | mime ExampleWordDecoder_DecodeHeader
+refused  examples | mime ExampleWordEncoder_Encode
+refused  examples | mime/multipart ExampleNewReader
+refused  examples | mime/quotedprintable ExampleNewReader
+refused  examples | mime/quotedprintable ExampleNewWriter
+refused  examples | net ExampleCIDRMask
+refused  examples | net ExampleIP_DefaultMask
+refused  examples | net ExampleIP_Equal
+refused  examples | net ExampleIP_IsGlobalUnicast
+refused  examples | net ExampleIP_IsInterfaceLocalMulticast
+refused  examples | net ExampleIP_IsLinkLocalMulticast
+refused  examples | net ExampleIP_IsLinkLocalUnicast
+refused  examples | net ExampleIP_IsLoopback
+refused  examples | net ExampleIP_IsMulticast
+refused  examples | net ExampleIP_IsPrivate
+refused  examples | net ExampleIP_IsUnspecified
+refused  examples | net ExampleIP_Mask
+refused  examples | net ExampleIP_String
+refused  examples | net ExampleIP_To16
+refused  examples | net ExampleIP_To4
+refused  examples | net ExampleIPv4
+refused  examples | net ExampleIPv4Mask
+refused  examples | net ExampleParseCIDR
+refused  examples | net ExampleParseIP
+refused  examples | net/http/httptest ExampleNewTLSServer
+refused  examples | net/http/httptest ExampleResponseRecorder
+refused  examples | net/http/httptest ExampleServer
+refused  examples | net/http/httptest ExampleServer_hTTP2
+refused  examples | net/http/httputil ExampleDumpRequest
+refused  examples | net/http/httputil ExampleDumpRequestOut
+refused  examples | net/http/httputil ExampleDumpResponse
+refused  examples | net/http/httputil ExampleReverseProxy
+refused  examples | net/mail ExampleParseAddress
+refused  examples | net/mail ExampleParseAddressList
+refused  examples | net/mail ExampleParseDate
+refused  examples | net/mail ExampleReadMessage
+refused  examples | net/url ExampleParseQuery
+refused  examples | net/url ExamplePathEscape
+refused  examples | net/url ExamplePathUnescape
+refused  examples | net/url ExampleQueryEscape
+refused  examples | net/url ExampleQueryUnescape
+refused  examples | net/url ExampleURL
+refused  examples | net/url ExampleURL_EscapedFragment
+refused  examples | net/url ExampleURL_EscapedPath
+refused  examples | net/url ExampleURL_Hostname
+refused  examples | net/url ExampleURL_IsAbs
+refused  examples | net/url ExampleURL_JoinPath
+refused  examples | net/url ExampleURL_MarshalBinary
+refused  examples | net/url ExampleURL_Parse
+refused  examples | net/url ExampleURL_Port
+refused  examples | net/url ExampleURL_Query
+refused  examples | net/url ExampleURL_Redacted
+refused  examples | net/url ExampleURL_RequestURI
+refused  examples | net/url ExampleURL_ResolveReference
+refused  examples | net/url ExampleURL_String
+refused  examples | net/url ExampleURL_UnmarshalBinary
+refused  examples | net/url ExampleURL_roundtrip
+refused  examples | net/url ExampleValues
+refused  examples | net/url ExampleValues_Add
+refused  examples | net/url ExampleValues_Del
+refused  examples | net/url ExampleValues_Encode
+refused  examples | net/url ExampleValues_Get
+refused  examples | net/url ExampleValues_Has
+refused  examples | net/url ExampleValues_Set
+refused  examples | os ExampleErrNotExist
+refused  examples | os ExampleExpand
+refused  examples | os ExampleExpandEnv
+refused  examples | os ExampleGetenv
+refused  examples | os ExampleLookupEnv
+refused  examples | os ExampleReadFile
+refused  examples | os ExampleUserCacheDir
+refused  examples | os ExampleUserConfigDir
+refused  examples | os/signal ExampleNotifyContext
+refused  examples | path ExampleBase
+refused  examples | path ExampleClean
+refused  examples | path ExampleDir
+refused  examples | path ExampleExt
+refused  examples | path ExampleIsAbs
+refused  examples | path ExampleJoin
+refused  examples | path ExampleMatch
+refused  examples | path ExampleSplit
+refused  examples | path/filepath ExampleBase
+refused  examples | path/filepath ExampleDir
+refused  examples | path/filepath ExampleExt
+refused  examples | path/filepath ExampleIsAbs
+refused  examples | path/filepath ExampleJoin
+refused  examples | path/filepath ExampleMatch
+refused  examples | path/filepath ExampleRel
+refused  examples | path/filepath ExampleSplit
+refused  examples | path/filepath ExampleSplitList
+refused  examples | path/filepath ExampleWalk
+refused  examples | reflect ExampleKind
+refused  examples | reflect ExampleMakeFunc
+refused  examples | reflect ExampleStructOf
+refused  examples | reflect ExampleStructTag
+refused  examples | reflect ExampleStructTag_Lookup
+refused  examples | reflect ExampleTypeOf
+refused  examples | reflect ExampleValue_FieldByIndex
+refused  examples | reflect ExampleValue_FieldByName
+refused  examples | reflect ExampleValue_Fields
+refused  examples | reflect ExampleValue_Methods
+refused  examples | regexp Example
+refused  examples | regexp ExampleMatch
+refused  examples | regexp ExampleMatchString
+refused  examples | regexp ExampleQuoteMeta
+refused  examples | regexp ExampleRegexp_Expand
+refused  examples | regexp ExampleRegexp_ExpandString
+refused  examples | regexp ExampleRegexp_Find
+refused  examples | regexp ExampleRegexp_FindAll
+refused  examples | regexp ExampleRegexp_FindAllIndex
+refused  examples | regexp ExampleRegexp_FindAllString
+refused  examples | regexp ExampleRegexp_FindAllStringSubmatch
+refused  examples | regexp ExampleRegexp_FindAllStringSubmatchIndex
+refused  examples | regexp ExampleRegexp_FindAllSubmatch
+refused  examples | regexp ExampleRegexp_FindAllSubmatchIndex
+refused  examples | regexp ExampleRegexp_FindIndex
+refused  examples | regexp ExampleRegexp_FindString
+refused  examples | regexp ExampleRegexp_FindStringIndex
+refused  examples | regexp ExampleRegexp_FindStringSubmatch
+refused  examples | regexp ExampleRegexp_FindSubmatch
+refused  examples | regexp ExampleRegexp_FindSubmatchIndex
+refused  examples | regexp ExampleRegexp_Longest
+refused  examples | regexp ExampleRegexp_Match
+refused  examples | regexp ExampleRegexp_MatchString
+refused  examples | regexp ExampleRegexp_NumSubexp
+refused  examples | regexp ExampleRegexp_ReplaceAll
+refused  examples | regexp ExampleRegexp_ReplaceAllLiteralString
+refused  examples | regexp ExampleRegexp_ReplaceAllString
+refused  examples | regexp ExampleRegexp_ReplaceAllStringFunc
+refused  examples | regexp ExampleRegexp_Split
+refused  examples | regexp ExampleRegexp_SubexpIndex
+refused  examples | regexp ExampleRegexp_SubexpNames
+refused  examples | runtime ExampleAddCleanup
+refused  examples | runtime ExampleFrames
+refused  examples | slices ExampleAll
+refused  examples | slices ExampleAppendSeq
+refused  examples | slices ExampleBackward
+refused  examples | slices ExampleBinarySearch
+refused  examples | slices ExampleBinarySearchFunc
+refused  examples | slices ExampleChunk
+refused  examples | slices ExampleClip
+refused  examples | slices ExampleClone
+refused  examples | slices ExampleCollect
+refused  examples | slices ExampleCompact
+refused  examples | slices ExampleCompactFunc
+refused  examples | slices ExampleCompare
+refused  examples | slices ExampleCompareFunc
+refused  examples | slices ExampleConcat
+refused  examples | slices ExampleContains
+refused  examples | slices ExampleContainsFunc
+refused  examples | slices ExampleDelete
+refused  examples | slices ExampleDeleteFunc
+refused  examples | slices ExampleEqual
+refused  examples | slices ExampleEqualFunc
+refused  examples | slices ExampleGrow
+refused  examples | slices ExampleIndex
+refused  examples | slices ExampleIndexFunc
+refused  examples | slices ExampleInsert
+refused  examples | slices ExampleIsSorted
+refused  examples | slices ExampleIsSortedFunc
+refused  examples | slices ExampleMax
+refused  examples | slices ExampleMaxFunc
+refused  examples | slices ExampleMin
+refused  examples | slices ExampleMinFunc
+refused  examples | slices ExampleRepeat
+refused  examples | slices ExampleReplace
+refused  examples | slices ExampleReverse
+refused  examples | slices ExampleSort
+refused  examples | slices ExampleSortFunc_caseInsensitive
+refused  examples | slices ExampleSortFunc_multiField
+refused  examples | slices ExampleSortStableFunc
+refused  examples | slices ExampleSorted
+refused  examples | slices ExampleSortedFunc
+refused  examples | slices ExampleSortedStableFunc
+refused  examples | slices ExampleValues
+refused  examples | sort Example
+refused  examples | sort ExampleFind
+refused  examples | sort ExampleFloat64s
+refused  examples | sort ExampleFloat64sAreSorted
+refused  examples | sort ExampleInts
+refused  examples | sort ExampleIntsAreSorted
+refused  examples | sort ExampleReverse
+refused  examples | sort ExampleSearch
+refused  examples | sort ExampleSearchFloat64s
+refused  examples | sort ExampleSearchInts
+refused  examples | sort ExampleSearchStrings
+refused  examples | sort ExampleSearch_descendingOrder
+refused  examples | sort ExampleSlice
+refused  examples | sort ExampleSliceIsSorted
+refused  examples | sort ExampleSliceStable
+refused  examples | sort ExampleStrings
+refused  examples | sort Example_sortKeys
+refused  examples | sort Example_sortMultiKeys
+refused  examples | sort Example_sortWrapper
+refused  examples | strconv ExampleAppendBool
+refused  examples | strconv ExampleAppendFloat
+refused  examples | strconv ExampleAppendInt
+refused  examples | strconv ExampleAppendQuote
+refused  examples | strconv ExampleAppendQuoteRune
+refused  examples | strconv ExampleAppendQuoteRuneToASCII
+refused  examples | strconv ExampleAppendQuoteToASCII
+refused  examples | strconv ExampleAppendUint
+right    examples | strconv ExampleAtoi
+refused  examples | strconv ExampleCanBackquote
+refused  examples | strconv ExampleFormatBool
+refused  examples | strconv ExampleFormatFloat
+refused  examples | strconv ExampleFormatInt
+refused  examples | strconv ExampleFormatUint
+refused  examples | strconv ExampleIsGraphic
+refused  examples | strconv ExampleIsPrint
+right    examples | strconv ExampleItoa
+refused  examples | strconv ExampleNumError
+refused  examples | strconv ExampleParseBool
+refused  examples | strconv ExampleParseFloat
+refused  examples | strconv ExampleParseInt
+refused  examples | strconv ExampleParseUint
+refused  examples | strconv ExampleQuote
+refused  examples | strconv ExampleQuoteRune
+refused  examples | strconv ExampleQuoteRuneToASCII
+refused  examples | strconv ExampleQuoteRuneToGraphic
+refused  examples | strconv ExampleQuoteToASCII
+refused  examples | strconv ExampleQuoteToGraphic
+refused  examples | strconv ExampleQuotedPrefix
+refused  examples | strconv ExampleUnquote
+refused  examples | strconv ExampleUnquoteChar
+refused  examples | strings ExampleBuilder
+refused  examples | strings ExampleClone
+refused  examples | strings ExampleCompare
+right    examples | strings ExampleContains
+refused  examples | strings ExampleContainsAny
+refused  examples | strings ExampleContainsFunc
+refused  examples | strings ExampleContainsRune
+refused  examples | strings ExampleCount
+refused  examples | strings ExampleCut
+refused  examples | strings ExampleCutPrefix
+refused  examples | strings ExampleCutSuffix
+refused  examples | strings ExampleEqualFold
+right    examples | strings ExampleFields
+refused  examples | strings ExampleFieldsFunc
+refused  examples | strings ExampleFieldsFuncSeq
+refused  examples | strings ExampleFieldsSeq
+right    examples | strings ExampleHasPrefix
+right    examples | strings ExampleHasSuffix
+right    examples | strings ExampleIndex
+refused  examples | strings ExampleIndexAny
+refused  examples | strings ExampleIndexByte
+refused  examples | strings ExampleIndexFunc
+refused  examples | strings ExampleIndexRune
+right    examples | strings ExampleJoin
+refused  examples | strings ExampleLastIndex
+refused  examples | strings ExampleLastIndexAny
+refused  examples | strings ExampleLastIndexByte
+refused  examples | strings ExampleLastIndexFunc
+refused  examples | strings ExampleLines
+refused  examples | strings ExampleMap
+refused  examples | strings ExampleNewReplacer
+right    examples | strings ExampleRepeat
+refused  examples | strings ExampleReplace
+right    examples | strings ExampleReplaceAll
+right    examples | strings ExampleSplit
+refused  examples | strings ExampleSplitAfter
+refused  examples | strings ExampleSplitAfterN
+refused  examples | strings ExampleSplitAfterSeq
+refused  examples | strings ExampleSplitN
+refused  examples | strings ExampleSplitSeq
+refused  examples | strings ExampleTitle
+right    examples | strings ExampleToLower
+refused  examples | strings ExampleToLowerSpecial
+refused  examples | strings ExampleToTitle
+refused  examples | strings ExampleToTitleSpecial
+right    examples | strings ExampleToUpper
+refused  examples | strings ExampleToUpperSpecial
+refused  examples | strings ExampleToValidUTF8
+refused  examples | strings ExampleTrim
+refused  examples | strings ExampleTrimFunc
+refused  examples | strings ExampleTrimLeft
+refused  examples | strings ExampleTrimLeftFunc
+refused  examples | strings ExampleTrimPrefix
+refused  examples | strings ExampleTrimRight
+refused  examples | strings ExampleTrimRightFunc
+right    examples | strings ExampleTrimSpace
+refused  examples | strings ExampleTrimSuffix
+refused  examples | sync ExampleOnce
+refused  examples | sync ExampleOnceValue
+refused  examples | sync ExampleOnceValues
+refused  examples | sync ExamplePool
+refused  examples | testing/iotest ExampleErrReader
+refused  examples | testing/slogtest Example_parsing
+refused  examples | text/scanner Example
+refused  examples | text/scanner Example_isIdentRune
+refused  examples | text/scanner Example_mode
+refused  examples | text/scanner Example_whitespace
+refused  examples | text/tabwriter ExampleWriter_Init
+refused  examples | text/tabwriter Example_elastic
+refused  examples | text/tabwriter Example_trailingTab
+refused  examples | text/template ExampleTemplate
+refused  examples | text/template ExampleTemplate_block
+refused  examples | text/template ExampleTemplate_func
+refused  examples | text/template ExampleTemplate_funcs
+refused  examples | text/template ExampleTemplate_glob
+refused  examples | text/template ExampleTemplate_helpers
+refused  examples | text/template ExampleTemplate_if
+refused  examples | text/template ExampleTemplate_share
+refused  examples | time ExampleDate
+refused  examples | time ExampleDuration_Abs
+refused  examples | time ExampleDuration_Hours
+refused  examples | time ExampleDuration_Microseconds
+refused  examples | time ExampleDuration_Milliseconds
+refused  examples | time ExampleDuration_Minutes
+refused  examples | time ExampleDuration_Nanoseconds
+refused  examples | time ExampleDuration_Round
+refused  examples | time ExampleDuration_Seconds
+refused  examples | time ExampleDuration_String
+refused  examples | time ExampleDuration_Truncate
+refused  examples | time ExampleFixedZone
+refused  examples | time ExampleLoadLocation
+refused  examples | time ExampleLocation
+refused  examples | time ExampleParse
+refused  examples | time ExampleParseDuration
+refused  examples | time ExampleParseInLocation
+refused  examples | time ExampleTime_Add
+refused  examples | time ExampleTime_AddDate
+refused  examples | time ExampleTime_After
+refused  examples | time ExampleTime_AppendBinary
+refused  examples | time ExampleTime_AppendFormat
+refused  examples | time ExampleTime_AppendText
+refused  examples | time ExampleTime_Before
+refused  examples | time ExampleTime_Date
+refused  examples | time ExampleTime_Day
+refused  examples | time ExampleTime_Equal
+refused  examples | time ExampleTime_Format
+refused  examples | time ExampleTime_Format_pad
+refused  examples | time ExampleTime_GoString
+refused  examples | time ExampleTime_Round
+refused  examples | time ExampleTime_String
+refused  examples | time ExampleTime_Sub
+refused  examples | time ExampleTime_Truncate
+refused  examples | time ExampleTime_Unix
+refused  examples | time ExampleUnix
+refused  examples | time ExampleUnixMicro
+refused  examples | time ExampleUnixMilli
+refused  examples | time ExampleUntil
+refused  examples | unicode ExampleIsDigit
+refused  examples | unicode ExampleIsLetter
+refused  examples | unicode ExampleIsLower
+refused  examples | unicode ExampleIsNumber
+refused  examples | unicode ExampleIsSpace
+refused  examples | unicode ExampleIsTitle
+refused  examples | unicode ExampleIsUpper
+refused  examples | unicode ExampleSimpleFold
+refused  examples | unicode ExampleSpecialCase
+refused  examples | unicode ExampleTo
+refused  examples | unicode ExampleToLower
+refused  examples | unicode ExampleToTitle
+refused  examples | unicode ExampleToUpper
+refused  examples | unicode Example_is
+refused  examples | unicode/utf8 ExampleAppendRune
+refused  examples | unicode/utf8 ExampleDecodeLastRune
+refused  examples | unicode/utf8 ExampleDecodeLastRuneInString
+refused  examples | unicode/utf8 ExampleDecodeRune
+refused  examples | unicode/utf8 ExampleDecodeRuneInString
+refused  examples | unicode/utf8 ExampleEncodeRune
+refused  examples | unicode/utf8 ExampleEncodeRune_outOfRange
+refused  examples | unicode/utf8 ExampleFullRune
+refused  examples | unicode/utf8 ExampleFullRuneInString
+refused  examples | unicode/utf8 ExampleRuneCount
+right    examples | unicode/utf8 ExampleRuneCountInString
+refused  examples | unicode/utf8 ExampleRuneLen
+refused  examples | unicode/utf8 ExampleRuneStart
+refused  examples | unicode/utf8 ExampleValid
+refused  examples | unicode/utf8 ExampleValidRune
+refused  examples | unicode/utf8 ExampleValidString
+refused  examples | A Tour of Go: basics/basic-types.go
+right    examples | A Tour of Go: basics/constants.go
+-        examples | A Tour of Go: basics/exported-names.go
+right    examples | A Tour of Go: basics/functions-continued.go
+right    examples | A Tour of Go: basics/functions.go
+right    examples | A Tour of Go: basics/imports.go
+right    examples | A Tour of Go: basics/multiple-results.go
+right    examples | A Tour of Go: basics/named-results.go
+right    examples | A Tour of Go: basics/numeric-constants.go
+refused  examples | A Tour of Go: basics/packages.go
+right    examples | A Tour of Go: basics/short-variable-declarations.go
+right    examples | A Tour of Go: basics/type-conversions.go
+right    examples | A Tour of Go: basics/type-inference.go
+right    examples | A Tour of Go: basics/variables-with-initializers.go
+right    examples | A Tour of Go: basics/variables.go
+right    examples | A Tour of Go: basics/zero.go
+refused  examples | A Tour of Go: concurrency/buffered-channels.go
+refused  examples | A Tour of Go: concurrency/channels.go
+refused  examples | A Tour of Go: concurrency/default-selection.go
+-        examples | A Tour of Go: concurrency/exercise-equivalent-binary-trees.go
+refused  examples | A Tour of Go: concurrency/exercise-web-crawler.go
+refused  examples | A Tour of Go: concurrency/goroutines.go
+refused  examples | A Tour of Go: concurrency/mutex-counter.go
+refused  examples | A Tour of Go: concurrency/range-and-close.go
+refused  examples | A Tour of Go: concurrency/select.go
+refused  examples | A Tour of Go: flowcontrol/defer-multi.go
+refused  examples | A Tour of Go: flowcontrol/defer.go
+-        examples | A Tour of Go: flowcontrol/exercise-loops-and-functions.go
+right    examples | A Tour of Go: flowcontrol/for-continued.go
+right    examples | A Tour of Go: flowcontrol/for-is-gos-while.go
+right    examples | A Tour of Go: flowcontrol/for.go
+refused  examples | A Tour of Go: flowcontrol/if-and-else.go
+refused  examples | A Tour of Go: flowcontrol/if-with-a-short-statement.go
+refused  examples | A Tour of Go: flowcontrol/if.go
+refused  examples | A Tour of Go: flowcontrol/switch-evaluation-order.go
+refused  examples | A Tour of Go: flowcontrol/switch-with-no-condition.go
+refused  examples | A Tour of Go: methods/empty-interface.go
+refused  examples | A Tour of Go: methods/errors.go
+right    examples | A Tour of Go: methods/exercise-errors.go
+-        examples | A Tour of Go: methods/exercise-images.go
+-        examples | A Tour of Go: methods/exercise-reader.go
+-        examples | A Tour of Go: methods/exercise-rot-reader.go
+right    examples | A Tour of Go: methods/exercise-stringer.go
+refused  examples | A Tour of Go: methods/images.go
+right    examples | A Tour of Go: methods/indirection-values.go
+right    examples | A Tour of Go: methods/indirection.go
+refused  examples | A Tour of Go: methods/interface-values-with-nil.go
+refused  examples | A Tour of Go: methods/interface-values.go
+refused  examples | A Tour of Go: methods/interfaces-are-satisfied-implicitly.go
+-        examples | A Tour of Go: methods/interfaces.go
+right    examples | A Tour of Go: methods/methods-continued.go
+right    examples | A Tour of Go: methods/methods-funcs.go
+right    examples | A Tour of Go: methods/methods-pointers-explained.go
+right    examples | A Tour of Go: methods/methods-pointers.go
+right    examples | A Tour of Go: methods/methods-with-pointer-receivers.go
+right    examples | A Tour of Go: methods/methods.go
+refused  examples | A Tour of Go: methods/nil-interface-values.go
+refused  examples | A Tour of Go: methods/reader.go
+refused  examples | A Tour of Go: methods/stringer.go
+refused  examples | A Tour of Go: methods/type-assertions.go
+refused  examples | A Tour of Go: methods/type-switches.go
+refused  examples | A Tour of Go: moretypes/append.go
+right    examples | A Tour of Go: moretypes/array.go
+-        examples | A Tour of Go: moretypes/exercise-fibonacci-closure.go
+-        examples | A Tour of Go: moretypes/exercise-maps.go
+-        examples | A Tour of Go: moretypes/exercise-slices.go
+right    examples | A Tour of Go: moretypes/function-closures.go
+refused  examples | A Tour of Go: moretypes/function-values.go
+refused  examples | A Tour of Go: moretypes/making-slices.go
+right    examples | A Tour of Go: moretypes/map-literals-continued.go
+right    examples | A Tour of Go: moretypes/map-literals.go
+right    examples | A Tour of Go: moretypes/maps.go
+right    examples | A Tour of Go: moretypes/mutating-maps.go
+refused  examples | A Tour of Go: moretypes/nil-slices.go
+refused  examples | A Tour of Go: moretypes/pointers.go
+right    examples | A Tour of Go: moretypes/range-continued.go
+right    examples | A Tour of Go: moretypes/range.go
+right    examples | A Tour of Go: moretypes/slice-bounds.go
+refused  examples | A Tour of Go: moretypes/slice-len-cap.go
+right    examples | A Tour of Go: moretypes/slice-literals.go
+right    examples | A Tour of Go: moretypes/slices-of-slice.go
+refused  examples | A Tour of Go: moretypes/slices-pointers.go
+refused  examples | A Tour of Go: moretypes/slices.go
+right    examples | A Tour of Go: moretypes/struct-fields.go
+right    examples | A Tour of Go: moretypes/struct-literals.go
+right    examples | A Tour of Go: moretypes/struct-pointers.go
+right    examples | A Tour of Go: moretypes/structs.go
+right    examples | A Tour of Go: welcome/hello.go
+refused  examples | A Tour of Go: welcome/sandbox.go
+right    examples | Go by Example: arrays/arrays.go
+refused  examples | Go by Example: atomic-counters/atomic-counters.go
+refused  examples | Go by Example: base64-encoding/base64-encoding.go
+refused  examples | Go by Example: channel-buffering/channel-buffering.go
+refused  examples | Go by Example: channel-directions/channel-directions.go
+refused  examples | Go by Example: channel-synchronization/channel-synchronization.go
+refused  examples | Go by Example: channels/channels.go
+refused  examples | Go by Example: closing-channels/closing-channels.go
+right    examples | Go by Example: closures/closures.go
+refused  examples | Go by Example: command-line-arguments/command-line-arguments.go
+refused  examples | Go by Example: command-line-flags/command-line-flags.go
+refused  examples | Go by Example: command-line-subcommands/command-line-subcommands.go
+refused  examples | Go by Example: constants/constants.go
+refused  examples | Go by Example: context/context.go
+refused  examples | Go by Example: custom-errors/custom-errors.go
+refused  examples | Go by Example: defer/defer.go
+refused  examples | Go by Example: directories/directories.go
+refused  examples | Go by Example: embed-directive/embed-directive.go
+refused  examples | Go by Example: enums/enums.go
+refused  examples | Go by Example: environment-variables/environment-variables.go
+refused  examples | Go by Example: epoch/epoch.go
+refused  examples | Go by Example: errors/errors.go
+-        examples | Go by Example: execing-processes/execing-processes.go
+refused  examples | Go by Example: exit/exit.go
+refused  examples | Go by Example: file-paths/file-paths.go
+right    examples | Go by Example: for/for.go
+right    examples | Go by Example: functions/functions.go
+refused  examples | Go by Example: generics/generics.go
+refused  examples | Go by Example: goroutines/goroutines.go
+right    examples | Go by Example: hello-world/hello-world.go
+refused  examples | Go by Example: http-client/http-client.go
+refused  examples | Go by Example: http-server/http-server.go
+right    examples | Go by Example: if-else/if-else.go
+refused  examples | Go by Example: interfaces/interfaces.go
+refused  examples | Go by Example: json/json.go
+refused  examples | Go by Example: line-filters/line-filters.go
+refused  examples | Go by Example: logging/logging.go
+refused  examples | Go by Example: maps/maps.go
+right    examples | Go by Example: methods/methods.go
+right    examples | Go by Example: multiple-return-values/multiple-return-values.go
+refused  examples | Go by Example: mutexes/mutexes.go
+refused  examples | Go by Example: non-blocking-channel-operations/non-blocking-channel-operations.go
+refused  examples | Go by Example: number-parsing/number-parsing.go
+refused  examples | Go by Example: panic/panic.go
+refused  examples | Go by Example: pointers/pointers.go
+refused  examples | Go by Example: random-numbers/random-numbers.go
+right    examples | Go by Example: range-over-built-in-types/range-over-built-in-types.go
+refused  examples | Go by Example: range-over-channels/range-over-channels.go
+refused  examples | Go by Example: range-over-iterators/range-over-iterators.go
+refused  examples | Go by Example: rate-limiting/rate-limiting.go
+refused  examples | Go by Example: reading-files/reading-files.go
+refused  examples | Go by Example: recover/recover.go
+right    examples | Go by Example: recursion/recursion.go
+refused  examples | Go by Example: regular-expressions/regular-expressions.go
+refused  examples | Go by Example: select/select.go
+refused  examples | Go by Example: sha256-hashes/sha256-hashes.go
+refused  examples | Go by Example: signals/signals.go
+refused  examples | Go by Example: slices/slices.go
+refused  examples | Go by Example: sorting/sorting.go
+refused  examples | Go by Example: sorting-by-functions/sorting-by-functions.go
+refused  examples | Go by Example: spawning-processes/spawning-processes.go
+refused  examples | Go by Example: stateful-goroutines/stateful-goroutines.go
+refused  examples | Go by Example: string-formatting/string-formatting.go
+refused  examples | Go by Example: string-functions/string-functions.go
+refused  examples | Go by Example: strings-and-runes/strings-and-runes.go
+refused  examples | Go by Example: struct-embedding/struct-embedding.go
+right    examples | Go by Example: structs/structs.go
+refused  examples | Go by Example: switch/switch.go
+refused  examples | Go by Example: tcp-server/tcp-server.go
+refused  examples | Go by Example: temporary-files-and-directories/temporary-files-and-directories.go
+refused  examples | Go by Example: text-templates/text-templates.go
+refused  examples | Go by Example: tickers/tickers.go
+refused  examples | Go by Example: time/time.go
+refused  examples | Go by Example: time-formatting-parsing/time-formatting-parsing.go
+refused  examples | Go by Example: timeouts/timeouts.go
+refused  examples | Go by Example: timers/timers.go
+refused  examples | Go by Example: url-parsing/url-parsing.go
+right    examples | Go by Example: values/values.go
+right    examples | Go by Example: variables/variables.go
+right    examples | Go by Example: variadic-functions/variadic-functions.go
+refused  examples | Go by Example: waitgroups/waitgroups.go
+refused  examples | Go by Example: worker-pools/worker-pools.go
+refused  examples | Go by Example: writing-files/writing-files.go
+refused  examples | Go by Example: xml/xml.go
 refused  tests | 235.go
 right    tests | abi/convF_criteria.go
 right    tests | abi/convT64_criteria.go

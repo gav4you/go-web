@@ -34,8 +34,12 @@ export const different = (now, right) => {
 export const walk = async (browser, base, steps, right) => {
 	const server = (path, method = "POST") => fetch(base + path, { method }).then((r) => r.text());
 	const log = async () => (await server("log", "GET")).split("\n").filter(Boolean);
-	// Safari's driver can take so long to type a word that the page stores its first letters, too.
-	const whole = (lines) => lines.filter((line, i) => !(line.startsWith("notes stored ") && lines[i + 1]?.startsWith(line)));
+	// A slow computer can take so long to type a word, or to leave after it, that the page has stored its first
+	// letters by then, or all of it. So only the whole text counts, and that it comes once.
+	const whole = (lines) =>
+		lines
+			.map((line) => line.replace("notes left with ", "notes stored "))
+			.filter((line, i, all) => !(line.startsWith("notes stored ") && all[i + 1]?.startsWith(line) && all[i + 1] != line));
 	const t = await browser.tab();
 	// The addresses that Back and Forward lead to.
 	const history = [];

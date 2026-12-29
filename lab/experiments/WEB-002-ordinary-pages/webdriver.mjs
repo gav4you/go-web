@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
 import { basename, delimiter, join } from "node:path";
-import { Missing, NotHere, sleep, zone } from "./chrome.mjs";
+import { Missing, noAnswer, NotHere, sleep, zone } from "./chrome.mjs";
 
 const keys = { Tab: "\uE004", Enter: "\uE007", Escape: "\uE00C", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
 const buttons = { left: 0, middle: 1, right: 2 };
@@ -55,10 +55,15 @@ export const webdriver = async (name, path, { memory = true, prefs = {} } = {}) 
 	const [program, ...args] = driver();
 	const port = await freePort();
 	const process_ = spawn(program, [...args, String(port)], { stdio: "ignore", env: { ...process.env, ...zone } });
-	process.on("exit", () => process_.kill()); // also when this program fails
+	let last = "nothing";
+	process.on("exit", (code) => { // also when this program fails
+		process_.kill();
+		if (code == noAnswer) console.error("The last command to the browser's driver was " + last);
+	});
 	// Every command has a connection of its own, because Safari's driver closes those that wait.
 	const call = (method, path, body) =>
 		new Promise((done, fail) => {
+			last = `${method} ${path} ${JSON.stringify(body)?.slice(0, 300) ?? ""}`;
 			const request = http.request({ host: "127.0.0.1", port, method, path: "/session" + path, agent: false, headers: { "Content-Type": "application/json" } }, async (answer) => {
 				try {
 					const parts = [];

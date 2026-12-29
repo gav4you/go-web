@@ -13,6 +13,9 @@ export class NotHere extends Error {}
 /** Says that this computer doesn't have the browser. */
 export class Missing extends Error {}
 
+/** A test ends with this number when the browser doesn't answer any more. */
+export const noAnswer = 4;
+
 /** The browser gets a clock that is 5 hours and 30 minutes before UTC. Safari only takes the computer's. */
 export const zone = { TZ: "Asia/Kolkata" };
 

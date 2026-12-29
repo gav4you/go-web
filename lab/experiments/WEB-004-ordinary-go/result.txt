@@ -117,6 +117,73 @@ The library: the 150 functions that most of the 64 modules call
   page code can use errors.New, strings.Join, strings.Split, strings.ToLower, strings.HasPrefix, strconv.Itoa, strings.TrimSpace, strings.Index, strings.Contains, strings.HasSuffix, strconv.Atoi, strings.Repeat, strings.ReplaceAll, unicode/utf8.RuneCountInString, math.Abs, math.Floor, math.IsNaN, strings.ToUpper, math.Sqrt, math.Ceil, strings.Fields
   the most used of the others: fmt.Sprintf, fmt.Errorf, regexp.MustCompile, strconv.ParseUint, time.Now, fmt.Fprintf, strconv.ParseFloat, strings.Replace, unicode/utf8.DecodeRuneInString, strconv.ParseInt, strconv.FormatInt, sort.Sort, bytes.Equal, strings.LastIndex, sort.Slice, unicode.IsLetter, unicode.IsDigit, strings.SplitN, bytes.IndexByte, unicode/utf8.DecodeRune, strings.IndexByte, strconv.FormatUint, strings.TrimPrefix, strconv.FormatFloat, strings.Count, time.Parse, encoding/json.Unmarshal, math.IsInf, strconv.AppendInt, sort.Strings, time.ParseDuration, encoding/json.Marshal, strings.TrimRight, math.Inf, unicode/utf8.EncodeRune, strings.ContainsAny, strconv.ParseBool, math.Max, math.Pow, math.Log
 
+Examples that people copy: 942 programs
+    81  right
+   849  refused
+    12  can't be compared, because it doesn't build for a browser
+  the documentation of Go's packages: 768 programs
+      0 work as they stand, 12 more with println instead of fmt.Println, and 13 more if the page shows the results itself
+    of these packages: errors 1 of 12, fmt 4 of 17, math 5 of 35, strconv 2 of 31, strings 12 of 57, unicode/utf8 1 of 16
+    none of these: archive/tar 1, archive/zip 1, bufio 8, bytes 67, cmp 4, compress/flate 3, compress/gzip 3, compress/zlib 2, container/heap 2, container/list 1, container/ring 7, context 5, crypto/cipher 7, crypto/hkdf 1, crypto/md5 2, crypto/mldsa 1, crypto/sha1 2, crypto/sha256 2, encoding/base32 5, encoding/base64 6, encoding/binary 10, encoding/csv 5, encoding/gob 3, encoding/hex 6, encoding/json 13, encoding/json/jsontext 3, encoding/json/v2 13, encoding/pem 2, encoding/xml 5, flag 4, go/ast 4, go/constant 6, go/doc 1, go/format 1, go/parser 1, go/printer 1, go/scanner 1, go/token 1, hash 1, hash/crc32 1, hash/maphash 1, html 2, html/template 9, image 2, index/suffixarray 1, io 18, io/fs 3, io/ioutil 2, log 2, log/slog 10, maps 10, math/big 14, math/bits 36, math/cmplx 3, math/rand 2, math/rand/v2 2, mime 5, mime/multipart 1, mime/quotedprintable 2, net 19, net/http/httptest 4, net/http/httputil 4, net/mail 4, net/url 28, os 8, os/signal 1, path 8, path/filepath 10, reflect 10, regexp 31, runtime 2, slices 41, sort 19, sync 4, testing/iotest 1, testing/slogtest 1, text/scanner 4, text/tabwriter 3, text/template 8, time 39, unicode 14
+  3% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                32%       40%   the rest of strings, strconv, unicode, bytes, sort, slices
+                48%       26%   other packages (net/url, html, image, base64, …)
+                58%       11%   the rest of math
+                67%       18%   files, network and system (os, io, net, log, runtime)
+                73%       10%   interfaces and own error types
+                79%        6%   time
+                83%        5%   fmt
+                87%        4%   regexp
+                89%        4%   defer and recover
+                90%        2%   something else
+                92%        2%   range over functions
+                94%        2%   goroutines and channels
+                95%        2%   reflect
+                96%        1%   pointers to other things than structs
+  A Tour of Go: 79 programs
+      0 work as they stand, 14 more with println instead of fmt.Println, and 28 more if the page shows the results itself
+  53% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                62%       13%   interfaces and own error types
+                70%        8%   slices of arrays, cap, clear
+                76%        9%   goroutines and channels
+                81%        6%   time
+                85%        4%   the rest of math
+                87%        4%   defer and recover
+                90%        3%   other packages (net/url, html, image, base64, …)
+                92%        3%   fmt
+                94%        3%   some kinds of assignment
+                95%        1%   random numbers
+                96%        1%   pointers to other things than structs
+                97%        1%   locks (sync)
+                97%        1%   the rest of strings, strconv, unicode, bytes, sort, slices
+                99%        1%   files, network and system (os, io, net, log, runtime)
+               100%        1%   complex numbers
+  Go by Example: 83 programs
+      0 work as they stand, 9 more with println instead of fmt.Println, and 5 more if the page shows the results itself
+  17% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                30%       24%   goroutines and channels
+                36%       14%   the rest of strings, strconv, unicode, bytes, sort, slices
+                41%       24%   files, network and system (os, io, net, log, runtime)
+                49%       16%   other packages (net/url, html, image, base64, …)
+                55%       12%   fmt
+                63%       12%   defer and recover
+                70%       14%   interfaces and own error types
+                78%       10%   time
+                81%        4%   some kinds of assignment
+                84%        4%   pointers to other things than structs
+                87%        5%   something else
+                90%        4%   locks (sync)
+                93%        5%   generic types and functions
+                94%        2%   unsafe, uintptr, assembly
+                95%        1%   the rest of math
+                96%        1%   slices of arrays, cap, clear
+                98%        1%   regexp
+                99%        1%   range over functions
+               100%        1%   random numbers
+
 Go's own tests: 1082 programs, without what they print
    223  right
    829  refused

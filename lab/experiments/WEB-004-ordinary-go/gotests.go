@@ -55,6 +55,11 @@ func asPackage(file string, text []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return packaged(set, f, quiet)
+}
+
+// packaged does the same with a program that has been read, and changes each of its lists of statements.
+func packaged(set *token.FileSet, f *ast.File, change func(list []ast.Stmt)) (string, error) {
 	f.Name.Name = "prog"
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -67,11 +72,11 @@ func asPackage(file string, text []byte) (string, error) {
 				id.Name = "goWebMain"
 			}
 		case *ast.BlockStmt:
-			quiet(n.List)
+			change(n.List)
 		case *ast.CaseClause:
-			quiet(n.Body)
+			change(n.Body)
 		case *ast.CommClause:
-			quiet(n.Body)
+			change(n.Body)
 		}
 		return true
 	})

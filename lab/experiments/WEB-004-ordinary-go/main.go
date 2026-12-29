@@ -1,10 +1,10 @@
 // Command WEB-004-ordinary-go shows how much ordinary Go the Go Web Platform of this repository accepts,
 // and whether all of that gives the same results as Go. It takes its programs from places that know nothing
-// of the platform: Go's own tests, Go's specification, and popular modules.
+// of the platform: Go's own tests, Go's specification, examples that people copy, and popular modules.
 //
 //	go run .                 fail if anything is wrong, or if page code can do less than in programs.txt
 //	go run . -update         write programs.txt and result.txt
-//	go run . -only language  only one part: language, library, tests, folders, loops, modules, functions or older
+//	go run . -only language  only one part: language, library, examples, tests, folders, loops, modules, functions or older
 //	go run . -v              also name each refused program and the reasons
 //	go run . -goweb DIR      ask the platform in DIR, such as another copy of the repository
 package main
@@ -21,7 +21,7 @@ import (
 
 func main() {
 	update := flag.Bool("update", false, "write the results instead of comparing with them")
-	only := flag.String("only", "", "only this part: language, library, tests, folders, loops, modules, functions or older")
+	only := flag.String("only", "", "only this part: language, library, examples, tests, folders, loops, modules, functions or older")
 	all := flag.Bool("v", false, "name each refused program and the reasons")
 	goweb := flag.String("goweb", filepath.Join("..", "..", ".."), "the Go Web Platform's repository")
 	flag.Parse()
@@ -65,6 +65,7 @@ func (r *result) run(goweb, only string) error {
 	}{
 		{"language", r.language},
 		{"library", r.library},
+		{"examples", r.examples},
 		{"tests", r.tests},
 		{"folders", r.folders},
 		{"loops", r.loops},

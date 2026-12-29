@@ -82,9 +82,10 @@ in the first two:
 there. Things in the basket, forms, notes, answers that come late, a clock that has to end, code that comes when it is
 needed, and a page that is used before its code is there: all of it works as when the browser loads each page.
 
-In Safari, one of the first two runs named one more way, with Turbo and with HTMX. The mistake was the test's: when the
-browser loaded each page, Safari's driver took so long to type a word that the page stored its first letter, too. That
-doesn't count any more.
+Ten runs on GitHub's Linux computers gave the same in Chrome each time, and in Firefox eight times. Two times, and once
+in Safari, one more way was named. The mistake was the test's: the computer took so long to type a word, or to leave
+after it, that the page had stored its first letter by then, or all of it. That doesn't count any more. A note that is
+stored twice does.
 
 **The four ways that differ with HTMX have one cause.** Somebody types in the search field, goes on, and comes back.
 HTMX then shows its own copy of the page, and that has no text in its fields. It is the same on a page without Go
