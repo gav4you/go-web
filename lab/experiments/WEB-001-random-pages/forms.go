@@ -14,7 +14,7 @@ import (
 
 // The tables that forms puts together. Their columns have two or more spaces between them.
 //
-//go:embed forms copies embedded lists json
+//go:embed forms copies embedded lists json values
 var tables embed.FS
 
 // readTable reads a table. It leaves out empty lines and comments.

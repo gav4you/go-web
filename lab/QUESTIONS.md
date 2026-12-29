@@ -76,6 +76,7 @@ in the browsers are in [STATUS.md](../evidence/STATUS.md).
 | Q-32 | Does a struct that embeds another one behave like in Go, whatever happens to it? | [WEB-016](experiments/WEB-016-embedded-structs) puts together every two things that can happen to one, 302,798 pairs. RESULT32 | The repairs that it names, in this repository |
 | Q-36 | When two lists share their elements, does each see the changes of the other exactly when it does in Go? | [WEB-020](experiments/WEB-020-lists-that-share) puts together every two things that can happen to a list, 639,191 pairs. RESULT36 | RESULT36B |
 | Q-38 | Does a page read every JSON text like Go does, also a wrong one? | [WEB-022](experiments/WEB-022-json-texts) reads 5,663 texts into 57 kinds of fields. RESULT38 | RESULT38B |
+| Q-40 | Does every calculation with numbers and texts give the same result as in Go? | [WEB-024](experiments/WEB-024-numbers-and-texts) does all of them with the numbers at the edges of every type, and with 90 texts. RESULT40 | RESULT40B |
 
 Under "What it needs" stands in bold what GitHub's computers can't do: a real device, a person who didn't
 build the project, or the owner. Numbers are never used again.

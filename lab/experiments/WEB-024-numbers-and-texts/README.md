@@ -1,0 +1,63 @@
+# WEB-024 Does Go Web calculate with numbers and texts like Go?
+
+| | |
+|---|---|
+| **Question** | JavaScript has one type for all numbers and keeps texts in another form than Go. Does every calculation with a number or a text still give the same result as in Go, at the edges of every type, too? |
+| **Answer** | Open |
+| **Repeat it** | `go run ../WEB-001-random-pages -values` on Linux |
+| **Date** | 29 December 2026 |
+
+Everything else rests on this. A random page rarely has a number like -2147483648, and when it does, it rarely divides it
+by -1. Random texts are short, and most of their letters are plain ones. So here the numbers and the texts come from
+tables, and each of them meets each other one.
+
+## Prediction
+
+Written on 29 December 2026 at 19:36 UTC, before the first run. It is about `a7727b1`, the newest Go Web:
+
+- **At least one new kind of mistake shows up:** 25 of 100. While I wrote the tables, I read how Go Web translates
+  numbers, and saw nothing wrong. It even handles the case that I would have bet on, a large `int64` that becomes a
+  `float32`.
+- **If there is one, it is about texts:** 65 of 100. There are more rules about letters than about numbers.
+- **Go Web refuses something on these pages:** 50 of 100, and fewer than 1 of 100 lines.
+- **Go never disagrees with itself:** 90 of 100.
+- **The case that has to fail does:** `50db315` gets more than ten pages wrong: 85 of 100.
+
+## Test
+
+`go run ../WEB-001-random-pages -values` takes the numbers and texts of the tables in
+[values](../WEB-001-random-pages/values):
+
+- **13 types of numbers:** all ten integers, one with a name, and both floating types. Each has 17 to 30 values, among them
+  the smallest, the largest, those next to them, powers of two, and for floating ones also -0, infinity and NaN.
+- **All pairs of values** with all operators, comparisons, `min` and `max`, on variables, fields, elements and maps.
+- **Every value with constants** on either side, and with two constants.
+- **Three values with every two operators,** in both orders.
+- **All conversions** from one type into another one and on into a third, and results that become another type before
+  the next operator.
+- **All 65,536 pairs** of numbers with 8 bits for each operator, all numbers with 16 bits next to a constant, and
+  random pairs of every type: 51,200 of integers and 2,000 of floating ones for each operator.
+- **90 texts,** alone, in all pairs, and with ten others as a third one, in 29 lines that have everything Go Web can do
+  with a text: comparing, cutting, joining, searching, counting letters, and reading a number.
+- **Every letter of Unicode,** as a large and a small one, and whether it is a space.
+
+A division by zero and a negative shift would stop a page, so they are left out. So are floating numbers that don't fit
+an integer type, because Go doesn't say what comes out. That gives 1,415 pages.
+
+**The case that has to fail** is an old version, `50db315`.
+
+## Result
+
+RESULT24
+
+### What the prediction was worth
+
+PREDICTION24
+
+## What this doesn't show
+
+- **Texts that aren't valid UTF-8.** Go Web stops with a message there, and its guide says so.
+- **Functions that Go Web refuses,** such as `math.Sin` or `strings.Title`.
+- **Other browsers.** Upper and lower case come from the browser, and Go Web corrects what differs in the one that I
+  asked. Its own tests ask the others.
+- **How long it takes.**

@@ -9,6 +9,7 @@
 //	go run . -embedded               all pairs of things that can happen to a struct that embeds something
 //	go run . -lists                  the same for a list, whose elements other lists may share
 //	go run . -json                   thousands of texts in JSON, right ones and wrong ones, read into all kinds of fields
+//	go run . -values                 all calculations with numbers at the edges of every type, and with texts
 //
 // With -shrink, a page that fails gets as small as possible. With -mistakes 10, it puts every tenth small
 // mistake into Go Web, one at a time, and says which of them the random pages notice.
@@ -32,7 +33,7 @@ type options struct {
 	pages, nth                     int
 	shrink                         bool
 	forms, copies, embedded, lists bool
-	json                           bool
+	json, values                   bool
 }
 
 func main() {
@@ -46,6 +47,7 @@ func main() {
 	flag.BoolVar(&o.embedded, "embedded", false, "all pairs of things that can happen to a struct that embeds something, and nothing random")
 	flag.BoolVar(&o.lists, "lists", false, "all pairs of things that can happen to a list, and nothing random")
 	flag.BoolVar(&o.json, "json", false, "thousands of texts in JSON, read into all kinds of fields, and nothing random")
+	flag.BoolVar(&o.values, "values", false, "all calculations with numbers at the edges of every type, and with texts, and nothing random")
 	flag.BoolVar(&o.shrink, "shrink", false, "make the pages that fail smaller")
 	flag.IntVar(&o.nth, "mistakes", 0, "put every nth small mistake into Go Web, and say which ones the random pages notice")
 	flag.Parse()
@@ -105,6 +107,8 @@ func run(o options) (bool, error) {
 		return comparePairs(c, p, "lists", o.shrink)
 	case o.json:
 		return compareTexts(c, p, o.shrink)
+	case o.values:
+		return compareValues(c, p, o.shrink)
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, o.shrink)
 	if err != nil {
