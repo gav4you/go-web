@@ -53,11 +53,30 @@ has the repairs that this is about, and those of the other experiments:
 
 They were compared to their end, 1,999,656 results in all. Go Web refused fewer than 1 of 1,000 lines.
 
+**The old version failed,** as it had to, but only once. Of every twentieth page, 75 in all, `50db315` got one wrong,
+because it never ended:
+
+```go
+for i, v := range m {
+	delete(m, i)
+	m[3] = 5 // 3 is the key that was deleted
+	...
+}
+```
+
+A `Map` in JavaScript gives the loop such a key again, for ever. In Go this loop ends.
+
+**What went wrong on the way:** The old version first refused all 75 pages, because it didn't know `l[len(l)-1]--` yet,
+and the test didn't know that reason. So nothing was compared. For a second run I allowed the reason, and such lines were
+taken out before the comparison, like others in [WEB-001](../WEB-001-random-pages).
+
 ### What the prediction was worth
 
 - **No new kind of mistake showed up.** I had given 30 of 100 to at least one.
 - **Go Web refused fewer than 1 of 1,000 lines.** I had given 85 of 100 to fewer than 5 of 100.
 - **Go never disagreed with itself.** I had given 95 of 100 for that.
+- **The old version got one of 75 pages wrong.** I had given 60 of 100 to more than ten in the whole table, and every
+  twentieth page can't tell. It was no mistake with a variable, but one with a map.
 
 ## What this doesn't show
 
