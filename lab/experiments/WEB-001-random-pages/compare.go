@@ -28,6 +28,7 @@ type platform struct {
 	limit  time.Duration // for translating a batch of pages, and for running it
 	flags  string        // for Go's compiler
 	ends   bool          // every page has to get to its end
+	site   *website      // which gets the pages that do what they should, or nil
 }
 
 func (p platform) write(name, text string) error {
@@ -332,50 +333,18 @@ func main() {
 }
 `
 
+//go:embed site/run.js
+var runOne string
+
 // script runs pages in Node.js, by the names of their directories.
-const script = `import fs from "node:fs";
+var script = runOne + `
+import fs from "node:fs";
 import url from "node:url";
-const bits = new DataView(new ArrayBuffer(8));
-const say = ({ Kind, Int, Float, Text, Bool }) => {
-	const type = typeof [Int, Float, Text, Bool][Kind];
-	if (Kind == 0 && type == "bigint" && !Number.isSafeInteger(Number(Int))) return String(Int); // since version 0673984
-	if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
-	if (Kind == 0) return Object.is(Int, -0) ? "integer -0" : Number.isSafeInteger(Int) ? String(Int) : "integer " + Int;
-	if (Kind == 2) return "text " + Text;
-	if (Kind == 3) return String(Bool);
-	bits.setFloat64(0, Float);
-	return "float " + (Number.isNaN(Float) ? "NaN" : bits.getBigUint64(0).toString(16).padStart(16, "0"));
-};
 for (const name of process.argv.slice(2)) {
 	const dir = process.cwd() + "/" + name;
-	const result = { Notes: [], Stopped: "", Refused: "" };
-	const stop = (e) => { result.Stopped = e?.constructor == Error ? e.message || "stopped" : "JavaScript: " + e; };
-	if (name == "-") {
-		// Go doesn't get to the end of this page.
-	} else if (fs.existsSync(dir + "/refused.json")) {
-		Object.assign(result, JSON.parse(fs.readFileSync(dir + "/refused.json", "utf8")));
-	} else {
-		let state;
-		const later = {}; // the modules that load later, by the names of their packages
-		globalThis["a module"] = (name, module) => (later[name] = { module });
-		globalThis["a page"] = (page) => { // no page can change something with this name
-			state = page.state;
-			try {
-				page.start?.();
-				for (const [name, run] of page.actions) {
-					if (typeof run == "string") (later[run].actions ??= later[run].module(page.shared).actions)[name](state, page.browser, page.event());
-					else run(state, page.browser, page.event());
-				}
-			} catch (e) {
-				stop(e);
-			}
-		};
-		await import(url.pathToFileURL(dir + "/page.mjs")).catch(stop);
-		if (state) {
-			const { a, o, n } = state.Notes;
-			result.Notes = Array.from({ length: n }, (_, i) => say(a[o + i]));
-		}
-	}
+	let result = {}; // Go doesn't get to the end of the page "-"
+	if (fs.existsSync(dir + "/refused.json")) result = JSON.parse(fs.readFileSync(dir + "/refused.json", "utf8"));
+	else if (name != "-") result = await run(() => import(url.pathToFileURL(dir + "/page.mjs")));
 	fs.writeSync(1, JSON.stringify(result) + "\n");
 }
 `
@@ -548,6 +517,8 @@ type answer struct {
 	why     string
 	code    string // of the page, after the repair
 	real    result // what it does in Go
+	web     result // and with Go Web
+	script  string // the JavaScript for that, if there is a website
 	lines   int    // of the page before the repair
 	cut     int    // and how many of them the repair took out
 }
@@ -777,7 +748,7 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 		if a.verdict, a.why = judge(real[i], web[i]); gone[i] != "" {
 			a.verdict, a.why = lost, "Go says: "+gone[i]
 		}
-		a.code, a.real = pages[i], real[i]
+		a.code, a.real, a.web = pages[i], real[i], web[i]
 		differ = differ || a.verdict.bad()
 	}
 	if differ && p.flags != plainly {
@@ -791,6 +762,15 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 					a.verdict = itself
 				}
 			}
+		}
+	}
+	for i := range answers {
+		if a := &answers[i]; p.site != nil && slices.Contains([]verdict{same, limit, itself, sooner}, a.verdict) {
+			text, err := os.ReadFile(filepath.Join(dir, name(i), "page.mjs"))
+			if err != nil {
+				return nil, err
+			}
+			a.script = string(text)
 		}
 	}
 	return answers, nil

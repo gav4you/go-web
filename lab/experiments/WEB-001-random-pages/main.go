@@ -12,6 +12,7 @@
 //	go run . -loops                  the same for a loop and what happens in its rounds
 //	go run . -json                   thousands of texts in JSON, right ones and wrong ones, read into all kinds of fields
 //	go run . -values                 all calculations with numbers at the edges of every type, and with texts
+//	go run . -site DIR               writes the pages into this directory, too, as a website for browsers
 //
 // With -shrink, a page that fails gets as small as possible. With -mistakes 10, it puts every tenth small
 // mistake into Go Web, one at a time, and says which of them the random pages notice. With -mistakes 10 -json, it asks
@@ -31,11 +32,11 @@ import (
 )
 
 type options struct {
-	goweb, page string
-	seed        uint64
-	pages, nth  int
-	shrink      bool
-	sets        []set
+	goweb, page, site string
+	seed              uint64
+	pages, nth        int
+	shrink            bool
+	sets              []set
 }
 
 func main() {
@@ -50,6 +51,7 @@ func main() {
 			return nil
 		})
 	}
+	flag.StringVar(&o.site, "site", "", "write the pages into this directory, as a website that says in any browser if they do the same there")
 	flag.BoolVar(&o.shrink, "shrink", false, "make the pages that fail smaller")
 	flag.IntVar(&o.nth, "mistakes", 0, "put every nth small mistake into Go Web, and say which ones the pages notice")
 	flag.Parse()
@@ -101,19 +103,30 @@ func run(o options) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := notices(c, filepath.Join(dir, "old"), samples); err != nil {
+	if o.site != "" {
+		p.site = &website{dir: o.site} // with a page of its own that has to differ
+	} else if err := notices(c, filepath.Join(dir, "old"), samples); err != nil {
 		return false, err
 	}
+	ok, err := o.compare(c, p, samples)
+	if p.site != nil {
+		err = errors.Join(err, p.site.done())
+	}
+	return ok, err
+}
+
+// compare compares all pages of the sets, or the small pages and random ones.
+func (o options) compare(c *checker, p platform, samples []sample) (bool, error) {
 	if len(o.sets) > 0 {
-		ok := true
+		all := true
 		for _, s := range o.sets {
-			right, err := s.compare(c, p, o.shrink)
+			ok, err := s.compare(c, p, o.shrink)
 			if err != nil {
 				return false, err
 			}
-			ok = ok && right
+			all = all && ok
 		}
-		return ok, nil
+		return all, nil
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, o.shrink)
 	if err != nil {
@@ -172,7 +185,11 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 			return fmt.Errorf("%s to %s: %w", some[0].name, some[len(some)-1].name, err)
 		}
 		for i, a := range answers {
-			answers[i].code = "" // there can be many
+			if p.site != nil {
+				if err := p.site.add(some[i], a); err != nil {
+					return err
+				}
+			}
 			if why := a.hidden(p.ends); why != "" {
 				lock.Lock()
 				fmt.Printf("%s: nobody compares the rest of this page, because %s\n", some[i].name, why)
@@ -190,6 +207,9 @@ func try(c *checker, p platform, batches int, make func(i int) []sample, repair 
 			fmt.Print(text)
 			ok = ok && (a.verdict == itself || a.verdict == sooner || a.verdict == lost)
 			lock.Unlock()
+		}
+		for i := range answers { // there can be many
+			answers[i].code, answers[i].script, answers[i].real, answers[i].web = "", "", result{}, result{}
 		}
 		lock.Lock()
 		all = append(all, answers...)
