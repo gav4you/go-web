@@ -1,5 +1,7 @@
 // What people and browsers do at the edges of package web, and the mistakes that
 // stop a page. The small pages are those of internal/conform/parts/edges.go.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { eventually, is, match, ok, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 import { compare, key, opens } from "./parts.mjs";
@@ -39,6 +41,7 @@ const mistakes = {
 	action: /has no action nobody/,
 	operation: /no adapter for nothing/,
 	code: /on purpose/,
+	wait: /all goroutines are asleep/,
 };
 
 /** Fills in fields before the page's code is there, as the browser does. */
@@ -250,6 +253,24 @@ export default [
 				},
 				Once: { scripts: [does("[button.click(), button.click()]")], shows: "press button seven ok 0 " },
 				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
+			});
+			// The same when something on the way gives the page's code another address.
+			await compare(t, {
+				Pressed: {
+					serve: (site) => {
+						const elsewhere = (_, name) => {
+							site.extra["/elsewhere/" + name] = readFileSync(join(site.dir, "parts/Pressed", name));
+							return ` src="/elsewhere/${name}"`;
+						};
+						site.fault = ({ path }) => path == "/parts/Pressed/" && { change: (page) => Buffer.from(page.toString().replace(/ src="\/parts\/Pressed\/(page-\w+\.js)"/, elsewhere)) };
+					},
+					scripts: [does("second.click()")],
+					shows: "second,after",
+					check: async (page, open, site) => {
+						ok(/\/Pressed\/$/.test(await page.url()), "the browser sent the form itself");
+						ok(site.log.some(({ path, status }) => /^\/elsewhere\/page-/.test(path) && status == 200), "the code came from its old address");
+					},
+				},
 			});
 			await compare(t, {
 				Input: { scripts: [early], shows: "input field early ok again 0 " },
@@ -577,8 +598,9 @@ export default [
 				const first = await opens(context, site, "Elements");
 				await first.evaluate(([key, name]) => void (localStorage[key] = name), [key, name]);
 				await first.close();
-				const told = await stops("Wrong", pattern, name == "code" ? "" : "open");
-				is(/The action open asked for this/.test(told), name != "code", `the server hears of the action after the mistake "${name}"`);
+				const inGo = ["code", "wait"].includes(name); // the others show in what it asks for
+				const told = await stops("Wrong", pattern, inGo ? "" : "open");
+				is(/The action open asked for this/.test(told), !inGo, `the server hears of the action after the mistake "${name}"`);
 			}
 			await stops("Missing", /has no element nobody/, "");
 			await stops("NoForm", /the element button isn't a form, and the action send needs one/, "");
@@ -611,8 +633,22 @@ export default [
 			for (const name of ["Stuck", "Halted"]) {
 				const page = await opens(context, site, name);
 				await opened(page);
+				// The files of other tools can have names like those with page code. What goes
+				// wrong there is not for this report.
+				site.log.length = 0;
+				site.extra["/other/main-0123456789abcdef.js"] = 'throw Error("not from Go")';
+				await page.evaluate(() => {
+					const other = document.createElement("script");
+					other.src = "/other/main-0123456789abcdef.js";
+					other.id = "other";
+					document.head.append(other);
+				});
+				await until(page, "the mistake of another script", () => qa.problems.some((x) => x.includes("not from Go")));
 				await page.click("#button");
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
+				const reports = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+				await eventually("the server hearing of it", () => reports().length);
+				ok(/^Error: on purpose/.test(reports()[0]), "the server heard of something else: " + reports());
 				await page.evaluate(() => {
 					field.focus();
 					field.setSelectionRange(3, 3); // End doesn't move the cursor on a Mac

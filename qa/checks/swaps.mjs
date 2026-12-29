@@ -172,7 +172,7 @@ const visit = async (t, site, address) => {
 			for (const step of steps) step[0] == "open" ? runs.push([step]) : runs.at(-1).push(step);
 			const pages = runs.map(([[, { Data }]]) => ({ '""': "Early", '"other"': "Other" })[Data] ?? "Again");
 			// Each page sends something to its own folder when somebody leaves it.
-			const sent = site.log.slice(seen).filter(({ method }) => method == "POST");
+			const sent = site.log.slice(seen).filter(({ method, path }) => method == "POST" && path != "/mistakes");
 			ok(sent.length >= steps.filter(([name]) => name == "leave").length, "something that a page has sent is missing");
 			is([...new Set(sent.map(({ path }) => path))].filter((path) => !site.extra[path]), [], "addresses that nobody meant");
 			t.notes.pages = pages.length;
@@ -188,7 +188,7 @@ const pressed = "inner button seven ok 0 |outer button seven ok 0 |anywhere butt
 
 /** A person's way through such a website. */
 const walk = async (t, site, name) => {
-	const { page, shows, follow, early, opens, counts, writes, written, listening, back, mark, same, end } = await visit(t, site, "/plain/");
+	const { page, shows, follow, early, opens, counts, writes, written, listening, back, mark, same, end, problems } = await visit(t, site, "/plain/");
 	const turbo = name == "turbo";
 	if (turbo && !(await page.evaluate(() => typeof Turbo == "object"))) throw new NotHere("this browser is too old for Turbo");
 	await shows("plain");
@@ -210,6 +210,13 @@ const walk = async (t, site, name) => {
 	await follow("other");
 	await opens("other");
 	await counts("other");
+	// When the code of a page before this one fails late, the server still hears of it.
+	const { path: gone } = site.log.find(({ path }) => /^\/parts\/Again\/page-/.test(path));
+	await page.evaluate((files) => files.forEach((file) => dispatchEvent(new ErrorEvent("error", { filename: location.origin + file, message: "late" }))), ["/other/main-0123456789abcdef.js", gone]);
+	const report = () => site.log.find(({ path }) => path == "/mistakes")?.sent;
+	await eventually("the server hearing of a late mistake", report);
+	ok(report().startsWith("late\n") && report().includes(gone), "the server heard of something else: " + report());
+	await problems();
 	await follow("three");
 	await opens("three");
 	await counts("three");

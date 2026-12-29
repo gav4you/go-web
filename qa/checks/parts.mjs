@@ -137,8 +137,9 @@ export const opens = async (context, site, name) => {
  * Go. */
 export const compare = async (t, pages) => {
 	const files = [];
-	const one = async (name, { stored, scripts, act, shows = "", sends, check }) => {
+	const one = async (name, { serve, stored, scripts, act, shows = "", sends, check }) => {
 		const site = await t.site("conform", { base: "/" });
+		serve?.(site);
 		// How old the time of each event is when its action runs.
 		const age = () => {
 			globalThis.ages = [];
