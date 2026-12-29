@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"go/ast"
+	"go/build"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -164,6 +165,7 @@ func spoil(dir string) ([]mistake, error) {
 		}
 		files = append(files, f)
 	}
+	build.Default.Dir = dir // so that it finds other packages of the platform
 	if _, err := (&types.Config{Importer: importer.ForCompiler(s.files, "source", nil)}).Check("emit", s.files, files, s.info); err != nil {
 		return nil, err
 	}
