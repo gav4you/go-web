@@ -3,7 +3,8 @@
 | | |
 |---|---|
 | **Question** | Does a page that gives Go's answers in Node.js also give them in Chrome, Firefox and Safari, new and old, and on a phone? |
-| **Answer** | Open |
+| **Answer** | Yes in Chromium and Firefox, new ones and those from 2020. Safari, WebKit, Windows and phones are still open |
+| **Repeat it** | `go run ../WEB-001-random-pages -site DIR` on Linux, and then any web server for DIR |
 | **Date** | 29 December 2026 |
 
 [WEB-001](../WEB-001-random-pages) compares random pages with Go, but it runs them in Node.js. That has the engine of
@@ -32,3 +33,42 @@ in all browsers with every change, and not only in Node.js.
 
 **The case that has to fail:** a page with the last of its answers changed. A browser that finds nothing wrong
 with it proves nothing about the others.
+
+## Test
+
+`go run ../WEB-001-random-pages -site DIR` compares random pages with Go as always, and then writes them into DIR as a
+website. Whoever opens it gets all pages run in the browser, one after another. Each value that a page writes is
+compared with the one from Go, and so is the place where a page stops. At the end, the website says what it has found,
+in words for a person and in `globalThis.random` for a program. So it also works on a phone that nobody can control
+from a computer.
+
+This ran with [`6d62660`](https://github.com/gav4you/go-web/commit/6d62660), the numbers 1798500000 to 1798500999 and
+Go 1.27.5. Together with the smallest pages of older mistakes, that gives 988 pages. The ones that Go Web refuses are
+not in there.
+
+**The case that has to fail** is a part of every such website: one more page, with the last of Go's answers changed.
+Without a difference there, the website says that it can't tell anything.
+
+## Result
+
+| Browser, on Linux | Pages | Values | Stops | Differences | Seconds |
+| --- | --- | --- | --- | --- | --- |
+| Chromium 159 | 988 | 1,162,244 | 226 | 0 | 13 |
+| Chromium 86, from 2020 | 988 | 1,162,244 | 226 | 0 | 20 |
+| Firefox 162 | 988 | 1,162,244 | 226 | 0 | 18 |
+| Firefox 79, from 2020 | 988 | 1,162,244 | 226 | 0 | 29 |
+
+Each of them noticed the changed answer. With 988 pages and no difference, at most 3 pages in 1,000 would differ in
+one of these browsers, with 95% certainty.
+
+### What the prediction was worth
+
+It holds so far. But it was about every browser, and the engine of Safari hasn't run these pages yet.
+
+## What this doesn't show
+
+- **Safari, WebKit, Windows and phones.** The browser tests of Go Web get a check that opens such a website, with new
+  random pages in every run. Their results belong into the table above.
+- **What a page does with the browser,** such as writing into an element or sending a form. These pages only
+  calculate.
+- **Code that runs often.** An engine makes a function faster after thousands of calls, with another part of itself.
