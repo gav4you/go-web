@@ -421,12 +421,6 @@ The same runs on GitHub: [`go-web-platform.yml`](../.github/workflows/go-web-pla
 
 ## Known limits
 
-- Three rare kinds of page code still give another answer than Go, without a message. JSON goes into a
-  list that contains itself. A pointer is converted to another struct type with the same fields. Or a
-  value is next to a call that changes it through a pointer to a struct type without a name, which
-  stands at two places in the code. The repairs are written, but not a part of this version.
-- In new versions of Chrome and Edge, a page can be used one round trip to the server later than in
-  Firefox and Safari. "Play can be pressed" above shows it.
 - Page code is a part of Go, not all of it. The translator refuses the rest with file and line.
   [`emit/README.md`](../platform/emit/README.md) lists what works, what is refused, where results
   differ from native Go, and every piece of JavaScript that is written by hand.

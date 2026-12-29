@@ -25,7 +25,15 @@ const recovers = async (page) => {
 /** Notes in the page how many seconds after its first picture the message about
  * missing code can be seen. */
 const message = () => {
+	// Nobody can read a style sheet that is still on its way.
+	const there = ({ sheet }) => {
+		try {
+			return sheet.cssRules;
+		} catch (e) {}
+	};
 	const timer = setInterval(() => {
+		// Until then nobody sees the page, except for a script. For that everything is visible.
+		if (document.readyState != "complete" && ![...document.querySelectorAll("link[rel=stylesheet]")].every(there)) return;
 		const e = document.getElementById("goweb-waiting");
 		if (!e || getComputedStyle(e).visibility != "visible" || e.offsetHeight < 10) return;
 		clearInterval(timer);

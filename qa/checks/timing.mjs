@@ -55,6 +55,7 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 							asked: performance.getEntriesByType("navigation")[0].requestStart,
 							style: load(/style-/).responseEnd,
 							text: paint?.startTime,
+							opening: load(/\/lesson-[0-9a-f]+\.js/).startTime,
 							usable: ready,
 							click: marks.shown - marks.click,
 							picture: marks.frame - marks.click,
@@ -73,6 +74,7 @@ export default Object.entries(lines).flatMap(([line, { name, delay, rate }]) =>
 			}
 			t.notes = { milliseconds: result, runs: runs.length, busy };
 			ok(result.click < 100, `the answer to a click took ${result.click} ms`);
+			if (delay) ok(result.opening < result.style - delay / 2, `the browser asked for the page's code after ${result.opening} ms, when the style sheet was there after ${result.style} ms`);
 		},
 	})),
 );
