@@ -1,0 +1,58 @@
+# The types of a field that JSON goes into, a value that is there already, how to show a value v, and declarations.
+int                      5                                                          note.Int(v)
+int8                     int8(5)                                                    note.Int(int(v))
+uint8                    uint8(5)                                                   note.Int(int(v))
+int16                    int16(5)                                                   note.Int(int(v))
+uint32                   uint32(5)                                                  note.Int(int(v))
+int64                    int64(5)                                                   note.Int(int(v))
+uint64                   uint64(5)                                                  note.Int(int(v >> 1)); note.Bool(v&1 == 1)
+uint                     uint(5)                                                    note.Int(int(v >> 1)); note.Bool(v&1 == 1)
+N                        N(5)                                                       note.Int(int(v))                                                                  type N int8
+float64                  5.5                                                        note.Float(v)
+float64                  1 / zero                                                   note.Float(v)                                                                    var zero = 0.0
+string                   "old"                                                      note.Text(v)
+K                        K("old")                                                   note.Text(string(v))                                                              type K string
+bool                     true                                                       note.Bool(v)
+P                        P{5, "old"}                                                note.Int(v.X); note.Text(v.Y)                                                     type P struct { X int; Y string }
+*P                       &P{5, "old"}                                               note.Bool(v == nil); if v != nil { note.Int(v.X); note.Text(v.Y) }               type P struct { X int; Y string }
+struct{ X int }          struct{ X int }{5}                                         note.Int(v.X)
+struct{}                 struct{}{}                                                 _ = v
+R                        R{5, &R{6, nil, nil}, []R{{7, nil, nil}, {8, nil, nil}}}   show9(v, 0)                                                                       type R struct { X int; Next *R; A []R }; func show9(v R, d int) { note.Int(v.X); note.Bool(v.Next == nil); if v.Next != nil && d < 3 { show9(*v.Next, d+1) }; note.Int(len(v.A)); for _, x := range v.A { if d < 3 { show9(x, d+1) } } }
+L                        L{{}, {{}}}                                                note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Bool(x == nil); note.Int(len(x)) }  type L []L
+M                        M{"x": {}, "a": {"x": nil}}                               note.Bool(v == nil); note.Int(len(v)); note.Bool(v["x"] == nil); note.Int(len(v["a"]))  type M map[string]M
+[]int                    []int{5, 6, 7}                                             note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Int(x) }
+[]int                    []int{5, 6, 7, 8, 9}[:2]                                   for _, x := range v { note.Int(x) }; a := append(v, 98); b := append(v, 99); note.Int(a[len(v)]); note.Int(b[len(v)])
+[]uint16                 []uint16{5, 6}                                             note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Int(int(x)) }
+[]float64                []float64{5.5, 6}                                          note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Float(x) }
+[]string                 []string{"old", "older"}                                   note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Text(x) }
+[]bool                   []bool{true, false}                                        note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Bool(x) }
+[]P                      []P{{5, "old"}, {6, "older"}, {7, "oldest"}}[:1]           for _, x := range v { note.Int(x.X); note.Text(x.Y) }; a := append(v, P{98, "a"}); b := append(v, P{99, "b"}); note.Int(a[len(v)].X); note.Text(b[len(v)].Y)  type P struct { X int; Y string }
+[]P                      []P{{5, "old"}, {6, "older"}}                              note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Int(x.X); note.Text(x.Y) }  type P struct { X int; Y string }
+[]*P                     []*P{{5, "old"}, nil, {6, "older"}}                        note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Bool(x == nil); if x != nil { note.Int(x.X); note.Text(x.Y) } }  type P struct { X int; Y string }
+[][]int                  [][]int{{5, 6}, nil, {7}}                                  note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Bool(x == nil); note.Int(len(x)); for _, y := range x { note.Int(y) } }
+[][2]int                 [][2]int{{5, 6}, {7, 8}}                                   note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Int(x[0]); note.Int(x[1]) }
+[]map[string]int         []map[string]int{{"x": 5}, nil, {"a": 6}}                  note.Bool(v == nil); note.Int(len(v)); for _, x := range v { note.Bool(x == nil); note.Int(len(x)); note.Int(x["x"]); note.Int(x["a"]) }
+[2]int                   [2]int{5, 6}                                               note.Int(v[0]); note.Int(v[1])
+[2]uint8                 [2]uint8{5, 6}                                             note.Int(int(v[0])); note.Int(int(v[1]))
+[3]string                [3]string{"old", "older", "oldest"}                        for _, x := range v { note.Text(x) }
+[0]int                   [0]int{}                                                   note.Int(len(v))
+[2]P                     [2]P{{5, "old"}, {6, "older"}}                             for _, x := range v { note.Int(x.X); note.Text(x.Y) }                             type P struct { X int; Y string }
+[2]*P                    [2]*P{{5, "old"}, {6, "older"}}                            for _, x := range v { note.Bool(x == nil); if x != nil { note.Int(x.X); note.Text(x.Y) } }  type P struct { X int; Y string }
+[2][]int                 [2][]int{{5, 6}, {7}}                                      for _, x := range v { note.Bool(x == nil); note.Int(len(x)); for _, y := range x { note.Int(y) } }
+[2][2]int                [2][2]int{{5, 6}, {7, 8}}                                  for _, x := range v { note.Int(x[0]); note.Int(x[1]) }
+map[string]int           map[string]int{"x": 5, "old": 6}                           note.Bool(v == nil); note.Int(len(v)); note.Int(v["x"]); note.Int(v["a"]); note.Int(v["1"]); note.Int(v["old"])
+map[string]string        map[string]string{"x": "old", "old": "older"}              note.Bool(v == nil); note.Int(len(v)); note.Text(v["x"]); note.Text(v["a"]); note.Text(v["1"]); note.Text(v["old"])
+map[string]bool          map[string]bool{"x": true, "old": true}                    note.Bool(v == nil); note.Int(len(v)); _, ok := v["x"]; note.Bool(ok); note.Bool(v["x"]); note.Bool(v["old"])
+map[string]float64       map[string]float64{"x": 5.5, "old": 6}                     note.Bool(v == nil); note.Int(len(v)); note.Float(v["x"]); note.Float(v["a"]); note.Float(v["1"])
+map[K]int                map[K]int{"x": 5, "old": 6}                                note.Bool(v == nil); note.Int(len(v)); note.Int(v["x"]); note.Int(v["a"]); note.Int(v["1"])  type K string
+map[int]int              map[int]int{1: 5, 7: 6}                                    note.Bool(v == nil); note.Int(len(v)); note.Int(v[0]); note.Int(v[1]); note.Int(v[-1]); note.Int(v[7])
+map[int8]string          map[int8]string{1: "old", 7: "older"}                      note.Bool(v == nil); note.Int(len(v)); note.Text(v[0]); note.Text(v[1]); note.Text(v[-1]); note.Text(v[7])
+map[uint64]int           map[uint64]int{1: 5, 7: 6}                                 note.Bool(v == nil); note.Int(len(v)); note.Int(v[0]); note.Int(v[1]); note.Int(v[7])
+map[N]bool               map[N]bool{1: true, 7: true}                               note.Bool(v == nil); note.Int(len(v)); note.Bool(v[1]); note.Bool(v[-1]); note.Bool(v[7])  type N int16
+map[string][]int         map[string][]int{"x": {5, 6}, "old": {7}}                  note.Bool(v == nil); note.Int(len(v)); for _, k := range []string{"x", "a", "1"} { note.Bool(v[k] == nil); for _, x := range v[k] { note.Int(x) } }
+map[string][2]int        map[string][2]int{"x": {5, 6}, "old": {7, 8}}              note.Bool(v == nil); note.Int(len(v)); for _, k := range []string{"x", "a", "1"} { note.Int(v[k][0]); note.Int(v[k][1]) }
+map[string]P             map[string]P{"x": {5, "old"}, "old": {6, "older"}}         note.Bool(v == nil); note.Int(len(v)); for _, k := range []string{"x", "a", "1"} { note.Int(v[k].X); note.Text(v[k].Y) }  type P struct { X int; Y string }
+map[string]*P            map[string]*P{"x": {5, "old"}, "old": nil}                 note.Bool(v == nil); note.Int(len(v)); for _, k := range []string{"x", "a", "1"} { if v[k] != nil { note.Int(v[k].X); note.Text(v[k].Y) } }  type P struct { X int; Y string }
+map[string]map[string]int  map[string]map[string]int{"x": {"y": 5}, "old": nil}     note.Bool(v == nil); note.Int(len(v)); for _, k := range []string{"x", "a", "1"} { note.Bool(v[k] == nil); note.Int(len(v[k])); note.Int(v[k]["y"]); note.Int(v[k]["x"]) }
+map[int][]P              map[int][]P{1: {{5, "old"}}, 7: nil}                       note.Bool(v == nil); note.Int(len(v)); for _, x := range v[1] { note.Int(x.X); note.Text(x.Y) }  type P struct { X int; Y string }
+S                        S{A: 5, B: "old", C: []int{5, 6, 7}, D: &S{A: 6}, E: map[string]int{"x": 5}, F: 5.5, G: true, H: 5, I: []int{5}, J: [2]int{5, 6}, K_l: 5, M: 5, N: P{5, "old"}, Q: 5, S: 5, U: 5, W: 5, Y: 5, Z: 5, q: 5}  show9(v, 0)  type S struct { A int `json:"a"`; B string `json:"b,omitempty"`; C []int `json:"c,omitempty"`; D *S `json:"d,omitempty"`; E map[string]int `json:"e,omitempty"`; F float64 `json:",omitempty"`; G bool `json:"g,omitempty"`; H int `json:"-"`; I []int; J [2]int `json:",omitempty"`; K_l int; M int `json:"m-n"`; N P `json:"n,omitempty"`; O [0]int `json:"o,omitempty"`; Q int `json:"-,"`; S int `json:"s"`; U int `json:"sum"`; W int `json:"k"`; Y int `json:"constructor"`; Z int `json:"1"`; q int }; type P struct { X int; Y string }; func show9(v S, d int) { note.Int(v.A); note.Text(v.B); note.Bool(v.C == nil); for _, x := range v.C { note.Int(x) }; note.Bool(v.D == nil); if v.D != nil && d < 3 { show9(*v.D, d+1) }; note.Int(len(v.E)); note.Int(v.E["x"]); note.Float(v.F); note.Bool(v.G); note.Int(v.H); note.Bool(v.I == nil); note.Int(len(v.I)); note.Int(v.J[0]); note.Int(v.J[1]); note.Int(v.K_l); note.Int(v.M); note.Int(v.N.X); note.Text(v.N.Y); note.Int(v.Q); note.Int(v.S); note.Int(v.U); note.Int(v.W); note.Int(v.Y); note.Int(v.Z); note.Int(v.q) }
