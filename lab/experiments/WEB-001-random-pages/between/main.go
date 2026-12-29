@@ -35,8 +35,10 @@ func main() {
 		}
 	}
 	files := map[any]any{}
-	for _, p := range read(run(args)) {
-		files[p["ImportPath"]] = p["Export"]
+	if args[len(args)-1] != "--" { // without a name, go list would take the package of this folder
+		for _, p := range read(run(args)) {
+			files[p["ImportPath"]] = p["Export"]
+		}
 	}
 	out := json.NewEncoder(os.Stdout)
 	for _, p := range list {
