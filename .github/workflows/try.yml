@@ -1,0 +1,69 @@
+# Which command does Safari's driver not answer, and does it answer others after that?
+name: Try
+on:
+  push:
+    branches: [claude/project-thread-1i5e5x]
+    paths: [.github/workflows/try.yml]
+permissions:
+  contents: read
+jobs:
+  back:
+    name: Back in Safari, ${{ matrix.part }}
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - working-directory: lab/experiments/WEB-002-ordinary-pages
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          python3 - <<'P'
+          s = open("run.mjs").read()
+          a = "// Safari's driver has only one session at a time.\n"
+          assert a in s
+          open("run.mjs", "w").write(s.replace(a, a + "{ const once = [...list]; for (let n = 1; n < 40; n++) list.push(...once); }\n"))
+          s = open("share.mjs").read()
+          assert "180000" in s
+          open("share.mjs", "w").write(s.replace("}, 180000)", "}, 180000)").replace('(console.error(`${work.name} gave no answer for 3 minutes: ${JSON.stringify(item)}`), process.exit(noAnswer)), 180000', '(console.error(`${work.name} gave no answer: ${JSON.stringify(item)}`), globalThis.probe().then(() => process.exit(1))), 30000'))
+          s = open("webdriver.mjs").read()
+          a = "\t\t\tconst request = http.request("
+          assert a in s
+          s = s.replace(a, "\t\t\tconst entry = { at: Date.now(), last }; log.push(entry); if (log.length > 14) log.shift(); const ok = done, bad = fail; done = (v) => { entry.ms = Date.now() - entry.at; entry.said = JSON.stringify(v)?.slice(0, 80); ok(v); }; fail = (e) => { entry.ms = Date.now() - entry.at; entry.said = String(e).slice(0, 80); bad(e); };\n" + a)
+          s = s.replace("\tlet session;\n", """\tglobalThis.probe = async () => {
+          \t\tfor (const e of log) console.error(e.at % 1e6, e.ms ?? "NO ANSWER", e.last.slice(0, 260), "=>", e.said);
+          \t\tfor (const [m, p, b] of [["GET", "/url"], ["GET", "/window/handles"], ["POST", "/execute/sync", { script: "return document.URL + document.readyState + document.visibilityState", args: [] }], ["GET", "/source"]]) {
+          \t\t\tconst at = Date.now();
+          \t\t\tconst said = await Promise.race([call(m, "/" + session.sessionId + p, b).then((v) => JSON.stringify(v).slice(0, 200), (e) => "error " + e.message.slice(0, 200)), sleep(5000).then(() => "NO ANSWER in 5 s")]);
+          \t\t\tconsole.error("afterwards", m, p, Date.now() - at, said);
+          \t\t}
+          \t};
+          \tconst log = [];
+          \tlet session;
+          """.replace("          ", ""), 1)
+          import os
+          if os.environ["PART"] == "4":
+              a = 'const value = await command("POST", "/execute/sync"'
+              assert a in s
+              s = s.replace(a, 'const place = await command("GET", "/url"); if (place != t.seen) { t.seen = place; await sleep(200); }\n\t\t\t\t' + a)
+          if os.environ["PART"] in "23":
+              a = 'const value = await command("POST", "/execute/sync", { script: `return JSON.stringify(${expression});`, args: [] });'
+              assert a in s
+              s = s.replace(a, 'const value = await Promise.race([command("POST", "/execute/sync", { script: `return JSON.stringify(${expression});`, args: [] }), sleep(2000).then(() => { console.error("LIMIT", expression); throw Error("no answer"); })]);')
+          open("webdriver.mjs", "w").write(s)
+          P
+          node --check webdriver.mjs && node --check run.mjs && node --check share.mjs
+          end=$((SECONDS + 1800)); n=0; bad=0
+          while [ $SECONDS -lt $end ]; do
+            n=$((n + 1)); go run . -browser safari -only "left and opened again with Back" > out.txt 2>&1 || true
+            if grep -q "gave no answer\|LIMIT" out.txt; then bad=$((bad + 1)); echo "== run $n"; cut -c1-420 out.txt | grep -v "^  works" | head -60; fi
+            echo "run $n: $(grep -c "^  works" out.txt) of 40 work"
+          done
+          echo "$n runs of 40 times, and $bad of them stopped"
