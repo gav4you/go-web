@@ -73,6 +73,8 @@ in the browsers are in [STATUS.md](../evidence/STATUS.md).
 | Q-25 | Which mistakes would the random pages not notice? | They found only three of the 25 kinds that reading the code had found. [WEB-007](experiments/WEB-007-what-random-pages-miss) puts small mistakes into Go Web, one at a time, and asks 1,000 random pages about each. What gets through says what the pages still need | Nothing |
 | Q-34 | In `f(n, next())`, Go doesn't say whether it reads `n` before or after the call. Does Go Web refuse every such line in which that matters? | [WEB-018](experiments/WEB-018-value-next-to-a-call) writes all forms of it, 43,201 small pages, and compares each with Go. RESULT28 | The repairs that it names, in this repository |
 | Q-30 | Does a copy of a struct or an array keep its own values? | [WEB-014](experiments/WEB-014-copies-of-structs) writes every way to copy one, and every way to change one of the two. RESULT30 | RESULT30B |
+| Q-32 | Does a struct that embeds another one behave like in Go, whatever happens to it? | [WEB-016](experiments/WEB-016-embedded-structs) puts together every two things that can happen to one, 302,798 pairs. RESULT32 | The repairs that it names, in this repository |
+| Q-36 | When two lists share their elements, does each see the changes of the other exactly when it does in Go? | [WEB-020](experiments/WEB-020-lists-that-share) puts together every two things that can happen to a list, 639,191 pairs. RESULT36 | RESULT36B |
 
 Under "What it needs" stands in bold what GitHub's computers can't do: a real device, a person who didn't
 build the project, or the owner. Numbers are never used again.

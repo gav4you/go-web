@@ -7,6 +7,7 @@
 //	go run . -forms                  every form of a value next to a call that changes it, and nothing random
 //	go run . -copies                 every way to copy a struct or an array, and then to change one of the two
 //	go run . -embedded               all pairs of things that can happen to a struct that embeds something
+//	go run . -lists                  the same for a list, whose elements other lists may share
 //
 // With -shrink, a page that fails gets as small as possible. With -mistakes 10, it puts every tenth small
 // mistake into Go Web, one at a time, and says which of them the random pages notice.
@@ -25,11 +26,11 @@ import (
 )
 
 type options struct {
-	goweb, page             string
-	seed                    uint64
-	pages, nth              int
-	shrink                  bool
-	forms, copies, embedded bool
+	goweb, page                    string
+	seed                           uint64
+	pages, nth                     int
+	shrink                         bool
+	forms, copies, embedded, lists bool
 }
 
 func main() {
@@ -41,6 +42,7 @@ func main() {
 	flag.BoolVar(&o.forms, "forms", false, "every form of a value next to a call that changes it, and nothing random")
 	flag.BoolVar(&o.copies, "copies", false, "every way to copy a struct or an array, and nothing random")
 	flag.BoolVar(&o.embedded, "embedded", false, "all pairs of things that can happen to a struct that embeds something, and nothing random")
+	flag.BoolVar(&o.lists, "lists", false, "all pairs of things that can happen to a list, and nothing random")
 	flag.BoolVar(&o.shrink, "shrink", false, "make the pages that fail smaller")
 	flag.IntVar(&o.nth, "mistakes", 0, "put every nth small mistake into Go Web, and say which ones the random pages notice")
 	flag.Parse()
@@ -96,6 +98,8 @@ func run(o options) (bool, error) {
 		return compareCopies(c, p, o.shrink)
 	case o.embedded:
 		return comparePairs(c, p, "embedded", o.shrink)
+	case o.lists:
+		return comparePairs(c, p, "lists", o.shrink)
 	}
 	first, ok, err := try(c, p, 1, func(int) []sample { return samples }, nil, o.shrink)
 	if err != nil {
