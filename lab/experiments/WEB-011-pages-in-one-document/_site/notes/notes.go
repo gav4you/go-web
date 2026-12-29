@@ -2,6 +2,7 @@
 package notes
 
 import (
+	"encoding/json"
 	"strconv"
 
 	"PLATFORM/web"
@@ -34,7 +35,11 @@ func put(s *State, b *web.Browser, how string) {
 	}
 	s.Stored = s.Text
 	b.Save(s.Text)
-	b.Post("answer", "log", how+s.Text, 5000)
+	text, err := json.Marshal(how + s.Text)
+	if err != nil {
+		panic(err)
+	}
+	b.Post("answer", "log", string(text), 5000)
 }
 
 func answer(s *State, b *web.Browser, e web.Event) {

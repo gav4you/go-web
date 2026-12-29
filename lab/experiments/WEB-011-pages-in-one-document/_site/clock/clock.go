@@ -11,11 +11,11 @@ func open(s *State, b *web.Browser, start web.Start) {
 }
 
 func tick(s *State, b *web.Browser, e web.Event) {
-	b.Post("answer", "log", "tick", 5000)
+	b.Post("answer", "log", `"tick"`, 5000)
 	b.After("tick", 100)
 }
 
-func key(s *State, b *web.Browser, e web.Event) { b.Post("answer", "log", "key "+e.Value, 5000) }
+func key(s *State, b *web.Browser, e web.Event) { b.Post("answer", "log", `"key `+e.Value+`"`, 5000) }
 
 func answer(s *State, b *web.Browser, e web.Event) {}
 

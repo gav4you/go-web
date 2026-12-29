@@ -8,6 +8,7 @@ const look = `(() => {
 	const own = location.pathname.split("/").slice(0, 3).join("/");
 	return {
 		page: document.getElementById("here")?.textContent,
+		left: document.getElementById("here")?.left,
 		address: location.pathname.split("/")[4] + location.search,
 		ready: document.readyState == "complete" && !document.querySelector("[data-turbo-preview], .htmx-request, .htmx-swapping, .htmx-settling") && (stopped || !waiting),
 		told: stopped || waiting,
@@ -39,20 +40,24 @@ export const walk = async (browser, base, steps, right) => {
 	let at = -1;
 	const goes = (address) => (history.splice(++at), history.push(address));
 	const title = () => history[at].replace("?for=", " for ");
-	const there = () => t.until(`document.getElementById("here")?.textContent == ${JSON.stringify(title())} && !document.querySelector("[data-turbo-preview], .htmx-swapping, .htmx-settling")`);
+	// leave marks the page that somebody leaves, because the next one can have the same name and address.
+	let left = 0;
+	const leave = () => t.run(`void (document.getElementById("here").left = ${++left})`);
+	const there = () => t.until(`document.getElementById("here")?.textContent == ${JSON.stringify(title())} && document.getElementById("here").left != ${left} && !document.querySelector("[data-turbo-preview], .htmx-swapping, .htmx-settling")`);
 	// settled waits until the page is there, and nothing changes any more.
 	const settled = async () => {
 		let now, before;
 		for (const end = Date.now() + 3000; Date.now() < end; await sleep(60)) {
-			now = await t.run(look).catch(() => {}); // the page can go away meanwhile
+			now = await t.now(look).catch(() => {}); // the page can go away meanwhile
 			const text = JSON.stringify(now);
-			if (now?.ready && now.page == title() && now.address == history[at] && text == before) break;
+			if (now?.ready && now.page == title() && now.address == history[at] && now.left != left && text == before) break;
 			before = text;
 		}
 		return now || {};
 	};
 	// The page goes away a moment later, so that the driver gets its answer before.
 	const later = async (what) => {
+		await leave();
 		await t.run(`void setTimeout(() => ${what}, 50)`);
 		await sleep(350); // an old copy of the page can be there for a moment
 	};
@@ -67,6 +72,7 @@ export const walk = async (browser, base, steps, right) => {
 		},
 		go: async (page) => {
 			goes(page == "shop2" ? "shop?for=Bob" : page + "?for=Ada");
+			await leave();
 			await t.click("to-" + page);
 		},
 		back: () => away(-1),
@@ -81,11 +87,15 @@ export const walk = async (browser, base, steps, right) => {
 			// What is left of a text on a page without Go code isn't the question.
 			if (id == "name") await t.run("void (document.getElementById('name').value = '')");
 			await does.type(id, text);
+			if (id == "name") await leave();
 			await t.press("Enter");
 			if (id == "name") goes("plain?for=Bob"); // where the server leads after an order
 		},
 		wait: (ms) => sleep(ms),
-		reload: () => later("location.reload()"),
+		reload: async () => {
+			await there();
+			await later("location.reload()");
+		},
 		slow: () => server("slow"),
 		// Between "hold" and "release", no code arrives. "there" waits for the page, maybe without its code.
 		hold: () => server("hold"),

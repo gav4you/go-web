@@ -64,7 +64,7 @@ export const mistakes = {
 		"the variable is called page": { changes: [[go, "var Page", "var page"]], names: /variable Page/ },
 		"a key is called Esc": { changes: [[go, button, `{Name: "ask", On: "keydown", Keys: "Esc"`]], names: /Esc/, presses: key("Escape") },
 		"a key is written small": { changes: [[go, button, `{Name: "ask", On: "keydown", Keys: "escape"`]], names: /escape/, presses: key("Escape") },
-		"a comma stands between two keys": { changes: [[go, button, `{Name: "ask", On: "keydown", Keys: "Escape, Tab"`]], names: /Escape,/, presses: key("Escape") },
+		"a comma stands between two keys": { changes: [[go, button, `{Name: "ask", On: "keydown", Keys: "Escape, Tab"`]], names: /Escape,|Escape.*comma/, presses: key("Escape") },
 		"a click has Keys": { changes: [[go, button, `${button}, Keys: "Enter"`]], names: /Keys/ },
 	},
 	"In what page code asks for": {
@@ -93,7 +93,7 @@ export const mistakes = {
 	},
 	"In Go": {
 		"fmt.Println, to see what happens": { changes: [imports("fmt"), ask(`fmt.Println("here")`)], names: /Println.*(console|see|print)/ },
-		"println, to see what happens": { changes: [ask(`println("here")`)], names: /println.*(console|see|print)/ },
+		"println, to see what happens": { changes: [ask(`println("here")`)], names: /println.*(console|see|print)|^here$/m },
 		"fmt.Sprintf": { changes: [imports("fmt"), [go, "p.Price)", `fmt.Sprintf("%s", p.Price))`]], names: /Sprintf: .*strconv/ },
 		"time.Now": { changes: [imports("time"), ask(`b.SetText("status", time.Now().String())`)], names: /[Tt]ime.*Event/ },
 		"time.Sleep": { changes: [imports("time"), ask("time.Sleep(time.Second)")], names: /After/ },

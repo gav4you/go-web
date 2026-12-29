@@ -13,6 +13,7 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io"
@@ -173,8 +174,12 @@ func main() {
 		http.Redirect(w, r, prefix+"pages/plain/?for=Bob", http.StatusSeeOther)
 	})
 	handle("POST pages/{page}/log", func(w http.ResponseWriter, r *http.Request, prefix string, c *copy) {
-		text, _ := io.ReadAll(r.Body)
-		c.note(r.PathValue("page") + " " + string(text))
+		var what string
+		if err := json.NewDecoder(r.Body).Decode(&what); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		c.note(r.PathValue("page") + " " + what)
 	})
 	// The program that tests this asks what has arrived, holds the code back, and slows the pages down.
 	handle("GET log", func(w http.ResponseWriter, r *http.Request, prefix string, c *copy) {

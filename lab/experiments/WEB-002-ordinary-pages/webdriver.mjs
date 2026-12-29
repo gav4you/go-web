@@ -109,8 +109,14 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 				const { value, error } = said;
 				return error ? "error: " + error : value === undefined || value === null ? undefined : JSON.parse(value);
 			},
+			// now gives a value that is there at once. The page can go away right after that, and Safari's driver would
+			// wait forever for a promise of a page that is gone.
+			now: async (expression) => {
+				const value = await command("POST", "/execute/sync", { script: `return JSON.stringify(${expression});`, args: [] });
+				return typeof value == "string" ? JSON.parse(value) : undefined;
+			},
 			until: async (expression, ms = 3000) => {
-				for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if ((await t.run(expression).catch(() => {})) === true) return true;
+				for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if ((await t.now(expression).catch(() => {})) === true) return true;
 				return false;
 			},
 			text: (id) => t.run(`document.getElementById(${JSON.stringify(id)})?.textContent`),
@@ -219,6 +225,8 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 	};
 	return {
 		tab,
+		// install adds an extension to Firefox, from its file.
+		install: (path) => send("POST", "/moz/addon/install", { path, temporary: true }),
 		name: `${name[0].toUpperCase()}${name.slice(1)} ${session.capabilities.browserVersion}`,
 		close: async () => {
 			await call("DELETE", id).catch(() => {});

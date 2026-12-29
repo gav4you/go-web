@@ -85,6 +85,7 @@ export const chrome = async (path, { memory = true, apart = false } = {}) => {
 					const { result, exceptionDetails } = await command(session, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true, uniqueContextId: session == sessionId ? world() : undefined });
 					return exceptionDetails ? "error: " + exceptionDetails.exception?.description?.split("\n")[0] : result?.value;
 				},
+				now: (expression) => t.run(expression), // the same as in webdriver.mjs
 				// until waits for something to be true, and says if that happened.
 				until: async (expression, ms = 3000) => {
 					for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if ((await t.run(expression)) === true) return true;
