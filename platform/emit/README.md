@@ -16,13 +16,20 @@ around it. When anything is refused, no file is written.
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
 | `strconv` | `Atoi`, `Itoa` |
-| `math` | `Abs`, `Ceil`, `Floor`, `IsNaN`, `Sqrt`, `Trunc`, and all constants |
+| `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
 | `encoding/json` | `Marshal`, and `Unmarshal` into a struct |
 | `errors`, `unicode/utf8` | `errors.New`, `utf8.RuneCountInString` |
+| `sync` | `OnceFunc`, `OnceValue`, `OnceValues` |
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
 gives the zero value, and an index out of range is an error: what you know from Go stays true.
+
+Go computes the variables of all packages when a program starts, also those that a page never uses.
+Page code leaves such a variable out if nobody can miss it: its value is made of literals, of operators
+that can't fail, and of functions that only make something, such as `errors.New`, `sync.OnceValue`, or
+`regexp.MustCompile` with a constant. So a page and its server can share a package that has more in it
+than a page can use.
 
 ## What is refused
 
@@ -31,7 +38,8 @@ gives the zero value, and an index out of range is an error: what you know from 
 * **Types:** generic types and functions, interfaces other than `error`, type switches and
   assertions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps
   with other keys, and types from the standard library, except plain numbers such as
-  `time.Duration`.
+  `time.Duration`. A pointer also can't be converted to one for another struct type, because then one
+  struct would have two types. Converting the struct itself makes a copy, and that works.
 * **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs and arrays,
   and `range` over functions or into existing variables.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
@@ -83,6 +91,7 @@ an error in these cases. It never goes on with a different answer:
 * a string cut in the middle of a character, or made from bytes that are not valid UTF-8,
 * a slice extended past its length,
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
+* the bits or the sign of a NaN, which JavaScript doesn't keep,
 * calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
   10,000, where Go goes on for millions.
 
@@ -91,7 +100,11 @@ These differences remain:
 * `range` over a map gives the keys in the order in which they were added. Go gives them in a
   different order each time.
 * `append` makes the same room as Go 1.27, which shows when two slices share their elements. Go
-  promises none of it, and sometimes chooses otherwise for slices of up to 32 bytes.
+  promises none of it, and sometimes chooses otherwise for slices of up to 32 bytes, and for
+  `[]rune(s)` with up to 32 letters.
+* JSON can go into a struct that is an element of its own list. Then the text of one element changes
+  the list that is being read. Page code does what Go 1.27 does, which can also mean to panic. Go 1.26
+  gives other results.
 * Go may round `x*y + z` once instead of twice on computers with ARM processors. Browsers always
   round twice, as Go does on Intel and AMD.
 * The words of errors from `encoding/json` differ. An error from `strconv.Atoi` that repeats a

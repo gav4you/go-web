@@ -139,7 +139,28 @@ var runtime = map[string]string{
 	"$lower": `const $lower=$case("` + letters(unicode.ToLower) + `","".toLowerCase)`,
 	"$upper": `const $upper=$case("` + letters(unicode.ToUpper) + `","".toUpperCase)`,
 	"$atoi":  `const $atoi=s=>{const e=t=>$error("strconv.Atoi: parsing "+$quote(s)+": "+t);if(!/^[+-]?[0-9]+$/.test(s))return[0,e("invalid syntax")];const n=+s;if(Number.isSafeInteger(n))return[n+0,null];const b=BigInt(s),w=$wrap(b);return b==w?[w,null]:[b<0?-(2n**63n):2n**63n-1n,e("value out of range")]}`,
+	"$once":  `const $once=(f,c=x=>x)=>{let s=0,v;return()=>{if(s==1)$panic("all goroutines are asleep - deadlock!");if(!s){s=1;v=f();s=2}return c(v)}}`,
 	"$quote": `const $quote=s=>'"'+s.replace(/[^ !#-\[\]-~\p{L}\p{M}\p{N}\p{P}\p{S}]|["\\]/gu,c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return p==34||p==92?"\\"+c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")})+'"'`,
+
+	// Functions of package math whose results are exact in Go. An infinity counts more
+	// than NaN for Max and Min.
+	"$fmax":         `const $fmax=(a,b)=>a==1/0||b==1/0?1/0:Math.max(a,b)`,
+	"$fmin":         `const $fmin=(a,b)=>a==-1/0||b==-1/0?-1/0:Math.min(a,b)`,
+	"$fdim":         `const $fdim=(a,b)=>a-b<=0?0:a-b`,
+	"$finf":         `const $finf=n=>n<0?-1/0:1/0`,
+	"$fisinf":       `const $fisinf=(a,n)=>n>=0&&a==1/0||n<=0&&a==-1/0`,
+	"$fmodf":        `const $fmodf=a=>[Math.trunc(a),a%1]`,
+	"$fround":       `const $fround=a=>{const t=Math.trunc(a);return Math.abs(a-t)<.5?t:t+Math.sign(a)}`,
+	"$froundtoeven": `const $froundtoeven=a=>{const t=Math.trunc(a),d=Math.abs(a-t);return d<.5||d==.5&&t%2==0?t:t+Math.sign(a)}`,
+	"$fsignbit":     `const $fsignbit=a=>$real(a)<0||Object.is(a,-0)`,
+	"$fcopysign":    `const $fcopysign=(a,b)=>$fsignbit(b)?-Math.abs(a):Math.abs(a)`,
+	// JavaScript has only one NaN, and an engine changes its bits as it likes.
+	"$real":             `const $real=a=>a==a?a:$panic("page code can't know the bits of NaN")`,
+	"$bits":             `const $bits=new DataView(new ArrayBuffer(8))`,
+	"$ffloat64bits":     `const $ffloat64bits=a=>{$bits.setFloat64(0,$real(a));return $wrap(BigInt($bits.getUint32(0))*4294967296n+BigInt($bits.getUint32(4)),1)}`,
+	"$ffloat64frombits": `const $ffloat64frombits=n=>{const b=BigInt(n);$bits.setUint32(0,Number(b/4294967296n));$bits.setUint32(4,Number(b%4294967296n));return $bits.getFloat64(0)}`,
+	"$ffloat32bits":     `const $ffloat32bits=a=>{$bits.setFloat32(0,$real(a));return $bits.getUint32(0)}`,
+	"$ffloat32frombits": `const $ffloat32frombits=n=>{$bits.setUint32(0,n);return $bits.getFloat32(0)}`,
 
 	// println writes a float64 as in Go 1.27: in its shortest form, and with an
 	// exponent for more than six digits before the point.

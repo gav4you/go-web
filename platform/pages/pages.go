@@ -14,7 +14,8 @@
 //	mux.Handle("GET /static/", code)
 //
 // Each HTML page then gets two pieces from its Page, which are safe to put into
-// a template: Head for the end of the head, and Body for the end of the body.
+// a template: Head for the head, before the style sheets, and Body for the end of
+// the body.
 //
 // The package doesn't contain the translator, so a server stays small.
 package pages
@@ -104,6 +105,7 @@ type Page struct {
 	address string               // of the code
 	hints   string               // the address of the file for that
 	code    string               // the element for it, up to its last attribute
+	forms   string               // the attribute with the ids of the forms that only page code can send
 	later   map[string][2]string // the address and the digest of each file
 }
 
@@ -125,12 +127,16 @@ func New(opening File, later map[string]File, forms ...string) Page {
 	}
 	p.code = `<script type="module" id="goweb-code" src="` + html.EscapeString(opening.Address) + `" integrity="` + asset.Integrity(opening.Code) + `"`
 	if len(forms) > 0 {
-		p.code += ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
+		p.forms = ` data-forms="` + html.EscapeString(strings.Join(forms, " ")) + `"`
 	}
+	p.code += p.forms
 	return p
 }
 
-// Head returns the elements for the head of the page.
+// Head returns the elements for the head of the page. They belong before the style
+// sheets. If the page has its Content-Security-Policy in a meta element, Chrome asks
+// for nothing that stands behind both a style sheet and a script in the page, until
+// the style sheet is there.
 //
 // The browser gets the digests of all files with page code, so it doesn't run
 // one that was changed. A small script keeps what people click, type, choose and
@@ -174,7 +180,7 @@ func (p Page) Body(key string, data any) (template.HTML, error) {
 		attributes string
 		value      any
 	}{
-		{`data-code="` + html.EscapeString(p.address) + `" id="goweb"`, config},
+		{`data-code="` + html.EscapeString(p.address) + `"` + p.forms + ` id="goweb"`, config},
 		{`id="goweb-data"`, data},
 	} {
 		// Marshal writes < as \u003c, so that no text can end the element.

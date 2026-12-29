@@ -83,6 +83,15 @@ func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
 	return js{"null", precCall}
 }
 
+// refuse reports what page code can't use in e, or n if there is nothing.
+func (f *fn) refuse(e ast.Expr, n ast.Node, format string, args ...any) js {
+	said := len(f.b.errs)
+	if f.expr(e); len(f.b.errs) == said {
+		return f.unsupported(n, format, args...)
+	}
+	return js{"null", precCall}
+}
+
 func (f *fn) use(name string) string { return f.b.use(f.d, name) }
 func (f *fn) ref(d *decl) string     { return f.b.ref(f.d, d) }
 
@@ -520,6 +529,9 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		if f.b.prog.standard(m.Pkg()) || types.IsInterface(s.Recv()) {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
+		if m.Origin() != m {
+			return f.unsupported(x, "%s, a method of a generic type", m.Name())
+		}
 		f.asks(m, nil)
 		r := f.b.copying(f.d, m.Signature().Recv().Type(), "r")
 		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+r+",...a)") + ")(" + f.receiver(x, s) + ")")
@@ -528,8 +540,23 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	if f.b.prog.standard(m.Pkg()) {
 		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 	}
+	if m.Origin() != m {
+		return f.unsupported(x, "%s, a method of a generic type", m.Name())
+	}
 	f.asks(m, nil)
-	return call(f.ref(f.b.function(m)))
+	// T.m gets the receiver as its first argument. The method may belong to a struct
+	// that is embedded in it, and one with a value receiver needs a copy of what a
+	// pointer points to.
+	want := m.Signature().Recv().Type()
+	if len(s.Index()) == 1 && (classOf(s.Recv()) != pointer || classOf(want) == pointer) {
+		return call(f.ref(f.b.function(m)))
+	}
+	r, _ := promoted(call("r"), s)
+	recv := r.s
+	if classOf(want) != pointer && owned(want) {
+		recv = f.b.copying(f.d, want, r.at(precCall))
+	}
+	return js{"(r,...a)=>" + f.own(f.ref(f.b.function(m))+"("+recv+",...a)"), precAssign}
 }
 
 // field translates x.f, also when f belongs to a struct inside x.
@@ -556,20 +583,11 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
 // receiver translates x in the method call x.m().
 func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 	want := s.Obj().(*types.Func).Signature().Recv().Type()
-	t := s.Recv()
 	index := s.Index()
 	if classOf(want) == pointer && len(index) == 1 {
 		return f.address(x.X).at(precAssign)
 	}
-	code := f.expr(x.X)
-	for _, i := range index[:len(index)-1] {
-		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
-			t = p.Elem()
-		}
-		field := types.Unalias(t).Underlying().(*types.Struct).Field(i)
-		code = call(code.at(precCall) + "." + field.Name())
-		t = field.Type()
-	}
+	code, t := promoted(f.expr(x.X), s)
 	if classOf(want) == pointer || !owned(want) {
 		return code.at(precAssign)
 	}
@@ -577,6 +595,20 @@ func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 		return code.at(precAssign)
 	}
 	return f.b.copying(f.d, want, code.at(precCall))
+}
+
+// promoted goes from a value to the embedded one that has the method of s.
+func promoted(code js, s *types.Selection) (js, types.Type) {
+	t := s.Recv()
+	for _, i := range s.Index()[:len(s.Index())-1] {
+		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		field := types.Unalias(t).Underlying().(*types.Struct).Field(i)
+		code = call(code.at(precCall) + "." + field.Name())
+		t = field.Type()
+	}
+	return code, t
 }
 
 func (f *fn) index(x *ast.IndexExpr) js {
@@ -959,10 +991,17 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		}
 		return call(f.use("$items") + "(" + f.expr(e).s + ").map(" + f.use("$rune") + `).join("")`)
 	case to == slice && src == text:
+		list, size := "[..."+f.operand(e, from).at(precAssign)+"].map(x=>x.codePointAt(0))", ",4)"
 		if isByte(elemOf(t)) {
-			return call(f.use("$wide") + "(" + f.use("$bytes") + "(" + f.operand(e, from).s + "),1)")
+			list, size = f.use("$bytes")+"("+f.operand(e, from).s+")", ",1)"
 		}
-		return call(f.use("$wide") + "([..." + f.operand(e, from).at(precAssign) + "].map(x=>x.codePointAt(0)),4)")
+		if f.p.info.Types[e].Value != nil {
+			return call(f.use("$list") + "(" + list + ")") // Go leaves no room after a constant
+		}
+		return call(f.use("$wide") + "(" + list + size)
+	case to == pointer && src == pointer && !types.Identical(pointee(from), pointee(t)):
+		// The check of the order could not tell any more what changes what.
+		return f.unsupported(x, "a conversion from %s to %s: one struct would have two types. Without a pointer, it is a copy", typeName(from), typeName(t))
 	case to == src && types.ConvertibleTo(from, t):
 		return f.expr(e)
 	}
@@ -970,6 +1009,8 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 }
 
 func elemOf(t types.Type) types.Type { return types.Unalias(t).Underlying().(*types.Slice).Elem() }
+
+func pointee(t types.Type) types.Type { return types.Unalias(t).Underlying().(*types.Pointer).Elem() }
 
 func isByte(t types.Type) bool {
 	b, ok := types.Unalias(t).Underlying().(*types.Basic)
@@ -998,7 +1039,10 @@ func (f *fn) call(x *ast.CallExpr) js {
 				return f.unsupported(x, "a method of the interface %s", typeName(s.Recv()))
 			}
 			if f.b.prog.standard(callee.Pkg()) {
-				return f.unsupported(x, "%s", callee.FullName())
+				return f.refuse(y.X, x, "%s", callee.FullName()) // as in time.Now().String()
+			}
+			if callee.Origin() != callee {
+				return f.unsupported(x, "%s, a method of a generic type", callee.Name())
 			}
 			recv = f.receiver(y, s)
 		} else if s != nil && s.Kind() == types.MethodExpr {
@@ -1329,8 +1373,32 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return f.unmarshal(x)
 	case "encoding/json.Marshal":
 		return f.marshal(x)
+	case "sync.OnceFunc", "sync.OnceValue", "sync.OnceValues":
+		return f.once(x)
 	}
 	return f.library(x, callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) })
+}
+
+// once translates a call to sync.OnceValue and its relatives. Nothing runs at the
+// same time as page code, so what they return only has to remember the results.
+func (f *fn) once(x *ast.CallExpr) js {
+	sig := f.typeOf(x.Fun).(*types.Signature).Params().At(0).Type()
+	results := sig.(*types.Signature).Results()
+	args := f.value(x.Args[0], sig)
+	var names, copies []string
+	for i := range results.Len() {
+		name := "ab"[i : i+1]
+		names = append(names, name)
+		copies = append(copies, f.b.copying(f.d, results.At(i).Type(), name))
+	}
+	switch {
+	case slices.Equal(names, copies):
+	case len(names) == 1:
+		args += ",a=>" + copies[0]
+	default:
+		args += ",([a,b])=>[" + strings.Join(copies, ",") + "]"
+	}
+	return call(f.use("$once") + "(" + args + ")")
 }
 
 // standardValue translates a function of the standard library that is not
@@ -1395,6 +1463,13 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 		return plain("Math." + strings.ToLower(callee.Name()))
 	case "math.IsNaN":
 		return plain("Number.isNaN")
+	case "math.NaN":
+		return js{"NaN", precCall}
+	case "math.Mod":
+		return binary(arg(0), "%", precMul, arg(1))
+	case "math.Copysign", "math.Dim", "math.Inf", "math.IsInf", "math.Max", "math.Min", "math.Modf", "math.Round", "math.RoundToEven", "math.Signbit",
+		"math.Float32bits", "math.Float32frombits", "math.Float64bits", "math.Float64frombits":
+		return plain(f.use("$f" + strings.ToLower(callee.Name())))
 	}
 	hint := ""
 	switch callee.Pkg().Path() {
@@ -1406,7 +1481,11 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 	case "log", "log/slog":
 		hint = ": println writes to the browser's console"
 	case "math":
-		hint = ": its result can differ in the last digit between Go and browsers"
+		switch callee.Name() {
+		case "FMA", "Frexp", "Ilogb", "Ldexp", "Logb", "Nextafter", "Nextafter32", "Remainder": // they are exact
+		default:
+			hint = ": its result can differ in the last digit between Go and browsers"
+		}
 	case "time":
 		hint = ": use Browser.After, or the position in an Event"
 		switch callee.Name() {

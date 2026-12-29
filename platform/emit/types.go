@@ -269,7 +269,7 @@ func (prog *Program) findShared(p *pkg) {
 				}
 			case *ast.SelectorExpr:
 				// x.M() with a pointer receiver takes the address of x.
-				if s := p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal {
+				if s := p.info.Selections[x]; s != nil && s.Kind() != types.FieldVal {
 					recv := s.Obj().(*types.Func).Signature().Recv().Type()
 					if classOf(recv) == pointer {
 						embedded(s)

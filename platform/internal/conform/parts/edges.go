@@ -3,6 +3,7 @@ package parts
 import (
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gav4you/go-web/platform/web"
 )
@@ -273,6 +274,10 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 		b.Do(web.Effect{Op: "nothing"})
 	case "code":
 		panic("on purpose")
+	case "wait": // for its own end
+		var itself func()
+		itself = sync.OnceFunc(func() { itself() })
+		itself()
 	}
 	b.SetAttr("out", "title", "went on")
 }

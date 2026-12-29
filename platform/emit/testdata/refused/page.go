@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,20 +77,23 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 	var m sync.Mutex             // refused: sync.Mutex
 	m.Lock()                     // refused: sync.Mutex
 	defer func() { recover() }() // refused: defer
+	n, ok := <-c                 // refused: the operator <-
+	_, _ = n, ok
 }
 
 func types(s *State, b *web.Browser, e web.Event) {
 	var z complex128 = 1 // refused: complex128
 	_ = z
-	var a any = 1     // refused: the interface
-	_ = a.(int)       // refused: a type assertion
-	switch a.(type) { // refused: a type switch
+	var a any = 1        // refused: the interface
+	_ = a.(int)          // refused: a type assertion
+	s.Count, _ = a.(int) // refused: a type assertion
+	switch a.(type) {    // refused: a type switch
 	}
 	var i shape = s.Point // refused: shape
 	s.Count = i.Area()    // refused: shape
 	n := 5
 	p := &n // refused: only pointers to structs work
-	*p = 6  // refused: an assignment to this
+	*p = 6  // refused: a pointer to a int: only pointers to structs work
 	var arr [3]int
 	s.List = arr[:]             // refused: a slice of [3]int
 	pa := &arr                  // refused: only pointers to structs work
@@ -102,6 +106,11 @@ func types(s *State, b *web.Browser, e web.Event) {
 	keys[s.Point] = 1           // refused: map[refused.Point]int
 	var l other.List[int]       // refused: List[int]
 	_ = l.Items
+	_ = l.First()                     // refused: First, a method of a generic type
+	first := (*other.List[int]).First // refused: First, a method of a generic type
+	_ = first
+	last := l.First // refused: First, a method of a generic type
+	_ = last
 	var u uintptr // refused: uintptr
 	_ = u
 	wait := 5 * time.Second
@@ -162,7 +171,10 @@ func library(s *State, b *web.Browser, e web.Event) {
 	log.Printf("x")                    // refused: log.Printf: println writes
 	_ = fmt.Sprintf("%d", 1)           // refused: fmt.Sprintf: join strings
 	_ = time.Now()                     // refused: time.Now: the time is in Event.Time and Start.Time
+	_ = time.Now().String()            // refused: time.Now: the time is in Event.Time and Start.Time
+	_ = time.Second.String()           // refused: (time.Duration).String
 	_ = math.Sin(1)                    // refused: math.Sin: its result can differ
+	_ = math.FMA(1, 2, 3)              // refused: math.FMA
 	sort.Ints(s.List)                  // refused: sort.Ints
 	_, _ = strconv.ParseFloat("1", 64) // refused: strconv.ParseFloat
 	var sb strings.Builder             // refused: strings.Builder
@@ -382,7 +394,14 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	swap := func() int { v.Point = &Point{}; return 1 }
 	take(v.X, swap())    // refused: next to the call on line
 	take(v.Plus(swap())) // refused: next to the call on line
+	// Two struct types with the same fields and no name are one.
+	var box struct{ In struct{ X int } }
+	take(box.In.X, reset(&box.In)) // refused: next to the call on line
+	twins := (*twin)(q)            // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
+	twins.X = 1
+	take(twin(*q).X, q.Move()) // refused: next to the call on line
 	// These are fine.
+	take(twin(*q).X, next(s))
 	take(made(s).X, next(s), pairs(s)[1], next(s))
 	take(i.Set(5), i.X)
 	take(cap1(s), next(s), i.X)
@@ -415,6 +434,9 @@ func wipe(m map[string]Point) int   { clear(m); return 1 }
 func give(f func() int, n int)      {}
 func hold(p *Point, n int)          {}
 func copied(p Point, n int)         {}
+func reset(p *struct{ X int }) int  { p.X = 7; return 1 }
+
+type twin Point
 
 type endless *endless
 
@@ -479,3 +501,29 @@ func through(n int) int {
 }
 
 func recursion(s *State, b *web.Browser, e web.Event) { s.Count = caught(4) + through(4) }
+
+// Go computes these when the program starts, although nothing uses them. Page code
+// leaves out what nobody can miss, and refuses the others.
+var (
+	base    = errors.New("base")
+	numbers = regexp.MustCompile("[0-9]+")
+	opened  = regexp.MustCompile("(")   // refused: regexp.MustCompile. Nothing here uses opened, but Go computes it at the start
+	chosen  = regexp.MustCompile(title) // refused: regexp.MustCompile
+	title   = strings.TrimSpace(" [a-z] ")
+	swaps   = strings.NewReplacer("a", "b")
+	odd     = strings.NewReplacer("a") // refused: strings.NewReplacer
+	bad     = fmt.Errorf("line %d", len(title))
+	around  = fmt.Errorf("around: %w", base) // refused: fmt.Errorf
+	noon    = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	nowhere = time.Date(2026, 1, 1, 12, 0, 0, 0, zone) // refused: time.Time
+	zone    *time.Location
+	room    = make(chan int, 1<<10)
+	ratio   = 10 / len(title)
+	waited  = <-room                          // refused: the operator <-
+	quoted  = map[any]string{any(title): "a"} // refused: map[any]string
+	short   = [2]int([]int{1})                // refused: a conversion from []int to [2]int
+	_       = 1 << len(title)
+	letter  = title[0]
+	sorted  = sort.SearchInts([]int{1}, 1) // refused: sort.SearchInts
+	started = sync.OnceFunc(func() { fmt.Println(noon) })
+)

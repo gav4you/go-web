@@ -64,8 +64,8 @@ page with a form that the browser and the server check with the same Go code.
    The files that a new version replaces stay there for another 30 days, because a page can be open
    for that long and ask for more of its code. `--keep` changes the number of days.
 
-4. Give the files out, and put two pieces into the template of the page: `.Head` at the end of the
-   head and `.Body` at the end of the body.
+4. Give the files out, and put two pieces into the template of the page: `.Head` into the head,
+   before the style sheets, and `.Body` at the end of the body.
 
    ```go
    code, err := pages.Read(static, "/static/") // static holds the directory, for example embedded

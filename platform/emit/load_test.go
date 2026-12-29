@@ -294,7 +294,8 @@ var Page = web.Page[S]{Open: Open}
 		{"a variable", "var N = 1", "func init() { shared.N++ }", "func init() { shared.N *= 2 }", "can't use N in"},
 		{"a map", `var table = map[string]string{"x": "none"}
 			func Set(n string) { table["x"] = n }`, `func init() { shared.Set("a") }`, `func init() { shared.Set("b") }`, "can't use table in"},
-		{"deleting", `var Table = map[string]string{"x": "none"}`, `func init() { delete(shared.Table, "x") }`, `var n = len(shared.Table)`, "can't use Table in"},
+		{"deleting", `var Table = map[string]string{"x": "none"}`, `func init() { delete(shared.Table, "x") }`, `var n = len(shared.Table)
+			func init() { println(n) }`, "can't use Table in"},
 		{"a slice", "var List = []int{0}", "func init() { shared.List[0] = 1 }", "func init() { shared.List[0] = 2 }", "can't use List in"},
 		{"an array", "var List [2]int", "func init() { shared.List[0] = 1 }", "func init() { shared.List[0] = 2 }", "can't use List in"},
 		{"a pointer", "type T struct{ N int }\nvar P = &T{}", "func init() { shared.P.N = 1 }", "func init() { shared.P.N = 2 }", "can't use P in"},
@@ -305,8 +306,9 @@ var Page = web.Page[S]{Open: Open}
 		{"the first counts", `var Name = ""
 			func Set(n string) { if Name == "" { Name = n } }`, `func init() { shared.Set("a") }`, `func init() { shared.Set("b") }`, "can't use Name in"},
 		{"a map of functions", "var Do = map[string]func() int{}", `func init() { shared.Do["x"] = func() int { return 1 } }`, `func init() { shared.Do["x"] = func() int { return 2 } }`, "can't use Do in"},
-		{"JSON", "type T struct{ N int }\nvar V T", `func init() { json.Unmarshal([]byte("{}"), &shared.V) }`, "var n = shared.V.N", "can't use V in"},
-		{"only one changes it", "var Table = map[string]int{}", `func init() { shared.Table["x"] = 1 }`, `var n = shared.Table["x"]`, "can't use Table in"},
+		{"JSON", "type T struct{ N int }\nvar V T", `func init() { json.Unmarshal([]byte("{}"), &shared.V) }`, "var n = shared.V.N\nfunc init() { println(n) }", "can't use V in"},
+		{"only one changes it", "var Table = map[string]int{}", `func init() { shared.Table["x"] = 1 }`, `var n = shared.Table["x"]
+			func init() { println(n) }`, "can't use Table in"},
 		{"two names", `type T struct{ N int }
 			var P = &T{}
 			var Q = P`, "func init() { shared.P.N = 1 }", "var n = shared.Q.N", "can't use P in the start-up code of both"},
@@ -325,7 +327,10 @@ var Page = web.Page[S]{Open: Open}
 			func init() { extra.Mine.N = 1 }`, "var n = shared.P.N", "can't use P in"},
 
 		{"only reading", `var Table = map[string]int{}
-			func init() { Table["x"] = 1 }`, `var n = shared.Table["x"]`, `var n = shared.Table["x"]`, ""},
+			func init() { Table["x"] = 1 }`, `var n = shared.Table["x"]
+			func init() { println(n) }`, `var n = shared.Table["x"]
+			func init() { println(n) }`, ""},
+		{"a value that nobody uses", "var Table = map[string]int{}", `func init() { shared.Table["x"] = 1 }`, `var n = shared.Table["x"]`, ""},
 		{"a map each", "var N = 1", `var table = map[string]int{}
 			func init() { table["x"] = shared.N }`, `var table = map[string]int{}
 			func init() { table["x"] = shared.N }`, ""},

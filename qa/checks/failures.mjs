@@ -25,7 +25,15 @@ const recovers = async (page) => {
 /** Notes in the page how many seconds after its first picture the message about
  * missing code can be seen. */
 const message = () => {
+	// Nobody can read a style sheet that is still on its way.
+	const there = ({ sheet }) => {
+		try {
+			return sheet.cssRules;
+		} catch (e) {}
+	};
 	const timer = setInterval(() => {
+		// Until then nobody sees the page, except for a script. For that everything is visible.
+		if (document.readyState != "complete" && ![...document.querySelectorAll("link[rel=stylesheet]")].every(there)) return;
 		const e = document.getElementById("goweb-waiting");
 		if (!e || getComputedStyle(e).visibility != "visible" || e.offsetHeight < 10) return;
 		clearInterval(timer);
@@ -534,26 +542,38 @@ export default [
 				const wait = new Promise((done) => (go = done));
 				site.fault = ({ path }) => path.startsWith(`/parts/${name}/page-`) && { wait };
 			};
+			// The test says when 20 seconds are over.
+			const clock = () => {
+				const real = setTimeout;
+				globalThis.late = [];
+				globalThis.setTimeout = (f, ms, ...more) => (ms == 20000 ? late.push(f) : real(f, ms, ...more));
+			};
+			const page = await (await t.profile({ scripts: [clock] })).newPage();
 			const told = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
-			const hears = async (page, name, times) => {
+			const over = async (n, times) => {
+				await until(page, "waiting for 20 seconds", (n) => globalThis.late?.length > n, n);
+				await page.evaluate((n) => late[n](), n);
+				await sleep(200);
 				await eventually("the server hearing of it", () => told().length >= times);
-				match(told().at(-1), new RegExp(`^The code of the page didn't come within 20 seconds: /parts/${name}/page-[0-9a-f]{16}\\.js\n$`), "what the server heard");
-				go();
-				await until(page, "the page's start", () => document.getElementById("goweb").dataset.run);
+				is(told().length, times, "how often the server has heard of it");
+			};
+			const opens = async () => {
+				await until(page, "the page's start", () => document.getElementById("goweb")?.dataset.run);
 				await page.click("#button");
 				await until(page, "what page code writes", () => document.getElementById("out").textContent);
-				await sleep(1000);
-				is(told().length, times, "how often the server heard of it");
 			};
-			// The 20 seconds are half a second here.
-			const quick = () => {
-				const real = setTimeout;
-				globalThis.setTimeout = (f, ms, ...more) => real(f, ms == 20000 ? 500 : ms, ...more);
-			};
-			const page = await (await t.profile({ scripts: [quick] })).newPage();
+			const reported = (name) => match(told().at(-1), new RegExp(`^The code of the page didn't come within 20 seconds: /parts/${name}/page-[0-9a-f]{16}\\.js\n$`), "what the server heard");
 			hold("Click");
 			await page.goto(site.url + "parts/Click/", { waitUntil: "commit" });
-			await hears(page, "Click", 1);
+			await over(0, 1);
+			reported("Click");
+			go();
+			await opens();
+			// Nobody hears of a page whose code is there.
+			await page.goto(site.url + "parts/Click/");
+			await opens();
+			await over(0, 1);
+			// The next page has 20 seconds of its own.
 			hold("Early");
 			await page.evaluate(async () => {
 				const next = new DOMParser().parseFromString(await (await fetch("/parts/Early/")).text(), "text/html");
@@ -564,7 +584,12 @@ export default [
 				document.body.append(...next.body.childNodes);
 				document.head.append(code);
 			});
-			await hears(page, "Early", 2);
+			await until(page, "the next page", () => late.length == 2);
+			await over(0, 1);
+			await over(1, 2);
+			reported("Early");
+			go();
+			await opens();
 		},
 	},
 	{

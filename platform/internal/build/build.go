@@ -97,6 +97,7 @@ func Files(pages []Page) (map[string][]byte, *asset.List) {
 	f := asset.New("hints.js", "text/javascript", []byte(comments.ReplaceAllString(hints, "")), "").Fix()
 	files := map[string][]byte{f.Path: f.Data}
 	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}, Hints: f.Path}
+	var from *emit.Program
 	for _, p := range pages {
 		add := func(name string, m *emit.Module) string {
 			f, source := asset.Code(name+".js", m.Code, m.Map, "")
@@ -111,10 +112,11 @@ func Files(pages []Page) (map[string][]byte, *asset.List) {
 			c.Later[m.Name] = add(p.Name+"-"+path.Base(m.Name), m)
 		}
 		list.Pages[p.Name] = c
-		if p.From == nil {
+		if p.From == from { // all pages of one call of Pages
 			continue
 		}
-		module, sources := p.From.Sources()
+		from = p.From
+		module, sources := from.Sources()
 		list.Module, list.Sources = module, map[string]string{}
 		for name, data := range sources {
 			list.Sources[name] = asset.Source(data)

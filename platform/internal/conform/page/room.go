@@ -48,6 +48,15 @@ func room(s *conform.State, b *web.Browser, e web.Event) {
 	}
 	s.Text(shared)
 
+	// There is no room behind a list that is made from a constant.
+	const long = "a text of more than 32 letters, and so one"
+	t, r, l := []byte(long), []rune(long+"é"), []byte(string(raw))
+	x, y := append(t, 'x'), append(t, 'y')
+	i, j := append(r, 'x'), append(r, 'y')
+	g, h := append(raw, 'x'), append(raw, 'y')
+	v, w := append(l, 'x'), append(l, 'y')
+	s.Bool(x[len(t)] == y[len(t)], i[len(r)] == j[len(r)], g[len(raw)] == h[len(raw)], v[len(l)] == w[len(l)])
+
 	shared = ""
 	var bytes []uint8
 	var words []string

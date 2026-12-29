@@ -54,6 +54,9 @@ var Page = web.Page[conform.State]{
 		{Name: "counters", On: "counters", Custom: true, Do: counters},
 		{Name: "places", On: "places", Custom: true, Do: places},
 		{Name: "renewed", On: "renewed", Custom: true, Do: renewed},
+		{Name: "cycles", On: "cycles", Custom: true, Do: cycles},
+		{Name: "methods", On: "methods", Custom: true, Do: methods},
+		{Name: "once", On: "once", Custom: true, Do: once},
 		{Name: "files", On: "files", Custom: true, Do: files},
 		{Name: "prints", On: "prints", Custom: true, Do: prints},
 

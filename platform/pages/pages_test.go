@@ -84,6 +84,11 @@ func TestBody(t *testing.T) {
 	if _, err := p.Body("k", func() {}); err == nil {
 		t.Error("a function was written as JSON")
 	}
+	// The forms stand here, too, where nothing on the way changes them.
+	forms, err := New(first, nil, "order", "search").Body("k", nil)
+	if want := `<script type="application/json" data-code="/x/first.js" data-forms="order search" id="goweb">`; err != nil || !strings.HasPrefix(string(forms), want) {
+		t.Errorf("with forms: %s %v", forms, err)
+	}
 
 	// A template puts both into a page without changing them.
 	var b strings.Builder

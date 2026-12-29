@@ -39,6 +39,8 @@ type decl struct {
 	value    string   // the first value in JavaScript
 	assigned bool     // changed after its first value, so it has to exist once
 
+	values []ast.Expr // of start-up code: those of package variables
+
 	where map[*decl]token.Pos // where refs come from, to explain a download
 }
 
@@ -274,7 +276,7 @@ func (p *pkg) plain(e ast.Expr) bool {
 		_, lit := ast.Unparen(x.X).(*ast.CompositeLit)
 		return x.Op == token.AND && lit && p.plain(x.X)
 	case *ast.CallExpr:
-		return p.info.Types[x.Fun].IsType() && len(x.Args) == 1 && p.plain(x.Args[0])
+		return p.converts(x) && p.plain(x.Args[0])
 	case *ast.FuncLit:
 		return true
 	case *ast.Ident:

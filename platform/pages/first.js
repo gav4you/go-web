@@ -14,9 +14,18 @@ if (!document.goweb) {
 		told = location.href;
 		navigator.sendBeacon(document.getElementById("goweb-code").dataset.report, (stack.includes(what) ? stack : what + "\n" + stack).slice(0, 10000));
 	};
+	// Files of other tools can have names like those with page code. files has the
+	// names in all pages that were in this document.
+	let files = "";
+	const know = () => {
+		const page = document.getElementById("goweb");
+		if (page && !files.includes(page.dataset.code)) files += page.outerHTML;
+	};
 	addEventListener("error", ({ target: t, message, filename, lineno, colno, error }) => {
 		if (t.id == "goweb-code" && t.tries > 1) tell("The code of the page didn't come: " + t.src);
-		if (/-[0-9a-f]{16}\.js/.test(filename)) tell(String(error || message), (error && error.stack) || filename + ":" + lineno + ":" + colno);
+		know();
+		const [name] = /[^/]+-[0-9a-f]{16}\.js/.exec(filename) || [];
+		if (name && files.includes(name)) tell(String(error || message), (error && error.stack) || filename + ":" + lineno + ":" + colno);
 	}, true);
 	// A server can also take a request and never answer. No event tells of that.
 	const watch = () => {
@@ -27,7 +36,7 @@ if (!document.goweb) {
 		}, 20000);
 	};
 	watch();
-	addEventListener("goweb-early", ({ detail }) => detail || watch());
+	addEventListener("goweb-early", ({ detail }) => (know(), detail || watch()));
 	//goweb:end
 
 	// When the page's code doesn't arrive, this asks for it twice more. The
@@ -64,10 +73,10 @@ if (!document.goweb) {
 		const page = document.getElementById("goweb");
 		if (document.readyState != "loading" && !page) return;
 		if (e.type == "submit") {
-			const id = e.target.getAttribute("id");
-			// The code of pages before this one can still be there.
-			const codes = [...document.querySelectorAll("#goweb-code")].filter((x) => !page || x.getAttribute("src").startsWith(page.dataset.code));
-			if (!codes.some((x) => (x.dataset.forms || "").split(" ").includes(id))) return;
+			// The list of these forms stands in the head, too, because the end of the body
+			// can still be on its way.
+			const { forms } = (page || document.getElementById("goweb-code") || e.target).dataset;
+			if (!(forms || "").split(" ").includes(e.target.getAttribute("id"))) return;
 			e.preventDefault();
 		}
 		early.push(e);
