@@ -43,11 +43,28 @@ shows whether there was an error, all fields, and what `json.Marshal` makes of t
 
 ## Result
 
-RESULT22
+On 29 December 2026, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1):
+
+| | Pages |
+|---|---:|
+| The same as in Go | 1,930 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **1,930** |
+
+**The old version failed,** as it had to: of every twentieth page, 97 in all, `50db315` got 47 wrong, and its translator
+crashed on four more. It says that there is no error where Go finds one and the other way round, or leaves something else
+in a list or a map.
 
 ### What the prediction was worth
 
-PREDICTION22
+- **No new kind of mistake showed up.** I had given that 60 of 100.
+- **Go Web refused none of the pages.** I had given that 90 of 100.
+- **Go never disagreed with itself.** I had given that 97 of 100.
+- **The old version got more than 100 pages wrong,** if the others are like every twentieth one, where it was half of
+  them. I had given that 90 of 100.
+
+The mistakes with JSON that the [random pages](../WEB-001-random-pages#20000-numbers-with-better-pages) found need a list
+that is in its own element, and none of the fields here starts with one.
 
 ## What this doesn't show
 

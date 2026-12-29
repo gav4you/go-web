@@ -42,17 +42,28 @@ Written on 29 December 2026 at 19:36 UTC, before the first run. It is about `a77
 - **Every letter of Unicode,** as a large and a small one, and whether it is a space.
 
 A division by zero and a negative shift would stop a page, so they are left out. So are floating numbers that don't fit
-an integer type, because Go doesn't say what comes out. That gives 1,415 pages.
+an integer type, because Go doesn't say what comes out. That gives 1,417 pages.
 
 **The case that has to fail** is an old version, `50db315`.
 
 ## Result
 
-RESULT24
+On 29 December 2026, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1):
+
+| | Pages |
+|---|---:|
+| The same as in Go | 1,417 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **1,417** |
+
+Go Web refused nothing in any of their 138,111 lines. OLD24
 
 ### What the prediction was worth
 
-PREDICTION24
+- **No new kind of mistake showed up.** I had given that 75 of 100.
+- **Go Web refused nothing,** and I had given that only 50 of 100.
+- **Go never disagreed with itself.**
+- OLDPREDICTION24
 
 ## What this doesn't show
 

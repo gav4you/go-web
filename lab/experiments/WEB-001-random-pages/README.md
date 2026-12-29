@@ -69,9 +69,18 @@ go run . -seed 5000 -pages 1000           # other pages, about 300 in a minute
 go run . -seed 5000 -pages 1000 -shrink   # and makes those that fail as small as possible
 go run . -page testdata/left-replaced.go  # only this one
 go run . -goweb DIR                       # with the Go Web in another folder
-go run . -forms                           # nothing random, but all forms of WEB-018
-go run . -copies                          # the same with the copies of WEB-014
-go run . -embedded                        # and with the embedded structs of WEB-016
+```
+
+It also compares pages that aren't random, but have everything that a table lists. Other experiments use that:
+
+```sh
+go run . -copies     # every copy of a struct or an array, WEB-014
+go run . -embedded   # every two things that can happen to an embedded struct, WEB-016
+go run . -forms      # every form of a value next to a call, WEB-018
+go run . -lists      # every two things that can happen to a list, WEB-020
+go run . -json       # every JSON text, in every type, WEB-022
+go run . -values     # every calculation with numbers and texts, WEB-024
+go run . -loops      # every two things that can happen in a round of a loop, WEB-026
 ```
 
 A new mistake gets its smallest page into `testdata`, so that it can't come back.
@@ -115,7 +124,7 @@ third of the code, but 530 statements on each page and not 92.
 
 ### 20,000 numbers with better pages
 
-**FOURKINDS kinds of mistakes showed up that nobody knew, and none of them has a message:**
+**Four kinds of mistakes showed up that nobody knew, and none of them has a message:**
 
 | | What happens | Smallest page | First seen on |
 |---|---|---|---|
@@ -131,28 +140,39 @@ The second one was the first of a family: a call that changes the value next to 
 went through all forms of that, and found six more kinds that these random pages hadn't shown.
 
 The first 2,000 numbers, from 10000001 on, ran with `71cd616` itself. Then the first two kinds were repaired in a
-copy of it, so that they couldn't hide others, and all 20,000 numbers ran with that copy:
+copy of it, so that they couldn't hide others, and the numbers to 10016000 ran with that copy. The other 4,000 waited
+until 29 December, and ran with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1) and
+[three more repairs](../WEB-020-lists-that-share#result):
 
-| | Pages |
-|---|---:|
-| The same as in Go | NSAME |
-| Go Web stops them with a message that its guide lists | NLIMIT |
-| Go Web refuses them, with a reason | NREFUSED |
-| Both stop, and Go first does a call that comes later in the same statement | NSOONER |
-| Go disagrees with itself | NITSELF |
-| Go gives no answer | NLOST |
-| **Another answer** | **NBAD** |
-| All | **NTOTAL** |
+| Pages | To 10016000 | The last 4,000 |
+|---|---:|---:|
+| The same as in Go | 14,862 | LSAME |
+| Go Web stops them with a message that its guide lists | 367 | LLIMIT |
+| Go Web refuses them, with a reason | 291 | LREFUSED |
+| Both stop, and Go first does a call that comes later in the same statement | 6 | LSOONER |
+| Go disagrees with itself | 15 | LITSELF |
+| Go gives no answer | 5 | LLOST |
+| **Another answer** | **10** | **LBAD** |
+| All | **15,556** | **LTOTAL** |
 
-BADPAGES
+Five of the ten put JSON into a list that is in its own element, one has a list with keys, and the other four ask
+something [that Go leaves open](#what-went-wrong-on-the-way). ONLY
 
-**What the prediction was worth:** PREDICTION
+**What the prediction was worth:**
+
+- **At least one new kind showed up,** which I had given 55 of 100. It was four, and for two or more I had said 25 of 100.
+- **It isn't rare code.** I had expected large numbers, lists that share their elements, or packages that start in a
+  certain order. Three of the four are in ordinary code.
+- **Go disagrees with itself on one page in 1,000,** and not on one in 200.
 
 **When both stop,** as in `add(p.n, hear(5))` with a `p` that is nil, Go calls `hear` before it finds out that `p` is
 nil, and Go Web finds that out first. Go's specification allows both. Nobody who looks at the page can see it,
 because an action that stops doesn't change anything there.
 
-**When Go disagrees with itself,** ITSELF
+**When Go disagrees with itself,** its optimizer is wrong. 14 of the 15 pages use `append` to put a list into itself:
+that is [golang/go #83501](https://github.com/golang/go/issues/83501), and with Go 1.28rc1 all 14 give the same answer
+as Go Web. Page 10008217 shows another mistake, and I found no report of it. Since Go 1.25, and in 1.28rc1, too, `&list[n-1]
+== &list[0]` can be false for `n = 1`: [go-first-element](testdata/go-first-element.go).
 
 **When Go gives no answer,** its own JSON code stops with "reflect: slice index out of range". The pages put JSON
 into a list that is in its own element there, too.
@@ -170,10 +190,11 @@ into a list that is in its own element there, too.
   waited for it, five minutes each time. Now such a loop goes as a whole, and a page that never ends is named after
   20 seconds. Then there was the second mistake to repair. And twice, somebody changed a file that the program was
   just about to read. Since then it runs in a folder of its own.
-- **The test knew too few reasons to refuse a page.** WRONGREASONS
+- **The test knew too few reasons to refuse a page.** It took four pages for wrong because of a pointer to a number, to
+  a map, or to `true` and `false`. Go Web's guide says that it doesn't translate those. The table counts them as refused.
 - **Page 10001736 asked something that Go leaves open:** whether two pointers to a value without a size are equal.
   Such pages don't come up anymore. Because of that, 3 of 100 numbers give another page than they did in this run,
-  which had the generator of [397e42c](https://github.com/gav4you/go-web/commit/397e42c).
+  which had the generator of [2bd5494](https://github.com/gav4you/go-web/commit/2bd5494).
 - **Two mistakes of Go Web showed up while planning these pages.** A page stopped at a click when two of its packages
   that load later had the same name, or when one was called `constructor`. Both are repaired in
   [9e96325](https://github.com/gav4you/go-web/commit/9e96325). The random pages couldn't have found them, because
