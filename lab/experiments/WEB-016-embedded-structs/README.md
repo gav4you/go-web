@@ -44,11 +44,40 @@ value. What Go doesn't compile is left out. That gives 7,032 pages with 302,798 
 
 ## Result
 
-RESULT16
+**On 25 December 2026, two more kinds of mistakes showed up at once.** Of the first 300 pages, all were wrong, and Go Web
+gave no message for either kind. Both are about a method that somebody takes from its type:
+
+| | What happens | Smallest page |
+|---|---|---|
+| 1 | `E.sum(e)`, where `sum` belongs to the embedded `T`: the method gets the whole `E` and not its `T`, and the page stops or shows `undefined` | [method-of-embedded](../WEB-001-random-pages/testdata/method-of-embedded.go) |
+| 2 | `(*T).next(t)`, where `next` has a receiver `T`: the method changes `t` itself and not a copy | [method-of-pointer](../WEB-001-random-pages/testdata/method-of-pointer.go) |
+
+**On 29 December 2026,** with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1) and a repair of both:
+
+| | Pages |
+|---|---:|
+| The same as in Go | 7,032 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **7,032** |
+
+Go Web refused fewer than 1 in 1,000 of their lines.
+
+**The old version failed,** as it had to. Of every twentieth page, 352 in all, `097766d` got 319 wrong. Nearly all of that
+is about the two new kinds, so I repaired only these in a copy of it. Then 36 of every tenth page, 704 in all, were still
+wrong. All of them keep a pointer or a method of an embedded struct that is replaced afterwards, so the pairs notice that
+older mistake, too. They have no value next to a call, which is what the other older one needs.
 
 ### What the prediction was worth
 
-PREDICTION16
+- **Another kind did show up,** even two. I had given that 45 of 100.
+- **What it takes was wrong.** I had said that somebody keeps a pointer, a method or a function before the struct
+  changes, and gave that 70 of 100. Both mistakes happen in one line. They are about methods, but nothing has to change.
+- **Two steps, or something that isn't a struct,** weren't needed. A plain struct in a plain struct is enough. I had
+  given that 50 of 100.
+- **The old version got more than 100 pages wrong.**
+
+So the pairs found something, but not where two things come together. A list of all things that Go can do with such a
+struct, one at a time, would have been enough.
 
 ## What this doesn't show
 

@@ -102,6 +102,8 @@ one still shows the old values after that struct is replaced, see
 
 - **What isn't in the tables.** They have what one person could think of. Two of the mistakes came from reading the
   code of the check, and one from a random page.
-- **Whether a refusal is needed.** UNNEEDED
+- **Whether every refusal is needed.** Most are. In a copy of Go Web without the check, I compared every seventh form
+  again. Of 3,336 that the check refuses, 2,726 then gave another answer than Go, and 610 the same one. So 18 of 100
+  refusals are for nothing, and somebody has to write such a line in another way without a need.
 - **Other programs than Go's own compiler.** Go's specification leaves the order open, so another compiler, or a
   later version of this one, may read the value first. Then the right answer is another one.
