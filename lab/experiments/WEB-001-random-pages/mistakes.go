@@ -70,7 +70,7 @@ type known struct {
 var (
 	right    = map[string]known{}
 	programs = map[string]*emit.Program{} // by the first of their names
-	kept     int                          // how many pages they have
+	full     bool                         // no more of them fit into the memory
 )
 
 func main() {
@@ -95,12 +95,11 @@ func main() {
 		return
 	}
 	json.NewEncoder(os.Stdout).Encode(emit.Pieces)
-	debug.SetMemoryLimit(2 << 30)
+	debug.SetMemoryLimit(5 << 29)
 	go func() {
 		// A mistake can fill the memory. Without one, two thirds of this are enough.
 		for range time.Tick(50 * time.Millisecond) {
-			var m runtime.MemStats
-			if runtime.ReadMemStats(&m); m.HeapAlloc > 3<<30 {
+			if inUse() > 7<<29 {
 				os.Exit(3)
 			}
 		}
@@ -114,6 +113,12 @@ func main() {
 		}
 		out.Encode(answer(q))
 	}
+}
+
+func inUse() uint64 {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
 }
 
 func check(err error) {
@@ -184,8 +189,8 @@ func answer(q question) (r reply) {
 	return r
 }
 
-// program returns pages that were read together. They stay in the memory, unless the mistake is in the code that
-// reads them.
+// program returns pages that were read together. They stay in the memory while there is room, unless the mistake is
+// in the code that reads them.
 func program(q question) (*emit.Program, error) {
 	first := q.Among[0]
 	if prog := programs[first]; prog != nil && !q.Again {
@@ -207,9 +212,11 @@ func program(q question) (*emit.Program, error) {
 		emit.Mistake = -1
 	}
 	prog, err := load("...")
-	if err == nil && !q.Again && kept+len(q.Among) <= 450 { // about 4 MB each
-		programs[first] = prog
-		kept += len(q.Among)
+	if err == nil && !q.Again && !full { // a page takes about 6 MB
+		runtime.GC()
+		if full = inUse() > 3<<29; !full {
+			programs[first] = prog
+		}
 	}
 	return prog, err
 }
@@ -328,31 +335,48 @@ func (t *translator) stop() (err error) {
 	return err
 }
 
-// ask returns the reply to a question. If the program ends, or needs too long, that's the reply.
+// ask returns the reply to a question. If the program ends, or never does, that's the reply.
 func (t *translator) ask(q question, limit time.Duration) (r reply, err error) {
+	late, err := again(limit, func(limit time.Duration) (late bool, err error) {
+		r, late, err = t.once(q, limit)
+		return late, err
+	})
+	if late {
+		r.Crashed = "the program hangs"
+	}
+	return r, err
+}
+
+// again tries something a second time if it was late, with much more time. On a busy computer, everything is slow.
+func again(limit time.Duration, try func(limit time.Duration) (late bool, err error)) (late bool, err error) {
+	if late, err = try(limit); late {
+		late, err = try(5 * limit)
+	}
+	return late, err
+}
+
+// once asks only once, and says whether the program was too late.
+func (t *translator) once(q question, limit time.Duration) (r reply, late bool, err error) {
 	if t.cmd == nil {
 		if err := t.start(); err != nil {
-			return r, err
+			return r, false, err
 		}
 	}
 	text, err := json.Marshal(q)
 	if err != nil {
-		return r, err
+		return r, false, err
 	}
-	late := time.AfterFunc(limit, func() { t.cmd.Process.Kill() })
+	end := time.AfterFunc(limit, func() { t.cmd.Process.Kill() })
 	_, err = t.in.Write(append(text, '\n'))
 	var line []byte
 	if err == nil {
 		line, err = t.out.ReadBytes('\n')
 	}
-	if intime := late.Stop(); err != nil {
+	if intime := end.Stop(); err != nil {
 		r.Crashed = fmt.Sprintf("the program ends with %v: %q", t.stop(), t.errs.text)
-		if !intime {
-			r.Crashed = "the program hangs"
-		}
-		return r, nil
+		return r, !intime, nil
 	}
-	return r, json.Unmarshal(line, &r)
+	return r, false, json.Unmarshal(line, &r)
 }
 
 // A lesson is a page, with everything that Go Web refused on the way to a page that it accepts.
@@ -780,7 +804,8 @@ func (e *exam) ask(t *translator, q question, out string) (outcome, int, error) 
 	return best, 0, nil
 }
 
-// patience is how long a mistake may take with n pages. Without one it's at least ten times faster.
+// patience is how long a mistake may take with n pages, before it gets a second try. Without one, 40 pages need about
+// three seconds.
 func patience(n int) time.Duration { return 10*time.Second + time.Duration(n)*100*time.Millisecond }
 
 // runChanged runs the JavaScript of some pages in dir.
@@ -791,11 +816,15 @@ func runChanged(dir string, names []string) ([]result, error) {
 	if err := writeFile(filepath.Join(dir, "run.mjs"), script); err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), patience(len(names)))
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
+	var out []byte
+	_, err := again(patience(len(names)), func(limit time.Duration) (late bool, err error) {
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "node", append([]string{"--max-old-space-size=1500", "run.mjs"}, names...)...)
+		cmd.Dir = dir
+		out, err = cmd.Output()
+		return ctx.Err() != nil, err
+	})
 	if err != nil {
 		return nil, err
 	}
