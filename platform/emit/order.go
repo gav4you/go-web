@@ -70,6 +70,7 @@ type order struct {
 	outer    map[*types.Var]bool // variables that they use, but don't declare
 	named    []*decl             // the others, and the functions that literals call
 	values   places              // what all of them change
+	methods  places              // what all methods change that are called through interfaces
 }
 
 func (o *order) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
@@ -81,7 +82,7 @@ type body struct {
 }
 
 func (b *builder) checkOrder(parts []*decl) {
-	o := &order{b: b, direct: map[*decl]places{}, all: map[*decl]places{}, values: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}}
+	o := &order{b: b, direct: map[*decl]places{}, all: map[*decl]places{}, values: places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}}
 	var all []body
 	for _, d := range b.decls {
 		all = append(all, d.bodies()...)
@@ -109,6 +110,9 @@ func (b *builder) checkOrder(parts []*decl) {
 				return true
 			})
 		}
+	}
+	for _, w := range b.wishes {
+		o.methods.add(o.reach(w))
 	}
 	for _, x := range all {
 		o.check(x.p, x.node)
@@ -245,17 +249,35 @@ func named(p *pkg, e ast.Expr) *types.Func {
 		id = x
 	case *ast.SelectorExpr:
 		id = x.Sel
+	case *ast.IndexExpr:
+		return named(p, x.X) // a generic function with its types
+	case *ast.IndexListExpr:
+		return named(p, x.X)
 	}
 	fn, _ := p.info.Uses[id].(*types.Func)
 	return fn
 }
 
-// callee returns the page function that e names, or nil.
+// callee returns the function that e names, or nil if it is none that the page has.
+// For a method of an interface that is the wish, which stands for the methods of all
+// types.
 func (o *order) callee(p *pkg, e ast.Expr) *decl {
-	if fn := named(p, e); fn != nil {
-		return o.b.byObj[fn]
+	fn := named(p, e)
+	if fn == nil {
+		return nil
 	}
-	return nil
+	if through(p, e) != nil {
+		if i := slices.IndexFunc(o.b.wishes, func(w *decl) bool { return w.wish.method != nil && o.b.sameMethod(w.wish.method, fn) }); i >= 0 {
+			return o.b.wishes[i]
+		}
+		return nil
+	}
+	if name := fn.FullName(); name == "errors.As" || name == "errors.AsType" {
+		fn = o.b.prog.libraryFunction("errors.find")
+	} else if own := o.b.prog.function(fn); own != nil {
+		fn = own
+	}
+	return o.b.byObj[fn]
 }
 
 // reach returns what a function changes, directly or through others.
@@ -264,7 +286,7 @@ func (o *order) reach(d *decl) places {
 		return set
 	}
 	set := places{}
-	for x := range reach([]*decl{d}) {
+	for x := range reachAny([]*decl{d}) {
 		set.add(o.direct[x])
 	}
 	o.all[d] = set
@@ -297,30 +319,8 @@ func elements(t types.Type) place {
 // the ones inside it.
 func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 	set := places{}
-	target := func(e ast.Expr) {
-		if e == nil || blank(e) {
-			return
-		}
-		e = ast.Unparen(e)
-		if v := root(p, e); v != nil {
-			if own != nil && own(v) {
-				return
-			}
-			set[v] = true
-			if !o.pointed(v) {
-				return
-			}
-		}
-		switch x := e.(type) {
-		case *ast.SelectorExpr:
-			if s := p.info.Selections[x]; s != nil {
-				set[s.Obj()] = true
-			}
-		case *ast.IndexExpr:
-			set[elements(p.info.TypeOf(x.X))] = true
-		}
-		parts(set, p.info.TypeOf(e))
-	}
+	target := func(e ast.Expr) { o.target(p, e, set, own) }
+	heads := map[ast.Node]bool{} // v := x.(type)
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncLit:
@@ -329,8 +329,11 @@ func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 				return false
 			}
 		case *ast.TypeSwitchStmt:
-			return false // refused, and its variable has a type in each case only
+			heads[x.Assign] = true // its variable is new in each case
 		case *ast.AssignStmt:
+			if heads[x] {
+				break
+			}
 			for _, l := range x.Lhs {
 				if x.Tok != token.DEFINE || p.info.Defs[l.(*ast.Ident)] == nil {
 					target(l)
@@ -351,10 +354,36 @@ func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 	return set
 }
 
+// target adds what changes when something is assigned to e.
+func (o *order) target(p *pkg, e ast.Expr, set places, own func(*types.Var) bool) {
+	if e == nil || blank(e) {
+		return
+	}
+	e = ast.Unparen(e)
+	if v := root(p, e); v != nil {
+		if own != nil && own(v) {
+			return
+		}
+		set[v] = true
+		if !o.pointed(v) {
+			return
+		}
+	}
+	switch x := e.(type) {
+	case *ast.SelectorExpr:
+		if s := p.info.Selections[x]; s != nil {
+			set[s.Obj()] = true
+		}
+	case *ast.IndexExpr:
+		set[elements(p.info.TypeOf(x.X))] = true
+	}
+	parts(set, p.info.TypeOf(e))
+}
+
 // builtin returns what a call to a built-in or library function changes. Of the
-// library functions that page code can use, only Unmarshal changes something that the
-// page has, and none calls a function of the page. One that sorts a list, or gets a
-// function, has to be named here, too.
+// library functions that page code can use, only Unmarshal and errors.As change
+// something that the page has. One that sorts a list has to be named here, too. For
+// those that call methods of the page, see callee.
 func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	set := places{}
 	if p.info.Types[x.Fun].IsBuiltin() {
@@ -373,44 +402,59 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 		}
 		return set
 	}
-	if fn := named(p, x.Fun); fn != nil && fn.FullName() == "encoding/json.Unmarshal" {
-		inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
+	if fn := named(p, x.Fun); fn != nil {
+		switch fn.FullName() {
+		case "encoding/json.Unmarshal":
+			o.inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
+		case "errors.As":
+			if addr, ok := ast.Unparen(x.Args[1]).(*ast.UnaryExpr); ok {
+				o.target(p, addr.X, set, nil)
+			}
+		}
 	}
 	return set
 }
 
 // inside adds everything that can be found in a value of type t, also behind
 // its pointers.
-func inside(set places, t types.Type, seen map[types.Type]bool) {
+func (o *order) inside(set places, t types.Type, seen map[types.Type]bool) {
 	if seen[t] {
 		return
 	}
 	seen[t] = true
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Pointer:
-		inside(set, u.Elem(), seen)
+		o.inside(set, u.Elem(), seen)
 	case *types.Slice:
 		set[elements(t)] = true
-		inside(set, u.Elem(), seen)
+		o.inside(set, u.Elem(), seen)
 	case *types.Array:
 		set[elements(t)] = true
-		inside(set, u.Elem(), seen)
+		o.inside(set, u.Elem(), seen)
 	case *types.Map:
 		set[elements(t)] = true
-		inside(set, u.Elem(), seen)
+		o.inside(set, u.Elem(), seen)
 	case *types.Struct:
 		for i := range u.NumFields() {
 			set[u.Field(i)] = true
-			inside(set, u.Field(i).Type(), seen)
+			o.inside(set, u.Field(i).Type(), seen)
 		}
 	case *types.Signature:
 		set[anyFunction] = true
+	case *types.Interface:
+		set[anyMethod] = true
+		for _, m := range o.b.made {
+			o.inside(set, m.t, seen)
+		}
 	}
 }
 
 // anyFunction is a place in which there can be any function that is used as a
-// value.
-const anyFunction = "a function"
+// value, and anyMethod one with a value whose methods an interface can call.
+const (
+	anyFunction = "a function"
+	anyMethod   = "a method"
+)
 
 // called returns what the calls inside e change, and the first of them.
 func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
@@ -579,6 +623,8 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 	switch x := e.(type) {
 	case *ast.ParenExpr:
 		o.reads(p, x.X, set)
+	case *ast.TypeAssertExpr:
+		o.reads(p, x.X, set) // nobody can change what is in an interface
 	case *ast.Ident, *ast.SelectorExpr, *ast.StarExpr, *ast.IndexExpr:
 		o.way(p, e, set)
 		if v := root(p, e); v != nil {
@@ -665,6 +711,8 @@ func given(p *pkg, e ast.Expr) bool {
 	switch x := ast.Unparen(e).(type) {
 	case *ast.CallExpr:
 		return !p.info.Types[x.Fun].IsType()
+	case *ast.TypeAssertExpr:
+		return true
 	case *ast.SelectorExpr:
 		s := p.info.Selections[x]
 		return s != nil && s.Kind() == types.FieldVal && !s.Indirect() && given(p, x.X)
@@ -704,7 +752,7 @@ func (o *order) way(p *pkg, e ast.Expr, set places) {
 			o.reads(p, x.X, set)
 		}
 		o.reads(p, x.Index, set)
-	case *ast.CallExpr, *ast.CompositeLit:
+	case *ast.CallExpr, *ast.CompositeLit, *ast.TypeAssertExpr:
 		o.reads(p, x, set)
 	}
 }
@@ -785,7 +833,7 @@ func (o *order) starts(parts []*decl) {
 	uses = func(d *decl) map[*decl]bool {
 		if used[d] == nil {
 			used[d] = map[*decl]bool{}
-			for v := range reach([]*decl{d}) {
+			for v := range reachAny([]*decl{d}) {
 				if v.kind != varDecl {
 					continue
 				}
@@ -803,8 +851,8 @@ func (o *order) starts(parts []*decl) {
 	holds := func(v *decl) places {
 		if held[v] == nil {
 			set := places{v.v: true}
-			inside(set, v.v.Type(), map[types.Type]bool{})
-			if set[anyFunction] {
+			o.inside(set, v.v.Type(), map[types.Type]bool{})
+			if set[anyFunction] || set[anyMethod] {
 				o.functionsUse(set)
 			}
 			held[v] = o.firsts(set)
@@ -818,6 +866,9 @@ func (o *order) starts(parts []*decl) {
 		for v := range uses(d) {
 			if holds(v)[anyFunction] {
 				changed[d].add(o.values)
+			}
+			if holds(v)[anyMethod] {
+				changed[d].add(o.methods)
 			}
 		}
 		changed[d] = o.firsts(changed[d])
@@ -859,10 +910,11 @@ func (o *order) starts(parts []*decl) {
 	}
 }
 
-// functionsUse adds what functions get to that are used as values.
+// functionsUse adds what functions get to that are used as values, and methods that
+// interfaces call.
 func (o *order) functionsUse(set places) {
 	list := slices.Clone(o.literals)
-	for d := range reach(o.named) {
+	for d := range reachAny(append(slices.Clip(o.named), o.b.wishes...)) {
 		list = append(list, d.bodies()...)
 	}
 	seen := map[types.Type]bool{}
@@ -875,7 +927,7 @@ func (o *order) functionsUse(set places) {
 			}
 			if e, ok := n.(ast.Expr); ok {
 				if t := x.p.info.TypeOf(e); t != nil {
-					inside(set, t, seen)
+					o.inside(set, t, seen)
 				}
 			}
 			return true

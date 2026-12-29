@@ -9,6 +9,8 @@
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --part 1/2               every second check, for slow machines
 //	node run.mjs --repeat 10              every check ten times
+//	node run.mjs --random 5000:200        200 random pages, from number 5000 on, or new:200
+//	                                      for pages that nobody has tried
 //	node run.mjs --out DIR                where to build the sites and write results
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -35,6 +37,7 @@ const { values: flags } = parseArgs({
 		only: { type: "string", default: "" },
 		part: { type: "string", default: "1/1" },
 		repeat: { type: "string", default: "1" },
+		random: { type: "string", default: "1:100" },
 		out: { type: "string", default: join(platform, "out", "qa") },
 		workers: { type: "string" },
 	},
@@ -64,10 +67,20 @@ const sites = {
 	"bundle-100": ["--courses", "100", "--delivery", "bundle"],
 	"bundle-10000": ["--courses", "10000", "--delivery", "bundle"],
 };
+// The lab's program writes random pages, and compares them with Go before a browser gets them. What it says is
+// for the check to tell, because nothing else needs these pages.
+const random = async () => {
+	const [from, pages] = flags.random.split(":");
+	const seed = from == "new" ? 1000 * Math.floor(Date.now() / 1000) : from;
+	const args = ["-goweb", "../../..", "-site", join(out, "sites", "random"), "-seed", seed, "-pages", pages];
+	const wrong = await run("go", "run", "-C", "../lab/experiments/WEB-001-random-pages", ".", ...args).then(() => "", (e) => e.stdout + e.stderr);
+	world.random = { numbers: `${seed}:${pages}`, wrong };
+};
 const wanted = new Set(checks.flatMap((c) => c.sites ?? []).concat("repo", "root", "trace"));
 await Promise.all([
 	run(world.replay, "build", join(out, "sites", "conform")),
 	wanted.has("grid") && run("go", "run", "./internal/grid", join(out, "sites", "grid")),
+	wanted.has("random") && random(),
 	...Object.entries(sites)
 		.filter(([name]) => wanted.has(name))
 		.map(([name, args]) => run(world.goweb, "export", "--base", "/repo/", ...args, "--out", join(out, "sites", name))),

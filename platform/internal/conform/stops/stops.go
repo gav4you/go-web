@@ -14,10 +14,10 @@ import (
 
 // Panics counts the cases in which Go panics, too. They come first. In the last
 // two of them, Go 1.26 goes on.
-const Panics = 36
+const Panics = 48
 
 // Cases counts all cases.
-const Cases = 46
+const Cases = 58
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -124,39 +124,88 @@ func run(s *conform.State, n int) {
 			s.Int(6 / (x - 2))
 		})
 	case 35:
+		s.Int(held(three).(int))
+	case 36:
+		s.Int(held(zero).(int))
+	case 37:
+		_ = held(three).(conform.Shape)
+	case 38:
+		var shape conform.Shape
+		s.Int(shape.Area())
+	case 39:
+		var shape conform.Shape
+		f := shape.Area
+		s.Int(f())
+	case 40:
+		s.Bool(held(1) == held(1))
+	case 41:
+		var p *conform.Point
+		var x interface{ String() string } = p
+		s.Text(x.String())
+	case 42:
+		s.Int(frame{}.Area())
+	case 43:
+		panic(conform.Point{X: 1})
+	case 44:
+		s.Int(conform.Shape.Area(nil))
+	case 45:
+		switch held(1) {
+		case 1, "one":
+			s.Int(1)
+		case held(1):
+			s.Int(2)
+		}
+	case 46:
+		area := frame{}.Area
+		s.Int(area())
+	case 47:
 		// An element makes the list shorter that it belongs to.
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[{}]},{}]}`), &kids[0]) == nil)
-	case 36:
+	case 48:
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
-	case 37:
+	case 49:
 		s.Text("é"[:1])
-	case 38:
+	case 50:
 		s.Text(string([]byte{0xff}))
-	case 39:
+	case 51:
 		s.Int(list[:1][:3]...)
-	case 40:
+	case 52:
 		s.Int(int(1e300 * float64(three)))
-	case 41:
+	case 53:
 		s.Int(int(int8(127.5 + float64(three))))
-	case 42:
+	case 54:
 		s.Int(int(uint32(float64(zero) - 1)))
-	case 43:
+	case 55:
 		s.Int(int(int16(float64(zero) / float64(zero))))
-	case 44:
+	case 56:
 		s.Int(int(uint64(float64(zero) - 1)))
-	case 45:
+	case 57:
 		s.Int(int(-3.1e18 * float64(three)))
-	case 46:
+	case 58:
 		s.Int(depth(1_000_000))
 	}
 }
 
 type branch struct{ Kids []branch }
+
+// frame has the methods of a shape that is missing.
+type frame struct{ conform.Shape }
+
+// held returns values that are easy to take for something else.
+func held(n int) any {
+	switch n {
+	case 0:
+		return nil
+	case 1:
+		return []int{1}
+	}
+	return "three"
+}
 
 // Safari forgets a function whose last step is a call. The next three show that
 // the message names them all the same.

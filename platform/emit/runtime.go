@@ -8,16 +8,20 @@ import (
 	"unicode"
 )
 
-// runtimeName finds references between the pieces of the runtime.
-var runtimeName = regexp.MustCompile(`\$[a-zA-Z]\w*`)
+// runtimeName finds references between the pieces of the runtime, and to functions
+// of the directory library.
+var runtimeName = regexp.MustCompile(`\$go\{[^}]*\}|\$[a-zA-Z]\w*`)
 
 // runtime holds the JavaScript that translated code needs. Every piece is only
-// downloaded by pages that use it.
+// downloaded by pages that use it. In a piece, $go{errors.New} is a function of the
+// directory library, and the names in special are properties of the classes that
+// interfaces.go describes.
 //
 // Rules that all pieces keep: integers never become -0 and are a BigInt only
 // where a number doesn't have all digits, strings never hold half a character,
 // and what can't be done exactly throws an Error instead of giving a different
-// answer than Go.
+// answer than Go. None asks Object.is for -0: Firefox 79 can take 0 for -0 there
+// just after it has compiled a function.
 var runtime = map[string]string{
 	// Failing. The texts are those of Go's own panics where Go has one.
 	"$panic": `const $panic=m=>{throw Error(m)}`,
@@ -83,6 +87,7 @@ var runtime = map[string]string{
 	// $move is $copy for elements that something may point to. It starts at the
 	// end where the two overlap, so that nothing is read after it was changed.
 	"$move":  `const $move=(d,s,set)=>{const n=Math.min(d.n,s.n),down=s.a===d.a&&s.o<d.o;for(let i=0;i<n;i++){const k=down?n-1-i:i;set(d.a[d.o+k],s.a[s.o+k])}return n}`,
+	"$wipe":  `const $wipe=(s,z,set)=>{for(let i=s.o,n=i+s.n;i<n;i++)set?set(s.a[i],z()):s.a[i]=z()}`,
 	"$items": `const $items=(s,dup)=>{const v=s.a.slice(s.o,s.o+s.n);return dup?v.map(x=>dup(x)):v}`,
 
 	// Maps.
@@ -120,9 +125,20 @@ var runtime = map[string]string{
 	"$min":   `const $min=a=>{let m=a[0];for(const x of a)if($less(x,m))m=x;return m}`,
 	"$max":   `const $max=a=>{let m=a[0];for(const x of a)if($less(m,x))m=x;return m}`,
 
-	// Errors.
-	"$error": `const $error=m=>({Error:m})`,
-	"$why":   `const $why=e=>e?e.Error:$panic("invalid memory address or nil pointer dereference")`,
+	// Interfaces, see interfaces.go. $same is ==. In $to and the others, x is a value,
+	// t a class, k the property that says whether a type has the methods of an interface,
+	// and i and n are the names of types.
+	"$type": `const $type=()=>class{constructor(v){this.$=v}}`,
+	"$same": `const $same=(a,b)=>a&&b?a.constructor===b.constructor&&(a.$eq?a.$eq(b.$):a.$===b.$):a===b`,
+	"$to":   `const $to=(x,t,i)=>x instanceof t?x.$:$panic("interface conversion: "+i+" is "+(x?x.$name:"nil")+", not "+t.prototype.$name)`,
+	"$has":  `const $has=(x,t,z)=>x instanceof t?[x.$,true]:[z,false]`,
+	"$into": `const $into=(x,k,n)=>x?x[k]===1?x:$panic("interface conversion: "+x.$name+" is not "+n+": missing method "+x[k]):$some(x,n)`,
+	"$some": `const $some=(x,n)=>x||$panic("interface conversion: interface is nil, not "+n)`,
+	"$fits": `const $fits=(x,k)=>(k?x?.[k]===1:x!==null)?[x,true]:[null,false]`,
+	"$bind": `const $bind=(x,m)=>x[m].bind(x)`,
+	// Go looks at the arguments of a call before it notices that there is no value.
+	"$none":       `const $none=new Proxy({},{get:()=>()=>$panic("invalid memory address or nil pointer dereference")})`,
+	"$canCompare": `const $canCompare=x=>!x.$odd`,
 
 	// Packages strings and strconv.
 	"$space":  `const $space="\\t-\\r \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"`,
@@ -138,7 +154,7 @@ var runtime = map[string]string{
 	"$case":  `const $case=(t,f)=>{let m;return s=>{if($ascii(s))return f.call(s);if(!m){m=new Map;const v=t.split(" ").map(x=>parseInt(x,36));for(let i=0,c=0;i<v.length;i+=3){c+=v[i];for(let n=v[i+1];n>1;n-=2,c+=1+n%2)m.set(String.fromCodePoint(c),String.fromCodePoint(c+v[i+2]))}}return[...s].map(c=>m.get(c)??c).join("")}}`,
 	"$lower": `const $lower=$case("` + letters(unicode.ToLower) + `","".toLowerCase)`,
 	"$upper": `const $upper=$case("` + letters(unicode.ToUpper) + `","".toUpperCase)`,
-	"$atoi":  `const $atoi=s=>{const e=t=>$error("strconv.Atoi: parsing "+$quote(s)+": "+t);if(!/^[+-]?[0-9]+$/.test(s))return[0,e("invalid syntax")];const n=+s;if(Number.isSafeInteger(n))return[n+0,null];const b=BigInt(s),w=$wrap(b);return b==w?[w,null]:[b<0?-(2n**63n):2n**63n-1n,e("value out of range")]}`,
+	"$atoi":  `const $atoi=s=>{if(!/^[+-]?[0-9]+$/.test(s))return[0,$go{strconv.syntaxError}("Atoi",s)];const n=+s;if(Number.isSafeInteger(n))return[n+0,null];const b=BigInt(s),w=$wrap(b);return b==w?[w,null]:[b<0?-(2n**63n):2n**63n-1n,$go{strconv.rangeError}("Atoi",s)]}`,
 	"$once":  `const $once=(f,c=x=>x)=>{let s=0,v;return()=>{if(s==1)$panic("all goroutines are asleep - deadlock!");if(!s){s=1;v=f();s=2}return c(v)}}`,
 	"$quote": `const $quote=s=>'"'+s.replace(/[^ !#-\[\]-~\p{L}\p{M}\p{N}\p{P}\p{S}]|["\\]/gu,c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return p==34||p==92?"\\"+c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")})+'"'`,
 
@@ -152,7 +168,7 @@ var runtime = map[string]string{
 	"$fmodf":        `const $fmodf=a=>[Math.trunc(a),a%1]`,
 	"$fround":       `const $fround=a=>{const t=Math.trunc(a);return Math.abs(a-t)<.5?t:t+Math.sign(a)}`,
 	"$froundtoeven": `const $froundtoeven=a=>{const t=Math.trunc(a),d=Math.abs(a-t);return d<.5||d==.5&&t%2==0?t:t+Math.sign(a)}`,
-	"$fsignbit":     `const $fsignbit=a=>$real(a)<0||Object.is(a,-0)`,
+	"$fsignbit":     `const $fsignbit=a=>$real(a)<0||1/a<0`,
 	"$fcopysign":    `const $fcopysign=(a,b)=>$fsignbit(b)?-Math.abs(a):Math.abs(a)`,
 	// JavaScript has only one NaN, and an engine changes its bits as it likes.
 	"$real":             `const $real=a=>a==a?a:$panic("page code can't know the bits of NaN")`,
@@ -164,7 +180,10 @@ var runtime = map[string]string{
 
 	// println writes a float64 as in Go 1.27: in its shortest form, and with an
 	// exponent for more than six digits before the point.
-	"$float": `const $float=v=>{const s=v.toExponential(),e=+s.slice(s.indexOf("e")+1);return Object.is(v,-0)?"-0":v-v!==0?v!=v?"NaN":v>0?"+Inf":"-Inf":e<-4||e>5?s.replace(/e.(?=\d$)/,"$&0"):""+v}`,
+	// $f32 gives the shortest number that is the same float32. For that it looks for
+	// the first digits between the two places where the next ones begin.
+	"$f32":   `const $f32=v=>{let m=Math.abs(v)*2**149,e=-151;if(!(m&&m<1/0))return v;for(;m>=1<<24;m/=2)e++;m=BigInt(m);const s=e<0?5n**BigInt(-e):2n**BigInt(e),a=m*4n*s,l=a-(m==1n<<23n&&e>-151?1n:2n)*s,h=a+2n*s,i=m%2n<1n;for(let u=10n**BigInt((a+"").length-1);;u/=10n){const d=a/u*u,p=d+u,o=d>l||i&&d==l,q=p<h||i&&p==h;if(o||q)return Math.sign(v)*Number((o&&(!q||a-d<p-a||a-d==p-a&&d/u%2n<1n)?d:p)+"e"+Math.min(e,0))}}`,
+	"$float": `const $float=v=>{const s=v.toExponential(),e=+s.slice(s.indexOf("e")+1);return!v&&1/v<0?"-0":v-v!==0?v!=v?"NaN":v>0?"+Inf":"-Inf":e<-4||e>5?s.replace(/e.(?=\d$)/,"$&0"):""+v}`,
 
 	// Package encoding/json.
 	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd")`,

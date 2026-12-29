@@ -37,6 +37,9 @@ const (
 type Options struct {
 	Mode     Mode
 	Readable bool // keep names and line breaks, for people who read the result
+	// Trace keeps the names of the Go types that interfaces hold, so that
+	// webtest.Replay can compare them, too.
+	Trace bool
 	// Browser is JavaScript that takes the place of web.js and start.js, for tests
 	// that want to call the functions of a page themselves.
 	Browser string
@@ -123,7 +126,7 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 	for _, a := range t.actions {
 		b.actions[a.name] = true
 	}
-	l := &layout{b: b, t: t, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
+	l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
 	l.collect()
 	if len(b.errs) > 0 {
 		sort.SliceStable(b.errs, func(i, j int) bool {
@@ -317,6 +320,7 @@ type layout struct {
 	zeros    [3]string // the state, the Browser and an Event
 	entry    *decl     // stands for the last line of the opening module
 	web      string    // the adapter that connects the page to the browser
+	trace    bool
 }
 
 // A feature is a Go package whose functions are only needed for some actions. It
@@ -333,6 +337,9 @@ func (l *layout) collect() {
 	b, t := l.b, l.t
 	l.why = map[*decl]string{}
 	l.entry = b.add(startDecl, "$entry")
+	if l.trace {
+		b.special(l.entry, "$name")
+	}
 	if bad := b.prog.badType(t.state); bad != "" {
 		b.fail(t.pos, "page code can't use %s", bad)
 		return
@@ -363,7 +370,7 @@ func (l *layout) collect() {
 	}
 	groups := map[string]*feature{}
 	for _, a := range t.actions {
-		p := b.prog.pkgs[a.fn.Pkg().Path()]
+		p := b.prog.of[a.fn.Pkg()]
 		if p == t.pkg {
 			l.fns[a.name] = root(a.fn, "the action "+a.name)
 			continue
@@ -426,6 +433,9 @@ func (l *layout) repeats(d *decl) bool {
 		}
 		sends = sends || d.sends
 		next = append(next, d.refs...)
+		if d.kind == wishDecl {
+			next = append(next, d.pairs...)
+		}
 		for _, name := range d.fires {
 			next = append(next, l.fns[name])
 		}
@@ -447,7 +457,7 @@ func (l *layout) startup() {
 		}
 		seen[p] = true
 		for _, i := range p.imports {
-			visit(b.prog.pkgs[i])
+			visit(b.prog.find(i))
 		}
 		order = append(order, p)
 	}
@@ -538,6 +548,7 @@ func (f *fn) startValue(i *types.Initializer) {
 	if code == "" {
 		return
 	}
+	have := f.typeOf(i.Rhs).(*types.Tuple)
 	var names, stores []string
 	for k, v := range i.Lhs {
 		t := f.temp()
@@ -548,7 +559,7 @@ func (f *fn) startValue(i *types.Initializer) {
 			if k == 0 && first != nil {
 				t = b.copying(f.d, first, t)
 			}
-			stores = append(stores, f.ref(d)+"="+t)
+			stores = append(stores, f.ref(d)+"="+f.into(t, have.At(k).Type(), v.Type()))
 		}
 	}
 	f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")
@@ -588,7 +599,7 @@ func returns(body *ast.BlockStmt) bool {
 // imports reports whether p imports q, directly or not.
 func imports(prog *Program, p, q *pkg) bool {
 	for _, path := range p.imports {
-		if i := prog.pkgs[path]; i != nil && (i == q || imports(prog, i, q)) {
+		if i := prog.find(path); i != nil && (i == q || imports(prog, i, q)) {
 			return true
 		}
 	}
@@ -666,23 +677,37 @@ func (l *layout) divide(late map[*feature]bool) []*Module {
 			roots = append(roots, f.roots...)
 		}
 	}
-	// What two features need goes into the opening module, so that it exists once.
+	// What two features need goes into the opening module, so that it exists once. And
+	// if one makes a value for an interface, of which only another one asks something,
+	// the opening has its class: then the other one can bring the answer along.
 	var first map[*decl]bool
 	for {
-		first = reach(roots)
+		first = reach(roots, nil)
+		own := map[*feature]map[*decl]bool{}
 		count := map[*decl]int{}
 		for _, f := range l.features {
 			if late[f] {
-				for d := range reach(f.roots) {
-					if !first[d] {
-						count[d]++
-					}
+				own[f] = reach(f.roots, first)
+				for d := range own[f] {
+					count[d]++
 				}
 			}
 		}
+		apart := func(made *decl) bool {
+			for _, f := range l.features {
+				if own[f][made] {
+					continue
+				}
+				asks := func(g *decl) bool { return own[f][g.both[1]] }
+				if slices.ContainsFunc(made.pairs, asks) || slices.ContainsFunc(made.class.pairs, asks) {
+					return true
+				}
+			}
+			return false
+		}
 		grown := false
 		for _, d := range l.b.decls { // in a fixed order
-			if count[d] > 1 && !first[d] {
+			if count[d] > 1 || count[d] > 0 && d.kind == madeDecl && apart(d) {
 				roots = append(roots, d)
 				grown = true
 			}
@@ -697,16 +722,11 @@ func (l *layout) divide(late map[*feature]bool) []*Module {
 		if !late[f] {
 			continue
 		}
-		own := reach(f.roots)
+		own := reach(f.roots, first)
 		imports := map[*decl]bool{}
 		for d := range own {
-			if first[d] {
-				delete(own, d)
-			}
-		}
-		for d := range own {
 			for _, r := range d.refs {
-				if first[r] {
+				if first[r] && !r.silent() {
 					imports[r], needed[r] = true, true
 				}
 			}
@@ -811,8 +831,9 @@ func ordered(set map[*decl]bool) []*decl {
 	return append(functions, values...)
 }
 
-// write writes the parts of a module and records them.
-func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) string {
+// write writes the parts of a module and records them. there is what the module gets
+// from the opening.
+func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl, there map[*decl]bool) string {
 	var out strings.Builder
 	list := ordered(set)
 	// The parts that are used most get the shortest names.
@@ -825,13 +846,13 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 	byUse := append([]*decl(nil), list...)
 	sort.SliceStable(byUse, func(i, j int) bool { return uses[byUse[i]] > uses[byUse[j]] })
 	for _, d := range byUse {
-		if d.kind != adapterDecl && d != l.entry {
+		if d.kind != adapterDecl && d.kind != grantDecl && !d.silent() && d != l.entry {
 			s.name(d)
 		}
 	}
-	why := l.chains(roots)
+	why := l.chains(roots, there)
 	for _, d := range list {
-		if d.kind == adapterDecl || d == l.entry {
+		if d.kind == adapterDecl || d.silent() || d == l.entry {
 			continue
 		}
 		code := d.code
@@ -864,16 +885,16 @@ func (l *layout) tidy(code string) string {
 // part describes d with its code, and why it is needed.
 func (l *layout) part(d *decl, code string, why []string) Part {
 	code, _ = l.b.finish(code)
-	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: len(code), Why: why}
+	p := Part{Name: d.label(), Bytes: len(code), Why: why}
 	switch d.kind {
 	case funcDecl:
 		p.Kind = "Go function"
 	case varDecl:
 		p.Kind = "Go variable"
-	case helperDecl:
+	case helperDecl, classDecl, grantDecl:
 		p.Kind = "Go type"
 	case runtimeDecl:
-		p.Kind, p.Name = "runtime", d.name
+		p.Kind = "runtime"
 	case adapterDecl:
 		p.Kind = "adapter"
 	case startDecl:
@@ -884,8 +905,8 @@ func (l *layout) part(d *decl, code string, why []string) Part {
 
 // chains returns a function that gives the uses which bring a part in, starting
 // at one of the roots. Many chains begin alike, so it works out each use once.
-func (l *layout) chains(roots []*decl) func(*decl) []string {
-	from, known := routes(roots), map[*decl][]string{}
+func (l *layout) chains(roots []*decl, there map[*decl]bool) func(*decl) []string {
+	from, known := routes(roots, there), map[*decl][]string{}
 	var chain func(d *decl) []string
 	chain = func(d *decl) []string {
 		by := from[d]
@@ -897,7 +918,7 @@ func (l *layout) chains(roots []*decl) func(*decl) []string {
 		case by != d:
 			use := "the browser adapter"
 			if by != l.entry {
-				use = l.b.prog.where(by.where[d]) + " uses " + strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
+				use = l.b.prog.where(by.where[d]) + " uses " + d.label()
 			}
 			why = append(slices.Clip(chain(by)), use)
 		case l.why[d] != "":
@@ -922,7 +943,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			roots = append(roots, f.roots...)
 		}
 	}
-	code := l.write(m, s, set, roots)
+	code := l.write(m, s, set, roots, nil)
 	var table, shared, ops []string
 	owner := map[string]string{}
 	for _, f := range l.features {
@@ -958,7 +979,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		case d.kind == adapterDecl:
 			js := l.adapterCode(d.pkg.script, d.code, len(owner) > 0)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots)(d)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots, nil)(d)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -1058,7 +1079,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	if len(taken) > 0 {
 		code += "const{" + strings.Join(taken, ",") + "}=$;"
 	}
-	code += l.write(m, s, own, f.roots)
+	code += l.write(m, s, own, f.roots, first)
 	var table, ops []string
 	for _, a := range f.actions {
 		m.need(a)
@@ -1068,7 +1089,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 		if d.kind == adapterDecl {
 			js := l.adapterCode(d.pkg.script, d.code, true)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots)(d)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots, first)(d)))
 		}
 	}
 	m.Code, m.pieces = l.b.finish(code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n")

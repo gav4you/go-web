@@ -7,6 +7,12 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
+	"os/exec"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/grid/values"
 	"github.com/gav4you/go-web/platform/web"
@@ -14,8 +20,16 @@ import (
 
 // Run runs every case and writes the results as JSON for grid.js. "cases" holds a
 // list for each function, with a list for each of its cases. That starts with
-// whether the case stopped, and goes on with its notes.
+// whether the case stopped, or with what Go said then if page code has to say the
+// same, and goes on with its notes.
 func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error {
+	if n, err := strconv.Atoi(os.Getenv("GRID_PANIC")); err == nil {
+		for _, a := range page.Actions {
+			if a.Name == "panic" {
+				a.Do(new(values.State), new(web.Browser), web.Event{Name: a.Name, Num: n})
+			}
+		}
+	}
 	w := bufio.NewWriter(to)
 	out := json.NewEncoder(w)
 	out.SetEscapeHTML(false)
@@ -27,6 +41,10 @@ func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error 
 		list := make([][]any, cases[a.Name])
 		for n := range list {
 			var s values.State
+			if a.Name == "panic" {
+				list[n] = []any{crash(n)}
+				continue
+			}
 			list[n] = append([]any{stops(func() { a.Do(&s, new(web.Browser), web.Event{Name: a.Name, Num: n}) })}, notes(s)...)
 		}
 		fmt.Fprintf(w, "%q:", a.Name)
@@ -38,11 +56,40 @@ func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error 
 	return w.Flush()
 }
 
-func stops(f func()) (stopped bool) {
-	defer func() { stopped = recover() != nil }()
+func stops(f func()) (stopped any) {
+	defer func() {
+		x := recover()
+		if x == nil {
+			return
+		}
+		stopped = true
+		if err, ok := x.(error); ok {
+			text := strings.TrimPrefix(err.Error(), "runtime error: ")
+			for _, same := range []string{"interface conversion: ", "comparing uncomparable ", "hash of unhashable "} {
+				if strings.HasPrefix(text, same) {
+					stopped = text
+				}
+			}
+		}
+	}()
 	f()
 	return false
 }
+
+// crash runs a case of the function panic in a program of its own, and returns what
+// Go writes then. Only Go knows how it writes a value there.
+func crash(n int) string {
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), "GRID_PANIC="+strconv.Itoa(n))
+	out, _ := cmd.CombinedOutput()
+	text, _, _ := strings.Cut(string(out), "\n\ngoroutine ")
+	text, _, _ = strings.Cut(text, "\n[signal ")
+	text = strings.TrimPrefix(strings.TrimPrefix(text, "panic: "), "runtime error: ")
+	return address.ReplaceAllString(strings.ReplaceAll(text, "\n\t", "\n"), "$1")
+}
+
+// Go writes where a value is if it can't write the value.
+var address = regexp.MustCompile(`^(\(.*\)) 0x[0-9a-f]+$`)
 
 // notes writes numbers in a way that shows every bit of them.
 func notes(s values.State) []any {
@@ -65,6 +112,12 @@ func notes(s values.State) []any {
 			list = append(list, "text "+x.Text)
 		case 3:
 			list = append(list, x.Bool)
+		case 4:
+			if x.Any == nil {
+				list = append(list, "type nil")
+			} else {
+				list = append(list, "type "+reflect.TypeOf(x.Any).String())
+			}
 		}
 	}
 	return list

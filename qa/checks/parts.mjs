@@ -41,6 +41,8 @@ const pages = {
 	After: { shows: "later   ok 0 " },
 	Cancel: { shows: "later   ok 0 " },
 	Fire: { shows: "next   ok 0 " },
+	Asked: { shows: "reply reply.json  ok 200 hello", sends: ["GET"] },
+	Handed: { shows: "later   ok 0 " },
 	Unknown: { shows: "reply reply.json  ok 200 hello", sends: ["GET"] },
 	Click: {
 		act: async (page) => {

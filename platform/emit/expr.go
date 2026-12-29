@@ -206,6 +206,9 @@ func (f *fn) value(e ast.Expr, t types.Type) string { return f.valueJS(e, t).at(
 
 func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 	tv := f.p.info.Types[e]
+	if classOf(t) == dynamic {
+		return f.boxed(e, true)
+	}
 	if tv.IsNil() {
 		if classOf(t) == noClass {
 			return f.unsupported(e, "nil as a %s", typeName(t))
@@ -217,9 +220,6 @@ func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 			return f.unsupported(e, "a constant as %s", typeName(t))
 		}
 		return f.constant(e, tv.Value, t)
-	}
-	if classOf(t) == failure && classOf(tv.Type) != failure {
-		return f.unsupported(e, "%s as an error: only errors.New makes one", typeName(tv.Type))
 	}
 	if classOf(t) == noClass {
 		return f.unsupported(e, "%s", f.b.prog.badType(t))
@@ -284,7 +284,7 @@ func (f *fn) operation(e ast.Expr) js {
 	case *ast.CallExpr:
 		return f.call(x)
 	case *ast.TypeAssertExpr:
-		return f.unsupported(e, "a type assertion")
+		return f.assertion(x)
 	case *ast.IndexListExpr:
 		return f.unsupported(e, "generic functions")
 	}
@@ -295,6 +295,9 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 	switch o := o.(type) {
 	case *types.Var:
 		if o.Pkg() != nil && o.Parent() == o.Pkg().Scope() {
+			if own, ok := f.b.prog.ours(o).(*types.Var); ok {
+				o = own
+			}
 			if f.b.prog.standard(o.Pkg()) {
 				return f.unsupported(x, "the variable %s.%s", o.Pkg().Name(), o.Name())
 			}
@@ -309,7 +312,9 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 
 // funcValue translates the name of a function that is not called on the spot.
 func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
-	if f.b.prog.standard(o.Pkg()) {
+	if own := f.b.prog.function(o); own != nil {
+		o = own
+	} else {
 		return f.standardValue(x, o)
 	}
 	if o.Signature().TypeParams().Len() > 0 {
@@ -327,6 +332,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 	}
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Struct:
+		own := types.Unalias(f.b.prog.canon(t)).Underlying().(*types.Struct)
 		set := map[string]string{}
 		var order []string
 		for i, el := range x.Elts {
@@ -343,9 +349,13 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 				}
 				continue
 			}
+			if fieldIndex(own, field.Name()) < 0 {
+				return f.unsupported(el, "the field %s of %s", field.Name(), typeName(t))
+			}
 			set[field.Name()] = f.value(el, field.Type())
 			order = append(order, field.Name())
 		}
+		u = own
 		// Fields keep the order of the type, so that a printed value looks the
 		// same as in Go. Values are evaluated in the order of the source.
 		inOrder, last := true, -1
@@ -525,8 +535,11 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	case types.MethodVal:
 		// The receiver is evaluated once, when the method value is made. Each call gets
 		// a copy of its own.
-		m := s.Obj().(*types.Func)
-		if f.b.prog.standard(m.Pkg()) || types.IsInterface(s.Recv()) {
+		if through(f.p, x) != nil {
+			return f.dynamicValue(x, s)
+		}
+		m := f.b.prog.function(s.Obj().(*types.Func))
+		if m == nil {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
 		if m.Origin() != m {
@@ -536,8 +549,11 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		r := f.b.copying(f.d, m.Signature().Recv().Type(), "r")
 		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+r+",...a)") + ")(" + f.receiver(x, s) + ")")
 	}
-	m := s.Obj().(*types.Func)
-	if f.b.prog.standard(m.Pkg()) {
+	if through(f.p, x) != nil {
+		return f.dynamicValue(x, s)
+	}
+	m := f.b.prog.function(s.Obj().(*types.Func))
+	if m == nil {
 		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 	}
 	if m.Origin() != m {
@@ -571,8 +587,10 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
 		if !ok {
 			return f.unsupported(x, "this field")
 		}
-		if n, ok := types.Unalias(t).(*types.Named); ok && f.b.prog.standard(n.Obj().Pkg()) {
+		if n, ok := types.Unalias(f.b.prog.canon(t)).(*types.Named); ok && f.b.prog.standard(n.Obj().Pkg()) {
 			return f.unsupported(x, "the standard library type %s", typeName(t))
+		} else if ok && fieldIndex(n.Underlying().(*types.Struct), st.Field(i).Name()) < 0 {
+			return f.unsupported(x, "the field %s of %s", st.Field(i).Name(), typeName(t))
 		}
 		code += "." + st.Field(i).Name()
 		t = st.Field(i).Type()
@@ -883,6 +901,13 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		}
 		return binary(f.expr(e), op, precEqual, call(f.b.zero(f.d, t)))
 	}
+	if classOf(lt.Type) == dynamic || classOf(rt.Type) == dynamic {
+		v := f.use("$same") + "(" + f.boxed(x.X, false).at(precAssign) + "," + f.boxed(x.Y, false).at(precAssign) + ")"
+		if x.Op == token.NEQ {
+			return js{"!" + v, precUnary}
+		}
+		return call(v)
+	}
 	// The operands have the same type, or one is a constant that takes the type
 	// of the other.
 	t := lt.Type
@@ -944,7 +969,7 @@ func (f *fn) hasCall(e ast.Expr) bool {
 func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 	e := x.Args[0]
 	from := f.typeOf(e)
-	if f.p.info.Types[e].IsNil() {
+	if f.p.info.Types[e].IsNil() || classOf(t) == dynamic {
 		return f.valueJS(e, t)
 	}
 	to, src := classOf(t), classOf(from)
@@ -1024,6 +1049,7 @@ func (f *fn) call(x *ast.CallExpr) js {
 		return f.builtin(x)
 	}
 	fun := ast.Unparen(x.Fun)
+	sig, _ := f.typeOf(fun).Underlying().(*types.Signature)
 	var callee *types.Func
 	recv := ""
 	switch y := fun.(type) {
@@ -1032,13 +1058,16 @@ func (f *fn) call(x *ast.CallExpr) js {
 	case *ast.SelectorExpr:
 		callee, _ = f.p.info.Uses[y.Sel].(*types.Func)
 		if s := f.p.info.Selections[y]; s != nil && s.Kind() == types.MethodVal {
-			if types.IsInterface(s.Recv()) {
-				if classOf(s.Recv()) == failure {
-					return call(f.use("$why") + "(" + f.expr(y.X).s + ")")
+			if m := through(f.p, y); m != nil {
+				v := mustPromoted(f.expr(y.X), s)
+				if slices.ContainsFunc(x.Args, f.hasCall) {
+					v = call("(" + v.at(precUnary) + "??" + f.use("$none") + ")")
 				}
-				return f.unsupported(x, "a method of the interface %s", typeName(s.Recv()))
+				return call(v.at(precCall) + "." + f.b.method(f.d, m) + "(" + f.args(x, sig) + ")")
 			}
-			if f.b.prog.standard(callee.Pkg()) {
+			if own := f.b.prog.function(callee); own != nil {
+				callee = own
+			} else {
 				return f.refuse(y.X, x, "%s", callee.FullName()) // as in time.Now().String()
 			}
 			if callee.Origin() != callee {
@@ -1049,11 +1078,12 @@ func (f *fn) call(x *ast.CallExpr) js {
 			callee = nil
 		}
 	case *ast.IndexExpr, *ast.IndexListExpr:
-		if _, ok := f.typeOf(fun).(*types.Signature); ok && classOf(f.typeOf(indexed(fun))) == noClass {
+		if fn := named(f.p, fun); fn != nil && fn.FullName() == "errors.AsType" {
+			return f.asType(x, sig.Results().At(0).Type())
+		} else if fn != nil {
 			return f.unsupported(x, "generic functions")
 		}
 	}
-	sig := f.typeOf(fun).Underlying().(*types.Signature)
 	if callee != nil {
 		if f.b.prog.standard(callee.Pkg()) {
 			return f.standard(x, callee)
@@ -1073,22 +1103,22 @@ func (f *fn) call(x *ast.CallExpr) js {
 	return call(f.expr(fun).at(precCall) + "(" + f.args(x, sig) + ")")
 }
 
-func indexed(e ast.Expr) ast.Expr {
-	switch x := e.(type) {
-	case *ast.IndexExpr:
-		return x.X
-	case *ast.IndexListExpr:
-		return x.X
-	}
-	return e
-}
-
 // asks notes the operation of a call of Browser.Do. For the other functions of
 // a Browser, it refuses what can't be meant, as far as the source shows it: an
 // action that the page doesn't have, a time limit in seconds, or an attribute with
-// another name.
+// another name. args is nil if the call is somewhere else.
 func (f *fn) asks(callee *types.Func, args []ast.Expr) {
-	switch ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser)."); ask {
+	ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser).")
+	if args == nil {
+		switch ask {
+		case "Put", "Post", "PostForm":
+			f.d.sends = true
+		case "Do":
+			f.b.ops[""] = true
+		}
+		return
+	}
+	switch ask {
 	case "Fetch", "Refetch", "Put", "Post", "PostForm", "Cancel", "Fire", "After":
 		name := f.p.info.Types[args[0]].Value
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
@@ -1150,10 +1180,7 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
 	params := sig.Params()
 	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
-		if sig.Variadic() {
-			f.unsupported(x, "several results as the arguments of a function with a variable number of them")
-		}
-		return "..." + f.expr(x.Args[0]).at(precAssign)
+		return "..." + f.tuple(x.Args[0], params, sig.Variadic()).at(precAssign)
 	}
 	var list []string
 	fixed := params.Len()
@@ -1306,9 +1333,15 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			return call(f.value(x.Args[0], t))
 		}
 	case "clear":
-		if classOf(f.typeOf(x.Args[0])) == table {
+		t := f.typeOf(x.Args[0])
+		if classOf(t) == table {
 			return call(arg(0).at(precCall) + "?.clear()")
 		}
+		more := ""
+		if f.b.pointed(elemOf(t)) {
+			more = "," + f.b.setting(f.d, elemOf(t))
+		}
+		return call(f.use("$wipe") + "(" + arg(0).at(precAssign) + ",()=>" + f.b.zero(f.d, elemOf(t)) + more + ")")
 	case "delete":
 		m := types.Unalias(f.typeOf(x.Args[0])).Underlying().(*types.Map)
 		return call(arg(0).at(precCall) + "?.delete(" + f.value(x.Args[1], m.Key()) + ")")
@@ -1351,13 +1384,14 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	case "print":
 		return f.unsupported(x, "print here: println writes a line to the browser's console")
 	case "panic":
-		t := f.typeOf(x.Args[0])
-		switch classOf(t) {
-		case text:
-			return call(f.use("$panic") + "(" + f.operand(x.Args[0], t).at(precAssign) + ")")
-		case failure:
-			return call(f.use("$panic") + "(" + f.use("$why") + "(" + arg(0).s + "))")
+		text := ""
+		if t := f.typeOf(x.Args[0]); types.Identical(t, types.Typ[types.String]) || types.Identical(t, types.Typ[types.UntypedString]) {
+			text = f.operand(x.Args[0], types.Typ[types.String]).at(precAssign)
+		} else {
+			v := f.boxed(x.Args[0], false)
+			text = v.at(precCall) + "?." + f.b.special(f.d, "$say") + "()??" + quote("panic called with nil argument")
 		}
+		return call(f.use("$panic") + "(" + text + ")")
 	}
 	return f.unsupported(x, "%s here", name)
 }
@@ -1365,6 +1399,9 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 // standard translates a call to a function of the standard library.
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	sig := callee.Signature()
+	if own := f.b.prog.function(callee); own != nil {
+		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
+	}
 	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
 		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())
 	}
@@ -1373,6 +1410,8 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return f.unmarshal(x)
 	case "encoding/json.Marshal":
 		return f.marshal(x)
+	case "errors.As":
+		return f.as(x)
 	case "sync.OnceFunc", "sync.OnceValue", "sync.OnceValues":
 		return f.once(x)
 	}
@@ -1457,8 +1496,6 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 		return plain(f.use("$upper"))
 	case "unicode/utf8.RuneCountInString":
 		return call("[..." + arg(0).at(precAssign) + "].length")
-	case "errors.New":
-		return plain(f.use("$error"))
 	case "math.Sqrt", "math.Abs", "math.Floor", "math.Ceil", "math.Trunc":
 		return plain("Math." + strings.ToLower(callee.Name()))
 	case "math.IsNaN":

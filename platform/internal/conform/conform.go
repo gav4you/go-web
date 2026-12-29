@@ -16,6 +16,30 @@ type State struct {
 	Tree   *Node
 	Count  int
 	Grid   [2][3]int
+	Any    []any
+	Shape  Shape
+}
+
+// Shape is anything that has a size.
+type Shape interface {
+	Area() int
+	Name() string
+}
+
+// Marked has a method that only this package can write.
+type Marked interface{ mark() string }
+
+// Tag is marked, and page's own type tag isn't.
+type Tag struct{ Text string }
+
+func (t Tag) mark() string { return "tag " + t.Text }
+
+// Mark returns what is written on x, if this package made its type.
+func Mark(x any) string {
+	if m, ok := x.(Marked); ok {
+		return m.mark()
+	}
+	return "nothing"
 }
 
 // Note is a struct with parts of several kinds.
@@ -83,6 +107,9 @@ func (s *State) Int(n ...int)       { s.Ints = append(s.Ints, n...) }
 func (s *State) Float(x ...float64) { s.Floats = append(s.Floats, x...) }
 func (s *State) Text(t ...string)   { s.Texts = append(s.Texts, t...) }
 func (s *State) Bool(b ...bool)     { s.Bools = append(s.Bools, b...) }
+
+// Keep records values of any type, with their types.
+func (s *State) Keep(v ...any) { s.Any = append(s.Any, v...) }
 
 // Shared is changed by the opening code and by code that is downloaded later.
 var Shared = 1

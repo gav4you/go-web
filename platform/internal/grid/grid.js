@@ -7,12 +7,13 @@ export default async (page) => {
 	const found = { functions: 0, cases: 0, stops: 0, limits: {}, differences: [], different: 0 };
 	const bits = new DataView(new ArrayBuffer(8));
 	// The same values as in package native. Anything of another type gets its name.
-	const note = ({ Kind, Int, Float, Text, Bool }) => {
+	const note = ({ Kind, Int, Float, Text, Bool, Any }) => {
+		if (Kind == 4) return "type " + (Any === null ? "nil" : Any.$name);
 		const type = typeof [Int, Float, Text, Bool][Kind];
 		// Only an integer that doesn't fit a number may be a BigInt.
 		if (Kind == 0 && type == "bigint") return (Number.isSafeInteger(Number(Int)) ? "small integer " : "integer ") + Int;
 		if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
-		if (Kind == 0) return Object.is(Int, -0) ? "integer -0" : Number.isSafeInteger(Int) ? Int : "rounded integer " + Int;
+		if (Kind == 0) return Int === 0 && 1 / Int < 0 ? "integer -0" : Number.isSafeInteger(Int) ? Int : "rounded integer " + Int;
 		if (Kind == 2) return "text " + Text;
 		if (Kind == 3) return Bool;
 		bits.setFloat64(0, Float);
@@ -28,24 +29,25 @@ export default async (page) => {
 			found.functions++;
 			for (const [number, [stops, ...want]] of cases[name].entries()) {
 				found.cases++;
-				let why = "";
+				let why;
 				state.Notes = none;
 				try {
 					run(state, browser, Object.assign(event(), { Name: name, Num: number }));
 				} catch (e) {
-					why = e.message || "stopped";
+					why = String(e.message ?? e);
 				}
 				const { a, o, n } = state.Notes;
 				const got = Array.from({ length: n }, (_, i) => note(a[o + i]));
 				const begins = got.every((x, i) => x === want[i]);
-				const limit = limits.find((text) => why.includes(text));
-				if (begins && got.length == want.length && !!why == stops) {
-					if (stops) found.stops++;
+				const limit = limits.find((text) => why?.includes(text));
+				const stopped = why !== undefined;
+				if (begins && got.length == want.length && (typeof stops == "string" ? why === stops : stopped == stops)) {
+					if (stopped) found.stops++;
 				} else if (begins && limit) {
 					found.limits[limit] = (found.limits[limit] ?? 0) + 1;
 				} else {
 					found.different++;
-					if (found.differences.length < 50) found.differences.push(`${name} ${number}: Go ${JSON.stringify(want)}${stops ? " and stops" : ""}, here ${JSON.stringify(got)} ${why}`);
+					if (found.differences.length < 50) found.differences.push(`${name} ${number}: Go ${JSON.stringify(want)}${stops === false ? "" : " and stops " + stops}, here ${JSON.stringify(got)}${stopped ? " and stops " + why : ""}`);
 				}
 			}
 			if (performance.now() - rest > 100) {

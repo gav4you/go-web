@@ -29,7 +29,7 @@ func (p *pkg) idle(e ast.Expr) bool {
 		s := p.info.Selections[x]
 		return s == nil || s.Kind() == types.FieldVal && !s.Indirect() && p.idle(x.X)
 	case *ast.CompositeLit:
-		m, table := types.Unalias(p.info.TypeOf(x)).Underlying().(*types.Map)
+		m, table := p.literal(x).(*types.Map)
 		for _, el := range x.Elts {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
 				if table && (!canCompare(m.Key()) || !p.idle(kv.Key)) {
@@ -77,6 +77,16 @@ func (p *pkg) idle(e ast.Expr) bool {
 		return !x.Ellipsis.IsValid() && p.idleCall(x)
 	}
 	return false
+}
+
+// literal returns the type that x stands for. In a list of pointers the & can be
+// left out, and then go/types gives x the type of the pointer.
+func (p *pkg) literal(x *ast.CompositeLit) types.Type {
+	t := types.Unalias(p.info.TypeOf(x)).Underlying()
+	if to, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(to.Elem()).Underlying()
+	}
+	return t
 }
 
 // canCompare reports whether comparing two values of type t can't panic, as it can

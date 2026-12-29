@@ -96,6 +96,17 @@ func lists(s *conform.State, b *web.Browser, e web.Event) {
 	plain[1][0]++
 	s.Int(kept[0], kept[1], plain[1][0], plain[1][1])
 
+	// Clearing a list leaves its elements where they are.
+	list = slots(4, 5, 6)
+	p, row = &list[1], &list[1].Row[0]
+	row.X = 9
+	clear(list[1:])
+	s.Int(list[0].N, list[1].N, p.N, row.X, len(list))
+	p.N, row.X = 70, 71
+	s.Int(numbersOf(list)...)
+	clear(plain)
+	s.Int(plain[0][0], len(plain))
+
 	// Lists that hold pointers move the pointers.
 	many := []*slot{{N: 1}, {N: 2}, {N: 3}}
 	second := many[1]

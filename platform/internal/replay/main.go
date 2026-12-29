@@ -50,7 +50,7 @@ var small = map[string]web.Page[parts.State]{
 	"Elements": parts.Elements, "Value": parts.Value, "Focus": parts.Focus, "Add": parts.Add, "Empty": parts.Empty,
 	"Save": parts.Save, "Forget": parts.Forget, "Saved": parts.Saved, "PassedOn": parts.PassedOn,
 	"Fetch": parts.Fetch, "Put": parts.Put, "Post": parts.Post, "PostForm": parts.PostForm, "PostNothing": parts.PostNothing,
-	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Unknown": parts.Unknown,
+	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Asked": parts.Asked, "Handed": parts.Handed, "Unknown": parts.Unknown,
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
 	"Storage": parts.Storage, "Hidden": parts.Hidden, "Form": parts.Form,
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
@@ -178,7 +178,7 @@ func write(dir string) error {
 	if err != nil {
 		return err
 	}
-	for name, opts := range map[string]emit.Options{"auto": {}, "bundle": {Mode: emit.Bundle}, "readable": {Readable: true}} {
+	for name, opts := range map[string]emit.Options{"auto": {Trace: true}, "bundle": {Mode: emit.Bundle, Trace: true}, "readable": {Readable: true, Trace: true}} {
 		out, err := prog.Page(conformPage, "Page", opts)
 		if err != nil {
 			return err

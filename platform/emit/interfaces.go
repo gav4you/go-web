@@ -1,0 +1,719 @@
+package emit
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// An interface holds a value together with its type. In JavaScript that is an
+// object with the value in its property $, of a class that stands for the type. nil
+// is null. With C as the class of Circle,
+//
+//	var s Shape = Circle{R: 2}
+//	s.Area()
+//	c, ok := s.(Circle)
+//
+// becomes
+//
+//	let s=new C({R:2});
+//	s.Area();
+//	let [c,ok]=$has(s,C,{R:0});
+//
+// Nobody can change what an interface holds. So a struct is copied on its way into
+// an interface, and once more when it gets a variable of its own on its way out.
+//
+// What code asks of a value whose type it doesn't know is a wish: a method, the name
+// of the type, whether two values are equal. What a type has for a wish is a grant,
+// such as
+//
+//	C.prototype.Area=function(){return shapes$Circle$Area(this.$)}
+//
+// A module gets a grant only when there are both the wish and values of the type in
+// interfaces. So a method costs nothing if the page never calls it through an
+// interface, and neither does a type that the page only looks for.
+
+// wish is what code asks of a value in an interface. The property name of a class has
+// the answer.
+type wish struct {
+	name   string
+	method *types.Func      // the method that is called, or nil
+	all    *types.Interface // the methods that the type must have, or nil
+	lacks  bool             // for all: the class says which one is missing
+	every  bool             // a class without values has an answer, too
+	fits   func(t types.Type) bool
+	grant  func(t types.Type, g *decl) string // the code of the answer that type t gives
+}
+
+// class returns the class for values of type t in interfaces.
+func (b *builder) class(t types.Type) *decl {
+	t = b.prog.canon(types.Unalias(t))
+	for _, c := range b.classes {
+		if types.Identical(c.t, t) {
+			return c
+		}
+	}
+	c := b.add(classDecl, "in$"+notName.ReplaceAllString(goName(t), "$"))
+	c.t, c.pos = t, b.now
+	c.code = "const " + b.ref(c, c) + "=" + b.use(c, "$type") + "()"
+	b.classes = append(b.classes, c)
+	for _, w := range b.wishes {
+		if w.wish.every {
+			b.pair(c, w)
+		}
+	}
+	return c
+}
+
+// make returns a reference to the class of t for the code of user, which makes a value
+// of it.
+func (b *builder) make(user *decl, t types.Type) string {
+	c := b.class(t)
+	i := slices.IndexFunc(b.made, func(m *decl) bool { return m.class == c })
+	if i < 0 {
+		m := b.add(madeDecl, c.name+"$made")
+		m.t, m.pos, m.class = c.t, b.now, c
+		b.ref(m, c)
+		i = len(b.made)
+		b.made = append(b.made, m)
+		for _, w := range b.wishes {
+			if !w.wish.every {
+				b.pair(m, w)
+			}
+		}
+	}
+	b.ref(user, b.made[i])
+	return b.ref(user, c)
+}
+
+var notName = regexp.MustCompile(`[^\pL\pN_]+`)
+
+// ask makes the code of user need the answers to a wish, and returns the name of the
+// property that has them. same finds the wish if somebody had it before.
+func (b *builder) ask(user *decl, same func(w *wish) bool, make func() *wish) string {
+	i := slices.IndexFunc(b.wishes, func(d *decl) bool { return same(d.wish) })
+	if i < 0 {
+		w := make()
+		d := b.add(wishDecl, "wish$"+w.name)
+		d.wish, d.pos = w, b.now
+		i = len(b.wishes)
+		b.wishes = append(b.wishes, d)
+		list := b.made
+		if w.every {
+			list = b.classes
+		}
+		for _, c := range list {
+			b.pair(c, d)
+		}
+	}
+	b.ref(user, b.wishes[i])
+	return b.wishes[i].wish.name
+}
+
+// pair adds what a type has for a wish. d is its class, or stands for its values.
+func (b *builder) pair(d, w *decl) {
+	if !w.wish.fits(d.t) {
+		return
+	}
+	c := d
+	if d.class != nil {
+		c = d.class
+	}
+	g := b.add(grantDecl, c.name+"$"+w.wish.name)
+	g.t, g.both, g.pos = d.t, [2]*decl{d, w}, d.pos
+	d.pairs = append(d.pairs, g)
+	w.pairs = append(w.pairs, g)
+	defer func(at token.Pos) { b.now = at }(b.now)
+	b.now = d.pos // what is wrong with the type is said where a value of it is put into an interface
+	d.where[g], w.where[g] = d.pos, d.pos
+	g.code = b.ref(g, c) + ".prototype." + w.wish.name + "=" + w.wish.grant(d.t, g)
+}
+
+// method asks for a method that is called through an interface.
+func (b *builder) method(user *decl, m *types.Func) string {
+	return b.ask(user, func(w *wish) bool { return w.method != nil && b.sameMethod(w.method, m) }, func() *wish {
+		name := m.Name()
+		if !m.Exported() { // two packages can each have one of their own
+			name += "$" + strconv.Itoa(len(b.wishes))
+		}
+		find := func(t types.Type) *types.Selection {
+			s := types.NewMethodSet(t).Lookup(m.Pkg(), m.Name())
+			if s != nil && !b.sameSignature(s.Obj().(*types.Func), m) {
+				return nil
+			}
+			return s
+		}
+		return &wish{name: name, method: m,
+			fits: func(t types.Type) bool { return find(t) != nil },
+			grant: func(t types.Type, g *decl) string {
+				s := find(t)
+				var params []string
+				for i := range m.Signature().Params().Len() {
+					params = append(params, short(i, lowercase))
+				}
+				list := strings.Join(params, ",")
+				return "function(" + list + "){return " + b.promoted(g, s, call("this.$"), list) + "}"
+			},
+		}
+	})
+}
+
+// promoted returns the code that calls the method of s on the value x, with the
+// arguments in args. The method may belong to something that is embedded in x.
+func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) string {
+	m := s.Obj().(*types.Func)
+	x, _ = promoted(x, s)
+	want := m.Signature().Recv().Type()
+	if types.IsInterface(want) {
+		return x.at(precCall) + "." + b.method(user, m) + "(" + args + ")"
+	}
+	own := b.prog.function(m)
+	if own == nil {
+		b.fail(b.now, "page code can't use %s, and an interface with this value gives it to code that calls it", m.FullName())
+		return "null"
+	}
+	m = own
+	newFn(b, nil, user).asks(m, nil)
+	recv := x.at(precAssign)
+	if owned(want) {
+		recv = b.copying(user, want, x.at(precCall))
+	}
+	if args != "" {
+		args = "," + args
+	}
+	return b.ref(user, b.function(m)) + "(" + recv + args + ")"
+}
+
+// sameMethod reports whether two methods of interfaces are one: they have the same
+// name, the same package if they are not exported, and the same signature.
+func (b *builder) sameMethod(m, n *types.Func) bool { return m.Id() == n.Id() && b.sameSignature(m, n) }
+
+func (b *builder) sameSignature(m, n *types.Func) bool {
+	s, t := m.Signature(), n.Signature()
+	same := func(x, y *types.Tuple) bool {
+		if x.Len() != y.Len() {
+			return false
+		}
+		for i := range x.Len() {
+			if !types.Identical(b.prog.canon(x.At(i).Type()), b.prog.canon(y.At(i).Type())) {
+				return false
+			}
+		}
+		return true
+	}
+	return s.Variadic() == t.Variadic() && same(s.Params(), t.Params()) && same(s.Results(), t.Results())
+}
+
+// missing returns the first method of i that values of type t don't have, or "". The
+// order is the one in which Go looks for them.
+func (b *builder) missing(t types.Type, i *types.Interface) string {
+	set := types.NewMethodSet(t)
+	for _, m := range inOrder(i) {
+		if s := set.Lookup(m.Pkg(), m.Name()); s == nil || !b.sameSignature(s.Obj().(*types.Func), m) {
+			return m.Name()
+		}
+	}
+	return ""
+}
+
+// inOrder returns the methods of an interface as Go keeps them: the exported ones
+// first, by name.
+func inOrder(i *types.Interface) []*types.Func {
+	list := slices.Collect(i.Methods())
+	slices.SortFunc(list, func(m, n *types.Func) int {
+		if m.Exported() != n.Exported() {
+			if m.Exported() {
+				return -1
+			}
+			return 1
+		}
+		if m.Name() != n.Name() {
+			return strings.Compare(m.Name(), n.Name())
+		}
+		return strings.Compare(m.Pkg().Path(), n.Pkg().Path())
+	})
+	return list
+}
+
+// implements asks whether a value has all methods of i. The property is 1 then. If
+// lacks is set, it is the name of a missing method otherwise.
+func (b *builder) implements(user *decl, i *types.Interface, lacks bool) string {
+	name := "$is" + strconv.Itoa(len(b.wishes))
+	for _, w := range b.wishes { // both wishes use one property
+		if w.wish.all != nil && types.Identical(w.wish.all, i) {
+			name = w.wish.name
+			break
+		}
+	}
+	add := func(lacks bool) {
+		b.ask(user, func(w *wish) bool { return w.all != nil && w.lacks == lacks && types.Identical(w.all, i) }, func() *wish {
+			return &wish{name: name, all: i, lacks: lacks,
+				fits: func(t types.Type) bool { return (b.missing(t, i) != "") == lacks },
+				grant: func(t types.Type, g *decl) string {
+					if lacks {
+						return quote(b.missing(t, i))
+					}
+					return "1"
+				},
+			}
+		})
+	}
+	add(false)
+	if lacks {
+		add(true)
+	}
+	return name
+}
+
+// special has the wishes that are no methods. Pieces of the runtime name them, too.
+var special map[string]func(b *builder) *wish
+
+func init() {
+	special = map[string]func(b *builder) *wish{
+		// The name of the type as Go writes it. x.(T) asks T for it, too.
+		"$name": func(b *builder) *wish {
+			return &wish{every: true,
+				fits:  func(t types.Type) bool { return true },
+				grant: func(t types.Type, g *decl) string { return quote(goName(t)) },
+			}
+		},
+		// How to compare with another value of the type, if === can't do it.
+		"$eq": func(b *builder) *wish {
+			return &wish{
+				fits: func(t types.Type) bool { return !types.Comparable(t) || owned(t) },
+				grant: func(t types.Type, g *decl) string {
+					if !types.Comparable(t) {
+						return "()=>" + b.use(g, "$panic") + "(" + quote("comparing uncomparable type "+goName(t)) + ")"
+					}
+					return "function(x){return " + b.comparing(g, t, "this.$", "x") + "}"
+				},
+			}
+		},
+		// Set if == can't compare two values of the type.
+		"$odd": func(b *builder) *wish {
+			return &wish{
+				fits:  func(t types.Type) bool { return !types.Comparable(t) },
+				grant: func(t types.Type, g *decl) string { return "1" },
+			}
+		},
+		// What Go writes about a value when a program panics with it. Of one that is no
+		// error, Stringer or basic value, that is only its address, so the type has to do.
+		"$say": func(b *builder) *wish {
+			return &wish{
+				fits: func(t types.Type) bool { return true },
+				grant: func(t types.Type, g *decl) string {
+					set := types.NewMethodSet(t)
+					for _, name := range []string{"Error", "String"} {
+						if s := set.Lookup(nil, name); s != nil {
+							if sig := s.Obj().(*types.Func).Signature(); sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String]) {
+								return "function(){return " + b.promoted(g, s, call("this.$"), "") + "}"
+							}
+						}
+					}
+					name := goName(t)
+					value := "this.$"
+					switch classOf(t) {
+					case floating:
+						if types.Unalias(t).Underlying().(*types.Basic).Kind() == types.Float32 {
+							value = b.use(g, "$f32") + "(this.$)"
+						}
+						value = b.use(g, "$float") + "(" + value + ")"
+					case text:
+						value = "'\"'+this.$+'\"'"
+					case boolean, integer:
+					default:
+						return "()=>" + quote("("+name+")")
+					}
+					if _, ok := types.Unalias(t).(*types.Basic); ok {
+						if classOf(t) == text {
+							value = "this.$"
+						}
+						return `function(){return""+` + value + "}"
+					}
+					return "function(){return " + quote(name+"(") + "+" + value + `+")"}`
+				},
+			}
+		},
+		// Methods that errors.As would have to call with a pointer to a pointer.
+		"$deep": func(b *builder) *wish {
+			return &wish{
+				fits: func(t types.Type) bool {
+					s := types.NewMethodSet(t).Lookup(nil, "As")
+					if s == nil {
+						return false
+					}
+					sig := s.Obj().(*types.Func).Signature()
+					return sig.Params().Len() == 1 && sig.Results().Len() == 1 && !sig.Variadic() &&
+						types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("any").Type()) && types.Identical(sig.Results().At(0).Type(), types.Typ[types.Bool])
+				},
+				grant: func(t types.Type, g *decl) string {
+					b.fail(g.pos, "page code can't have errors.As and %s as an error: it has a method As of its own, which would get a pointer to a pointer", typeName(t))
+					return "1"
+				},
+			}
+		},
+	}
+}
+
+// special asks for one of the wishes above.
+func (b *builder) special(user *decl, name string) string {
+	return b.ask(user, func(w *wish) bool { return w.name == name }, func() *wish {
+		w := special[name](b)
+		w.name = name
+		return w
+	})
+}
+
+// goName gives the name of a type as Go writes it when a program runs.
+func goName(t types.Type) string {
+	list := func(x *types.Tuple, variadic bool) string {
+		var names []string
+		for v := range x.Variables() {
+			names = append(names, goName(v.Type()))
+		}
+		if n := len(names); variadic {
+			names[n-1] = "..." + strings.TrimPrefix(names[n-1], "[]")
+		}
+		return strings.Join(names, ", ")
+	}
+	signature := func(s *types.Signature) string {
+		text := "(" + list(s.Params(), s.Variadic()) + ")"
+		if n := s.Results().Len(); n == 1 {
+			text += " " + goName(s.Results().At(0).Type())
+		} else if n > 1 {
+			text += " (" + list(s.Results(), false) + ")"
+		}
+		return text
+	}
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		if p := t.Obj().Pkg(); p != nil {
+			return p.Name() + "." + t.Obj().Name()
+		}
+		return t.Obj().Name()
+	case *types.Basic:
+		if t.Kind() == types.UnsafePointer {
+			return "unsafe.Pointer"
+		}
+		return types.Typ[t.Kind()].Name() // uint8, also for byte
+	case *types.Pointer:
+		return "*" + goName(t.Elem())
+	case *types.Slice:
+		return "[]" + goName(t.Elem())
+	case *types.Array:
+		return "[" + strconv.FormatInt(t.Len(), 10) + "]" + goName(t.Elem())
+	case *types.Map:
+		return "map[" + goName(t.Key()) + "]" + goName(t.Elem())
+	case *types.Chan:
+		elem := goName(t.Elem())
+		switch t.Dir() {
+		case types.SendOnly:
+			return "chan<- " + elem
+		case types.RecvOnly:
+			return "<-chan " + elem
+		}
+		if strings.HasPrefix(elem, "<-") {
+			elem = "(" + elem + ")"
+		}
+		return "chan " + elem
+	case *types.Signature:
+		return "func" + signature(t)
+	case *types.Struct:
+		var parts []string
+		for i := range t.NumFields() {
+			f := t.Field(i)
+			part := goName(f.Type())
+			if !f.Embedded() {
+				part = f.Name() + " " + part
+			}
+			if tag := t.Tag(i); tag != "" {
+				part += " " + strconv.Quote(tag)
+			}
+			parts = append(parts, part)
+		}
+		return within("struct {", parts)
+	case *types.Interface:
+		var parts []string
+		for _, m := range inOrder(t) {
+			name := m.Name()
+			if !m.Exported() {
+				name = m.Pkg().Name() + "." + name
+			}
+			parts = append(parts, name+signature(m.Signature()))
+		}
+		return within("interface {", parts)
+	}
+	return typeName(t)
+}
+
+func within(open string, parts []string) string {
+	if len(parts) == 0 {
+		return open + "}"
+	}
+	return open + " " + strings.Join(parts, "; ") + " }"
+}
+
+// box puts a value of type t into an interface.
+func (f *fn) box(value string, t types.Type) js {
+	return call("new " + f.b.make(f.d, t) + "(" + value + ")")
+}
+
+// boxed translates e for an interface, if it isn't one already. own says that the
+// interface outlives this expression, so that it needs a value of its own.
+func (f *fn) boxed(e ast.Expr, own bool) js {
+	tv := f.p.info.Types[e]
+	if tv.IsNil() {
+		return call("null")
+	}
+	t := types.Default(tv.Type)
+	if classOf(t) == dynamic {
+		return f.expr(e)
+	}
+	if bad := f.b.prog.badType(t); bad != "" {
+		return f.unsupported(e, "%s", bad)
+	}
+	var value string
+	if own || tv.Value != nil {
+		value = f.value(e, t)
+	} else {
+		value = f.expr(e).at(precAssign)
+	}
+	f.b.now = e.Pos()
+	return f.box(value, t)
+}
+
+// into returns the code of a value with the type from for a place of type to.
+func (f *fn) into(value string, from, to types.Type) string {
+	if classOf(to) != dynamic || classOf(from) == dynamic {
+		return value
+	}
+	from = types.Default(from) // the ok of v, ok = m[k] has no type of its own
+	if bad := f.b.prog.badType(from); bad != "" {
+		f.b.fail(f.at, "page code can't use %s", bad)
+		return "null"
+	}
+	return f.box(value, from).s
+}
+
+// tuple translates a call with several results. They are for places of the types in
+// want. If variadic is set, the last of these stands for any number of results.
+func (f *fn) tuple(e ast.Expr, want *types.Tuple, variadic bool) js {
+	have := f.typeOf(e).(*types.Tuple)
+	code := f.expr(e)
+	var names, values, rest []string
+	changed := variadic
+	for i := range have.Len() {
+		name := f.temp()
+		names = append(names, name)
+		from := have.At(i).Type()
+		if last := want.Len() - 1; variadic && i >= last {
+			rest = append(rest, f.into(name, from, elemOf(want.At(last).Type())))
+			continue
+		}
+		value := f.into(name, from, want.At(i).Type())
+		changed = changed || value != name
+		values = append(values, value)
+	}
+	if !changed {
+		return code
+	}
+	if variadic {
+		values = append(values, f.use("$list")+"(["+strings.Join(rest, ",")+"])")
+	}
+	return call("((" + "[" + strings.Join(names, ",") + "])=>" + f.own("["+strings.Join(values, ",")+"]") + ")(" + code.s + ")")
+}
+
+// through returns the method that a call or a selector finds in an interface, or nil.
+func through(p *pkg, e ast.Expr) *types.Func {
+	if fn := named(p, e); fn != nil && fn.Signature().Recv() != nil && types.IsInterface(fn.Signature().Recv().Type()) {
+		return fn
+	}
+	return nil
+}
+
+// dynamicValue translates x.m, where m is a method of an interface, which x is or has
+// embedded.
+func (f *fn) dynamicValue(x *ast.SelectorExpr, s *types.Selection) js {
+	m := s.Obj().(*types.Func)
+	if s.Kind() == types.MethodExpr {
+		return js{"(r,...a)=>" + f.own(mustPromoted(call("r"), s).at(precCall)+"."+f.b.method(f.d, m)+"(...a)"), precAssign}
+	}
+	return call(f.use("$bind") + "(" + mustPromoted(f.expr(x.X), s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
+}
+
+func mustPromoted(x js, s *types.Selection) js {
+	x, _ = promoted(x, s)
+	return x
+}
+
+// assertion translates x.(T).
+func (f *fn) assertion(x *ast.TypeAssertExpr) js {
+	v, t := f.expr(x.X).at(precAssign), f.typeOf(x)
+	if tuple, ok := t.(*types.Tuple); ok {
+		t = tuple.At(0).Type()
+	}
+	if bad := f.b.prog.badType(t); bad != "" {
+		return f.unsupported(x, "%s", bad)
+	}
+	f.b.now = x.Pos()
+	i, ok := types.Unalias(t).Underlying().(*types.Interface)
+	if !ok {
+		return call(f.use("$to") + "(" + v + "," + f.ref(f.b.class(t)) + "," + quote(goName(f.typeOf(x.X))) + ")")
+	}
+	if i.Empty() {
+		return call(f.use("$some") + "(" + v + "," + quote(goName(t)) + ")")
+	}
+	return call(f.use("$into") + "(" + v + "," + quote(f.b.implements(f.d, i, true)) + "," + quote(goName(t)) + ")")
+}
+
+// assertion2 translates x.(T) with ok.
+func (f *fn) assertion2(x *ast.TypeAssertExpr) string {
+	v, t := f.expr(x.X).at(precAssign), f.typeOf(x.Type)
+	if bad := f.b.prog.badType(t); bad != "" {
+		return f.unsupported(x, "%s", bad).s
+	}
+	f.b.now = x.Pos()
+	i, ok := types.Unalias(t).Underlying().(*types.Interface)
+	if !ok {
+		return f.use("$has") + "(" + v + "," + f.ref(f.b.class(t)) + "," + f.b.zero(f.d, t) + ")"
+	}
+	name := ""
+	if !i.Empty() {
+		name = "," + quote(f.b.implements(f.d, i, false))
+	}
+	return f.use("$fits") + "(" + v + name + ")"
+}
+
+// as translates errors.As(err, &x).
+func (f *fn) as(x *ast.CallExpr) js {
+	addr, ok := ast.Unparen(x.Args[1]).(*ast.UnaryExpr)
+	if !ok || addr.Op != token.AND || !f.steady(addr.X) {
+		return f.unsupported(x.Args[1], "this in errors.As, which needs the address of a variable")
+	}
+	t := f.typeOf(addr.X)
+	v := f.temp()
+	found, value := f.found(x, t), v
+	if classOf(t) != dynamic {
+		value = f.b.copying(f.d, t, v+".$")
+	}
+	return call("(" + v + "=>" + f.own(v+"?("+f.store(addr.X, value)+",true):false") + ")(" + found + ")")
+}
+
+// asType translates errors.AsType[T](err), which gives a T and whether there is one.
+func (f *fn) asType(x *ast.CallExpr, t types.Type) js {
+	found := f.found(x, t)
+	if classOf(t) == dynamic {
+		return call(f.use("$fits") + "(" + found + ")")
+	}
+	code := f.use("$has") + "(" + found + "," + f.ref(f.b.class(t)) + "," + f.b.zero(f.d, t) + ")"
+	if owned(t) {
+		code = "(([a,b])=>" + f.own("["+f.b.copying(f.d, t, "a")+",b]") + ")(" + code + ")"
+	}
+	return call(code)
+}
+
+// found returns the code that looks for an error of type t in the first argument of x.
+func (f *fn) found(x *ast.CallExpr, t types.Type) string {
+	err := types.Universe.Lookup("error").Type()
+	if bad := f.b.prog.badType(t); bad != "" {
+		return f.unsupported(x, "%s", bad).s
+	}
+	if !types.IsInterface(t) && !types.Implements(t, err.Underlying().(*types.Interface)) {
+		return f.unsupported(x, "this: Go would panic, because %s is not an error", typeName(t)).s
+	}
+	from := f.value(x.Args[0], err)
+	f.b.now = x.Pos()
+	f.b.special(f.d, "$deep")
+	return f.ref(f.b.function(f.b.prog.libraryFunction("errors.find"))) + "(" + from + ",e=>" + f.own(f.is("e", t).at(precAssign)) + ")"
+}
+
+// is returns the test whether the value in the variable v has the type t.
+func (f *fn) is(v string, t types.Type) js {
+	i, ok := types.Unalias(t).Underlying().(*types.Interface)
+	switch {
+	case !ok:
+		return js{v + " instanceof " + f.ref(f.b.class(t)), precCompare}
+	case i.Empty():
+		return js{v + "!==null", precEqual}
+	}
+	return js{v + "?." + f.b.implements(f.d, i, false) + "===1", precEqual}
+}
+
+// typeSwitch translates switch v := x.(type).
+func (f *fn) typeSwitch(x *ast.TypeSwitchStmt, label string) {
+	if x.Init != nil {
+		f.initStmt(x.Init)
+	}
+	var assert ast.Expr
+	switch s := x.Assign.(type) {
+	case *ast.ExprStmt:
+		assert = s.X
+	case *ast.AssignStmt:
+		assert = s.Rhs[0]
+	}
+	from := ast.Unparen(assert).(*ast.TypeAssertExpr).X
+	// Page code has types that it can't put into an interface. A clause for nothing but
+	// these never runs, so it is left out. A package that a server uses, too, often has
+	// one, such as for a time.Time.
+	never := func(e ast.Expr) bool {
+		return !f.p.info.Types[e].IsNil() && f.b.prog.badType(f.typeOf(e)) != ""
+	}
+	body := &ast.BlockStmt{}
+	for _, s := range x.Body.List {
+		c := s.(*ast.CaseClause)
+		if c.List == nil || slices.ContainsFunc(c.List, func(e ast.Expr) bool { return !never(e) }) {
+			body.List = append(body.List, c)
+		}
+	}
+	if len(body.List) == 0 {
+		f.line(f.start(f.expr(from).s) + ";")
+		return
+	}
+	v := f.temp()
+	f.line("let " + v + "=" + f.expr(from).at(precAssign) + ";")
+	test := func(e ast.Expr) js {
+		switch {
+		case never(e):
+			return js{}
+		case f.p.info.Types[e].IsNil():
+			return js{v + "===null", precEqual}
+		}
+		f.b.now = e.Pos()
+		return f.is(v, f.typeOf(e))
+	}
+	f.cases(body, label, "", test, func(c *ast.CaseClause) {
+		o, _ := f.p.info.Implicits[c].(*types.Var)
+		if o == nil || !f.mentions(c, o) {
+			return
+		}
+		code := v
+		if classOf(o.Type()) != dynamic {
+			code += ".$"
+			if owned(o.Type()) {
+				if classOf(o.Type()) != object || f.b.sharedStruct(o.Type()) || slices.ContainsFunc(c.Body, func(s ast.Stmt) bool { return f.modifies(s, o) }) {
+					code = f.b.copying(f.d, o.Type(), code)
+				} else {
+					f.lent[o] = true // nothing changes it, so it needs no copy here
+				}
+			}
+		}
+		f.line("let " + f.local(o) + "=" + code + ";")
+	})
+}
+
+// mentions reports whether the clause c uses its variable v.
+func (f *fn) mentions(c *ast.CaseClause, v *types.Var) bool {
+	used := false
+	for _, s := range c.Body {
+		ast.Inspect(s, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			used = used || ok && f.p.info.Uses[id] == v
+			return !used
+		})
+	}
+	return used
+}

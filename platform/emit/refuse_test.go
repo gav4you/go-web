@@ -47,3 +47,12 @@ func TestRefused(t *testing.T) {
 		}
 	}
 }
+
+// Texts in runtime.go name both kinds in the same way.
+func TestNames(t *testing.T) {
+	for name := range special {
+		if runtime[name] != "" {
+			t.Errorf("%s is a piece of the runtime, and a property of classes, too", name)
+		}
+	}
+}

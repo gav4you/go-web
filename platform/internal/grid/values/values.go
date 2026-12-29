@@ -10,13 +10,15 @@ import (
 // State holds the notes of one case.
 type State struct{ Notes []Note }
 
-// Note is one result: a whole number, a float, a text, or yes or no.
+// Note is one result: a whole number, a float, a text, yes or no, or the type of what
+// is in an interface.
 type Note struct {
-	Kind  int // 0 for Int, 1 for Float, 2 for Text, 3 for Bool
+	Kind  int // 0 for Int, 1 for Float, 2 for Text, 3 for Bool, 4 for Any
 	Int   int
 	Float float64
 	Text  string
 	Bool  bool
+	Any   any
 }
 
 func (s *State) I(n int)     { s.Notes = append(s.Notes, Note{Kind: 0, Int: n}) }

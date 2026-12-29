@@ -6,7 +6,8 @@ name: Go Web Platform
 
 on:
   pull_request:
-    paths-ignore: [.claude/**, lab/**] # experiments and notes, which no test looks at
+    # Notes and experiments change nothing here, except the one that writes random pages.
+    paths: ["**", "!.claude/**", "!lab/**", "lab/experiments/WEB-001-random-pages/**", "!lab/**/README.md"]
   push:
     branches: [main]
   workflow_dispatch:
@@ -19,6 +20,9 @@ on:
         description: How many times every browser check runs
         type: number
         default: 1
+      random:
+        description: Which random pages, such as 5000:200 for 200 of them from number 5000 on
+        default: new:200
 
 permissions:
   contents: read
@@ -29,6 +33,7 @@ concurrency:
 
 env:
   REPEAT: ${{ inputs.repeat || 1 }}
+  PAGES: ${{ inputs.random || 'new:200' }} # every job gets random pages that no other had
 
 jobs:
   go:
@@ -124,7 +129,7 @@ jobs:
       - name: Let the driver control Safari
         if: ${{ matrix.browser == 'safari' }}
         run: sudo safaridriver --enable
-      - run: node run.mjs --browser ${{ matrix.browser }} --repeat ${{ env.REPEAT }} --out ${{ runner.temp }}/qa
+      - run: node run.mjs --browser ${{ matrix.browser }} --repeat ${{ env.REPEAT }} --random ${{ env.PAGES }} --out ${{ runner.temp }}/qa
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/upload-artifact@v7
@@ -208,7 +213,7 @@ jobs:
           URL: ${{ matrix.url }}
           SHA256: ${{ matrix.sha256 }}
           BROWSER: ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --program "$RUNNER_TEMP/browser/${{ matrix.program }}" --only "${{ matrix.only }}" --repeat "$REPEAT" --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --program "$RUNNER_TEMP/browser/${{ matrix.program }}" --only "${{ matrix.only }}" --repeat "$REPEAT" --random "$PAGES" --out "$RUNNER_TEMP/qa"
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/upload-artifact@v7
@@ -257,7 +262,7 @@ jobs:
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-      - run: node run.mjs --browser android --part ${{ matrix.part }}/2 --repeat "$REPEAT" --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser android --part ${{ matrix.part }}/2 --repeat "$REPEAT" --random "$PAGES" --out "$RUNNER_TEMP/qa"
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: What the phone says and shows

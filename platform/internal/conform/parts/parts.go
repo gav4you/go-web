@@ -135,6 +135,25 @@ var Fire = page{Open: fire, Actions: []action{{Name: "next", Do: event}}}
 
 func fire(s *State, b *web.Browser, start web.Start) { b.Fire("next") }
 
+// Asked and Handed don't name the browser where they ask for something.
+var Asked = page{Open: asked, Actions: []action{{Name: "reply", Do: event}}}
+
+type asker interface {
+	Fetch(action, url string, timeout int)
+}
+
+func asked(s *State, b *web.Browser, start web.Start) {
+	var a asker = b
+	a.Fetch("reply", "reply.json", 5000)
+}
+
+var Handed = page{Open: handed, Actions: []action{{Name: "later", Do: event}}}
+
+func handed(s *State, b *web.Browser, start web.Start) {
+	wait := b.After
+	wait("later", 20)
+}
+
 // Unknown asks for something that only shows when it runs, so the page has to
 // have everything.
 var Unknown = page{Open: unknown, Actions: []action{{Name: "reply", Do: event}}}

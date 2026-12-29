@@ -9,21 +9,27 @@ around it. When anything is refused, no file is written.
 
 | | |
 |---|---|
-| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, `error` |
-| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, `break` and `continue`, with labels where needed, `return` |
+| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, type switches, `break` and `continue`, with labels where needed, `return` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
-| Built in | `append`, `clear` (maps), `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
+| Built in | `append`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
-| `strconv` | `Atoi`, `Itoa` |
+| `strconv` | `Atoi`, `Itoa`, `NumError`, `ErrRange`, `ErrSyntax` |
 | `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
-| `encoding/json` | `Marshal`, and `Unmarshal` into a struct |
-| `errors`, `unicode/utf8` | `errors.New`, `utf8.RuneCountInString` |
+| `encoding/json` | `Marshal`, and `Unmarshal` into a struct. The types of their errors, without the fields |
+| `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
+| `io`, `unicode/utf8` | the errors of `io`, such as `io.EOF`, `utf8.RuneCountInString` |
 | `sync` | `OnceFunc`, `OnceValue`, `OnceValues` |
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
 gives the zero value, and an index out of range is an error: what you know from Go stays true.
+
+The same goes for interfaces. A value keeps its type in one, a nil pointer in an interface isn't nil,
+and an assertion that fails stops the page with Go's message, or gives `false`. A page downloads the
+methods of a type for this only if it puts such a value into an interface and also calls the method,
+or asks for it, somewhere.
 
 Go computes the variables of all packages when a program starts, also those that a page never uses.
 Page code leaves such a variable out if nobody can miss it: its value is made of literals, of operators
@@ -35,18 +41,21 @@ than a page can use.
 
 * **Waiting:** `go`, channels, `select`, `defer`, `recover`. Ask the `Browser` for something and
   handle the event that follows.
-* **Types:** generic types and functions, interfaces other than `error`, type switches and
-  assertions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps
-  with other keys, and types from the standard library, except plain numbers such as
-  `time.Duration`. A pointer also can't be converted to one for another struct type, because then one
-  struct would have two types. Converting the struct itself makes a copy, and that works.
-* **Statements:** `goto`, labels on anything but loops and `switch`, `switch` on structs and arrays,
-  and `range` over functions or into existing variables.
+* **Types:** generic types and functions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to
+  anything but structs, maps with other keys, and types from the standard library, except interfaces,
+  plain numbers such as `time.Duration`, and those in the table. A pointer also can't be converted to
+  one for another struct type, because then one struct would have two types. Converting the struct
+  itself makes a copy, and that works.
+* **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
+  `time.Duration` in an interface, if something calls `String` on such an interface. `errors.As` needs
+  the address of a variable or a field, and an error type can't have an `As` method of its own.
+* **Statements:** `goto`, labels on anything but loops and `switch`, and `range` over functions or
+  into existing variables.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
   places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the
   start that the other can get to. Go doesn't say which of them starts first. An import does.
-* **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices, `clear` on a slice.
+* **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
@@ -107,6 +116,8 @@ These differences remain:
   gives other results.
 * Go may round `x*y + z` once instead of twice on computers with ARM processors. Browsers always
   round twice, as Go does on Intel and AMD.
+* When an assertion fails between two types with the same name, from two functions, Go's message adds
+  that they are different types.
 * The words of errors from `encoding/json` differ. An error from `strconv.Atoi` that repeats a
   character of a newer Unicode version than the browser's may show its number instead. Whether there
   is an error is the same.
@@ -134,8 +145,13 @@ that it uses:
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
 | `json.go` | Reads and writes JSON with Go's rules. |
+| `interfaces.go` | Gives each type that goes into an interface a class in JavaScript, with the methods that the page asks for. |
 | `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
 | `../internal/grid/grid.js` | Runs the cases of the first test above. No site contains it. |
+
+What page code gets of the standard library is partly written in Go, in the directory `library`: what
+has types of its own, such as `strconv.NumError`, or calls the page's functions, such as `errors.Is`.
+It is translated like page code.
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
 code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a

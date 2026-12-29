@@ -29,9 +29,10 @@ type srcLine struct {
 }
 
 // line returns the line of pos, as Go names it when a program was built with
-// -trimpath: without the directories of the computer that built it.
+// -trimpath: without the directories of the computer that built it. What goes wrong
+// in the directory library belongs to the line that called it.
 func (prog *Program) line(p *pkg, pos token.Pos) srcLine {
-	if !pos.IsValid() || p == nil {
+	if !pos.IsValid() || p == nil || prog.lib[p.path] == p {
 		return srcLine{}
 	}
 	at := prog.fset.Position(pos)
@@ -121,7 +122,9 @@ func (b *builder) origin(d *decl) srcLine {
 		return srcLine{}
 	}
 	at := b.prog.line(d.pkg, d.pos)
-	at.name = d.pkg.types.Name() + "." + name
+	if at.file != "" {
+		at.name = d.pkg.types.Name() + "." + name
+	}
 	return at
 }
 

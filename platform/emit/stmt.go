@@ -149,6 +149,8 @@ func (f *fn) stmt(s ast.Stmt) {
 			f.rangeStmt(y, label)
 		case *ast.SwitchStmt:
 			f.switchStmt(y, label)
+		case *ast.TypeSwitchStmt:
+			f.typeSwitch(y, label)
 		default:
 			f.unsupported(x, "a label here")
 		}
@@ -161,7 +163,7 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.SelectStmt, *ast.SendStmt:
 		f.unsupported(x, "channels")
 	case *ast.TypeSwitchStmt:
-		f.unsupported(x, "a type switch")
+		f.typeSwitch(x, "")
 	default:
 		f.unsupported(x, "this statement (%T)", s)
 	}
@@ -355,7 +357,7 @@ func (f *fn) replaces(l, r ast.Expr) bool {
 	ast.Inspect(r, func(n ast.Node) bool {
 		if x, ok := n.(*ast.CallExpr); ok {
 			fun, fn := f.p.info.Types[x.Fun], named(f.p, x.Fun)
-			known := fun.IsType() || fun.IsBuiltin() || fn != nil && f.b.prog.standard(fn.Pkg())
+			known := fun.IsType() || fun.IsBuiltin() || fn != nil && f.b.prog.standard(fn.Pkg()) && !f.b.prog.callsBack(fn)
 			found = found || !known || o.firsts(o.builtin(f.p, x)).meets(in)
 		}
 		_, literal := n.(*ast.FuncLit)
@@ -466,6 +468,7 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 	divided := func(v *types.Var) bool {
 		return slices.ContainsFunc(lhs, func(l ast.Expr) bool { return f.target(l) == nil && root(f.p, l) == v })
 	}
+	have := f.typeOf(r).(*types.Tuple)
 	names := make([]string, len(lhs))
 	var after, declared []string
 	simple, all := true, true
@@ -475,12 +478,18 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 		}
 		v := f.target(l)
 		isNew := define && f.p.info.Defs[l.(*ast.Ident)] != nil
+		from, to := have.At(i).Type(), f.typeOf(l)
 		switch {
-		case i == 0 && first != nil:
+		case i == 0 && first != nil, classOf(to) == dynamic && classOf(from) != dynamic:
 			tmp := f.temp()
 			names[i] = tmp
 			declared = append(declared, tmp)
-			value := f.b.copying(f.d, first, tmp)
+			value := tmp
+			if i == 0 && first != nil {
+				value = f.b.copying(f.d, first, tmp)
+			}
+			f.b.now = r.Pos()
+			value = f.into(value, from, to)
 			if isNew {
 				after = append(after, "let "+f.local(v)+"="+value)
 			} else {
@@ -516,9 +525,9 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 	return append(append(held, pattern), after...)
 }
 
-// several translates an expression that gives several values: a call, or
-// reading a map with ok. first is the type of the first value if that still
-// belongs to a map, so that it has to be copied. The code is "" for others.
+// several translates an expression that gives several values: a call, or reading a
+// map or an interface with ok. first is the type of the first value if that still
+// belongs to one of these, so that it has to be copied. The code is "" for others.
 func (f *fn) several(e ast.Expr) (code string, first types.Type) {
 	switch x := ast.Unparen(e).(type) {
 	case *ast.IndexExpr:
@@ -530,6 +539,11 @@ func (f *fn) several(e ast.Expr) (code string, first types.Type) {
 			first = m.Elem()
 		}
 		return f.use("$get2") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")", first
+	case *ast.TypeAssertExpr:
+		if t := f.typeOf(x.Type); owned(t) {
+			first = t
+		}
+		return f.assertion2(x), first
 	case *ast.CallExpr:
 		return f.expr(x).at(precAssign), nil
 	}
@@ -608,21 +622,23 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 	var list []string
 	if len(x.Results) > 0 {
 		if len(x.Results) == 1 && n > 1 {
+			code := f.tuple(x.Results[0], results, false)
 			if !f.outlives(results) {
-				f.line("return " + stay(f.expr(x.Results[0])) + ";")
+				f.line("return " + stay(code) + ";")
 				return
 			}
 			for range n {
 				list = append(list, f.temp())
 			}
-			f.line("let [" + strings.Join(list, ",") + "]=" + f.expr(x.Results[0]).s + ";")
+			f.line("let [" + strings.Join(list, ",") + "]=" + code.s + ";")
 		} else {
 			gone := map[*types.Var]bool{}
 			for i, r := range x.Results {
 				t := results.At(i).Type()
 				if v := f.target(r); v != nil && !gone[v] && f.dies(v) {
 					gone[v] = true // so nobody needs a copy
-					list = append(list, f.local(v))
+					f.b.now = r.Pos()
+					list = append(list, f.into(f.local(v), v.Type(), t))
 				} else if n == 1 && !f.outlives(results) {
 					list = append(list, stay(f.valueJS(r, t)))
 				} else {
@@ -1070,7 +1086,7 @@ func (f *fn) grows(n ast.Node, t types.Type) bool {
 				break
 			}
 			fn := named(f.p, x.Fun)
-			if fn == nil || !f.b.prog.standard(fn.Pkg()) || (&order{b: f.b}).builtin(f.p, x)[elements(t)] {
+			if fn == nil || !f.b.prog.standard(fn.Pkg()) || f.b.prog.callsBack(fn) || (&order{b: f.b}).builtin(f.p, x)[elements(t)] {
 				found = true
 			}
 		}
@@ -1083,67 +1099,117 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 	if x.Init != nil {
 		f.initStmt(x.Init)
 	}
-	if x.Tag == nil && label == "" && chain(x) {
+	if x.Tag == nil {
+		f.cases(x.Body, label, "", func(e ast.Expr) js { return f.expr(e) }, nil)
+		return
+	}
+	t := types.Default(f.typeOf(x.Tag))
+	mixed := false // there are interfaces and other values
+	for _, c := range x.Body.List {
+		mixed = mixed || slices.ContainsFunc(c.(*ast.CaseClause).List, func(e ast.Expr) bool { return classOf(f.typeOf(e)) == dynamic })
+	}
+	switch c := classOf(t); {
+	case !mixed && (c == boolean || c == integer || c == floating || c == text || c == pointer):
+		f.cases(x.Body, label, f.operand(x.Tag, t).s, func(e ast.Expr) js {
+			if f.p.info.Types[e].IsNil() {
+				return call(f.b.zero(f.d, t))
+			}
+			return f.operand(e, t)
+		}, nil)
+	case mixed || c == dynamic || types.Comparable(t):
+		// JavaScript's switch can't compare these.
+		v := f.temp()
+		if mixed || c == dynamic {
+			f.line("let " + v + "=" + f.boxed(x.Tag, true).at(precAssign) + ";")
+		} else {
+			f.line("let " + v + "=" + f.value(x.Tag, t) + ";")
+		}
+		if len(x.Body.List) == 0 {
+			return
+		}
+		f.cases(x.Body, label, "", func(e ast.Expr) js {
+			switch {
+			case f.p.info.Types[e].IsNil():
+				return js{v + "===null", precEqual}
+			case mixed || c == dynamic:
+				return call(f.use("$same") + "(" + v + "," + f.boxed(e, false).at(precAssign) + ")")
+			}
+			return call(f.b.comparing(f.d, t, v, f.expr(e).at(precAssign)))
+		}, nil)
+	default:
+		f.unsupported(x.Tag, "a switch on %s", typeName(t)) // a slice, map or function, which can only be nil
+	}
+}
+
+// cases writes the clauses of a switch. If tag is "", test gives the condition of
+// each case, and otherwise what JavaScript compares with the tag. For a case that
+// can't be it gives nothing. enter writes what comes first in a clause, if it isn't
+// nil.
+func (f *fn) cases(body *ast.BlockStmt, label, tag string, test func(ast.Expr) js, enter func(*ast.CaseClause)) {
+	inside := func(c *ast.CaseClause, body []ast.Stmt) {
+		if enter != nil {
+			enter(c)
+		}
+		f.block(body)
+	}
+	if tag == "" && label == "" && chain(body) {
 		f.line("")
-		for i, c := range x.Body.List {
+		for i, c := range body.List {
 			c := c.(*ast.CaseClause)
 			f.at = c.Pos()
-			if c.List == nil {
-				if i == 0 {
-					f.braces("", c.Body)
-					return
-				}
-				f.braces("else", c.Body)
-				return
-			}
+			head := ""
 			if i > 0 {
-				f.out.WriteString("else ")
+				head = "else"
 			}
-			cond := f.expr(c.List[0])
-			for _, e := range c.List[1:] {
-				cond = binary(cond, "||", precOr, f.expr(e))
+			if c.List != nil {
+				var cond js
+				for _, e := range c.List {
+					if is := test(e); cond.s == "" {
+						cond = is
+					} else if is.s != "" {
+						cond = binary(cond, "||", precOr, is)
+					}
+				}
+				if head != "" {
+					head += " "
+				}
+				head += f.here() + "if(" + cond.s + ")"
 			}
-			f.braces(f.here()+"if("+cond.s+")", c.Body)
+			f.out.WriteString(head + "{")
+			f.indent++
+			inside(c, c.Body)
+			f.indent--
+			f.line("}")
 		}
 		return
 	}
-	tag := "true"
-	var t types.Type = types.Typ[types.Bool]
-	if x.Tag != nil {
-		t = types.Default(f.typeOf(x.Tag))
-		switch classOf(t) {
-		case boolean, integer, floating, text, pointer, failure:
-		default:
-			f.unsupported(x.Tag, "a switch on %s", typeName(t))
-			return
-		}
-		tag = f.operand(x.Tag, t).s
+	if tag == "" {
+		tag = "true"
 	}
 	f.line(label + "switch(" + tag + "){")
-	for i, c := range x.Body.List {
+	for i, c := range body.List {
 		c := c.(*ast.CaseClause)
 		f.at = c.Pos()
 		var head strings.Builder
 		for _, e := range c.List {
-			if f.p.info.Types[e].IsNil() {
-				head.WriteString("case " + f.b.zero(f.d, t) + ":")
-				continue
+			if is := test(e); is.s != "" {
+				head.WriteString("case " + is.s + ":")
 			}
-			head.WriteString("case " + f.operand(e, t).s + ":")
 		}
 		if c.List == nil {
 			head.WriteString("default:")
 		}
 		f.line(head.String())
 		f.indent++
+		list := body.List
 		body, through := c.Body, false
 		if n := len(body); n > 0 {
 			if b, ok := body[n-1].(*ast.BranchStmt); ok && b.Tok == token.FALLTHROUGH {
 				body, through = body[:n-1], true
 			}
 		}
-		f.block(body)
-		if !through && i < len(x.Body.List)-1 && !leaves(body) {
+		inside(c, body)
+		if !through && i < len(list)-1 && !leaves(body) {
 			f.line("break;")
 		}
 		f.indent--
@@ -1165,11 +1231,11 @@ func leaves(body []ast.Stmt) bool {
 	return false
 }
 
-// chain reports whether a switch without a tag can be written with if and else.
-func chain(x *ast.SwitchStmt) bool {
-	for i, c := range x.Body.List {
+// chain reports whether the cases of a switch can be written with if and else.
+func chain(body *ast.BlockStmt) bool {
+	for i, c := range body.List {
 		c := c.(*ast.CaseClause)
-		if c.List == nil && i < len(x.Body.List)-1 {
+		if c.List == nil && i < len(body.List)-1 {
 			return false
 		}
 		for _, s := range c.Body {
@@ -1178,7 +1244,7 @@ func chain(x *ast.SwitchStmt) bool {
 			}
 		}
 	}
-	return len(x.Body.List) > 0
+	return len(body.List) > 0
 }
 
 // breaks reports whether s has a break or fallthrough for the switch around it.
@@ -1186,7 +1252,7 @@ func breaks(s ast.Stmt) bool {
 	found := false
 	ast.Inspect(s, func(n ast.Node) bool {
 		switch x := n.(type) {
-		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.FuncLit:
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.FuncLit:
 			return false
 		case *ast.BranchStmt:
 			if (x.Tok == token.BREAK || x.Tok == token.FALLTHROUGH) && x.Label == nil {

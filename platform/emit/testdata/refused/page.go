@@ -27,6 +27,7 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "types", Do: types},
 	{Name: "statements", Do: statements},
 	{Name: "library", Do: library},
+	{Name: "mistakes", Do: mistakes},
 	{Name: "order", Do: order},
 	{Name: "requests", Do: requests},
 	{Name: "constants", Do: constants},
@@ -84,13 +85,15 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 func types(s *State, b *web.Browser, e web.Event) {
 	var z complex128 = 1 // refused: complex128
 	_ = z
-	var a any = 1        // refused: the interface
-	_ = a.(int)          // refused: a type assertion
-	s.Count, _ = a.(int) // refused: a type assertion
-	switch a.(type) {    // refused: a type switch
-	}
-	var i shape = s.Point // refused: shape
-	s.Count = i.Area()    // refused: shape
+	var a any = z            // refused: complex128
+	_ = a.(complex128)       // refused: complex128
+	_, _ = a.(*int)          // refused: *int (only pointers to structs work)
+	a = time.Second          // refused: (time.Duration).String, and an interface with this value
+	a = other.List[int]{}    // refused: List[int]
+	seen := map[any]int{}    // refused: map[any]int
+	seen[1]++                // refused: map[any]int
+	marks := map[shape]int{} // refused: map[refused.shape]int
+	marks[s.Point] = 1       // refused: map[refused.shape]int
 	n := 5
 	p := &n // refused: only pointers to structs work
 	*p = 6  // refused: a pointer to a int: only pointers to structs work
@@ -128,13 +131,11 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
 	f := generic[int]         // refused: generic
 	_ = f
-	s.Count = many(two()) // refused: several results as the arguments
-	print("x")            // refused: print here: println writes a line
-	println(1, s.List)    // refused: println for []int
-	println(float32(1))   // refused: println for float32
-	h := fmt.Sprint       // refused: fmt.Sprint: join strings
+	print("x")          // refused: print here: println writes a line
+	println(1, s.List)  // refused: println for []int
+	println(float32(1)) // refused: println for float32
+	h := fmt.Sprint     // refused: fmt.Sprint: join strings
 	_ = h
-	clear(s.List)           // refused: clear
 	_ = unsafe.Pointer(nil) // refused: unsafe
 	_ = recover()           // refused: recover here
 }
@@ -161,8 +162,8 @@ again: // refused: a label here
 	}
 	var w wrap
 	w.Point, w.X = &s.Point, 1 // refused: a left side that depends on another one
-	switch s.Point {           // refused: a switch on
-	case Point{}:
+	switch s.List {            // refused: a switch on []int
+	case nil:
 	}
 }
 
@@ -180,7 +181,29 @@ func library(s *State, b *web.Browser, e web.Event) {
 	var sb strings.Builder             // refused: strings.Builder
 	sb.WriteString("x")                // refused: strings.Builder
 	_ = strings.Title("x")             // refused: strings.Title
-	_ = errors.Is(nil, nil)            // refused: errors.Is
+}
+
+// An error that looks into itself. For that, errors.As calls it with a pointer to a
+// pointer.
+type deep struct{}
+
+func (d *deep) Error() string  { return "deep" }
+func (d *deep) As(to any) bool { return false }
+
+func mistakes(s *State, b *web.Browser, e web.Event) {
+	var err error = &trouble{}
+	var t trouble
+	p := &t
+	_ = errors.As(err, p) // refused: this in errors.As, which needs the address of a variable
+	as := errors.As       // refused: page code can't use errors.As
+	_ = as
+	var syntax *json.SyntaxError
+	if errors.As(err, &syntax) {
+		s.Count = int(syntax.Offset) // refused: the field Offset of json.SyntaxError
+	}
+	_ = json.SyntaxError{Offset: 5} // refused: the field Offset of json.SyntaxError
+	err = &json.MarshalerError{}    // refused: json.MarshalerError
+	err = &deep{}                   // refused: errors.As and *refused.deep as an error
 }
 
 func requests(s *State, b *web.Browser, e web.Event) {
@@ -300,6 +323,14 @@ func replace(s *State) int { s.Next = &State{}; return 1 }
 
 var pipe chan int // refused: chan int
 
+// Go runs this when the program starts, although nobody uses the variables.
+var (
+	_ = []*map[int]bool{{one(): true}} // refused: only pointers to structs work
+	_ = map[any]int{any([]int{1}): 1}  // refused: map keys have to be
+)
+
+func one() int { return 1 }
+
 type trouble struct{}
 
 type piped struct{ C chan int }
@@ -318,11 +349,7 @@ func word() string         { return "a" }
 func wrapped() complex128  { return 0 } // refused: complex128
 
 func values(s *State, b *web.Browser, e web.Event) {
-	_ = io.EOF                // refused: the variable io.EOF
-	var any1 any = 5          // refused: the interface
-	var err error = trouble{} // refused: only errors.New makes one
-	text := err.Error         // refused: the method Error as a value
-	_ = text
+	_ = io.Discard    // refused: the variable io.Discard
 	f := generic[int] // refused: generic
 	_ = f
 	_ = []int{1 << 17: 1}       // refused: elements left out
@@ -334,7 +361,6 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = hole{1, next(s)}             // refused: for a field called _
 	for n, _ := 0, next(s); n < 0; { // refused: this start of a for statement
 	}
-	_ = any1
 	_ = wrapped()
 	if pipe == nil { // refused: chan int
 	}
@@ -447,20 +473,8 @@ func (n nested) MarshalJSON() ([]byte, error) { return nil, nil }
 func pair() ([]int, int) { return []int{1}, 2 }
 func both() (a, b []int) { return []int{1}, []int{2} }
 
-func kind(v any) int { // refused: the interface
-	switch v := v.(type) { // refused: a type switch
-	case int:
-		return v
-	case string:
-		v += "x"
-		return len(v)
-	}
-	return 0
-}
-
 // The translator failed on these once.
 func crashes(s *State, b *web.Browser, e web.Event) {
-	s.Count = kind(1)             // refused: a constant as any
 	s.List = append(pair())       // refused: several results as the arguments of append
 	_ = copy(both())              // refused: several results as the arguments of copy
 	time.Local = time.UTC         // refused: the variable time.Local

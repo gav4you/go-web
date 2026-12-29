@@ -235,6 +235,12 @@ func compare(at string, a, b any) string {
 		if !ok {
 			break
 		}
+		if t, ok := x["$type"]; ok && t == nil { // the page was built without the names of types
+			if _, ok := y["$"]; !ok {
+				return ""
+			}
+			return compare(at, x["$"], y["$"])
+		}
 		for k, v := range x {
 			w, ok := y[k]
 			if !ok {
@@ -357,13 +363,18 @@ func dump(b *strings.Builder, v reflect.Value) {
 		}
 		dump(b, v.Elem())
 	case reflect.Interface:
-		// Page code has no interfaces but error, and the text of an error from
-		// the standard library may differ.
 		if v.IsNil() {
 			b.WriteString("null")
 			return
 		}
-		b.WriteString(`"error"`)
+		// The text of an error about JSON may differ, so only its type counts.
+		name := v.Elem().Type().String()
+		b.WriteString(`{"$type":` + show(name))
+		if !strings.HasPrefix(name, "*json.") {
+			b.WriteString(`,"$":`)
+			dump(b, v.Elem())
+		}
+		b.WriteByte('}')
 	case reflect.Func:
 		if v.IsNil() {
 			b.WriteString("null")

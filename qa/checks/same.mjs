@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints echo both late again both started".split(" ");
-const stops = 46;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns echo both late again both started".split(" ");
+const stops = 58;
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
@@ -64,19 +64,40 @@ export default [
 			is(printed.length, 10, "lines that println wrote");
 		},
 	})),
-	{
-		id: "same-grid",
+	...[
+		["grid", "", "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names"],
+		["interfaces", "interfaces/", "Values of every kind of type do the same in interfaces as in native Go: they are kept, compared, asked for their type and methods, and changed, and what Go stops with stops the page with the same words"],
+	].map(([id, folder, name]) => ({
+		id: "same-" + id,
 		area: "Correctness",
-		name: "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names",
+		name,
 		sites: ["grid"],
 		run: async (t) => {
 			const site = await t.site("grid", { base: "/" });
 			const page = await (await t.profile()).newPage();
-			await page.goto(site.url);
+			await page.goto(site.url + folder);
 			await until(page, "running all cases", () => globalThis.grid, undefined, 150000);
 			const { differences, different, ...counts } = await page.evaluate(() => globalThis.grid);
 			Object.assign(t.notes, counts);
 			ok(!different && !differences.length, `${different} cases differ: ${differences.slice(0, 5).join("; ")}`);
+		},
+	})),
+	{
+		id: "same-random",
+		area: "Correctness",
+		name: "Random pages do the same as in native Go, and so does the smallest page of every mistake that was ever found",
+		sites: ["random"],
+		run: async (t) => {
+			const { numbers, wrong } = t.world.random;
+			ok(!wrong, `the pages ${numbers} are wrong before a browser gets them: ${wrong}`);
+			const site = await t.site("random", { base: "/" });
+			const page = await (await t.profile()).newPage();
+			await page.goto(site.url);
+			await until(page, "running all pages", () => globalThis.random, undefined, 240000);
+			const { differences, ...counts } = await page.evaluate(() => globalThis.random);
+			Object.assign(t.notes, { numbers }, counts);
+			ok(!differences.length, `${differences.length} of ${counts.pages} pages differ: ${differences.slice(0, 5).join("; ")}`);
+			ok(counts.notes > 10 * counts.pages, `${counts.pages} pages wrote only ${counts.notes} values`);
 		},
 	},
 	...["auto", "bundle"].map((build) => ({

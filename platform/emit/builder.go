@@ -17,6 +17,10 @@ const (
 	helperDecl                  // code for a type
 	runtimeDecl                 // a piece of the runtime in runtime.go
 	adapterDecl                 // the JavaScript that comes with a Go package
+	classDecl                   // stands for a Go type in interfaces, see interfaces.go
+	madeDecl                    // stands for the values of a class. It has no code
+	wishDecl                    // what code asks of a value in an interface. It has no code
+	grantDecl                   // the answer of a type to a wish
 	startDecl                   // all start-up code of a package, or the end of the opening module
 )
 
@@ -41,6 +45,13 @@ type decl struct {
 
 	values []ast.Expr // of start-up code: those of package variables
 
+	// For interfaces.
+	t     types.Type // the type of a class, its values or a grant
+	class *decl      // of a madeDecl
+	wish  *wish
+	pairs []*decl  // the grants of a class, its values or a wish
+	both  [2]*decl // the class or its values, and the wish of a grant
+
 	where map[*decl]token.Pos // where refs come from, to explain a download
 }
 
@@ -62,6 +73,27 @@ type builder struct {
 	marks    map[srcLine]int         // the number of each
 	ops      map[string]bool         // what page code can ask the browser for, "" if that only shows when it runs
 	actions  map[string]bool         // the names of the page's actions
+	classes  []*decl                 // see class
+	made     []*decl                 // see make
+	wishes   []*decl                 // see ask
+}
+
+// silent reports whether d has no code: it only leads to others.
+func (d *decl) silent() bool { return d.kind == madeDecl || d.kind == wishDecl }
+
+// label names d for people.
+func (d *decl) label() string {
+	switch d.kind {
+	case runtimeDecl:
+		return d.name
+	case classDecl, madeDecl:
+		return goName(d.t) + " in an interface"
+	case wishDecl:
+		return strings.TrimPrefix(d.wish.name, "$") + " of an interface"
+	case grantDecl:
+		return goName(d.t) + "." + strings.TrimPrefix(d.both[1].wish.name, "$") + " in an interface"
+	}
+	return strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
 }
 
 func newBuilder(prog *Program) *builder {
@@ -127,7 +159,10 @@ func (b *builder) resolve(code string, name func(*decl) string) string {
 }
 
 // use refers to a piece of the runtime.
-func (b *builder) use(user *decl, name string) string {
+func (b *builder) use(user *decl, name string) string { return b.ref(user, b.piece(name)) }
+
+// piece returns the decl of a piece of the runtime.
+func (b *builder) piece(name string) *decl {
 	d := b.byKey[name]
 	if d == nil {
 		src, ok := runtime[name]
@@ -136,9 +171,17 @@ func (b *builder) use(user *decl, name string) string {
 		}
 		d = b.add(runtimeDecl, name)
 		b.byKey[name] = d
-		d.code = runtimeName.ReplaceAllStringFunc(src, func(n string) string { return b.use(d, n) })
+		d.code = runtimeName.ReplaceAllStringFunc(src, func(n string) string {
+			if fn, ok := strings.CutPrefix(n, "$go{"); ok {
+				return b.ref(d, b.function(b.prog.libraryFunction(strings.TrimSuffix(fn, "}"))))
+			}
+			if special[n] != nil {
+				return b.special(d, n)
+			}
+			return b.use(d, n)
+		})
 	}
-	return b.ref(user, d)
+	return d
 }
 
 // function returns the decl of a Go function, and has it translated.
@@ -146,7 +189,10 @@ func (b *builder) function(fn *types.Func) *decl {
 	if d := b.byObj[fn]; d != nil {
 		return d
 	}
-	p := b.prog.pkgs[fn.Pkg().Path()]
+	p := b.prog.of[fn.Pkg()]
+	if src := p.funcs[fn]; b.prog.lib[p.path] == p && src.Body == nil {
+		return b.piece("$" + fn.Name())
+	}
 	name := p.types.Name() + "$"
 	if recv := fn.Signature().Recv(); recv != nil {
 		t := types.Unalias(recv.Type())
@@ -194,7 +240,7 @@ func (b *builder) variable(v *types.Var) *decl {
 	if d := b.byObj[v]; d != nil {
 		return d
 	}
-	p := b.prog.pkgs[v.Pkg().Path()]
+	p := b.prog.of[v.Pkg()]
 	d := b.add(varDecl, p.types.Name()+"$"+v.Name())
 	d.pkg, d.pos, d.v = p, v.Pos(), v
 	b.byObj[v] = d
@@ -260,9 +306,14 @@ func (p *pkg) plain(e ast.Expr) bool {
 	case *ast.ParenExpr:
 		return p.plain(x.X)
 	case *ast.CompositeLit:
+		t := p.literal(x)
+		if m, ok := t.(*types.Map); ok && !canCompare(m.Key()) {
+			return false // it can panic
+		}
+		_, fields := t.(*types.Struct)
 		for _, el := range x.Elts {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
-				if _, field := p.info.Types[x].Type.Underlying().(*types.Struct); !field && !p.plain(kv.Key) {
+				if !fields && !p.plain(kv.Key) {
 					return false
 				}
 				el = kv.Value
@@ -276,6 +327,9 @@ func (p *pkg) plain(e ast.Expr) bool {
 		_, lit := ast.Unparen(x.X).(*ast.CompositeLit)
 		return x.Op == token.AND && lit && p.plain(x.X)
 	case *ast.CallExpr:
+		if fn := named(p, x.Fun); fn != nil {
+			return fn.FullName() == "errors.New" && p.info.Types[x.Args[0]].Value != nil
+		}
 		return p.converts(x) && p.plain(x.Args[0])
 	case *ast.FuncLit:
 		return true
@@ -289,10 +343,34 @@ func (p *pkg) plain(e ast.Expr) bool {
 	return false
 }
 
-// reach returns everything the roots need.
-func reach(roots []*decl) map[*decl]bool {
+// reach returns everything the roots need. If there is something already, it
+// returns what they need in addition to that. A grant is needed when both of its
+// sides are there.
+func reach(roots []*decl, there map[*decl]bool) map[*decl]bool {
+	more := map[*decl]bool{}
+	todo := slices.Clone(roots)
+	for len(todo) > 0 {
+		d := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if more[d] || there[d] {
+			continue
+		}
+		more[d] = true
+		todo = append(todo, d.refs...)
+		for _, g := range d.pairs {
+			if d, w := g.both[0], g.both[1]; (more[d] || there[d]) && (more[w] || there[w]) {
+				todo = append(todo, g)
+			}
+		}
+	}
+	return more
+}
+
+// reachAny returns everything that the roots may need, whatever is in the interfaces
+// that they use.
+func reachAny(roots []*decl) map[*decl]bool {
 	seen := map[*decl]bool{}
-	todo := append([]*decl(nil), roots...)
+	todo := slices.Clone(roots)
 	for len(todo) > 0 {
 		d := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
@@ -301,22 +379,35 @@ func reach(roots []*decl) map[*decl]bool {
 		}
 		seen[d] = true
 		todo = append(todo, d.refs...)
+		if d.kind == wishDecl {
+			todo = append(todo, d.pairs...)
+		}
 	}
 	return seen
 }
 
 // routes says for everything that the roots need what refers to it, on the
-// shortest way from a root. The roots stand for themselves.
-func routes(roots []*decl) map[*decl]*decl {
+// shortest way from a root. The roots stand for themselves. there is what the
+// module gets from the opening.
+func routes(roots []*decl, there map[*decl]bool) map[*decl]*decl {
 	from := map[*decl]*decl{}
 	for _, r := range roots {
 		from[r] = r
 	}
 	for queue := slices.Clone(roots); len(queue) > 0; queue = queue[1:] {
-		for _, r := range queue[0].refs {
+		d := queue[0]
+		next := func(r *decl) {
 			if from[r] == nil {
-				from[r] = queue[0]
+				from[r] = d
 				queue = append(queue, r)
+			}
+		}
+		for _, r := range d.refs {
+			next(r)
+		}
+		for _, g := range d.pairs {
+			if d, w := g.both[0], g.both[1]; (from[d] != nil || there[d]) && (from[w] != nil || there[w]) {
+				next(g)
 			}
 		}
 	}

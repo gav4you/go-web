@@ -24,7 +24,7 @@ const (
 	table          // map[K]V: a Map or null
 	pointer        // *struct: the object it points to, or null
 	function       // a function or null
-	failure        // error: null or an object whose property Error is the text
+	dynamic        // an interface: null, or an object that has a value with its type, see interfaces.go
 )
 
 func classOf(t types.Type) class {
@@ -58,14 +58,10 @@ func classOf(t types.Type) class {
 	case *types.Signature:
 		return function
 	case *types.Interface:
-		if types.Identical(u, errorType.Underlying()) {
-			return failure
-		}
+		return dynamic
 	}
 	return noClass
 }
-
-var errorType = types.Universe.Lookup("error").Type()
 
 // owned reports whether a value of type t is copied when it is assigned.
 func owned(t types.Type) bool {
@@ -119,7 +115,7 @@ func (prog *Program) badType(t types.Type) string {
 }
 
 func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
-	t = types.Unalias(t)
+	t = types.Unalias(prog.canon(t))
 	if seen[t] {
 		return ""
 	}
@@ -134,8 +130,6 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 			return typeName(t) + " (only pointers to structs work)"
 		case *types.Map:
 			return typeName(t) + " (map keys have to be strings, integers or booleans)"
-		case *types.Interface:
-			return "the interface " + typeName(t) + " (only error works)"
 		case *types.Basic:
 			if u.Kind() == types.UntypedNil {
 				return ""
@@ -167,10 +161,9 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 	return ""
 }
 
-// standard reports whether p is part of the standard library.
-func (prog *Program) standard(p *types.Package) bool {
-	return p == nil || prog.pkgs[p.Path()] == nil
-}
+// standard reports whether p is part of the standard library, which the translator
+// only knows by its types.
+func (prog *Program) standard(p *types.Package) bool { return prog.of[p] == nil }
 
 // findShared marks the struct types whose values can be changed through more
 // than one name: when the address of a variable, field or element is taken, or
@@ -300,7 +293,11 @@ func (prog *Program) findShared(p *pkg) {
 // in place.
 func (b *builder) sharedStruct(t types.Type) bool {
 	n, ok := types.Unalias(t).(*types.Named)
-	return !ok || b.prog.shared[n]
+	if !ok || b.prog.shared[n] {
+		return true
+	}
+	p := b.prog.of[n.Obj().Pkg()]
+	return p == nil || b.prog.lib[p.path] == p // nobody looked at the code of the library
 }
 
 // pointed reports whether something may point into a value of type t, so that
@@ -385,8 +382,10 @@ func (b *builder) copying(d *decl, t types.Type, v string) string {
 // can't be compared in page code.
 func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 	switch classOf(t) {
-	case boolean, integer, floating, text, pointer, failure:
+	case boolean, integer, floating, text, pointer:
 		return x + "===" + y
+	case dynamic:
+		return b.use(d, "$same") + "(" + x + "," + y + ")"
 	case object:
 		return b.structHelper(d, t, "equal") + "(" + x + "," + y + ")"
 	case array:
@@ -406,6 +405,7 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 // structHelper returns a reference to a function that works on values of the
 // struct type t: zero, copy, equal, or set, which copies into an existing one.
 func (b *builder) structHelper(user *decl, t types.Type, what string) string {
+	t = b.prog.canon(t)
 	s := types.Unalias(t).Underlying().(*types.Struct)
 	key := what + " " + b.typeKey(s)
 	if what == "set" || what == "zero" {

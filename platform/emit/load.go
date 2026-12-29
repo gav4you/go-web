@@ -48,6 +48,9 @@ type Program struct {
 	first    map[*types.Var]*types.Var
 	module   string // the path of the module that the asked packages are in
 	sources  map[string][]byte
+	of       map[*types.Package]*pkg // the packages with Go code, those of library.go too
+	lib      map[string]*pkg         // those of library.go, by the import path that they stand for
+	libs     []*pkg                  // the same in the order in which they import each other
 }
 
 // Package names a package.
@@ -214,7 +217,12 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		return nil, err
 	}
 
-	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{}, sources: map[string][]byte{}}
+	prog := &Program{
+		sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root,
+		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{},
+		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
+		sources: map[string][]byte{},
+	}
 	export := map[string]string{}
 	for _, p := range list {
 		if p.Standard {
@@ -233,6 +241,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	// go list -deps prints a package after everything it imports.
 	for _, p := range list {
 		if p.Standard {
+			if err := prog.loadLibrary(p.ImportPath, std); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		if err := prog.check(p, std); err != nil {
@@ -280,8 +291,12 @@ type importFunc func(path string) (*types.Package, error)
 
 func (f importFunc) Import(path string) (*types.Package, error) { return f(path) }
 
+func newPkg(path, dir string) *pkg {
+	return &pkg{path: path, dir: dir, funcs: map[*types.Func]*ast.FuncDecl{}, unset: map[string]string{}, old: map[*token.File]bool{}}
+}
+
 func (prog *Program) check(l *listed, std types.Importer) error {
-	p := &pkg{path: l.ImportPath, dir: l.Dir, funcs: map[*types.Func]*ast.FuncDecl{}, unset: map[string]string{}, old: map[*token.File]bool{}}
+	p := newPkg(l.ImportPath, l.Dir)
 	if len(l.SFiles) > 0 {
 		return fmt.Errorf("%s contains assembly, which can't run in a browser", l.ImportPath)
 	}
@@ -337,6 +352,20 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		}
 	}
 	p.imports = slices.Sorted(slices.Values(l.Imports))
+	if err := prog.checkTypes(p, lang, importFunc(func(path string) (*types.Package, error) {
+		if q := prog.pkgs[path]; q != nil {
+			return q.types, nil
+		}
+		return std.Import(path)
+	})); err != nil {
+		return err
+	}
+	prog.pkgs[p.path] = p
+	return nil
+}
+
+// checkTypes runs Go's type checker on the files of p, for the version lang of Go.
+func (prog *Program) checkTypes(p *pkg, lang string, from types.Importer) error {
 	p.info = &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -347,17 +376,8 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		// The version of a file is that of its module, or of its //go:build line.
 		FileVersions: map[*ast.File]string{},
 	}
-	conf := types.Config{
-		GoVersion: lang,
-		Sizes:     prog.sizes,
-		Importer: importFunc(func(path string) (*types.Package, error) {
-			if q := prog.pkgs[path]; q != nil {
-				return q.types, nil
-			}
-			return std.Import(path)
-		}),
-	}
-	tp, err := conf.Check(l.ImportPath, prog.fset, p.files, p.info)
+	conf := types.Config{GoVersion: lang, Sizes: prog.sizes, Importer: from}
+	tp, err := conf.Check(p.path, prog.fset, p.files, p.info)
 	if err != nil {
 		return err
 	}
@@ -381,7 +401,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			}
 		}
 	}
-	prog.pkgs[p.path] = p
+	prog.of[p.types] = p
 	return nil
 }
 

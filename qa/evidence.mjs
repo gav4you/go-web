@@ -150,12 +150,17 @@ tables.times = table(
 
 const same = find(chromium, "same-auto").notes;
 const grid = find(chromium, "same-grid").notes;
+const faces = find(chromium, "same-interfaces").notes;
+const random = full.map((r) => find(r, "same-random")?.notes).filter((n) => n?.pages); // new ones in every job
 const steps = (r) => ["trace-static", "trace-native"].map((id) => find(r, id)?.notes?.steps ?? 0).reduce((a, b) => a + b);
 tables.same = `* ${number(same.values)} values from page code in the style of ordinary programs, in three forms of the build.
 * ${number(grid.cases)} cases of ${number(grid.functions)} small functions, one for each operation, type and kind of place, with the
   values that are most likely to go wrong. In ${number(grid.stops)} cases Go stops, and so does the page. In
   ${number(Object.values(grid.limits).reduce((a, b) => a + b))} cases the page stops at one of the limits that
   [the guide](../platform/emit/README.md#where-a-browser-differs-from-go) names, where Go goes on.
+* ${number(faces.cases)} cases of ${number(faces.functions)} functions that put values of every kind of type into interfaces, compare them,
+  ask for their types and methods, and change them. In ${number(faces.stops)} cases both stop, with the same words.
+* ${number(random.reduce((sum, n) => sum + n.pages, 0))} random pages with ${number(random.reduce((sum, n) => sum + n.notes, 0))} values, in ${random.length} browsers with other pages in each.
 * The other case of every Unicode character.
 * The steps of real lessons, recorded in the browser and repeated by native Go: ${full.map((r) => `${steps(r)} from ${r.title}`).join("; ")}.`;
 

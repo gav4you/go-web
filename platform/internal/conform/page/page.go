@@ -5,6 +5,7 @@ package page
 import (
 	"github.com/gav4you/go-web/platform/internal/conform"
 	"github.com/gav4you/go-web/platform/internal/conform/echo"
+	"github.com/gav4you/go-web/platform/internal/conform/faces"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	"github.com/gav4you/go-web/platform/web"
@@ -59,6 +60,16 @@ var Page = web.Page[conform.State]{
 		{Name: "once", On: "once", Custom: true, Do: once},
 		{Name: "files", On: "files", Custom: true, Do: files},
 		{Name: "prints", On: "prints", Custom: true, Do: prints},
+		{Name: "shapes", On: "shapes", Custom: true, Do: faces.Shapes},
+		{Name: "calculations", On: "calculations", Custom: true, Do: faces.Calculations},
+		{Name: "values", On: "values", Custom: true, Do: faces.Values},
+		{Name: "switches", On: "switches", Custom: true, Do: faces.Switches},
+		{Name: "errors", On: "errors", Custom: true, Do: faces.Errors},
+		{Name: "meanings", On: "meanings", Custom: true, Do: faces.Meanings},
+		{Name: "leaves", On: "leaves", Custom: true, Do: faces.Leaves},
+		{Name: "gives", On: "gives", Custom: true, Do: gives},
+		{Name: "takes", On: "takes", Custom: true, Do: late.Takes},
+		{Name: "returns", On: "returns", Custom: true, Do: returns},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},
 		{Name: "again", On: "again", Custom: true, Do: late.Again},

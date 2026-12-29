@@ -4,18 +4,21 @@
 //	grid DIR
 //
 // writes a page to DIR that runs all cases and compares them with what native Go
-// gave. When it is done, it leaves what it found in globalThis.grid.
+// gave. When it is done, it leaves what it found in globalThis.grid. A second page,
+// in the directory interfaces, does the same for values in interfaces.
 //
-// Run it in the directory of this module. The functions of the page are written
-// to out/_grid first, which is not one of the module's packages because of its
-// name.
+// Run it in the directory of this module. The functions of the pages are written
+// to out/_grid and out/_interfaces first, which are none of the module's packages
+// because of their names.
 package main
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,31 +36,38 @@ func main() {
 		fmt.Fprintln(os.Stderr, "run grid DIR")
 		os.Exit(2)
 	}
-	if err := write(os.Args[1]); err != nil {
+	list()
+	grid := program()
+	fns = nil
+	listAny()
+	// Both pages work at the same time.
+	done := make(chan error)
+	go func() { done <- write(os.Args[1], "_grid", grid) }()
+	go func() { done <- write(filepath.Join(os.Args[1], "interfaces"), "_interfaces", program()) }()
+	if err := errors.Join(<-done, <-done); err != nil {
 		fmt.Fprintln(os.Stderr, "grid:", err)
 		os.Exit(1)
 	}
 }
 
-func write(dir string) error {
-	list()
-	source := filepath.Join("out", "_grid")
+func write(dir, name, code string) error {
+	source := filepath.Join("out", name)
 	for _, d := range []string{source, dir} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(source, "main.go"), []byte(program()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "main.go"), []byte(code), 0o644); err != nil {
 		return err
 	}
 	// Both sides work at the same time.
 	native := make(chan error)
 	go func() { native <- run(source, filepath.Join(dir, "go.json")) }()
-	prog, err := emit.Load(".", "./out/_grid")
+	prog, err := emit.Load(".", "./out/"+name)
 	if err != nil {
 		return err
 	}
-	page, err := prog.Page(module+"/out/_grid", "Page", emit.Options{Browser: driver})
+	page, err := prog.Page(module+"/out/"+name, "Page", emit.Options{Browser: driver, Trace: true})
 	if err != nil {
 		return err
 	}
@@ -108,17 +118,18 @@ func program() string {
 		fmt.Fprintf(&actions, "{Name: %q, Do: %s},\n", f.name, name)
 		fmt.Fprintf(&code, "\nfunc %s(s *State, _ *web.Browser, e web.Event) {\nn := e.Num\n%s%s\n}\n", name, picks, f.body)
 	}
+	var imports strings.Builder
+	for _, p := range []string{"encoding/json", "errors", "io", "math", "strconv", "strings", "unicode/utf8"} {
+		if strings.Contains(code.String(), path.Base(p)+".") {
+			fmt.Fprintf(&imports, "%q\n", p)
+		}
+	}
 	return `package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"math"
 	"os"
-	"strconv"
-	"strings"
-	"unicode/utf8"
-
+	` + imports.String() + `
 	"` + module + `/internal/grid/native"
 	. "` + module + `/internal/grid/values"
 	"` + module + `/web"

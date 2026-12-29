@@ -569,6 +569,7 @@ func listMemory() {
 	add("append", places, slice+"k := append(l[:i], 9)"+show+"k = append(l[j:], 8, 7)"+show+"k = l"+show)
 	add("copy_over", places, slice+"s.I(copy(l[i:], l[j:]))\nk := l"+show)
 	add("copy_back", places, slice+"s.I(copy(l[:i], l[j:]))\nk := l"+show)
+	add("wipe", places, slice+"k := l\nclear(l[i:j])"+show+"clear(k[1:])"+show+"clear(k[:0])\nclear([]int(nil))"+show)
 	add("make", []string{"i", "Sizes", "j", "Sizes"}, "k := make([]int, i)"+show+"k = make([]int, i, j)"+show+"k = append(k, 1)"+show)
 	add("make_map", []string{"i", "Sizes"}, `
 		m := make(map[int]int, i)
