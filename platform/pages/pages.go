@@ -30,8 +30,12 @@ import (
 	"html"
 	"html/template"
 	"io/fs"
+	"log"
 	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -78,9 +82,9 @@ func digest(script string) string {
 type Page struct {
 	// Report is an address of the server, such as "/mistakes". The browser sends a
 	// POST request there when the page's code stops, when it can't read the code, or
-	// when the code doesn't come. The body is a text for Set.Where. What page code
-	// says to panic is part of it. Anyone can send such a request, so the text may
-	// be anything.
+	// when the code doesn't come within 20 seconds. The body is a text for Set.Where.
+	// What page code says to panic is part of it. Anyone can send such a request, so
+	// the text may be anything.
 	Report string
 
 	// Nonce is for servers whose Content-Security-Policy only trusts scripts with a
@@ -91,7 +95,14 @@ type Page struct {
 	// See webtest.Recorder.
 	Trace bool
 
+	// NoHints is for a page that others use at the address localhost, or that you
+	// measure there. The browser's console names usual mistakes in such a page
+	// otherwise, such as a text for something that is a field. Visitors of a website
+	// never download what that needs. A page with a Nonce goes without it, too.
+	NoHints bool
+
 	address string               // of the code
+	hints   string               // the address of the file for that
 	code    string               // the element for it, up to its last attribute
 	later   map[string][2]string // the address and the digest of each file
 }
@@ -146,13 +157,18 @@ func (p Page) Policy() string { return policy }
 
 // Body returns the elements for the end of the body. key is the name under which
 // the browser stores what the page saves. data is written as JSON and reaches
-// the page's Open function in Start.Data.
+// the page's Open function in Start.Data. JSON leaves out fields that begin with a
+// small letter, so data with a struct that has no others is an error.
 func (p Page) Body(key string, data any) (template.HTML, error) {
 	config := struct {
 		Key     string               `json:"key"`
 		Modules map[string][2]string `json:"modules"`
+		Hints   string               `json:"hints,omitempty"`
 		Trace   bool                 `json:"trace,omitempty"`
-	}{key, p.later, p.Trace}
+	}{key, p.later, p.hints, p.Trace}
+	if p.NoHints || p.Nonce != "" {
+		config.Hints = ""
+	}
 	var b strings.Builder
 	for _, e := range []struct {
 		attributes string
@@ -168,6 +184,9 @@ func (p Page) Body(key string, data any) (template.HTML, error) {
 		}
 		b.WriteString(`<script type="application/json" ` + e.attributes + `>` + string(text) + "</script>\n")
 	}
+	if err := unseen(reflect.ValueOf(data)); err != nil {
+		return "", err
+	}
 	return template.HTML(strings.TrimSuffix(b.String(), "\n")), nil
 }
 
@@ -179,7 +198,8 @@ type Set struct {
 }
 
 // Read reads a directory that goweb build wrote. prefix is the path under which
-// the server gives the files out, such as "/static/".
+// the server gives the files out, such as "/static/". Where the server runs beside
+// its source, Read logs which files have changed since goweb build read them.
 func Read(files fs.FS, prefix string) (*Set, error) {
 	if !strings.HasPrefix(prefix, "/") || !strings.HasSuffix(prefix, "/") {
 		return nil, fmt.Errorf("the prefix %q has to start and end with a slash", prefix)
@@ -194,6 +214,11 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 	}
 	if list.Version != asset.Version {
 		return nil, fmt.Errorf("the page code is from another version of goweb than this server: please run goweb build again")
+	}
+	if dir, err := os.Getwd(); err == nil {
+		if changed := behind(list, dir); len(changed) > 0 {
+			log.Printf("the pages don't have the last changes of %s yet. Run go generate, or goweb build", strings.Join(changed, ", "))
+		}
 	}
 	s := &Set{prefix: prefix, files: map[string]*asset.File{}, pages: map[string]Page{}}
 	file := func(name string) (File, error) {
@@ -216,6 +241,10 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 			return nil, fmt.Errorf("an earlier version: %w", err)
 		}
 	}
+	hints := ""
+	if f, err := file(list.Hints); err == nil { // the pages work without it
+		hints = f.Address
+	}
 	for name, p := range list.Pages {
 		opening, err := file(p.Opening)
 		later := map[string]File{}
@@ -227,9 +256,36 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 		if err != nil {
 			return nil, fmt.Errorf("page %s: %w", name, err)
 		}
-		s.pages[name] = New(opening, later, p.Forms...)
+		page := New(opening, later, p.Forms...)
+		page.hints = hints
+		s.pages[name] = page
 	}
 	return s, nil
+}
+
+var module = regexp.MustCompile(`(?m)^module\s+"?([^\s"]+)`)
+
+// behind returns the source files that are not as they were when goweb build read
+// them. It looks for the module in a directory and in those around it.
+func behind(list asset.List, dir string) (changed []string) {
+	for {
+		text, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if m := module.FindSubmatch(text); err == nil && m != nil && string(m[1]) == list.Module {
+			break
+		}
+		next := filepath.Dir(dir)
+		if next == dir {
+			return nil
+		}
+		dir = next
+	}
+	for _, name := range slices.Sorted(maps.Keys(list.Sources)) {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+		if err != nil || asset.Source(data) != list.Sources[name] {
+			changed = append(changed, name)
+		}
+	}
+	return changed
 }
 
 // Page returns the page with this name, which is that of its Go package.

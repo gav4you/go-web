@@ -203,6 +203,14 @@ func (prog *Program) findShared(p *pkg) {
 			}
 		}
 	}
+	// x.f can be in a struct that is embedded in x, and then that one counts, too.
+	embedded := func(s *types.Selection) {
+		for _, f := range between(s) {
+			if n, ok := types.Unalias(f.Type()).(*types.Named); ok && classOf(n) == object {
+				prog.shared[n] = true
+			}
+		}
+	}
 	mark := func(e ast.Expr) {
 		for {
 			e = ast.Unparen(e)
@@ -211,7 +219,12 @@ func (prog *Program) findShared(p *pkg) {
 			}
 			switch x := e.(type) {
 			case *ast.SelectorExpr:
-				if p.info.Selections[x] == nil || classOf(p.info.TypeOf(x.X)) == pointer {
+				s := p.info.Selections[x]
+				if s == nil {
+					return
+				}
+				embedded(s)
+				if classOf(p.info.TypeOf(x.X)) == pointer {
 					return
 				}
 				e = x.X
@@ -258,8 +271,11 @@ func (prog *Program) findShared(p *pkg) {
 				// x.M() with a pointer receiver takes the address of x.
 				if s := p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal {
 					recv := s.Obj().(*types.Func).Signature().Recv().Type()
-					if classOf(recv) == pointer && classOf(p.info.TypeOf(x.X)) == object {
-						mark(x.X)
+					if classOf(recv) == pointer {
+						embedded(s)
+						if classOf(p.info.TypeOf(x.X)) == object {
+							mark(x.X)
+						}
 					}
 				}
 			case *ast.CallExpr:

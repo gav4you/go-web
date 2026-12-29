@@ -65,6 +65,10 @@ type Action[S any] struct {
 	// there, when the code of the action can't be downloaded, and after the page has
 	// stopped.
 	Native bool
+	// Custom is for an event that no browser sends by itself, such as one of another
+	// script. Without it, goweb build refuses a name for On that it doesn't know,
+	// because most of the time that is a mistake.
+	Custom bool
 	// Optional is for an element that only some visitors get, or that comes later.
 	// Without it, a page stops when it has no element with this id, because most of
 	// the time that is a mistake.

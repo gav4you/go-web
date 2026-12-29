@@ -161,10 +161,39 @@ func copies(s *conform.State, b *web.Browser, e web.Event) {
 	inc(&v)
 	s.Int(number(v), item.number(v), (*item).inc(&v).N)
 
+	// A pointer to an embedded struct still leads there when the struct is replaced.
+	r := crate{parcel{item{N: 1}, 2}, 3}
+	first, at, inside := r.inc, r.self(), &r.parcel.item
+	r.parcel = parcel{item{N: 5}, 6}
+	s.Int(first().N, at.N, inside.N, r.N)
+	r.item = item{N: 10}
+	s.Int(first().N, at.N, inside.N, r.N)
+	r = crate{}
+	s.Int(first().N, at.N, inside.N, r.N)
+	crates := []crate{{}, {parcel{item{N: 7}, 8}, 9}}
+	first, at = crates[1].inc, crates[1].self()
+	crates[1].parcel = parcel{}
+	s.Int(first().N, at.N, crates[1].N)
+	crates[0], crates[1] = crates[1], crates[0]
+	s.Int(first().N, at.N, crates[0].N, crates[1].N)
+
 	// Two functions can each have a type of the same name.
 	local1(s)
 	local2(s)
 }
+
+// The fields and methods of the inner ones belong to the outer ones, too.
+type parcel struct {
+	item
+	Size int
+}
+
+type crate struct {
+	parcel
+	Weight int
+}
+
+func (v *item) self() *item { return v }
 
 func local1(s *conform.State) {
 	type T struct{ A int }

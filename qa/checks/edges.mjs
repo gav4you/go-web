@@ -308,6 +308,64 @@ export default [
 		},
 	},
 	{
+		id: "hints",
+		area: "Correctness",
+		name: "On the computer of whoever makes a page, the console names usual mistakes of which browsers tell nobody",
+		run: async (t) => {
+			const site = await t.site("conform", { base: "/" });
+			site.extra["/parts/Usual/reply.json"] = "{}";
+			const page = await (await t.profile({ record: true })).newPage();
+			await page.goto(site.url + "parts/Usual/");
+			const hints = async (name, want) => {
+				await until(page, "the hints", (n) => qa.problems.length >= n, want.length);
+				await sleep(200);
+				is(await page.evaluate(() => qa.problems.splice(0)), want.map((x) => "goweb: " + x), "hints about " + name);
+			};
+			const asked = (name, list) => list.map((x) => `${x}. The action ${name} asked for this`);
+			await hints("how the page starts", [
+				...asked("open", [
+					'Fetch("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					'Post sends JSON, and this isn\'t JSON: "kind=milk". PostForm sends the fields of a form',
+					'SetText("thing") shows nothing in an element <input>. SetValue writes into a field',
+					'SetText("bar") shows nothing in an element <progress>',
+					'Empty("thing") takes away what stands inside of an element, and leaves a field as it is. SetValue("thing", "") empties it',
+					'SetValue("tick", "true") doesn\'t change whether the box is ticked. SetAttr("tick", "checked", "") ticks it, and RemoveAttr takes the tick away',
+					'SetValue("choice", "three"): the list has no such choice, so nothing is chosen now',
+					'SetValue("many", "a lot") leaves the field empty, because its type is number',
+					'SetAttr("tick", "checked", "false") switches it on, because this attribute is on as soon as it is there. RemoveAttr switches it off',
+					'SetAttr("long", "value", "text") changes nothing in an element <textarea>. SetValue does',
+					'Show("styled", true) doesn\'t show it, because a style still says display: none',
+					'Show("flexible", false) doesn\'t hide it, because a style says display: flex. This line in the style sheet helps: [hidden] { display: none !important }',
+					'Show("dialog", true) doesn\'t open an element <dialog>. SetAttr("dialog", "open", "") does',
+					'Focus("styled") did nothing, because the element was hidden or switched off',
+				]),
+				'two elements have the id "double". Page code only finds the first one',
+				'the button "add" also sends the form that it stands in, and the browser loads another page then. If page code should have the form, wait for it with On: "submit" and Form in place of the click. If it shouldn\'t be sent, give the button type="button"',
+				'the button "help" also sends the form that it stands in. If it shouldn\'t, give it type="button"',
+				'a field in the form "other" has no name, so page code doesn\'t get its value: <input class="nameless">',
+			]);
+			await page.click("#help");
+			await hints(
+				"a click",
+				asked("help", [
+					'PostForm("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					'Empty("long") takes away what stands inside of an element, and leaves a field as it is. SetValue("long", "") empties it',
+				]).concat('the element "later" isn\'t a form, and the action write needs one'),
+			);
+			await t.replay(t.save("hints", { page: "Usual", steps: await page.evaluate(() => gowebSteps) }));
+			if (!page.route) return;
+			// Visitors come to another address, and download nothing of this.
+			const visitor = await (await t.profile()).newPage();
+			await visitor.route("http://shop.example/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://shop.example", site.origin) }) }));
+			const before = site.log.length;
+			await visitor.goto("http://shop.example/parts/Usual/");
+			await until(visitor, "the page's code", () => document.getElementById("double").textContent == "A");
+			await sleep(500);
+			ok(!site.log.slice(before).some(({ path }) => path.includes("hints")), "a visitor downloads the hints");
+			is(await visitor.evaluate(() => qa.problems), [], "what a visitor's console says");
+		},
+	},
+	{
 		id: "libraries",
 		area: "Correctness",
 		name: "Forms, and fields that the browser fills in, work beside an old library that changes the browser's own functions",
@@ -496,7 +554,7 @@ export default [
 	{
 		id: "mistakes",
 		area: "Correctness",
-		name: `${Object.keys(mistakes).length + 3} mistakes in page code stop the page with a message to the person, one to the server and an error that others can collect, also when the page can't even open. What is being saved goes on`,
+		name: `${Object.keys(mistakes).length + 4} mistakes in page code stop the page with a message to the person, one to the server and an error that others can collect, also when the page can't even open. What is being saved goes on`,
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
 			const context = await t.profile({ record: true });
@@ -523,6 +581,7 @@ export default [
 				is(/The action open asked for this/.test(told), name != "code", `the server hears of the action after the mistake "${name}"`);
 			}
 			await stops("Missing", /has no element nobody/, "");
+			await stops("NoForm", /the element button isn't a form, and the action send needs one/, "");
 			await stops("Broken", /index out of range/, "");
 			// As when a header and the page below it each bring page code along.
 			const twice = () =>

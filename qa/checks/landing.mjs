@@ -26,7 +26,8 @@ const fill = async (page) => {
 /** The questions that have a message. */
 const wrong = (page) => page.evaluate(() => [...document.querySelectorAll(".wrong")].filter((e) => e.textContent).map((e) => e.id.replace("-wrong", "")));
 
-const orders = (site) => site.log.filter((e) => e.method == "POST");
+// The page also reports to /mistakes, for example when its code takes 20 seconds.
+const orders = (site) => site.log.filter((e) => e.method == "POST" && e.path == "/orders");
 
 export default [
 	{

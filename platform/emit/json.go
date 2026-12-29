@@ -84,10 +84,21 @@ func (f *fn) jsonFields(n ast.Node, t types.Type) []jsonField {
 	s := types.Unalias(t).Underlying().(*types.Struct)
 	var list []jsonField
 	names := map[string]bool{}
+	hidden, shown := "", false
 	for i := range s.NumFields() {
 		v := s.Field(i)
 		tag := reflect.StructTag(s.Tag(i)).Get("json")
-		if tag == "-" || !v.Exported() && !v.Embedded() {
+		if !v.Exported() && !v.Embedded() {
+			if tag != "" && tag != "-" {
+				f.unsupported(n, "the JSON name of %s.%s: JSON leaves out fields that begin with a small letter", typeName(t), v.Name())
+			}
+			if v.Name() != "_" {
+				hidden = v.Name()
+			}
+			continue
+		}
+		shown = true
+		if tag == "-" {
 			continue
 		}
 		if v.Embedded() {
@@ -121,6 +132,9 @@ func (f *fn) jsonFields(n ast.Node, t types.Type) []jsonField {
 		}
 		names[strings.ToLower(name)] = true
 		list = append(list, field)
+	}
+	if hidden != "" && !shown {
+		f.unsupported(n, "JSON for %s: it leaves out fields that begin with a small letter, such as %s", typeName(t), hidden)
 	}
 	return list
 }

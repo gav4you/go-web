@@ -164,11 +164,22 @@ class Window extends Page {
 	}
 	async evaluate(f, arg) {
 		// JSON inside of JSON, because a driver doesn't have to accept half characters.
+		// And an old library can change how lists are written, see library.mjs.
 		const script = `const [arg, done] = arguments;
-			(async () => (${f})(JSON.parse(arg)))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
-		const { value, error } = await this.call("POST", "/execute/async", { script, args: [JSON.stringify(arg ?? null)] });
+			const write = (value) => {
+				const { toJSON } = Array.prototype;
+				delete Array.prototype.toJSON;
+				const text = JSON.stringify(value);
+				if (toJSON) Array.prototype.toJSON = toJSON;
+				return text;
+			};
+			(async () => write(await (${f})(JSON.parse(arg))))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
+		const sent = JSON.stringify(arg ?? null);
+		const { value, error } = await this.call("POST", "/execute/async", { script, args: [sent] }).catch((e) => {
+			throw Error(`${e.message} (after sending ${sent.length} characters: ${sent.slice(0, 80)})`);
+		});
 		if (error) throw Error(error);
-		return value;
+		return value && JSON.parse(value);
 	}
 	async find(selector) {
 		const found = await this.call("POST", "/element", { using: "css selector", value: selector });

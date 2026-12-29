@@ -150,7 +150,14 @@ const inPage = () => {
 	const desk = window.opener;
 	if (!desk) return;
 	const page = Math.random();
-	const tell = (news) => desk.postMessage(JSON.stringify(Object.assign({ page }, news)), "*");
+	const tell = (news) => {
+		// An old library can change how lists are written, see library.mjs.
+		const { toJSON } = Array.prototype;
+		delete Array.prototype.toJSON;
+		const text = JSON.stringify(Object.assign({ page }, news));
+		if (toJSON) Array.prototype.toJSON = toJSON;
+		desk.postMessage(text, "*");
+	};
 	addEventListener("message", (e) => {
 		if (e.source != desk) return;
 		e.stopImmediatePropagation();

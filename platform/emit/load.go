@@ -42,6 +42,8 @@ type Program struct {
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
 	sizes          types.Sizes // of values in native Go on a computer with 64 bits
+	module         string      // the path of the module that the asked packages are in
+	sources        map[string][]byte
 }
 
 // Package names a package.
@@ -53,6 +55,23 @@ type Package struct {
 // Packages returns the packages that matched the patterns given to Load, without
 // those that they import.
 func (prog *Program) Packages() []Package { return prog.asked }
+
+// Sources returns the path of the module that the packages are in, and what Load
+// read of its files, by their names in the module. Files of other modules only
+// change with their versions.
+func (prog *Program) Sources() (module string, files map[string][]byte) {
+	return prog.module, prog.sources
+}
+
+// source notes what was read from a file of a package.
+func (prog *Program) source(l *listed, name string, data []byte) {
+	if l.Module == nil || l.Module.Path != prog.module {
+		return
+	}
+	if name, err := filepath.Rel(l.Module.Dir, filepath.Join(l.Dir, name)); err == nil {
+		prog.sources[filepath.ToSlash(name)] = data
+	}
+}
 
 // pkg is one package that is not part of the standard library.
 type pkg struct {
@@ -85,6 +104,7 @@ type listed struct {
 	Imports    []string
 	Module     *struct {
 		Path      string
+		Dir       string
 		Main      bool
 		GoVersion string
 	}
@@ -124,15 +144,15 @@ func (l Errors) Error() string {
 
 // Find returns the import paths of the packages that match the patterns and import
 // package web, as each page has to do. Other packages may not even be made for a
-// browser.
+// browser, and neither may programs.
 func Find(dir string, patterns ...string) ([]string, error) {
-	list, err := goList(dir, append([]string{"-json=ImportPath,Imports", "--"}, patterns...)...)
+	list, err := goList(dir, append([]string{"-json=ImportPath,Name,Imports", "--"}, patterns...)...)
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
 	for _, p := range list {
-		if slices.Contains(p.Imports, WebPath) {
+		if p.Name != "main" && slices.Contains(p.Imports, WebPath) {
 			paths = append(paths, p.ImportPath)
 		}
 	}
@@ -162,6 +182,16 @@ func goList(dir string, args ...string) ([]*listed, error) {
 	}
 }
 
+// Names returns the names of the packages that match the patterns, also of those
+// that Load can't read because they embed a file that isn't there.
+func Names(dir string, patterns ...string) (names []string, err error) {
+	list, err := goList(dir, append([]string{"-find", "-json=Name", "--"}, patterns...)...)
+	for _, p := range list {
+		names = append(names, p.Name)
+	}
+	return names, err
+}
+
 // Load reads and type-checks the packages that match the patterns, and
 // everything they import. The patterns are those of the go command, relative to
 // dir. Load runs the go command, and nothing else.
@@ -180,11 +210,14 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		return nil, err
 	}
 
-	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}}
+	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, sources: map[string][]byte{}}
 	export := map[string]string{}
 	for _, p := range list {
 		if p.Standard {
 			export[p.ImportPath] = p.Export
+		}
+		if !p.DepOnly && p.Module != nil && p.Module.Main {
+			prog.module = p.Module.Path
 		}
 	}
 	std := importer.ForCompiler(prog.fset, "gc", func(path string) (io.ReadCloser, error) {
@@ -235,7 +268,8 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 			return err
 		}
 		p.files = append(p.files, f)
-		if err := prog.embed(p, f); err != nil {
+		prog.source(l, name, src)
+		if err := prog.embed(l, p, f); err != nil {
 			return err
 		}
 		for _, group := range f.Comments {
@@ -252,6 +286,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 				if err != nil {
 					return prog.errorf(c.Pos(), "%v", err)
 				}
+				prog.source(l, name, js)
 				p.adapter, p.script = string(js), path.Join(p.path, name)
 				open := 0
 				for line := range strings.Lines(p.adapter) {

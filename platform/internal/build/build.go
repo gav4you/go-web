@@ -5,6 +5,7 @@ package build
 import (
 	"bytes"
 	"cmp"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -27,6 +28,7 @@ import (
 type Page struct {
 	Name string // that of its Go package
 	Code *emit.Output
+	From *emit.Program
 }
 
 // Pages translates the pages of the packages that match the patterns. These are
@@ -45,6 +47,19 @@ func Pages(dir string, opts emit.Options, patterns ...string) ([]Page, error) {
 	var list []Page
 	if len(patterns) > 0 {
 		prog, err := emit.Load(dir, patterns...)
+		var names []string
+		if err != nil {
+			// A server embeds the directory that this build is about to write. If its
+			// package was asked for by mistake, the error only names that directory.
+			names, _ = emit.Names(dir, patterns...)
+		} else {
+			for _, p := range prog.Packages() {
+				names = append(names, p.Name)
+			}
+		}
+		if slices.Contains(names, "main") {
+			return nil, fmt.Errorf("%s has package main, which is a program. Page code needs its own package, in a folder such as ./landing", asked)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -61,7 +76,7 @@ func Pages(dir string, opts emit.Options, patterns ...string) ([]Page, error) {
 			if err != nil {
 				return nil, err
 			}
-			list = append(list, Page{p.Name, out})
+			list = append(list, Page{p.Name, out, prog})
 		}
 	}
 	if len(list) == 0 {
@@ -70,11 +85,18 @@ func Pages(dir string, opts emit.Options, patterns ...string) ([]Page, error) {
 	return list, nil
 }
 
+//go:embed hints.js
+var hints string
+
+// comments are lines of their own in hints.js.
+var comments = regexp.MustCompile(`(?m)^\s*(//.*)?\n`)
+
 // Files returns the files with the code of the pages and their source maps by
 // name, and the list of those with code.
 func Files(pages []Page) (map[string][]byte, *asset.List) {
-	files := map[string][]byte{}
-	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}}
+	f := asset.New("hints.js", "text/javascript", []byte(comments.ReplaceAllString(hints, "")), "").Fix()
+	files := map[string][]byte{f.Path: f.Data}
+	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}, Hints: f.Path}
 	for _, p := range pages {
 		add := func(name string, m *emit.Module) string {
 			f, source := asset.Code(name+".js", m.Code, m.Map, "")
@@ -89,6 +111,14 @@ func Files(pages []Page) (map[string][]byte, *asset.List) {
 			c.Later[m.Name] = add(p.Name+"-"+path.Base(m.Name), m)
 		}
 		list.Pages[p.Name] = c
+		if p.From == nil {
+			continue
+		}
+		module, sources := p.From.Sources()
+		list.Module, list.Sources = module, map[string]string{}
+		for name, data := range sources {
+			list.Sources[name] = asset.Source(data)
+		}
 	}
 	return files, list
 }
@@ -162,7 +192,11 @@ func Write(dir string, pages []Page, days int) (*asset.List, error) {
 		return nil, err
 	}
 	for _, old := range append(released, here) {
-		for name := range replaced(old) {
+		all := replaced(old)
+		if asset.IsCode(old.Hints) {
+			all[old.Hints] = ""
+		}
+		for name := range all {
 			if files[name] != nil || list.Earlier[name] != "" {
 				continue
 			}
@@ -185,7 +219,7 @@ func Check(dir string, pages []Page) error {
 	}
 	files, list := Files(pages)
 	var wrong []string
-	if here.Version != list.Version || !reflect.DeepEqual(here.Pages, list.Pages) {
+	if here.Version != list.Version || here.Hints != list.Hints || !reflect.DeepEqual(here.Pages, list.Pages) {
 		wrong = append(wrong, asset.ListName)
 	}
 	for name, data := range files {

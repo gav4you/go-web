@@ -214,7 +214,8 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 				*to = constant.StringVal(value)
 			}
 		}
-		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional} {
+		custom := false
+		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Custom": &custom} {
 			if e := fields[field]; e != nil {
 				value := p.info.Types[e].Value
 				if value == nil {
@@ -247,6 +248,19 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q has Optional, but no element that could be missing", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
+		}
+		if a.on != "" && !custom {
+			if wrong := wrongEvent(a.on); wrong != "" {
+				return nil, prog.errorf(fields["On"].Pos(), "%s", wrong)
+			}
+		}
+		if strings.Trim(a.keys, " ") != a.keys {
+			return nil, prog.errorf(fields["Keys"].Pos(), "the keys begin or end with a space. The space bar is called Space")
+		}
+		for key := range strings.FieldsSeq(a.keys) {
+			if wrong := wrongKey(key); wrong != "" {
+				return nil, prog.errorf(fields["Keys"].Pos(), "%s", wrong)
+			}
 		}
 		if form != "" {
 			a.id, a.form = form, true

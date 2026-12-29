@@ -104,8 +104,9 @@ page with a form that the browser and the server check with the same Go code.
    html { touch-action: manipulation; }
    ```
 
-`go tool goweb build --check` tells a test or a build server whether someone forgot step 3. The
-translator is not part of the finished server.
+When someone forgets step 3, a server that runs beside its source writes into its log which files have
+changed, and `go tool goweb build --check` tells a test or a build server. The translator is not part
+of the finished server.
 
 ## Page code
 
@@ -146,6 +147,24 @@ Page code is a part of Go, not all of it. What can't be translated exactly is re
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
 
+### While you make a page
+
+Some mistakes are none for a browser. It does nothing, or something else, and tells nobody. `goweb
+build` refuses those that it can see, such as an event called `clik` or a time limit of 5
+milliseconds. The rest shows when the page runs. So on your own computer, at an address such as
+`http://localhost:8080`, a page loads one more small file, which writes hints into the browser's
+console:
+
+```
+goweb: the button "help" also sends the form that it stands in. If it shouldn't, give it type="button"
+goweb: two elements have the id "price". Page code only finds the first one
+```
+
+Visitors of your website never download that file. A page with a `Nonce` goes without it, and
+`page.NoHints` switches it off. `println` in page code writes to the console, too.
+
+If the message `goweb-waiting` shows and the console says nothing, `.Head` is missing in the page.
+
 ### Together with Turbo, HTMX and other scripts
 
 Other scripts can work on the same page. When one of them puts a new element in the place of an old
@@ -157,12 +176,18 @@ Some scripts load the next page themselves and put it into the same document. It
 then, as if the browser had opened the page. The page before gets its event `pagehide`, in which it
 can still save something or send it to the server. One document can have one page of Go code at a time.
 
-* Turbo needs nothing else.
+* Turbo sends each address to your server as the link has it. When your server sends the browser on
+  to another one, such as from `/shop` to `/shop/`, page code may start before Turbo has corrected the
+  address, and then a request to `price` goes to `/price`. So give links the last address.
 * HTMX only takes the body of the next page, for example with `hx-boost`. So put `.Head` at the
   beginning of the body instead, or use HTMX's extension `head-support`. If you forget it, the page
   says that a part of it is missing.
+* With `hx-boost`, HTMX also sends the forms that page code handles. Give those `hx-boost="false"`.
 * Whoever goes back may get an old copy of a page, which these scripts have kept. The page is loaded
-  again then, because its variables are gone.
+  again then, because its variables are gone. What Turbo has kept in the fields stays there. HTMX
+  doesn't keep that.
+* The pages share the small script of the first one. So if one of them has a `Report`, all of them
+  need it.
 * If your server sends a policy with `trusted-types`, add `'allow-duplicates'` there.
 
 ### When something goes wrong
@@ -183,7 +208,7 @@ mux.HandleFunc("POST /mistakes", func(w http.ResponseWriter, r *http.Request) {
 ```
 
 The browser sends one request there when page code stops the page, when it can't read the code, or
-when the code doesn't come. `Where` puts the lines of Go into the text:
+when the code hasn't come after 20 seconds. `Where` puts the lines of Go into the text:
 
 ```
 Error: index out of range [3] with length 3

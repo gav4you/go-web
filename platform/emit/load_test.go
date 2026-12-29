@@ -2,6 +2,7 @@ package emit
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -98,8 +99,18 @@ func TestBadPages(t *testing.T) {
 			func Send(s *S, b *web.Browser, e web.Event) { send(b) }
 			func send(b *web.Browser) { b.Put("c", "x", "", 1) }
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `page.go:13:64: the action "a" sends something when a field changes`},
+		{"misspelled event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "clik", Do: Do}}}`, `no browser has an event "clik". Is it "click"? If another script sends it, the action needs Custom: true`},
+		{"event as an attribute", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "onKeyDown", Do: Do}}}`, `no browser has an event "onKeyDown". Is it "keydown"?`},
+		{"event with a capital letter", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "Click", Do: Do}}}`, `Is it "click"?`},
+		{"unknown event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "shop:full", Do: Do}}}`, `no browser has an event "shop:full". If another`},
+		{"short name for a key", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Enter Esc", Do: Do}}}`, `no key is called "Esc". Is it "Escape"?`},
+		{"key in small letters", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "arrowleft", Do: Do}}}`, `Is it "ArrowLeft"?`},
+		{"code of a key", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "KeyA", Do: Do}}}`, `no key is called "KeyA". Is it "a"?`},
+		{"comma between keys", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Escape, Tab", Do: Do}}}`, `"Escape" has a comma behind it`},
+		{"two keys at once", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Ctrl+s", Do: Do}}}`, `"Ctrl+s" isn't one key`},
+		{"space for the space bar", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: " ", Do: Do}}}`, `The space bar is called Space`},
 		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, Do}}}`, "written with the names of its fields"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
@@ -204,8 +215,8 @@ func F(s *S, b *web.Browser, start web.Start) { old.F() }
 
 // The reasons come in the order of the source, and a long list is cut short.
 func TestErrors(t *testing.T) {
-	many := strings.Repeat("	println()\n", 22)
-	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { println() }\n")
+	many := strings.Repeat("	print()\n", 22)
+	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { print() }\n")
 	_, err := build(dir)
 	lines := strings.Split(err.Error(), "\n")
 	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:16: ") || !strings.HasPrefix(lines[1], "page.go:12:2: ") || lines[20] != "and 3 more" {
@@ -406,7 +417,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"form":      "new FormData",
 		"clicks":    `t.closest?.("[value]")`,
 		"keys":      "keyCode == 229",
-		"filled":    `addEventListener("pageshow"`,
+		"filled":    `"pageshow"`,
+		"addresses": "document.baseURI",
 		"storage":   "e.newValue",
 		"sight":     "document.visibilityState",
 		"modules":   "import(url)",
@@ -425,18 +437,18 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"blocked", `if start.Blocked { s.N++ }`, ``, `stored`},
 		{"passed on", `read(s, start)`, ``, `stored`},
 		{"copied", `x := start; s.N = len(x.Saved)`, ``, `stored`},
-		{"fetch", `b.Fetch("a", "x", 1)`, action(``), `requests`},
-		{"refetch", `b.Refetch("a", "x", 1)`, action(``), `requests`},
-		{"put", `b.Put("a", "x", "", 1)`, action(``), `requests JSON`},
-		{"post", `b.Post("a", "x", "", 1)`, action(``), `requests JSON`},
-		{"post a form", `b.PostForm("a", "x", web.Form{}, 1)`, action(``), `requests JSON fields`},
-		{"after", `b.After("a", 1)`, action(``), `timers`},
+		{"fetch", `b.Fetch("a", "x", 1000)`, action(``), `requests addresses`},
+		{"refetch", `b.Refetch("a", "x", 1000)`, action(``), `requests addresses`},
+		{"put", `b.Put("a", "x", "", 1000)`, action(``), `requests addresses JSON`},
+		{"post", `b.Post("a", "x", "", 1000)`, action(``), `requests addresses JSON`},
+		{"post a form", `b.PostForm("a", "x", web.Form{}, 1000)`, action(``), `requests addresses JSON fields`},
+		{"after", `b.After("a", 1000)`, action(``), `timers`},
 		{"cancel", `b.Cancel("a")`, action(``), `canceling`},
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests JSON fields timers canceling storing elements focus values`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests JSON fields timers canceling storing elements focus values`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values`},
 		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
 		{"input", ``, action(`, On: "input", ID: "x"`), `filled`},
 		{"change", ``, action(`, On: "change", Form: "x"`), `form filled`},
@@ -614,6 +626,39 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		_, err := build(module(t, "1.26", append(files, "page.go", page+use+end)...))
 		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 			t.Errorf("%s: got %v, want %q", use, err, want)
+		}
+	}
+}
+
+// Sources has every file of the module that says what the page does.
+func TestSources(t *testing.T) {
+	files := map[string]string{
+		"page.go":       strings.Replace(start, "import \""+WebPath+"\"", "import (\n\t_ \"old\"\n\t_ \"site/part\"\n\n\t\""+WebPath+"\"\n)", 1) + "var Page = web.Page[S]{Open: Open}\n",
+		"words.go":      "package site\n\nimport _ \"embed\"\n\n//go:embed words.txt\nvar words string\n",
+		"words.txt":     "one\ntwo\n",
+		"part/part.go":  "package part\n\n//goweb:adapter part.js\n",
+		"part/part.js":  "export default () => ({});\n",
+		"page_test.go":  "package site\n",
+		"other/main.go": "package main\n",
+		"old/go.mod":    "module old\n\ngo 1.21\n",
+		"old/old.go":    "package old\n",
+	}
+	var list []string
+	for name, text := range files {
+		list = append(list, name, text)
+	}
+	prog, err := Load(module(t, "1.26", list...), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, sources := prog.Sources()
+	names := slices.Sorted(maps.Keys(sources))
+	if want := []string{"page.go", "part/part.go", "part/part.js", "words.go", "words.txt"}; module != "site" || !slices.Equal(names, want) {
+		t.Errorf("the module %q has the files %q, want %q", module, names, want)
+	}
+	for name, data := range sources {
+		if string(data) != files[name] {
+			t.Errorf("%s has the text %q", name, data)
 		}
 	}
 }

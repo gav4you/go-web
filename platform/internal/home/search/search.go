@@ -12,11 +12,7 @@ import (
 	"github.com/gav4you/go-web/platform/web"
 )
 
-const (
-	patience = 15000 // milliseconds to wait for the list
-	slow     = 4000  // milliseconds after which people hear that it takes longer
-	most     = 20    // results to show
-)
+const most = 20 // results to show
 
 // Type runs for every change of the search field.
 func Type(s *home.State, b *web.Browser, e web.Event) {
@@ -33,24 +29,9 @@ func Choose(s *home.State, b *web.Browser, e web.Event) {
 func update(s *home.State, b *web.Browser) {
 	if len(s.List) > 0 {
 		show(s, b)
-		return
-	}
-	if s.Asked {
-		return
-	}
-	s.Asked = true
-	b.SetText("count", "Loading the list of courses")
-	b.After("slow", slow)
-	if s.Wrong {
-		b.Refetch("catalog", s.Setup.Catalog, patience)
 	} else {
-		b.Fetch("catalog", s.Setup.Catalog, patience)
+		home.Load(s, b)
 	}
-}
-
-// Slow runs when the list has not arrived for some seconds.
-func Slow(s *home.State, b *web.Browser, e web.Event) {
-	b.SetText("count", "Loading the list of courses takes longer than usual")
 }
 
 // Arrived gets the list of all courses.

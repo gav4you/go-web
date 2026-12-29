@@ -155,7 +155,7 @@ export default [
 						const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
 						return { left, top, width, height, right: document.documentElement.clientWidth - left - width };
 					});
-					return { backgroundColor, color, boxes };
+					return { backgroundColor, color, boxes, focused: document.hasFocus() };
 				}, selectors);
 			const even = (a, b, by, what) => ok(Math.abs(a - b) <= by, `${what}: ${a} and ${b}`);
 			const page = await t.page({}, site.url + "course/1/");
@@ -166,8 +166,9 @@ export default [
 			even(screen.width / screen.height, 16 / 9, 0.01, "the shape of the video");
 			ok(skip.top + skip.height < 0, `the link that is only for the keyboard: ${skip.top}`);
 			await page.focus(".skip");
-			const [{ top, left, right }] = (await look(page, ".skip")).boxes;
-			if (await page.evaluate(() => document.hasFocus())) ok(top > 0 && left > 0 && right > 0, `the same link with the focus: ${top}, ${left}, ${right}`);
+			// Both at once, because a window can get the focus at any time.
+			const { boxes: [{ top, left, right }], focused } = await look(page, ".skip");
+			if (focused) ok(top > 0 && left > 0 && right > 0, `the same link with the focus: ${top}, ${left}, ${right}`);
 			else t.leaves("the look of a link with the focus, because no window of this browser has it");
 			ok(back.top > 0, "the link to all courses");
 

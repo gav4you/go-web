@@ -68,7 +68,7 @@ export function match(got, pattern, what) {
 // first result and the first picture of the video. Browsers that are too old for
 // Go Web can run it, too.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => {
@@ -76,8 +76,11 @@ const watch = () => {
 		if (e.violatedDirective == "style-src-attr" && e.target.localName == "select" && !e.target.hasAttribute("style")) return;
 		seen.problems.push(`${e.violatedDirective} forbids ${e.blockedURI} in ${e.target.outerHTML?.slice(0, 200)} from ${e.sourceFile}:${e.lineNumber}`);
 	});
-	const { error } = console;
+	const { error, warn, log } = console;
 	console.error = (...args) => (seen.problems.push(args.join(" ")), error.apply(console, args));
+	// Hints about usual mistakes, see hints.js.
+	console.warn = (...args) => (/^goweb: /.test(args[0]) && seen.problems.push(args[0]), warn.apply(console, args));
+	console.log = (...args) => (seen.lines.push(args), log.apply(console, args));
 	const count = (object, name, list) => {
 		const real = object?.[name];
 		if (typeof real != "function") return;
@@ -222,9 +225,10 @@ export class Test {
 		}, what));
 	}
 
-	/** Runs recorded steps again in Go. */
-	replay(...files) {
-		return run(this.world.replay, "check", ...files);
+	/** Runs recorded steps again in Go. Returns the lines that println wrote. */
+	async replay(...files) {
+		const { stderr } = await execute(this.world.replay, ["check", ...files], { cwd: platform, maxBuffer: 1 << 26 });
+		return stderr.split("\n").slice(0, -1);
 	}
 
 	async end() {
@@ -345,11 +349,12 @@ export async function healthy(page) {
 const film = (entry) => /\.(webm|mp4)$/.test(entry.path);
 const plain = (path, base) => path.slice(base.length).replace(/-[0-9a-f]{16}(?=\.)/, "") || "home page";
 
-/** The requests since the last time this was called, without video. */
+/** The requests since the last time this was called, without video. Visitors don't
+ * download the hints, see the check with this name. */
 export function requests(site) {
 	const list = site.log.slice(site.read ?? 0);
 	site.read = site.log.length;
-	const rest = list.filter((entry) => !film(entry) && !/icon/.test(entry.path));
+	const rest = list.filter((entry) => !film(entry) && !/icon|\/hints-[0-9a-f]{16}\.js/.test(entry.path));
 	return {
 		names: rest.map((entry) => plain(entry.path, site.base) + (entry.status == 304 ? " (not changed)" : "")).sort(),
 		bytes: rest.reduce((sum, entry) => sum + entry.bytes, 0),
