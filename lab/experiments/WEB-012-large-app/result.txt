@@ -1,0 +1,39 @@
+3 packages, and 1 more that reach the browser with syscall/js, with 1 functions
+11 functions with 47 lines in the 3 packages
+     8   73%  have nothing in their own code that is refused (77% of the lines)
+     4   36%  can be used in a page: neither they, nor what they call, nor start-up code is refused
+     1 of 3 packages can start in a page
+
+What a function's own code needs
+  feature, each with those above it                           accepted  needed by
+  now                                                          73%
+  the rest of strings, strconv, unicode, bytes, sort, slices   82%        9%
+  some kinds of assignment                                     82%        9%
+  interfaces and own error types                               91%        9%
+  generic types and functions                                 100%        9%
+
+What it needs with all that it calls, and with start-up code
+  feature, each with those above it                           accepted  needed by
+  now                                                          36%
+  locks (sync)                                                 55%       27%
+  the rest of strings, strconv, unicode, bytes, sort, slices   73%       18%
+  some kinds of assignment                                     73%        9%
+  interfaces and own error types                               82%        9%
+  generic types and functions                                  91%        9%
+  files, network and system (os, io, net, log, runtime)       100%        9%
+
+The reasons that at least 5 functions have in their own code: how many functions, and at how many places
+  and 4 more
+
+The 4 functions that a page can use, each called 24 times with Go and with Node.js
+      3  right
+      1  stops at a limit that the guide names
+      0  WRONG
+      0  not compared: Go itself gives another result each time
+      0  not run: this program can't make inputs for it
+      0  not run: the page that calls it is refused
+      0  not run: Go itself builds it only for browsers
+Of 96 calls, 91 gave the same result, and in 0 both stopped
+
+One letter of words.Count is changed for Go alone, and it is WRONG in call 7: Go gives "1; 1:0; ", Go Web gives "0; 1:0; "
+All of it is as it has to be.
