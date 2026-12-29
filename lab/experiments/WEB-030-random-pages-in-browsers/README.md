@@ -34,6 +34,17 @@ certainty.
 A single page that differs in Firefox or Safari and not in Node.js would change my mind. Then these pages have to run
 in all browsers with every change, and not only in Node.js.
 
+### For JSON and calculations
+
+Written on 29 December 2026 at 21:03 UTC. The tables of [WEB-022](../WEB-022-json-texts) and
+[WEB-024](../WEB-024-numbers-and-texts) ask what random pages hardly do: numbers at the edges of their types, letters from
+all over the world, and JSON that is wrong somewhere. Eight of their 3,355 pages, those about package `math`, had run in
+Chromium 159 before, to see if a table can become a website. The others hadn't run in any browser.
+
+- **No page differs in Chromium 159 and Firefox 162:** 90 of 100.
+- **One differs in a browser from 2020:** 15 of 100. If so, then most likely because that browser knows fewer letters,
+  or because Go Web uses something that it doesn't have yet.
+
 **The case that has to fail:** a page with the last of its answers changed. A browser that finds nothing wrong
 with it proves nothing about the others.
 
