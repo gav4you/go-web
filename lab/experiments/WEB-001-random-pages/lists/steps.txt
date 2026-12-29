@@ -1,5 +1,6 @@
 # What happens to a list V with elements of the type ELEMENT, in two halves: the first one, then something else, then
-# the second one. NEW is one more element. No step may stop the page when V is empty.
+# the second one. NEW is one more element. Nothing here may stop the page, also when V is empty, or when an element is nil.
+# Conditions such as len([]P{NEW}) > 0 are always true. Without them, Go would take this step for other types, too.
 -                                                     if len(V) > 0 { V[0] = NEW }
 -                                                     if len(V) > 0 { V[len(V)-1] = NEW }
 -                                                     if len(V) > 1 { V[0], V[1] = V[1], V[0] }
@@ -37,16 +38,22 @@
 -                                                     func(v T) { v = append(v, NEW); v[0] = NEW }(V)
 -                                                     V = func(v T) T { return append(v, NEW) }(V)
 -                                                     note.Bool(V == nil)
--                                                     if len(V) > 0 { V[0].x = 55 }
--                                                     if len(V) > 0 { V[0].x++; note.Int(V[0].sum()) }
--                                                     if len(V) > 0 { note.Int(V[0].add(5)) }
--                                                     if len(V) > 0 { *V[0] = P{55, 56} }
--                                                     if len(V) > 0 { V[0][0] = 55 }
+-                                                     if len(V) > 0 && len([]P{NEW}) > 0 { V[0].x = 55 }
+-                                                     if len(V) > 0 && V[0] != nil { V[0].x = 55 }
+-                                                     if len(V) > 0 && len([]P{NEW}) > 0 { V[0].x++; note.Int(V[0].sum()) }
+-                                                     if len(V) > 0 && V[0] != nil { V[0].x++; note.Int(V[0].sum()) }
+-                                                     if len(V) > 0 && len([]P{NEW}) > 0 { note.Int(V[0].add(5)) }
+-                                                     if len(V) > 0 && V[0] != nil { note.Int(V[0].add(5)) }
+-                                                     if len(V) > 0 && V[0] != nil { *V[0] = P{55, 56} }
+-                                                     if len(V) > 0 && len([][2]int{NEW}) > 0 { V[0][0] = 55 }
+-                                                     if len(V) > 0 && V[0] != nil && len(V[0]) > 0 { V[0][0] = 55 }
 -                                                     if len(V) > 0 { V[0] = append(V[0], 55) }
 -                                                     if len(V) > 1 { V[1] = append(V[0], 56) }
 -                                                     if len(V) > 0 && len(V[0]) > 1 { V[0] = V[0][1:] }
--                                                     for k, e := range V { e.x = 55; note.Int(e.x + k) }
--                                                     for k, e := range V { e[0] = 55; note.Int(e[0] + k) }
+-                                                     if len([]P{NEW}) > 0 { for k, e := range V { e.x = 55; note.Int(e.x + k) } }
+-                                                     for k, e := range V { if e != nil { e.x = 55; note.Int(e.x + k) } }
+-                                                     if len([][2]int{NEW}) > 0 { for k, e := range V { e[0] = 55; note.Int(e[0] + k) } }
+-                                                     for k, e := range V { if e != nil && len(e) > 0 { e[0] = 55; note.Int(e[0] + k) } }
 -                                                     for k := range V { V[k] += V[0] }
 -                                                     if len(V) > 0 { V[0]++ }
 -                                                     note.Int(V.head())

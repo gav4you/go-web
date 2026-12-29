@@ -51,9 +51,9 @@ these 20,000 run more than four times as much as the 30,000 did.
 `go run .` compares three things. Each page runs with Go and, translated by Go Web, with Node.js, and both write
 down what they see on the way:
 
-1. **The case that has to fail:** the small pages with an old version of Go Web, `3d8921d`, which has 19 of these
-   mistakes. If the program doesn't notice exactly these 19, it stops, because then it proves nothing.
-2. The 43 small pages in [testdata](testdata): one for every mistake that was ever found, two that have to stop, and
+1. **The case that has to fail:** the small pages with an old version of Go Web, `3d8921d`, which has 20 of these
+   mistakes. If the program doesn't notice exactly these 20, it stops, because then it proves nothing.
+2. The 44 small pages in [testdata](testdata): at least one for every mistake that was ever found, two that have to stop, and
    two on which Go's own compiler is wrong.
    Go Web may only refuse those that say so.
 3. 500 random pages. Go Web may refuse one, or stop it with a message that its guide lists. A reason for a refusal

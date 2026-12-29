@@ -51,7 +51,7 @@ var q9 []P                q9 = append(q9, p)                                    
 -                         a = [4]int{20, 21, 22, 23}; note.Int(a[0])                               -
 -                         for k := range a { a[k]++ }                                              -
 -                         delete(m, i)                                                             -
--                         m[3] = 5; note.Int(m[3])                                                 -
+-                         if m != nil { m[3] = 5 }; note.Int(m[3])                                 -
 -                         m = nil                                                                  -
 -                         clear(m)                                                                 -
 -                         i := i + 5; i++; note.Int(i)                                             -

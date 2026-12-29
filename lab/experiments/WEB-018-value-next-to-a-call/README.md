@@ -48,7 +48,7 @@ It leaves out what Go doesn't compile. That gives 45,209 small pages. They run w
 the random ones. For each page Go Web has to refuse the line, or give the same answer as Go.
 
 **The case that has to fail:** The program first tries an old version of Go Web, `3d8921d`, on the
-[small pages](../WEB-001-random-pages/testdata) that show one mistake each. If it doesn't notice all 19 that this
+[small pages](../WEB-001-random-pages/testdata) that show one mistake each. If it doesn't notice all 20 that this
 version has, it stops.
 
 ## Result

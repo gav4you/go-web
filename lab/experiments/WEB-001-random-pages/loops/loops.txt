@@ -1,5 +1,5 @@
 # Loops, with a number i in each round, and often a value v. What happens in a round comes instead of BODY. ROUND ends a
-# loop that would never end.
+# loop that would never end. No page may stop, because then nobody compares the rest of it.
 for i := 0; i < 5; i++ { ROUND; BODY; note.Int(i) }
 for i := 4; i >= 0; i-- { ROUND; BODY; note.Int(i) }
 for i, v := 0, 10; i < v; i, v = i+1, v-2 { ROUND; BODY; note.Int(i*100 + v) }
@@ -7,7 +7,7 @@ for i := range 5 { BODY; note.Int(i) }
 n := 5; for i := range n { BODY; note.Int(i); n-- }; note.Int(n)
 l := []int{10, 11, 12, 13}; for i, v := range l { BODY; note.Int(i*100 + v) }; for _, x := range l { note.Int(x) }
 l := []int{10, 11, 12, 13}; for i := range l { BODY; note.Int(i) }; for _, x := range l { note.Int(x) }
-l := []int{10, 11, 12, 13}; for i := 0; i < len(l); i++ { ROUND; v := l[i]; BODY; note.Int(i*100 + v) }; note.Int(len(l))
+l := []int{10, 11, 12, 13}; for i := 0; i < len(l); i++ { ROUND; v := 0; if i >= 0 { v = l[i] }; BODY; note.Int(i*100 + v) }; note.Int(len(l))
 l := []int{10, 11, 12, 13}; i := 7; for _, v := range l { BODY; note.Int(i*100 + v) }; note.Int(i); note.Int(len(l))
 a := [4]int{10, 11, 12, 13}; for i, v := range a { BODY; note.Int(i*100 + v) }; note.Int(a[2]); note.Int(a[3])
 a := [4]int{10, 11, 12, 13}; for i := range a { BODY; note.Int(i) }; note.Int(a[2]); note.Int(a[3])
