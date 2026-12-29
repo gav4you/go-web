@@ -42,11 +42,22 @@ A map has only one element here, because Go goes through a larger one in a diffe
 
 ## Result
 
-RESULT26
+**No mistake showed up.** On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d62660), which
+has the repairs that this is about, and those of the other experiments:
+
+| | Pages |
+|---|---:|
+| The same as in Go | 1,491 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **1,491** |
+
+They were compared to their end, 1,999,656 results in all. Go Web refused fewer than 1 of 1,000 lines.
 
 ### What the prediction was worth
 
-PREDICTION26
+- **No new kind of mistake showed up.** I had given 30 of 100 to at least one.
+- **Go Web refused fewer than 1 of 1,000 lines.** I had given 85 of 100 to fewer than 5 of 100.
+- **Go never disagreed with itself.** I had given 95 of 100 for that.
 
 ## What this doesn't show
 

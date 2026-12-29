@@ -36,13 +36,12 @@ repairs of WEB-016:
   with a name and a method. The one with letters came later, after the first result.
 - **13 places** where such a list is: a variable, one of the package, an element of a list, an array or a map, a field,
   a loop, an argument, or the last arguments of a function with `...`.
-- **93 things that can happen to it.** 50 of them happen at once, such as `v = append(v[:1], v[2:]...)`. The others come
+- **99 things that can happen to it.** 56 of them happen at once, such as `v = append(v[:1], v[2:]...)`. The others come
   in two halves, such as `w := v[1:]`, and later `w = append(w, x)`.
 
 One page has one type, one place and one thing that happens. Between its halves, something else happens to the same
 list: all other things, one after another, each with types and variables of its own. At the end the page shows both
-lists. What Go doesn't compile is left out. That gives 8,643 pages with 639,191 pairs, and NRUNE more with
-letters.
+lists. What Go doesn't compile is left out. That gives 9,592 pages with 708,468 pairs.
 
 The lists take more than 32 bytes. How much room Go gives a smaller one depends on its optimizer, so two builds of
 the same program can give two answers, and Go's specification allows both.
@@ -61,32 +60,41 @@ second := append(line, '2') // In Go Web, first ended in 2 then, too.
 ```
 
 The smallest page is [constant-bytes](../WEB-001-random-pages/testdata/constant-bytes.go). It is the same for
-[a list of letters](../WEB-001-random-pages/testdata/constant-letters.go). On 29 December 2026, with
-[a7727b1](https://github.com/gav4you/go-web/commit/a7727b1) and [two more repairs](../WEB-016-embedded-structs#result):
+[a list of letters](../WEB-001-random-pages/testdata/constant-letters.go).
 
-| Pages | Lists of bytes and letters | The other 8 types |
-|---|---:|---:|
-| The same as in Go | BSAME | OSAME |
-| **Another answer, or a stop where Go goes on** | **BBAD** | **OBAD** |
-| All | **BALL** | **OALL** |
+On 29 December 2026, the first run had [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1) with
+[two more repairs](../WEB-016-embedded-structs#result), and no lists of letters yet. The second one had
+[6d62660](https://github.com/gav4you/go-web/commit/6d62660), which has all repairs:
 
-RESULTREPAIR Go Web refused nothing in the lines of any page.
+| Pages | First run, lists of bytes | First run, 8 other types | Second run, all 10 types |
+|---|---:|---:|---:|
+| The same as in Go | 20 | 7,694 | 9,592 |
+| **Another answer** | **722** | **0** | **0** |
+| **A stop where Go goes on** | **207** | **0** | **0** |
+| All | **949** | **7,694** | **9,592** |
+
+The second run compared about 19 million results, estimated from 57 pages of all parts of the table. Go Web refused
+fewer than 1 of 1,000 lines.
 
 **The old version failed,** as it had to. Of every twentieth page, 480 in all, `50db315` got 48 wrong. Only one of them
 is about a pointer to an element, the mistake that I knew. The other 47 show the new one, which that version has, too.
 
-**What went wrong on the way:** The first table had a hole. Some of its steps stopped the page in Go itself, such as
-`v[0][0] = 5` for an empty `v[0]`. Go Web stopped at the same place, so the page counted as right, and nobody saw that all
-other steps on it were never compared. It was so on every page with lists of pointers, of lists and of bytes. Now no
-step can stop a page, and the program says so if one does. All types whose steps had to change ran again. The tables of the
-other experiments have no such page.
+**What went wrong on the way:**
+
+- **Some steps stopped the page in Go itself,** such as `v[0][0] = 5` for an empty `v[0]`. Go Web stopped at the same
+  place, so the page counted as right, and nobody saw that all other steps on it were never compared. It was so on
+  every page with lists of pointers, of lists and of bytes. Now no step can stop a page, and the program says so if one
+  does. Those types ran again. The tables of the other experiments have no such page.
+- **Only the first 3,000 results of a page were compared,** as in
+  [all experiments before](../WEB-001-random-pages#what-went-wrong-on-the-way). Here, a third of the results came after
+  that. The first run and the one with the old version were like this. The second one went to the end of every page.
 
 ### What the prediction was worth
 
 - **Another kind showed up.** I had given that 30 of 100.
 - **It is about the room after the last element.** I had given that 60 of 100, if there was one.
 - **Go never disagreed with itself.** I had said on fewer than 1 of 100 pages.
-- **Go Web refused nothing.** I had said fewer than 5 of 100 lines.
+- **Go Web refused fewer than 1 of 1,000 lines.** I had said fewer than 5 of 100.
 - **The old version got more than 100 pages wrong,** if the others are like every twentieth one.
 
 ## What this doesn't show

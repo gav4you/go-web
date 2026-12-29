@@ -50,11 +50,23 @@ the JavaScript that Go Web adds to pages, one at a time, in the same way as in [
 
 ## Result
 
-RESULT44
+**No mistake showed up.** On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d62660), which
+has the repairs that this is about, and those of the other experiments:
+
+| | Pages |
+|---|---:|
+| The same as in Go | 5,640 |
+| **Another answer, a crash, or a stop where Go goes on** | **0** |
+| All | **5,640** |
+
+They were compared to their end. That's about 11 million results, estimated from 57 pages of all parts of the table. Go
+Web refused fewer than 1 of 1,000 lines.
 
 ### What the prediction was worth
 
-PREDICTION44
+- **No new kind of mistake showed up.** I had given 25 of 100 to at least one.
+- **Go Web refused fewer than 1 of 1,000 lines.** I had said fewer than 5 of 100.
+- **Go never disagreed with itself.** I had given 85 of 100 for that.
 
 ## What this doesn't show
 
