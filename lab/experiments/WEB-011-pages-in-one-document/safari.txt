@@ -1,0 +1,40 @@
+Does a visitor see the same as when the browser loads each page?
+
+  same    yes
+  told    no, and the page says that it stopped
+  SILENT  no, and nobody is told
+
+                                                                      Turbo   HTMX,   HTMX,   HTMX,
+                                                                              head    body    part
+every page once, and all the way back                                 same    same    same    same
+back and forward                                                      same    same    same    same
+things from the shop are in the basket, also on the second visit      same    same    same    same
+back and forward, when the first page has code                        same    same    same    same
+an address that is new, for code that was there before the last page  same    same    same    same
+the same page for somebody else                                       same    same    same    same
+a note is stored a moment after the last letter                       same    same    same    same
+a note is stored when somebody leaves at once                         same    same    same    same
+an answer comes when somebody is somewhere else                       same    same    same    same
+an answer comes after the same page has opened again                  same    same    same    same
+a clock stops when somebody leaves                                    same    same    same    same
+a clock goes on while the page before it is on its way                same    same    same    same
+code that comes when it is needed, on the second visit                same    same    same    same
+a form that the server answers                                        same    same    same    same
+a page that is gone hears no keys                                     same    same    same    same
+a page that has stopped, and the next one                             same    same    same    same
+the page before its code is there: a button                           same    same    same    same
+the page before its code is there: a form                             same    same    same    same
+the page before its code is there: a text                             same    same    same    same
+somebody goes on before the code is there                             same    same    same    same
+somebody goes on before the code is there, to a page without any      same    same    same    same
+somebody goes back before the code is there                           same    same    same    same
+somebody presses something, and goes on before the code is there      same    same    same    same
+what was typed is there after Back                                    same    SILENT  SILENT  SILENT
+
+~ The steps up to the first look that is different, and what is different there
+~   what was typed is there after Back: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go search, type q milk, go shop, back
+~     text: "Nothing yet" instead of "milk | Nothing yet"
+~     fields: "" instead of "milk"
+
+~ Safari 27.2

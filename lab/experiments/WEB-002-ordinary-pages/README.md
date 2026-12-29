@@ -7,7 +7,7 @@
 | **Evidence** | Level 3: every page ran in Chrome 159 and Firefox 162 on Linux and in Safari 27.2 on a Mac, and the same page made by hand in JavaScript passed the same check |
 | **Decision** | Next come the address, every kind of request and the time, in the order of [the coverage page](../../COVERAGE.md#what-to-close-first) |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 25 December 2026 |
+| **Date** | 29 December 2026 |
 | **Next** | Q-14 |
 
 This goes on from
@@ -53,6 +53,8 @@ because four of them share the work ([share.mjs](share.mjs)). Safari's driver al
 three to four minutes. Firefox needs geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
+
+With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
 
 | | Works | Fails | Refused |
 |---|---|---|---|
@@ -113,7 +115,7 @@ copied text shows it: one line of JavaScript, and it works. But that is what Go 
 |---|---|---|---|---|
 | Chrome 159 | 49 | 26 | 3 | |
 | Firefox 162 | 46 | 26 | 3 | 3: an address that Chrome fills in, how much memory a page uses, and a page that the browser prepares |
-| Safari 27.2 | 42 | 27 | 3 | 6: an address that the browser fills in, a field that it fills in again after Back, a page from the disk, a clock that isn't UTC, how much memory a page uses, and a page that the browser prepares |
+| Safari 27.2 | 44 | 25 | 3 | 6: an address that the browser fills in, a field that it fills in again after Back, a page from the disk, a clock that isn't UTC, how much memory a page uses, and a page that the browser prepares |
 
 One scenario differs, and it isn't one that the prediction had named. In Chrome and Firefox, a chat can show its newest
 message by moving the focus there and back. In Safari, the message stays below the edge. This is only a trick, because

@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Question** | Does a page open with as little code in a website with 1,000 pages as in one with 10, and how long does it take to build them? |
-| **Answer** | Yes. The same page is the same file in both, and opens with about 5,260 bytes, although the large website has 12,001 functions. All 1,000 pages are built in 8 seconds, and in 22 the first time |
+| **Answer** | Yes. The same page is the same file in both, and opens with about 6,350 bytes, although the large website has 12,001 functions. All 1,000 pages are built in 18 seconds, and in 29 the first time |
 | **Evidence** | Level 2: websites that a program writes, on Linux. A page that uses all shared functions had to be much larger, and was |
-| **Decision** | Nothing to repair. This runs whenever the platform changes |
+| **Decision** | Nothing to repair in the pages. The build does one thing for every page that it could do once, see below. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 25 December 2026 |
+| **Date** | 29 December 2026 |
 | **Next** | Q-05 |
 
 People complain about Go's WebAssembly because every visitor gets the whole program, however little of it a page
@@ -40,11 +40,13 @@ seconds.
 
 ## Result
 
+With [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
+
 | Pages | Functions | A page opens with | The page that uses everything | Built the first time | Built again |
 |---|---|---|---|---|---|
-| 10 | 121 | 5,254 to 5,263 bytes | 4,301 bytes | 0.2 s | 0.2 s |
-| 100 | 1,201 | 5,254 to 5,266 bytes | 9,754 bytes | 2.0 s | 0.9 s |
-| 1,000 | 12,001 | 5,254 to 5,270 bytes | 61,273 bytes | 22 s | 8.3 s |
+| 10 | 121 | 6,348 to 6,357 bytes | 5,150 bytes | 0.3 s | 0.3 s |
+| 100 | 1,201 | 6,348 to 6,360 bytes | 10,812 bytes | 2.6 s | 1.5 s |
+| 1,000 | 12,001 | 6,348 to 6,366 bytes | 62,273 bytes | 29 s | 18 s |
 
 - **All pages of the smaller websites are the same files in the larger ones.** Page 999 is seven bytes larger than
   page 0 because its own numbers have more digits.
@@ -52,10 +54,20 @@ seconds.
   at those that have changed.
 - **One page alone** takes 0.4 seconds, when somebody names it: `goweb build ./page0001`.
 
-What grows is the part that every page has. In the morning, page 0 had 4,083 bytes, and now it has 5,254. Of these
-1,171 bytes, 649 came with the messages for visitors when something doesn't load
-([9f02102](https://github.com/gav4you/go-web/commit/9f02102)), and 316 mostly with looking for elements that other
-scripts replace ([5c6e7d6](https://github.com/gav4you/go-web/commit/5c6e7d6)).
+**What grows is the part that every page has:**
+
+| Version | Page 0 | What came with it |
+|---|---|---|
+| 25 December, in the morning | 4,083 bytes | |
+| [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7) | 5,254 bytes | Messages for visitors when something doesn't load, and looking for elements that other scripts replace |
+| [097766d](https://github.com/gav4you/go-web/commit/097766d) | 5,758 bytes | Starting again when a script puts the next page into the same document |
+| [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf) | 6,348 bytes | What somebody typed comes back after Back, and an address stays that of its page |
+
+**The build got slower, too.** On the same computer, 097766d took 26 seconds for 1,000 pages, and 12 when it built them
+again. Since [8d13957](https://github.com/gav4you/go-web/commit/8d13957), the build notes from which files the code was
+made, so that a server can tell when they have changed. It makes this whole list again for each page. So that part grows
+with the square of the number of pages, and nobody notices it with 100. With a list that is made once, building again
+took 15 seconds (measured once).
 
 ## What this doesn't show
 

@@ -34,6 +34,8 @@ export const different = (now, right) => {
 export const walk = async (browser, base, steps, right) => {
 	const server = (path, method = "POST") => fetch(base + path, { method }).then((r) => r.text());
 	const log = async () => (await server("log", "GET")).split("\n").filter(Boolean);
+	// Safari's driver can take so long to type a word that the page stores its first letters, too.
+	const whole = (lines) => lines.filter((line, i) => !(line.startsWith("notes stored ") && lines[i + 1]?.startsWith(line)));
 	const t = await browser.tab();
 	// The addresses that Back and Forward lead to.
 	const history = [];
@@ -110,7 +112,7 @@ export const walk = async (browser, base, steps, right) => {
 				continue;
 			}
 			const { page, told, text, fields, saved } = await settled();
-			seen.push({ page, told, text, fields, saved, server: (await log()).filter((line) => !line.endsWith(" tick")).join(", ") });
+			seen.push({ page, told, text, fields, saved, server: whole((await log()).filter((line) => !line.endsWith(" tick"))).join(", ") });
 			const wrong = right && different(seen, right.slice(0, seen.length));
 			if (wrong) return wrong;
 		}

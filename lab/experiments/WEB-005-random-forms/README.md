@@ -7,7 +7,7 @@
 | **Evidence** | Level 3: random forms in Chrome 159 and Firefox 162 on Linux, and in Safari 27.2 on a Mac. Page code that forgets one value had to be noticed, and was |
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 25 December 2026 |
+| **Date** | 29 December 2026 |
 | **Next** | Q-14 |
 
 The guide promises that page code gets a form "as the browser sends a form without page code", so that one
@@ -42,6 +42,8 @@ It needs Go 1.26 or newer, Node.js 24, and a browser, and takes half a minute fo
 geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
+
+With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
 
 | | Forms | The same | Page code that forgets a value |
 |---|---|---|---|

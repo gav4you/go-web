@@ -7,8 +7,8 @@
 | **Evidence** | Level 3: a small website with these accidents in Chrome 159 and Firefox 162 on Linux, and in Safari 27.2 on a Mac. A page without its messages had to come out as silent, and did |
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 25 December 2026 |
-| **Next** | Q-27 |
+| **Date** | 29 December 2026 |
+| **Next** | Q-29 |
 
 A visitor can't tell a broken page from a slow one. So the lab asks that people are told within five seconds.
 In the morning, a page whose code didn't arrive said nothing at all, as
@@ -67,6 +67,8 @@ them share the work. Safari's driver allows only one, so that takes about four m
 has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
+
+With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
 
 | | Cases | Works at once | Says so in time | Silent |
 |---|---|---|---|---|

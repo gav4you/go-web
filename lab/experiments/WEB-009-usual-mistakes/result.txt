@@ -46,7 +46,7 @@ In the list of actions
   the variable is called page                               goweb build
   a key is called Esc                                       goweb build
   a key is written small                                    goweb build
-  a comma stands between two keys                           goweb build, but not what it is
+  a comma stands between two keys                           goweb build
   a click has Keys                                          goweb build
 
 In what page code asks for
@@ -75,7 +75,7 @@ In what page code asks for
 
 In Go
   fmt.Println, to see what happens                          goweb build
-  println, to see what happens                              the console, but not what it is
+  println, to see what happens                              the console
   fmt.Sprintf                                               goweb build
   time.Now                                                  goweb build, but not what it is
   time.Sleep                                                goweb build
@@ -91,6 +91,6 @@ In Go
   any in the state                                          goweb build
   the Browser is kept for later                             it makes no difference
 
-Of 82 mistakes, the maker hears of 72. Of 3 they hear something, but not what it is. 5 make no difference, and nobody tells them of 2.
+Of 82 mistakes, the maker hears of 74. Of 1 they hear something, but not what it is. 5 make no difference, and nobody tells them of 2.
 
 ~ Chrome 159.0.8154.112

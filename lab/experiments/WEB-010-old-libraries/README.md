@@ -7,8 +7,8 @@
 | **Evidence** | Level 2: 28 small programs with Go's own results, a form, and the pages of WEB-002, in Chrome 159 on Linux |
 | **Decision** | Go Web does without the few functions that these libraries replace. This experiment runs whenever the platform changes, so that it stays so |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 25 December 2026 |
-| **Next** | Q-27 |
+| **Date** | 29 December 2026 |
+| **Next** | Q-29 |
 
 Before 2010, browsers could do little, and some libraries added what was missing to the browser's own objects. Two
 of them are still on about 7 of 1,000 websites (W3Techs, September 2026):
@@ -59,8 +59,9 @@ It needs Go 1.26 or newer, Node.js 24, Chrome and the network, and takes about f
 
 ## Result
 
-With [097766d](https://github.com/gav4you/go-web/commit/097766d), all 28 programs, the form, and all 53 ordinary pages
-and test apps work next to all eleven libraries: [result.txt](result.txt).
+Since [097766d](https://github.com/gav4you/go-web/commit/097766d), all 28 programs, the form, and all 53 ordinary pages
+and test apps work next to all eleven libraries. [result.txt](result.txt) is from
+[d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf).
 
 With [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), three of them made results wrong. All of these pages
 work next to them when they are made by hand:
@@ -85,8 +86,8 @@ work next to them when they are made by hand:
 
 - A library that comes later. All of these are there before page code starts. A script with `async` can change the
   functions while it runs.
-- Libraries that we didn't think of. The programs and the form call 108 of the browser's functions. If another script
-  replaced one of them by a function that does nothing, nobody would hear of it for 36. Real libraries give something
+- Libraries that we didn't think of. The programs and the form call 113 of the browser's functions. If another script
+  replaced one of them by a function that does nothing, nobody would hear of it for 37. Real libraries give something
   else rather than nothing, so there can be more.
 - Firefox and Safari. The libraries do the same there, but nobody has looked.
 - Whether the library still works. It should, because page code adds no global names and changes none of the browser's

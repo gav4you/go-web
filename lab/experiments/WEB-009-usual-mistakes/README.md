@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Question** | When somebody who starts with Go Web makes a usual mistake, does anybody tell them what it is? |
-| **Answer** | For 45 of 82 mistakes, yes. 4 are told, but not what they are. Nobody tells 28, and most of those would be easy to notice |
+| **Answer** | For 74 of 82 mistakes, yes. One is told, but not what it is, and nobody tells two. The other five make no difference. On the first day, nobody told 28 |
 | **Evidence** | Level 2: a small project with one mistake at a time, in Chrome 159 on Linux. Without a mistake it has to work, and does |
-| **Decision** | Tell what `goweb build` or the page can know. That is gap 14 of the [coverage page](../../COVERAGE.md#what-to-close-first). This runs whenever the platform changes |
+| **Decision** | Nothing more to repair. This was gap 14 of the [coverage page](../../COVERAGE.md#what-has-closed), and it runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 25 December 2026 |
+| **Date** | 29 December 2026 |
 | **Next** | Q-04 |
 
 People who write Go are used to a compiler that finds a misspelled name. In a page, much of what can be misspelled
@@ -33,40 +33,36 @@ It needs Go 1.26 or newer, Node.js 24 and Chrome, and takes 45 seconds.
 
 ## Result
 
+With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
+
 | | Mistakes | Told | Told, but not what it is | Nobody | No difference |
 |---|---|---|---|---|---|
-| In the server | 13 | 8 | 1 | 2 | 2 |
-| In the HTML | 11 | 3 | | 6 | 2 |
-| In the list of actions | 20 | 12 | | 8 | |
-| In what page code asks for | 22 | 11 | | 11 | |
-| In Go | 16 | 11 | 3 | 1 | 1 |
+| In the server | 13 | 11 | | | 2 |
+| In the HTML | 11 | 7 | | 2 | 2 |
+| In the list of actions | 20 | 20 | | | |
+| In what page code asks for | 22 | 22 | | | |
+| In Go | 16 | 14 | 1 | | 1 |
 
 [result.txt](result.txt) has all of them, and `go run . -v` prints what is said.
 
-What is told is mostly told well: with the file and the line, or with the name of the element or the action. A
-browser by itself tells none of the 28 others, so a page made by hand isn't better there. But somebody could:
+- **Nobody tells that `.Head` is forgotten,** because then nothing of Go Web is in the page. The guide does: when the
+  message about the missing part appears and the console is empty, `.Head` isn't there.
+- **`time.Now().String()`** is refused as "page code can't use (time.Time).String". That doesn't say how a page gets the
+  time.
 
-- **`goweb build` knows it.** An event called `clik`, `onclick` or `Click`. A key called `Esc` or `escape`, or a comma
-  between two keys. A time limit of 5, when somebody thinks of seconds: at home the answer comes in time, and on a
-  slow connection never.
-- **The page can see it when it opens.** `Form` has the id of something that isn't a form. Two elements have the id
-  of an action, and only the first one works. An action waits for a click on the button of a form, and the browser
-  sends the form as well.
-- **The page can see it when it is asked.** `SetText` or `Empty` for a field do nothing that anybody sees, while
-  `SetValue` for a text is told. `SetValue` does nothing for a box, and empties a list of choices that doesn't have
-  the value. `SetAttr` with `checked` or `disabled` and the value `false` switches them on.
-- **`go generate` was forgotten.** The page goes on with the old code, and nobody says so. `goweb build --check` does,
-  if somebody runs it.
+### What changed
 
-Four messages don't help the reader:
+On 25 December, with [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), 45 were told, 4 not clearly, and
+28 by nobody. A browser by itself tells none of those 28, so a page made by hand isn't better there. But somebody
+could know them, and since [8d13957](https://github.com/gav4you/go-web/commit/8d13957) somebody tells:
 
-- For `fmt.Println`, `goweb build` advises to join strings with `+`, and for `println` and `time.Now` it advises
-  nothing. Printing something is how most people look for their first mistake, and page code has no way to do it.
-- When the page's code stands in the server's own package, `goweb build` only complains about the missing folder
-  `static`.
+| Who | What, for example |
+|---|---|
+| `goweb build` | An event called `clik`: "no browser has an event "clik". Is it "click"?" A key called `Esc`, a time limit of 5, `checked` with the value `false`, text for `Post` that isn't JSON |
+| The browser's console, on the maker's own computer | `SetText` for a field, two elements with one id, a button that also sends its form, a field without a name. Visitors never download the file that looks for these |
+| The server | Page code that was changed after the last `go generate`, and data with a field that JSON leaves out |
 
-If `.Head` is forgotten, nothing of Go Web is in the page, so nobody can tell. The guide could: when the message about
-the missing part appears and the console is empty, `.Head` isn't there.
+And `println` works now. It writes into the browser's console, which is how most people look for their first mistake.
 
 ## What this doesn't show
 
