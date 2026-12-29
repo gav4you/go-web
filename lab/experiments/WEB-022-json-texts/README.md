@@ -43,7 +43,7 @@ shows whether there was an error, all fields, and what `json.Marshal` makes of t
 
 ## Result
 
-On 29 December 2026, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1):
+On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 
 | | Pages |
 |---|---:|
@@ -51,9 +51,16 @@ On 29 December 2026, with [a7727b1](https://github.com/gav4you/go-web/commit/a77
 | **Another answer, a crash, or a stop where Go goes on** | **0** |
 | All | **1,930** |
 
+They write down about 13 million results.
+
 **The old version failed,** as it had to: of every twentieth page, 97 in all, `50db315` got 47 wrong, and its translator
 crashed on four more. It says that there is no error where Go finds one and the other way round, or leaves something else
 in a list or a map.
+
+**What went wrong on the way:** The first run, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1), looked
+the same, but it proved less than half of that. The program kept only the first 3,000 results of a page, and 57 of 100
+came after them. So nobody compared the texts on the second half of most pages. Now the program compares all of them,
+and says so if a page ever has too many.
 
 ### What the prediction was worth
 

@@ -269,6 +269,25 @@ func (c *checker) values() (pages []sample, err error) {
 		}
 		add("texts", "", loops, notes, []string{"{ " + line + " }"})
 	}
+
+	// Functions of package math.
+	table := readLines("values/math.txt")
+	float, whole := numeric{kind: "float64", many: strings.Fields(table[0])}, numeric{kind: "uint64", many: strings.Fields(table[1])}
+	declared := strings.NewReplacer("KIND", "float64", "SHOW", "note.Float(v)").Replace(numberPage)
+	calls := map[string][]string{}
+	for _, line := range table[2:] {
+		name := "a"
+		for _, other := range []string{"b", "n"} {
+			if word(other).MatchString(line) {
+				name = other
+			}
+		}
+		calls[name] = append(calls[name], "{ "+line+" }")
+	}
+	count := len(float.many)
+	add("math with one number", declared, float.loop("a", float.many), 10*count, calls["a"])
+	add("math with two numbers", declared, float.loop("a", float.many)+float.loop("b", float.many), 5*count*count, calls["b"])
+	add("math with bits", declared, whole.loop("n", whole.many), 5*len(whole.many), calls["n"])
 	pages = append(pages, sample{"every letter", withImports(letterPage)})
 	return pages, err
 }

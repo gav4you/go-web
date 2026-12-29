@@ -148,5 +148,14 @@ func count(titles []string, lists ...[]answer) string {
 		}
 		line(v.String(), cells...)
 	}
+	var cells []string
+	for _, list := range lists {
+		n := 0
+		for _, a := range list {
+			n += a.results
+		}
+		cells = append(cells, fmt.Sprint(n))
+	}
+	line("Results compared", cells...)
 	return b.String()
 }

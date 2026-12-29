@@ -522,6 +522,7 @@ type answer struct {
 	script  string // the JavaScript for that, if there is a website
 	lines   int    // of the page before the repair
 	cut     int    // and how many of them the repair took out
+	results int    // how many were compared
 }
 
 // hidden says why nobody compares all of a page, or returns "". ends says that no page may stop.
@@ -750,6 +751,7 @@ func (p platform) together(pages []string, repair func(code string, at ...int) s
 			a.verdict, a.why = lost, "Go says: "+gone[i]
 		}
 		a.code, a.real, a.web = pages[i], real[i], web[i]
+		a.results = min(len(real[i].Notes), len(web[i].Notes))
 		differ = differ || a.verdict.bad()
 	}
 	if differ && p.flags != plainly {

@@ -23,6 +23,13 @@ Written on 29 December 2026 at 19:36 UTC, before the first run. It is about `a77
 - **Go never disagrees with itself:** 90 of 100.
 - **The case that has to fail does:** `50db315` gets more than ten pages wrong: 85 of 100.
 
+Written on 29 December 2026 at 20:50 UTC, before the first run with functions of package `math`. `6d62660` accepts 16 of
+them that no version before it did, such as `Round`, `Mod` and `Float64bits`:
+
+- **No new kind of mistake shows up:** 85 of 100. I read their code first, and it does what Go's documentation says for
+  infinity, NaN and -0.
+- **If there is one, it is about -0 or about the bits:** 70 of 100.
+
 ## Test
 
 `go run ../WEB-001-random-pages -values` takes the numbers and texts of the tables in
@@ -40,6 +47,8 @@ Written on 29 December 2026 at 19:36 UTC, before the first run. It is about `a77
 - **90 texts,** alone, in all pairs, and with ten others as a third one, in 29 lines that have everything Go Web can do
   with a text: comparing, cutting, joining, searching, counting letters, and reading a number.
 - **Every letter of Unicode,** as a large and a small one, and whether it is a space.
+- **22 functions of package `math`,** with 39 floating numbers, all pairs of them, and the bits of 18 more. Among them
+  are the numbers that are hard to round, such as 0.49999999999999994 and 4503599627370497.5.
 
 A division by zero and a negative shift would stop a page, so they are left out. So are floating numbers that don't fit
 an integer type, because Go doesn't say what comes out. That gives 1,417 pages.
