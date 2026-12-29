@@ -8,7 +8,7 @@ import (
 )
 
 func TestCompare(t *testing.T) {
-	text, err := os.ReadFile("result.txt")
+	text, err := os.ReadFile("chrome.txt")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | If a page, its code or its data doesn't arrive, or arrives damaged, does the visitor hear about it within five seconds, and does it work when they try again? |
-| **Answer** | Yes, in all 57 cases and in all three browsers |
+| **Answer** | Yes, in all 60 cases and in all three browsers |
 | **Evidence** | Level 3: a small website with these accidents in Chrome 159 and Firefox 162 on Linux, and in Safari 27.2 on a Mac. A page without its messages had to come out as silent, and did |
 | **Decision** | Nothing to repair. This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -26,15 +26,18 @@ commit `7a039e5`, and gave the same result as this one, apart from one case in S
 For a server's rules that ask for Trusted Types, written before their first run: the page works, apart from its
 second try for code that got lost.
 
+For a new connection that breaks once, written on 29 December 2026 before its first run: Firefox asks again, and
+Chrome and Safari don't. So the visitor hears of it there, unless it's the code that opens the page.
+
 ## Test
 
 `go run .` builds a small shop with the platform's own command, `goweb build`, in the way that its guide
 describes. The page has a button, a form whose code comes later, and a button that asks for a price. A server
-then lets one file after the other get lost, in 14 ways:
+then lets one file after the other get lost, in 15 ways:
 
 | What happens to a file | |
 |---|---|
-| It arrives late or not at all | The connection breaks, once or always. No answer comes. It needs 7 seconds |
+| It arrives late or not at all | The connection breaks always, or once: a new one, or one that the browser has used before. No answer comes. It needs 7 seconds |
 | Only half of it arrives | And then nothing more, or the connection breaks |
 | The server says no | It's gone (404), or an error (500), once or always |
 | Something else arrives | Nothing in it. One character more. The wrong type. A page to sign in, as in a hotel, from the same website or another one |
@@ -68,19 +71,22 @@ has to allow its driver, once, with `sudo safaridriver --enable`.
 
 ## Result
 
-With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
+With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660), in Chrome:
 
 | | Cases | Works at once | Says so in time | Silent |
 |---|---|---|---|---|
 | The page itself | 2 | | 2 | 0 |
-| The code that opens the page | 14 | 2 | 12 | 0 |
-| Code that comes later | 14 | 1 | 13 | 0 |
-| Data | 14 | 3 | 11 | 0 |
+| The code that opens the page | 15 | 3 | 12 | 0 |
+| Code that comes later | 15 | 1 | 14 | 0 |
+| Data | 15 | 3 | 12 | 0 |
 | Other conditions | 13 | 10 | 3 | 0 |
 
-After each of them, the page works when somebody tries it again. [result.txt](result.txt) has all cases.
+After each of them, the page works when somebody tries it again. [chrome.txt](chrome.txt), [firefox.txt](firefox.txt)
+and [safari.txt](safari.txt) have all cases.
 
-- **After a connection that breaks once**, every browser asks again by itself, and the page doesn't hear of it.
+- **After a connection that breaks once**, every browser asks again by itself, if it has used that connection before.
+  The page doesn't hear of it. When a new one breaks, only Firefox does so. In Chrome, the page asks again for the code
+  that opens it. For code that comes later and for data, the visitor hears of it and presses again.
 - **After an error that comes once**, the page asks again by itself for the code that opens it. For everything
   else, the visitor hears of it and presses again.
 - **Changed code never runs.** One character more is enough, and the page says that something is missing. Data
@@ -92,7 +98,7 @@ After each of them, the page works when somebody tries it again. [result.txt](re
   [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), when its server sets a new `page.Nonce` for each
   answer. Without one, the page says that something is missing.
 - **The maker of a page can hear of it, too,** since the same commit: that the code is gone, and which line of Go a
-  mistake comes from. Of the 14 accidents with the code that opens the page, the server hears of nine. Three
+  mistake comes from. Of the 15 accidents with the code that opens the page, the server hears of nine. Four
   others repair themselves. It hears nothing when the connection stays open and no code comes, or only half of it.
 
 ### Safari and a page with few words
@@ -105,7 +111,7 @@ what is there, and with it the message.
 
 ### Mistakes of this test
 
-It was wrong three times, and only GitHub's computers showed it:
+It was wrong four times, and only GitHub's computers showed it:
 
 - One case in Chrome said that something is missing although the page worked. The test had looked before the
   browser had drawn the page, when the style sheet that hides the message wasn't there yet. A style sheet that
@@ -114,6 +120,8 @@ It was wrong three times, and only GitHub's computers showed it:
   a page of its own in its place. Now the connection breaks after that.
 - In Safari, a page in a frame with `sandbox` came out as silent, because Safari doesn't tell such a page when it
   was drawn. There, the test now waits for the style sheet.
+- In one run of many, Chrome's visitor heard of a connection that broke once. Chrome asks again by itself only if it
+  has used that connection before, and the test hadn't made sure of that. Now it asks for both kinds.
 
 ## What this doesn't show
 
@@ -124,8 +132,8 @@ It was wrong three times, and only GitHub's computers showed it:
 
 ## What follows
 
-This fails when a visitor hears less than in [result.txt](result.txt). When they hear more, `go run . -update`
-writes the new result.
+This fails when a visitor hears less than in the browser's file. When they hear more, `go run . -update` writes the
+new result.
 
 To ask another copy of the platform, one browser, or only some of the accidents:
 

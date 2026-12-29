@@ -102,6 +102,7 @@ export const webdriver = async (name, path, { memory = true, prefs = {} } = {}) 
 		const command = async (method, path, body) => (await use(handle), send(method, path, body));
 		const act = (type, id, list, more) => command("POST", "/actions", { actions: [{ type, id, ...more, actions: list }] });
 		const find = (id) => command("POST", "/element", { using: "css selector", value: "#" + id });
+		let seen; // the address when somebody asked for something the last time
 		// These do the same as the functions in chrome.mjs.
 		const t = {
 			run: async (expression) => {
@@ -115,8 +116,14 @@ export const webdriver = async (name, path, { memory = true, prefs = {} } = {}) 
 				return error ? "error: " + error : value === undefined || value === null ? undefined : JSON.parse(value);
 			},
 			// now gives a value that is there at once. The page can go away right after that, and Safari's driver would
-			// wait forever for a promise of a page that is gone.
+			// wait forever for a promise of a page that is gone. While a page returns from Safari's memory, its driver
+			// doesn't answer a script either, and nothing that comes later. But it knows when the address changes.
 			now: async (expression) => {
+				if (name == "safari") {
+					const address = await command("GET", "/url");
+					if (address != seen) await sleep(200);
+					seen = address;
+				}
 				const value = await command("POST", "/execute/sync", { script: `return JSON.stringify(${expression});`, args: [] });
 				return typeof value == "string" ? JSON.parse(value) : undefined;
 			},

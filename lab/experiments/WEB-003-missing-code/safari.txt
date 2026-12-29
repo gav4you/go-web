@@ -1,0 +1,80 @@
+
+The page itself
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+
+The code that opens the page
+  loses the connection once                it works
+  loses a new connection once              it works
+  loses the connection                     it says so
+  gets no answer                           it says so
+  needs 7 seconds                          it says so
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+  is gone (404)                            it says so
+  gets an error once (500)                 it works
+  gets an error (500)                      it says so
+  arrives empty                            it says so
+  arrives with a change                    it says so
+  says that it is ordinary text            it says so
+  is a page to sign in, as in a hotel      it says so
+  leads to such a page on another website  it says so
+
+Code that comes later
+  loses the connection once                it works
+  loses a new connection once              it says so
+  loses the connection                     it says so
+  gets no answer                           it says so
+  needs 7 seconds                          it says so
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+  is gone (404)                            it says so
+  gets an error once (500)                 it says so
+  gets an error (500)                      it says so
+  arrives empty                            it says so
+  arrives with a change                    it says so
+  says that it is ordinary text            it says so
+  is a page to sign in, as in a hotel      it says so
+  leads to such a page on another website  it says so
+
+Data
+  loses the connection once                it works
+  loses a new connection once              it says so
+  loses the connection                     it says so
+  gets no answer                           it says so
+  needs 7 seconds                          it says so
+  stops in the middle                      it says so
+  breaks off in the middle                 it says so
+  is gone (404)                            it says so
+  gets an error once (500)                 it says so
+  gets an error (500)                      it says so
+  arrives empty                            it says so
+  arrives with a change                    it works
+  says that it is ordinary text            it works
+  is a page to sign in, as in a hotel      it says so
+  leads to such a page on another website  it says so
+
+Other conditions
+  in a frame with sandbox                  it says so
+  rules that allow the website's own files it works
+  the rules that the guide names           it works
+  the same, for code that comes later      it works
+  the same with Trusted Types              it works
+  and with those, code that comes later    it works
+  and with those, an error that comes once it works
+  rules that only trust a nonce            it says so
+  the same, and the page has the nonce     it works
+  the same with strict-dynamic             it works
+  with a nonce, code that comes later      it works
+  with a nonce, an error that comes once   it works
+  rules that forbid all code               it says so
+
+What its maker hears
+  a mistake in the page's code             the server hears of it, and the line in Go
+  a mistake in code that comes later       the server hears of it, and the line in Go
+  the code is gone (404)                   the server hears of it
+
+0 accidents leave the visitor without a word. After 0 of them, trying it again doesn't help.
+The page without its messages, when its code is gone: SILENT
+
+~ Safari 27.2

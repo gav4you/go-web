@@ -2,8 +2,8 @@
 // files get lost in every way that we could think of, and looks whether the page tells its visitor. It uses
 // Chrome, Firefox and Safari, and needs Node.js 24. Firefox needs geckodriver.
 //
-//	go run .                fail if the visitor hears less than in result.txt, in any browser that is here
-//	go run . -update        write result.txt, with one of them
+//	go run .                fail if the visitor hears less than in chrome.txt, firefox.txt or safari.txt
+//	go run . -update        write these files, for the browsers that are here
 //	go run . -browser NAME  only chrome, firefox or safari
 //	go run . -program FILE  this program is the browser, together with -browser
 //	go run . -only TEXT     only the accidents with this text in their name, without comparing
@@ -29,7 +29,7 @@ import (
 var files embed.FS
 
 func main() {
-	update := flag.Bool("update", false, "write result.txt instead of comparing with it")
+	update := flag.Bool("update", false, "write the results instead of comparing with them")
 	browser := flag.String("browser", "", "chrome, firefox or safari")
 	program := flag.String("program", "", "the browser's file")
 	only := flag.String("only", "", "only the accidents with this text in their name")
@@ -81,26 +81,30 @@ func run(work, goweb string, browsers []string, program, only string, update boo
 		if !strings.Contains(string(out), "when its code is gone: SILENT\n") {
 			return fmt.Errorf("%s: a page that can't tell anything has to come out as silent. This test finds nothing", name)
 		}
+		file := name + ".txt"
 		if update {
-			return write("result.txt", string(out))
+			if err := write(file, string(out)); err != nil {
+				return err
+			}
+			continue
 		}
-		recorded, err := os.ReadFile("result.txt")
+		recorded, err := os.ReadFile(file)
 		if err != nil {
 			return err
 		}
 		down, up := compare(string(recorded), string(out))
 		for _, what := range down {
-			fmt.Printf("WORSE than in result.txt: %s\n", what)
+			fmt.Printf("WORSE than in %s: %s\n", file, what)
 		}
 		for _, what := range up {
-			fmt.Printf("Better than in result.txt: %s\n", what)
+			fmt.Printf("Better than in %s: %s\n", file, what)
 		}
 		switch worse += len(down); {
 		case len(down) > 0:
 		case len(up) > 0:
-			fmt.Print("\nNothing is worse than in result.txt. Write the new result with -update.\n\n")
+			fmt.Printf("\nNothing is worse than in %s. Write the new result with -update.\n\n", file)
 		default:
-			fmt.Print("This is the same as in result.txt.\n\n")
+			fmt.Printf("This is the same as in %s.\n\n", file)
 		}
 	}
 	if worse > 0 {

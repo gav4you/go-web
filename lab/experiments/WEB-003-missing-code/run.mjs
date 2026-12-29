@@ -15,7 +15,8 @@ const signIn = "<!doctype html><title>Sign in</title><p>Welcome to our Wi-Fi. Pl
 
 // What can happen to a file on its way.
 const accidents = {
-	"loses the connection once": { lose: true, once: true },
+	"loses the connection once": { lose: true, once: true, used: true },
+	"loses a new connection once": { lose: true, once: true, fresh: true },
 	"loses the connection": { lose: true },
 	"gets no answer": { silent: true },
 	"needs 7 seconds": { wait: 7000 },
@@ -40,6 +41,7 @@ let loads = 0; // each page gets new addresses for its files, so that none comes
 const kinds = { js: "text/javascript", css: "text/css", json: "application/json" };
 const server = createServer(async (request, response) => {
 	const pathname = new URL(request.url, "http://localhost").pathname.replace(/^\/\d+\//, "/");
+	if (accident?.fresh) response.shouldKeepAlive = false;
 	if (pathname == "/frame") return response.writeHead(200, { "Content-Type": "text/html" }).end(`<!doctype html><title>Frame</title><iframe sandbox="allow-scripts" src="/" width="600" height="400"></iframe>`);
 	if (pathname == "/mistakes") {
 		const parts = [];
@@ -131,11 +133,15 @@ const counts = async (t) => {
 	return Number(await t.run("document.getElementById('number')?.textContent").catch(() => "")) > 0;
 };
 const done = async (t, text) => text.startsWith("Done");
-const presses = (id) => ({
-	use: async (at) => { const t = await ready(at); await t.run(`document.getElementById("${id}").click()`); return t; },
-	again: (t) => t.run(`document.getElementById("${id}").click()`),
-	works: done,
-});
+const presses = (id) => {
+	const press = `document.getElementById("${id}").click()`;
+	return {
+		// Browsers ask again by themselves when they lose a connection that they have used before. So there has to be one.
+		use: async (at) => { const t = await ready(at); await t.run(accident?.used ? `void fetch("/nothing").then((r) => r.text()).then(() => ${press})` : press); return t; },
+		again: (t) => t.run(press),
+		works: done,
+	};
+};
 const places = {
 	"The page itself": { file: /^\/$/, use: open, again: (t) => t.start(address), works: counts },
 	"The code that opens the page": { file: /^\/static\/order-[0-9a-f]+\.js$/, use: open, again: (t) => t.start(address), works: counts },
@@ -153,6 +159,7 @@ const happens = async ({ file, use, again, works }, a) => {
 	// The visitor tries it again every two seconds, now that nothing is wrong any more.
 	for (const end = Date.now() + 30000; !recovers && Date.now() < end; ) await again(t), (recovers = await look(t, works, 2, false));
 	await t.close();
+	accident = undefined;
 	return { said, recovers: !!recovers };
 };
 
