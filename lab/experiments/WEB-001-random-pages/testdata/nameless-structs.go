@@ -1,4 +1,4 @@
-// The type struct{ x int } stands twice in the source, and it is one type. So the call changes s.in. Go Web may refuse this.
+// The type struct{ x int } stands twice in the source, and it is one type. A change behind a pointer to one counts for the other. Go Web may refuse this.
 package page
 
 import "example.test/note"

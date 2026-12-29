@@ -397,7 +397,8 @@ var reasons = regexp.MustCompile(`^and \d+ more$|page code can't use (` + string
 	`a slice expression with a capacity$`,
 	`JSON for (error|float32|func\(.+|map\[(bool|\w+\.N\d+)\].+|\[\]uint8|(\[\])?\w+\.[LN]\d+|.+, which has an embedded field)$`,
 	`this loop: its file is for Go 1\.21 or older, `,
-	`.*one struct would have two types`, // a converted pointer
+	`a conversion from \*.+ to \*.+: one struct would have two types\. Without a pointer, it is a copy$`,
+	`(the JSON name of .+: JSON|JSON for .+: it) leaves out fields that begin with a small letter(, such as \w+)?$`,
 }, "|") + `)`)
 
 // surprising returns the first reason that is new.

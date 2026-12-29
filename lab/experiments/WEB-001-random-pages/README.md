@@ -69,6 +69,7 @@ go run . -seed 5000 -pages 1000           # other pages, about 300 in a minute
 go run . -seed 5000 -pages 1000 -shrink   # and makes those that fail as small as possible
 go run . -page testdata/left-replaced.go  # only this one
 go run . -goweb DIR                       # with the Go Web in another folder
+go run . -site DIR                        # and writes them as a website for any browser, WEB-030
 ```
 
 It also compares pages that aren't random, but have everything that a table lists. Other experiments use that:
