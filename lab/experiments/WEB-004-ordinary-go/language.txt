@@ -467,8 +467,12 @@ m := make(map[string]int, 10)
 m["a"] = 1
 delete(m, "a")
 say(whole(len(m)), whole(min(3, 1, 2)), decimal(max(1.5, 2)), min("b", "a"))
-== Built-in functions | print and println
-println("to the error output")
+== Built-in functions | println
+println("to the error output", 1, -2.5, true)
+println()
+say("printed")
+== Built-in functions | print
+print("to the error output\n")
 say("printed")
 == Built-in functions | panic with a value that is not a text
 defer func() { say(truth(recover() == 5)) }()

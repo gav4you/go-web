@@ -216,10 +216,12 @@ func parallel(n int, f func(i int) error) error {
 
 // command runs a program in dir and returns its output. env adds to the environment.
 func command(dir string, env []string, name string, args ...string) (string, error) {
-	return timed(5*time.Minute, dir, env, name, args...)
+	out, _, err := timed(5*time.Minute, dir, env, name, args...)
+	return out, err
 }
 
-func timed(limit time.Duration, dir string, env []string, name string, args ...string) (string, error) {
+// timed does the same within a limit, and also returns the error output.
+func timed(limit time.Duration, dir string, env []string, name string, args ...string) (string, string, error) {
 	ctx, stop := context.WithTimeout(context.Background(), limit)
 	defer stop()
 	cmd := exec.CommandContext(ctx, name, args...)
@@ -232,9 +234,9 @@ func timed(limit time.Duration, dir string, env []string, name string, args ...s
 		err = errors.New("no answer in time")
 	}
 	if err != nil {
-		return out.String(), fmt.Errorf("%s %s: %w\n%s", name, args[0], err, problems.String())
+		err = fmt.Errorf("%s %s: %w\n%s", name, args[0], err, problems.String())
 	}
-	return out.String(), nil
+	return out.String(), problems.String(), err
 }
 
 func write(file, text string) error {

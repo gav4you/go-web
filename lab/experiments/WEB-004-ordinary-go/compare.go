@@ -40,7 +40,10 @@ var long = map[string]string{
 // 10 seconds on one computer and more than 20 on another.
 const patience = 10 * time.Minute
 
+// println writes to the error output in Go, and to the console in a page. So the driver sends the console
+// there, too.
 const testDriver = `export default async (page) => {
+	console.log = console.error;
 	const { state, browser, actions, event, start } = page;
 	start?.(); // later versions of the platform leave this to their code for the browser
 	for (const [name, run] of actions) run(state, browser, Object.assign(event(), { Name: name }));
@@ -132,10 +135,10 @@ func (p *platform) compare(dir string, tests []*test) error {
 			}
 			return nil
 		}
-		js, jsErr := timed(patience, dir, nil, "node", folder(i)+"/page.mjs")
-		native, nativeErr := timed(patience, dir, nil, "go", "run", "./"+folder(i)+"/main")
+		js, jsPrints, jsErr := timed(patience, dir, nil, "node", folder(i)+"/page.mjs")
+		native, nativePrints, nativeErr := timed(patience, dir, nil, "go", "run", "./"+folder(i)+"/main")
 		switch {
-		case jsErr == nil && nativeErr == nil && js == native, jsErr != nil && nativeErr != nil:
+		case jsErr == nil && nativeErr == nil && js == native && jsPrints == nativePrints, jsErr != nil && nativeErr != nil:
 			t.result = right
 		case jsErr != nil && slices.ContainsFunc(limits, func(s string) bool { return strings.Contains(jsErr.Error(), s) }):
 			t.result = limited
@@ -143,8 +146,10 @@ func (p *platform) compare(dir string, tests []*test) error {
 			t.result, t.detail = wrong, "only Go Web stops: "+reason(jsErr)
 		case nativeErr != nil:
 			t.result, t.detail = wrong, "only Go stops: "+reason(nativeErr)
-		default:
+		case js != native:
 			t.result, t.detail = wrong, fmt.Sprintf("Go says %q, Go Web says %q", native, js)
+		default:
+			t.result, t.detail = wrong, fmt.Sprintf("Go prints %q, Go Web prints %q", nativePrints, jsPrints)
 		}
 		return nil
 	})

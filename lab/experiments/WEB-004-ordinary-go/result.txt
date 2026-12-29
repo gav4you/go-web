@@ -1,8 +1,8 @@
 ~ go1.27.5
 
-The language: 96 features of Go's specification
-    50  right
-    41  refused
+The language: 97 features of Go's specification
+    52  right
+    40  refused
      5  stops at a limit that the guide names
   Lexical elements
     right      names with letters of any language
@@ -75,7 +75,7 @@ The language: 96 features of Go's specification
     right      if, else if, with a statement in front
     right      switch: several values, none, fallthrough, default
     refused    switch on a type
-    refused    switch on an error or a struct
+    right      switch on an error or a struct
     right      for with a condition, with three parts, without end
     right      range over numbers, slices, arrays, texts
     right      range over a map
@@ -98,7 +98,8 @@ The language: 96 features of Go's specification
     right      clear for maps
     refused    clear for slices
     right      delete, make, min, max
-    refused    print and println
+    right      println
+    refused    print
     refused    panic with a value that is not a text
   Packages
     right      variables that need each other, init
@@ -147,13 +148,13 @@ Go's own tests: 1082 programs, without what they print
                 98%        1%   locks (sync)
 
 Go's own tests with several packages: 120 programs
-    20  right
-    96  refused
+    22  right
+    94  refused
      4  can't be compared, because it doesn't build for a browser
 
 The same tests and features in a module for Go 1.21
-   267  right
-   854  refused
+   269  right
+   853  refused
      7  stops at a limit that the guide names
     50  can't be compared, because it doesn't build for a browser
     limit      fixedbugs/bug341.go
@@ -190,14 +191,14 @@ Popular modules: 64 modules, 143 packages, 6222 exported functions and methods
                 92%        5%   something else
                 95%        3%   maps with other keys
                 97%        3%   goroutines and channels
-                99%        2%   panic with a value that isn't a text
+                98%        2%   panic with a value that isn't a text
 
 Every function in 2128 of Go's own test files and in 64 standard packages
-  2632 are accepted, and 8960 refused
+  2794 are accepted, and 8798 refused
 
 The language with an older version, bc87d23, which makes mistakes
     49  right
-    38  refused
+    39  refused
      5  stops at a limit that the guide names
      3  WRONG
      1  crashes the translator

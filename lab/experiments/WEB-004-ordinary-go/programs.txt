@@ -63,7 +63,7 @@ refused  language | dividing by zero stops the program
 right    language | if, else if, with a statement in front
 right    language | switch: several values, none, fallthrough, default
 refused  language | switch on a type
-refused  language | switch on an error or a struct
+right    language | switch on an error or a struct
 right    language | for with a condition, with three parts, without end
 right    language | range over numbers, slices, arrays, texts
 right    language | range over a map
@@ -85,7 +85,8 @@ refused  language | cap
 right    language | clear for maps
 refused  language | clear for slices
 right    language | delete, make, min, max
-refused  language | print and println
+right    language | println
+refused  language | print
 refused  language | panic with a value that is not a text
 right    language | variables that need each other, init
 right    language | a variable of a package, set with ok from a map
@@ -1361,8 +1362,8 @@ refused  folders | fixedbugs/issue24693.go
 refused  folders | fixedbugs/issue29610.go
 refused  folders | fixedbugs/issue29919.go
 refused  folders | fixedbugs/issue30908.go
-refused  folders | fixedbugs/issue31636.go
-refused  folders | fixedbugs/issue31959.go
+right    folders | fixedbugs/issue31636.go
+right    folders | fixedbugs/issue31959.go
 refused  folders | fixedbugs/issue32595.go
 refused  folders | fixedbugs/issue32901.go
 right    folders | fixedbugs/issue33739.go
@@ -2593,7 +2594,7 @@ refused  loops | dividing by zero stops the program
 right    loops | if, else if, with a statement in front
 -        loops | switch: several values, none, fallthrough, default
 refused  loops | switch on a type
-refused  loops | switch on an error or a struct
+right    loops | switch on an error or a struct
 right    loops | for with a condition, with three parts, without end
 -        loops | range over numbers, slices, arrays, texts
 right    loops | range over a map
@@ -2615,7 +2616,8 @@ refused  loops | cap
 right    loops | clear for maps
 refused  loops | clear for slices
 right    loops | delete, make, min, max
-refused  loops | print and println
+right    loops | println
+refused  loops | print
 refused  loops | panic with a value that is not a text
 right    loops | variables that need each other, init
 right    loops | a variable of a package, set with ok from a map
@@ -2996,7 +2998,8 @@ refused  older | cap
 right    older | clear for maps
 refused  older | clear for slices
 right    older | delete, make, min, max
-refused  older | print and println
+refused  older | println
+refused  older | print
 refused  older | panic with a value that is not a text
 right    older | variables that need each other, init
 WRONG    older | a variable of a package, set with ok from a map
