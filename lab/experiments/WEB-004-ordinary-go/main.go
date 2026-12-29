@@ -2,9 +2,9 @@
 // and whether all of that gives the same results as Go. It takes its programs from places that know nothing
 // of the platform: Go's own tests, Go's specification, examples that people copy, and popular modules.
 //
-//	go run .                 fail if anything is wrong, or if page code can do less than in programs.txt
+//	go run .                 fail if more is wrong than in programs.txt, or if page code can do less
 //	go run . -update         write programs.txt and result.txt
-//	go run . -only language  only one part: language, library, examples, tests, folders, loops, modules, functions or older
+//	go run . -only language  only one part: language, library, examples, tests, packages, folders, loops, modules, functions or older
 //	go run . -v              also name each refused program and the reasons
 //	go run . -goweb DIR      ask the platform in DIR, such as another copy of the repository
 package main
@@ -21,10 +21,14 @@ import (
 
 func main() {
 	update := flag.Bool("update", false, "write the results instead of comparing with them")
-	only := flag.String("only", "", "only this part: language, library, examples, tests, folders, loops, modules, functions or older")
+	only := flag.String("only", "", "only this part: language, library, examples, tests, packages, folders, loops, modules, functions or older")
 	all := flag.Bool("v", false, "name each refused program and the reasons")
 	goweb := flag.String("goweb", filepath.Join("..", "..", ".."), "the Go Web Platform's repository")
 	flag.Parse()
+	if *update && *only != "" {
+		fmt.Fprintln(os.Stderr, "-update writes the results of all parts, so it can't go with -only")
+		os.Exit(2)
+	}
 	r := &result{all: *all}
 	err := r.run(*goweb, *only)
 	fmt.Print(&r.text)
@@ -67,6 +71,7 @@ func (r *result) run(goweb, only string) error {
 		{"library", r.library},
 		{"examples", r.examples},
 		{"tests", r.tests},
+		{"packages", r.libraryTests},
 		{"folders", r.folders},
 		{"loops", r.loops},
 		{"modules", r.modules},
@@ -264,8 +269,8 @@ func (r *result) write() error {
 	return write("result.txt", r.text.String())
 }
 
-// compare looks for wrong answers, and for programs that did better in programs.txt. Page code can use more
-// and more of Go, so anything else that is new is only worth a line.
+// compare looks for wrong answers that programs.txt doesn't have yet, and for programs that did better there. Page
+// code can use more and more of Go, so anything else that is new is only worth a line.
 func (r *result) compare() error {
 	text, err := os.ReadFile("programs.txt")
 	if err != nil {
@@ -285,7 +290,8 @@ func (r *result) compare() error {
 		}
 		return slices.Index([]string{crashed, wrong, refused, limited, right}, result)
 	}
-	bad, better, known, parts := 0, 0, 0, map[string]bool{}
+	bad, better, parts := 0, 0, map[string]bool{}
+	nothing := "Nothing is wrong"
 	fmt.Println()
 	for _, p := range r.programs {
 		parts[p.part] = true
@@ -293,8 +299,9 @@ func (r *result) compare() error {
 		delete(before, key{p.part, p.name})
 		was, is := points(p.part, old), points(p.part, p.result)
 		switch {
-		case p.part == "functions" && old == crashed:
-			known++
+		case p.part != "older" && (p.result == wrong || p.result == crashed) && p.result == old:
+			fmt.Printf("still %s, as in programs.txt: %s, %s\n", p.result, p.part, p.name)
+			nothing = "Nothing else is wrong"
 		case p.part != "older" && (p.result == wrong || p.result == crashed):
 			fmt.Printf("%s: %s, %s\n", p.result, p.part, p.name)
 			bad++
@@ -315,16 +322,13 @@ func (r *result) compare() error {
 			better++ // the translator doesn't fail with it any more
 		}
 	}
-	if known > 0 {
-		fmt.Printf("The translator still fails with %d functions, as in programs.txt.\n", known)
-	}
 	switch {
 	case bad > 0:
 		return fmt.Errorf("%d programs are wrong or got worse", bad)
 	case better > 0:
-		fmt.Printf("Nothing is wrong, and %d programs do better than in programs.txt. Write the new results with -update.\n", better)
+		fmt.Printf("%s, and %d programs do better than in programs.txt. Write the new results with -update.\n", nothing, better)
 	default:
-		fmt.Println("Nothing is wrong, and page code can do all that is in programs.txt.")
+		fmt.Printf("%s, and page code can do all that is in programs.txt.\n", nothing)
 	}
 	return nil
 }

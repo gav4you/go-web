@@ -27,7 +27,7 @@ const (
 )
 
 // The guide of the platform's translator names these limits. A page stops at them, where Go goes on.
-var limits = []string{"doesn't fit the integer type", "not valid UTF-8", "slicing past the length", "Maximum call stack"}
+var limits = []string{"doesn't fit the integer type", "not valid UTF-8", "slicing past the length", "can't know the bits of NaN", "Maximum call stack"}
 
 //go:embed _translate/main.go
 var translator string
@@ -234,7 +234,7 @@ func timed(limit time.Duration, dir string, env []string, name string, args ...s
 		err = errors.New("no answer in time")
 	}
 	if err != nil {
-		err = fmt.Errorf("%s %s: %w\n%s", name, args[0], err, problems.String())
+		err = fmt.Errorf("%s: %w\n%s", strings.Join(append([]string{name}, args[:min(1, len(args))]...), " "), err, problems.String())
 	}
 	return out.String(), problems.String(), err
 }

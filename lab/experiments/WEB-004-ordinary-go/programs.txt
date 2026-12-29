@@ -139,7 +139,7 @@ refused  library | strings.Count
 refused  library | time.Parse
 refused  library | encoding/json.Unmarshal
 right    library | math.IsNaN
-refused  library | math.IsInf
+right    library | math.IsInf
 refused  library | strconv.AppendInt
 refused  library | sort.Strings
 right    library | strings.ToUpper
@@ -148,12 +148,12 @@ refused  library | encoding/json.Marshal
 refused  library | strings.TrimRight
 right    library | math.Sqrt
 right    library | math.Ceil
-refused  library | math.Inf
+right    library | math.Inf
 refused  library | unicode/utf8.EncodeRune
 refused  library | strings.ContainsAny
 refused  library | strconv.ParseBool
 right    library | strings.Fields
-refused  library | math.Max
+right    library | math.Max
 refused  library | math.Pow
 refused  library | math.Log
 refused  library | strings.Trim
@@ -163,7 +163,7 @@ refused  library | strings.EqualFold
 refused  library | net/url.Parse
 refused  library | strings.NewReplacer
 refused  library | bytes.HasPrefix
-refused  library | math.Min
+right    library | math.Min
 refused  library | time.Date
 refused  library | fmt.Sprint
 refused  library | math.Exp
@@ -197,13 +197,13 @@ refused  library | sort.Search
 refused  library | bytes.TrimSpace
 refused  library | regexp.Compile
 refused  library | unicode/utf8.RuneStart
-refused  library | math.Float64bits
-refused  library | math.Round
+right    library | math.Float64bits
+right    library | math.Round
 refused  library | net/url.QueryUnescape
 refused  library | unicode.IsNumber
 refused  library | strings.Cut
 refused  library | bytes.ToLower
-refused  library | math.Copysign
+right    library | math.Copysign
 refused  library | strconv.Quote
 refused  library | errors.As
 refused  library | bytes.Repeat
@@ -219,8 +219,8 @@ refused  library | bytes.NewBufferString
 refused  library | encoding/json.NewEncoder
 refused  library | unicode/utf8.RuneCount
 refused  library | math/bits.Len
-refused  library | math.Float64frombits
-refused  library | math.NaN
+right    library | math.Float64frombits
+right    library | math.NaN
 refused  library | fmt.Printf
 refused  library | math/big.NewInt
 refused  library | math.Ldexp
@@ -233,7 +233,7 @@ refused  library | bytes.EqualFold
 refused  library | fmt.Fprintln
 refused  library | math.Hypot
 refused  library | image.Rect
-refused  library | math.Signbit
+right    library | math.Signbit
 refused  library | math.Log10
 refused  library | time.NewTimer
 refused  library | bytes.Split
@@ -557,10 +557,10 @@ refused  examples | math ExampleAtan2
 refused  examples | math ExampleAtanh
 refused  examples | math ExampleCbrt
 right    examples | math ExampleCeil
-refused  examples | math ExampleCopysign
+right    examples | math ExampleCopysign
 refused  examples | math ExampleCos
 refused  examples | math ExampleCosh
-refused  examples | math ExampleDim
+right    examples | math ExampleDim
 refused  examples | math ExampleExp
 refused  examples | math ExampleExp2
 refused  examples | math ExampleExpm1
@@ -568,13 +568,13 @@ right    examples | math ExampleFloor
 refused  examples | math ExampleLog
 refused  examples | math ExampleLog10
 refused  examples | math ExampleLog2
-refused  examples | math ExampleMod
-refused  examples | math ExampleModf
+right    examples | math ExampleMod
+right    examples | math ExampleModf
 refused  examples | math ExamplePow
 refused  examples | math ExamplePow10
 refused  examples | math ExampleRemainder
-refused  examples | math ExampleRound
-refused  examples | math ExampleRoundToEven
+right    examples | math ExampleRound
+right    examples | math ExampleRoundToEven
 refused  examples | math ExampleSin
 refused  examples | math ExampleSincos
 refused  examples | math ExampleSinh
@@ -1501,7 +1501,7 @@ refused  tests | fixedbugs/issue12108.go
 right    tests | fixedbugs/issue12133.go
 right    tests | fixedbugs/issue12226.go
 right    tests | fixedbugs/issue12411.go
-refused  tests | fixedbugs/issue12577.go
+right    tests | fixedbugs/issue12577.go
 refused  tests | fixedbugs/issue12621.go
 refused  tests | fixedbugs/issue1304.go
 refused  tests | fixedbugs/issue13160.go
@@ -1594,7 +1594,7 @@ refused  tests | fixedbugs/issue23017.go
 refused  tests | fixedbugs/issue23188.go
 right    tests | fixedbugs/issue23305.go
 right    tests | fixedbugs/issue23489.go
-refused  tests | fixedbugs/issue23522.go
+right    tests | fixedbugs/issue23522.go
 right    tests | fixedbugs/issue23536.go
 refused  tests | fixedbugs/issue23545.go
 refused  tests | fixedbugs/issue23546.go
@@ -1615,7 +1615,7 @@ refused  tests | fixedbugs/issue24763.go
 right    tests | fixedbugs/issue24799.go
 right    tests | fixedbugs/issue24817.go
 right    tests | fixedbugs/issue24937.go
-refused  tests | fixedbugs/issue25322.go
+right    tests | fixedbugs/issue25322.go
 refused  tests | fixedbugs/issue25776.go
 refused  tests | fixedbugs/issue25897a.go
 refused  tests | fixedbugs/issue25897b.go
@@ -1852,7 +1852,7 @@ refused  tests | fixedbugs/issue68525.go
 right    tests | fixedbugs/issue6866.go
 right    tests | fixedbugs/issue68809.go
 refused  tests | fixedbugs/issue68816.go
-refused  tests | fixedbugs/issue6899.go
+right    tests | fixedbugs/issue6899.go
 right    tests | fixedbugs/issue6902.go
 refused  tests | fixedbugs/issue69434.go
 refused  tests | fixedbugs/issue69507.go
@@ -1965,7 +1965,7 @@ refused  tests | fixedbugs/splitload_pointer_compare.go
 refused  tests | fixedbugs/walk_bounded_overshift_empty_bound.go
 right    tests | float_lit.go
 refused  tests | float_lit2.go
-refused  tests | floatcmp.go
+right    tests | floatcmp.go
 refused  tests | for.go
 refused  tests | func.go
 refused  tests | func5.go
@@ -2269,6 +2269,1997 @@ right    tests | varinit.go
 refused  tests | winbatch.go
 refused  tests | zerodivide.go
 refused  tests | zerosize.go
+right    packages | errors TestNewEqual
+right    packages | errors TestErrorMethod
+refused  packages | errors TestJoinReturnsNil
+refused  packages | errors TestJoin
+refused  packages | errors TestJoinErrorMethod
+refused  packages | errors TestIs
+refused  packages | errors TestAs
+refused  packages | errors TestAsValidation
+refused  packages | errors TestAsType
+refused  packages | errors TestUnwrap
+refused  packages | fmt TestErrorf
+refused  packages | fmt TestFmtInterface
+refused  packages | fmt Sprintf("%d", 12345)
+refused  packages | fmt Sprintf("%v", 12345)
+refused  packages | fmt Sprintf("%t", true)
+refused  packages | fmt Sprintf("%s", "abc")
+refused  packages | fmt Sprintf("%q", "abc")
+refused  packages | fmt Sprintf("%x", "abc")
+refused  packages | fmt Sprintf("%x", "\xff\xf0\x0f\xff")
+refused  packages | fmt Sprintf("%X", "\xff\xf0\x0f\xff")
+refused  packages | fmt Sprintf("%x", "")
+refused  packages | fmt Sprintf("% x", "")
+refused  packages | fmt Sprintf("%#x", "")
+refused  packages | fmt Sprintf("%# x", "")
+refused  packages | fmt Sprintf("%x", "xyz")
+refused  packages | fmt Sprintf("%X", "xyz")
+refused  packages | fmt Sprintf("% x", "xyz")
+refused  packages | fmt Sprintf("% X", "xyz")
+refused  packages | fmt Sprintf("%#x", "xyz")
+refused  packages | fmt Sprintf("%#X", "xyz")
+refused  packages | fmt Sprintf("%# x", "xyz")
+refused  packages | fmt Sprintf("%# X", "xyz")
+refused  packages | fmt Sprintf("%s", []byte("abc"))
+refused  packages | fmt Sprintf("%s", [3]byte{'a', 'b', 'c'})
+refused  packages | fmt Sprintf("%s", &[3]byte{'a', 'b', 'c'})
+refused  packages | fmt Sprintf("%q", []byte("abc"))
+refused  packages | fmt Sprintf("%x", []byte("abc"))
+refused  packages | fmt Sprintf("%x", []byte("\xff\xf0\x0f\xff"))
+refused  packages | fmt Sprintf("%X", []byte("\xff\xf0\x0f\xff"))
+refused  packages | fmt Sprintf("%x", []byte(""))
+refused  packages | fmt Sprintf("% x", []byte(""))
+refused  packages | fmt Sprintf("%#x", []byte(""))
+refused  packages | fmt Sprintf("%# x", []byte(""))
+refused  packages | fmt Sprintf("%x", []byte("xyz"))
+refused  packages | fmt Sprintf("%X", []byte("xyz"))
+refused  packages | fmt Sprintf("% x", []byte("xyz"))
+refused  packages | fmt Sprintf("% X", []byte("xyz"))
+refused  packages | fmt Sprintf("%#x", []byte("xyz"))
+refused  packages | fmt Sprintf("%#X", []byte("xyz"))
+refused  packages | fmt Sprintf("%# x", []byte("xyz"))
+refused  packages | fmt Sprintf("%# X", []byte("xyz"))
+refused  packages | fmt Sprintf("%q", "")
+refused  packages | fmt Sprintf("%#q", "")
+refused  packages | fmt Sprintf("%q", "\"")
+refused  packages | fmt Sprintf("%#q", "\"")
+refused  packages | fmt Sprintf("%q", "`")
+refused  packages | fmt Sprintf("%#q", "`")
+refused  packages | fmt Sprintf("%q", "\n")
+refused  packages | fmt Sprintf("%#q", "\n")
+refused  packages | fmt Sprintf("%q", `\n`)
+refused  packages | fmt Sprintf("%#q", `\n`)
+refused  packages | fmt Sprintf("%#q", "abc")
+refused  packages | fmt Sprintf("%q", "日本語")
+refused  packages | fmt Sprintf("%+q", "日本語")
+refused  packages | fmt Sprintf("%#q", "日本語")
+refused  packages | fmt Sprintf("%#+q", "日本語")
+refused  packages | fmt Sprintf("%q", "\a\b\f\n\r\t\v\"\\")
+refused  packages | fmt Sprintf("%+q", "\a\b\f\n\r\t\v\"\\")
+refused  packages | fmt Sprintf("%#q", "\a\b\f\n\r\t\v\"\\")
+refused  packages | fmt Sprintf("%#+q", "\a\b\f\n\r\t\v\"\\")
+refused  packages | fmt Sprintf("%q", "☺")
+refused  packages | fmt Sprintf("% q", "☺")
+refused  packages | fmt Sprintf("%+q", "☺")
+refused  packages | fmt Sprintf("%#q", "☺")
+refused  packages | fmt Sprintf("%#+q", "☺")
+refused  packages | fmt Sprintf("%10q", "⌘")
+refused  packages | fmt Sprintf("%+10q", "⌘")
+refused  packages | fmt Sprintf("%-10q", "⌘")
+refused  packages | fmt Sprintf("%+-10q", "⌘")
+refused  packages | fmt Sprintf("%010q", "⌘")
+refused  packages | fmt Sprintf("%+010q", "⌘")
+refused  packages | fmt Sprintf("%-010q", "⌘")
+refused  packages | fmt Sprintf("%+-010q", "⌘")
+refused  packages | fmt Sprintf("%#8q", "\n")
+refused  packages | fmt Sprintf("%#+8q", "\r")
+refused  packages | fmt Sprintf("%#-8q", "\t")
+refused  packages | fmt Sprintf("%#+-8q", "\b")
+refused  packages | fmt Sprintf("%q", "abc\xffdef")
+refused  packages | fmt Sprintf("%+q", "abc\xffdef")
+refused  packages | fmt Sprintf("%#q", "abc\xffdef")
+refused  packages | fmt Sprintf("%#+q", "abc\xffdef")
+refused  packages | fmt Sprintf("%q", "\U0010ffff")
+refused  packages | fmt Sprintf("%+q", "\U0010ffff")
+refused  packages | fmt Sprintf("%#q", "\U0010ffff")
+refused  packages | fmt Sprintf("%#+q", "\U0010ffff")
+refused  packages | fmt Sprintf("%q", string(rune(0x110000)))
+refused  packages | fmt Sprintf("%+q", string(rune(0x110000)))
+refused  packages | fmt Sprintf("%#q", string(rune(0x110000)))
+refused  packages | fmt Sprintf("%#+q", string(rune(0x110000)))
+refused  packages | fmt Sprintf("%c", uint('x'))
+refused  packages | fmt Sprintf("%c", 0xe4)
+refused  packages | fmt Sprintf("%c", 0x672c)
+refused  packages | fmt Sprintf("%c", '日')
+refused  packages | fmt Sprintf("%.0c", '⌘')
+refused  packages | fmt Sprintf("%3c", '⌘')
+refused  packages | fmt Sprintf("%-3c", '⌘')
+refused  packages | fmt Sprintf("%c", uint64(0x100000000))
+refused  packages | fmt Sprintf("%c", '\U00000e00')
+refused  packages | fmt Sprintf("%c", '\U0010ffff')
+refused  packages | fmt Sprintf("%c", -1)
+refused  packages | fmt Sprintf("%c", 0xDC80)
+refused  packages | fmt Sprintf("%c", rune(0x110000))
+refused  packages | fmt Sprintf("%c", int64(0xFFFFFFFFF))
+refused  packages | fmt Sprintf("%c", uint64(0xFFFFFFFFF))
+refused  packages | fmt Sprintf("%q", uint(0))
+refused  packages | fmt Sprintf("%+q", uint(0))
+refused  packages | fmt Sprintf("%q", '"')
+refused  packages | fmt Sprintf("%+q", '"')
+refused  packages | fmt Sprintf("%q", '\'')
+refused  packages | fmt Sprintf("%+q", '\'')
+refused  packages | fmt Sprintf("%q", '`')
+refused  packages | fmt Sprintf("%+q", '`')
+refused  packages | fmt Sprintf("%q", 'x')
+refused  packages | fmt Sprintf("%+q", 'x')
+refused  packages | fmt Sprintf("%q", 'ÿ')
+refused  packages | fmt Sprintf("%+q", 'ÿ')
+refused  packages | fmt Sprintf("%q", '\n')
+refused  packages | fmt Sprintf("%+q", '\n')
+refused  packages | fmt Sprintf("%q", '☺')
+refused  packages | fmt Sprintf("%+q", '☺')
+refused  packages | fmt Sprintf("% q", '☺')
+refused  packages | fmt Sprintf("%.0q", '☺')
+refused  packages | fmt Sprintf("%10q", '⌘')
+refused  packages | fmt Sprintf("%+10q", '⌘')
+refused  packages | fmt Sprintf("%-10q", '⌘')
+refused  packages | fmt Sprintf("%+-10q", '⌘')
+refused  packages | fmt Sprintf("%010q", '⌘')
+refused  packages | fmt Sprintf("%+010q", '⌘')
+refused  packages | fmt Sprintf("%-010q", '⌘')
+refused  packages | fmt Sprintf("%+-010q", '⌘')
+refused  packages | fmt Sprintf("%q", '\U00000e00')
+refused  packages | fmt Sprintf("%q", '\U0010ffff')
+refused  packages | fmt Sprintf("%q", int32(-1))
+refused  packages | fmt Sprintf("%q", 0xDC80)
+refused  packages | fmt Sprintf("%q", rune(0x110000))
+refused  packages | fmt Sprintf("%q", int64(0xFFFFFFFFF))
+refused  packages | fmt Sprintf("%q", uint64(0xFFFFFFFFF))
+refused  packages | fmt Sprintf("%5s", "abc")
+refused  packages | fmt Sprintf("%5s", []byte("abc"))
+refused  packages | fmt Sprintf("%2s", "\u263a")
+refused  packages | fmt Sprintf("%2s", []byte("\u263a"))
+refused  packages | fmt Sprintf("%-5s", "abc")
+refused  packages | fmt Sprintf("%-5s", []byte("abc"))
+refused  packages | fmt Sprintf("%05s", "abc")
+refused  packages | fmt Sprintf("%05s", []byte("abc"))
+refused  packages | fmt Sprintf("%5s", "abcdefghijklmnopqrstuvwxyz")
+refused  packages | fmt Sprintf("%5s", []byte("abcdefghijklmnopqrstuvwxyz"))
+refused  packages | fmt Sprintf("%.5s", "abcdefghijklmnopqrstuvwxyz")
+refused  packages | fmt Sprintf("%.5s", []byte("abcdefghijklmnopqrstuvwxyz"))
+refused  packages | fmt Sprintf("%.0s", "日本語日本語")
+refused  packages | fmt Sprintf("%.0s", []byte("日本語日本語"))
+refused  packages | fmt Sprintf("%.5s", "日本語日本語")
+refused  packages | fmt Sprintf("%.5s", []byte("日本語日本語"))
+refused  packages | fmt Sprintf("%.10s", "日本語日本語")
+refused  packages | fmt Sprintf("%.10s", []byte("日本語日本語"))
+refused  packages | fmt Sprintf("%08q", "abc")
+refused  packages | fmt Sprintf("%08q", []byte("abc"))
+refused  packages | fmt Sprintf("%-8q", "abc")
+refused  packages | fmt Sprintf("%-8q", []byte("abc"))
+refused  packages | fmt Sprintf("%.5q", "abcdefghijklmnopqrstuvwxyz")
+refused  packages | fmt Sprintf("%.5q", []byte("abcdefghijklmnopqrstuvwxyz"))
+refused  packages | fmt Sprintf("%.5x", "abcdefghijklmnopqrstuvwxyz")
+refused  packages | fmt Sprintf("%.5x", []byte("abcdefghijklmnopqrstuvwxyz"))
+refused  packages | fmt Sprintf("%.3q", "日本語日本語")
+refused  packages | fmt Sprintf("%.3q", []byte("日本語日本語"))
+refused  packages | fmt Sprintf("%.1q", "日本語")
+refused  packages | fmt Sprintf("%.1q", []byte("日本語"))
+refused  packages | fmt Sprintf("%.1x", "日本語")
+refused  packages | fmt Sprintf("%.1X", []byte("日本語"))
+refused  packages | fmt Sprintf("%10.1q", "日本語日本語")
+refused  packages | fmt Sprintf("%10.1q", []byte("日本語日本語"))
+refused  packages | fmt Sprintf("%10v", nil)
+refused  packages | fmt Sprintf("%-10v", nil)
+refused  packages | fmt Sprintf("%d", uint(12345))
+refused  packages | fmt Sprintf("%d", int(-12345))
+refused  packages | fmt Sprintf("%d", ^uint8(0))
+refused  packages | fmt Sprintf("%d", ^uint16(0))
+refused  packages | fmt Sprintf("%d", ^uint32(0))
+refused  packages | fmt Sprintf("%d", ^uint64(0))
+refused  packages | fmt Sprintf("%d", int8(-1 << 7))
+refused  packages | fmt Sprintf("%d", int16(-1 << 15))
+refused  packages | fmt Sprintf("%d", int32(-1 << 31))
+refused  packages | fmt Sprintf("%d", int64(-1 << 63))
+refused  packages | fmt Sprintf("%.d", 0)
+refused  packages | fmt Sprintf("%.0d", 0)
+refused  packages | fmt Sprintf("%6.0d", 0)
+refused  packages | fmt Sprintf("%06.0d", 0)
+refused  packages | fmt Sprintf("% d", 12345)
+refused  packages | fmt Sprintf("%+d", 12345)
+refused  packages | fmt Sprintf("%+d", -12345)
+refused  packages | fmt Sprintf("%b", 7)
+refused  packages | fmt Sprintf("%b", -6)
+refused  packages | fmt Sprintf("%#b", 7)
+refused  packages | fmt Sprintf("%#b", -6)
+refused  packages | fmt Sprintf("%b", ^uint32(0))
+refused  packages | fmt Sprintf("%b", ^uint64(0))
+refused  packages | fmt Sprintf("%b", int64(-1 << 63))
+refused  packages | fmt Sprintf("%o", 01234)
+refused  packages | fmt Sprintf("%o", -01234)
+refused  packages | fmt Sprintf("%#o", 01234)
+refused  packages | fmt Sprintf("%#o", -01234)
+refused  packages | fmt Sprintf("%O", 01234)
+refused  packages | fmt Sprintf("%O", -01234)
+refused  packages | fmt Sprintf("%o", ^uint32(0))
+refused  packages | fmt Sprintf("%o", ^uint64(0))
+refused  packages | fmt Sprintf("%#X", 0)
+refused  packages | fmt Sprintf("%x", 0x12abcdef)
+refused  packages | fmt Sprintf("%X", 0x12abcdef)
+refused  packages | fmt Sprintf("%x", ^uint32(0))
+refused  packages | fmt Sprintf("%X", ^uint64(0))
+refused  packages | fmt Sprintf("%.20b", 7)
+refused  packages | fmt Sprintf("%10d", 12345)
+refused  packages | fmt Sprintf("%10d", -12345)
+refused  packages | fmt Sprintf("%+10d", 12345)
+refused  packages | fmt Sprintf("%010d", 12345)
+refused  packages | fmt Sprintf("%010d", -12345)
+refused  packages | fmt Sprintf("%20.8d", 1234)
+refused  packages | fmt Sprintf("%20.8d", -1234)
+refused  packages | fmt Sprintf("%020.8d", 1234)
+refused  packages | fmt Sprintf("%020.8d", -1234)
+refused  packages | fmt Sprintf("%-20.8d", 1234)
+refused  packages | fmt Sprintf("%-20.8d", -1234)
+refused  packages | fmt Sprintf("%-#20.8x", 0x1234abc)
+refused  packages | fmt Sprintf("%-#20.8X", 0x1234abc)
+refused  packages | fmt Sprintf("%-#20.8o", 01234)
+refused  packages | fmt Sprintf("%068d", 1)
+refused  packages | fmt Sprintf("%068d", -1)
+refused  packages | fmt Sprintf("%#.68x", 42)
+refused  packages | fmt Sprintf("%.68d", -42)
+refused  packages | fmt Sprintf("%+.68d", 42)
+refused  packages | fmt Sprintf("% .68d", 42)
+refused  packages | fmt Sprintf("% +.68d", 42)
+refused  packages | fmt Sprintf("%U", 0)
+refused  packages | fmt Sprintf("%U", -1)
+refused  packages | fmt Sprintf("%U", '\n')
+refused  packages | fmt Sprintf("%#U", '\n')
+refused  packages | fmt Sprintf("%+U", 'x')
+refused  packages | fmt Sprintf("%# U", 'x')
+refused  packages | fmt Sprintf("%#.2U", 'x')
+refused  packages | fmt Sprintf("%U", '\u263a')
+refused  packages | fmt Sprintf("%#U", '\u263a')
+refused  packages | fmt Sprintf("%U", '\U0001D6C2')
+refused  packages | fmt Sprintf("%#U", '\U0001D6C2')
+refused  packages | fmt Sprintf("%#14.6U", '⌘')
+refused  packages | fmt Sprintf("%#-14.6U", '⌘')
+refused  packages | fmt Sprintf("%#014.6U", '⌘')
+refused  packages | fmt Sprintf("%#-014.6U", '⌘')
+refused  packages | fmt Sprintf("%.68U", uint(42))
+refused  packages | fmt Sprintf("%#.68U", '日')
+refused  packages | fmt Sprintf("%+.3e", 0.0)
+refused  packages | fmt Sprintf("%+.3e", 1.0)
+refused  packages | fmt Sprintf("%+.3x", 0.0)
+refused  packages | fmt Sprintf("%+.3x", 1.0)
+refused  packages | fmt Sprintf("%+.3f", -1.0)
+refused  packages | fmt Sprintf("%+.3F", -1.0)
+refused  packages | fmt Sprintf("%+.3F", float32(-1.0))
+refused  packages | fmt Sprintf("%+07.2f", 1.0)
+refused  packages | fmt Sprintf("%+07.2f", -1.0)
+refused  packages | fmt Sprintf("%-07.2f", 1.0)
+refused  packages | fmt Sprintf("%-07.2f", -1.0)
+refused  packages | fmt Sprintf("%+-07.2f", 1.0)
+refused  packages | fmt Sprintf("%+-07.2f", -1.0)
+refused  packages | fmt Sprintf("%-+07.2f", 1.0)
+refused  packages | fmt Sprintf("%-+07.2f", -1.0)
+refused  packages | fmt Sprintf("%+10.2f", +1.0)
+refused  packages | fmt Sprintf("%+10.2f", -1.0)
+refused  packages | fmt Sprintf("% .3E", -1.0)
+refused  packages | fmt Sprintf("% .3e", 1.0)
+refused  packages | fmt Sprintf("% .3X", -1.0)
+refused  packages | fmt Sprintf("% .3x", 1.0)
+refused  packages | fmt Sprintf("%+.3g", 0.0)
+refused  packages | fmt Sprintf("%+.3g", 1.0)
+refused  packages | fmt Sprintf("%+.3g", -1.0)
+refused  packages | fmt Sprintf("% .3g", -1.0)
+refused  packages | fmt Sprintf("% .3g", 1.0)
+refused  packages | fmt Sprintf("%b", float32(1.0))
+refused  packages | fmt Sprintf("%b", 1.0)
+refused  packages | fmt Sprintf("%#g", 1e-323)
+refused  packages | fmt Sprintf("%#g", -1.0)
+refused  packages | fmt Sprintf("%#g", 1.1)
+refused  packages | fmt Sprintf("%#g", 123456.0)
+refused  packages | fmt Sprintf("%#g", 1234567.0)
+refused  packages | fmt Sprintf("%#g", 1230000.0)
+refused  packages | fmt Sprintf("%#g", 1000000.0)
+refused  packages | fmt Sprintf("%#.0f", 1.0)
+refused  packages | fmt Sprintf("%#.0e", 1.0)
+refused  packages | fmt Sprintf("%#.0x", 1.0)
+refused  packages | fmt Sprintf("%#.0g", 1.0)
+refused  packages | fmt Sprintf("%#.0g", 1100000.0)
+refused  packages | fmt Sprintf("%#.4f", 1.0)
+refused  packages | fmt Sprintf("%#.4e", 1.0)
+refused  packages | fmt Sprintf("%#.4x", 1.0)
+refused  packages | fmt Sprintf("%#.4g", 1.0)
+refused  packages | fmt Sprintf("%#.4g", 100000.0)
+refused  packages | fmt Sprintf("%#.4g", 1.234)
+refused  packages | fmt Sprintf("%#.4g", 0.1234)
+refused  packages | fmt Sprintf("%#.4g", 1.23)
+refused  packages | fmt Sprintf("%#.4g", 0.123)
+refused  packages | fmt Sprintf("%#.4g", 1.2)
+refused  packages | fmt Sprintf("%#.4g", 0.12)
+refused  packages | fmt Sprintf("%#.4g", 10.2)
+refused  packages | fmt Sprintf("%#.4g", 0.0)
+refused  packages | fmt Sprintf("%#.4g", 0.012)
+refused  packages | fmt Sprintf("%#.0f", 123.0)
+refused  packages | fmt Sprintf("%#.0e", 123.0)
+refused  packages | fmt Sprintf("%#.0x", 123.0)
+refused  packages | fmt Sprintf("%#.0g", 123.0)
+refused  packages | fmt Sprintf("%#.4f", 123.0)
+refused  packages | fmt Sprintf("%#.4e", 123.0)
+refused  packages | fmt Sprintf("%#.4x", 123.0)
+refused  packages | fmt Sprintf("%#.4g", 123.0)
+refused  packages | fmt Sprintf("%#.4g", 123000.0)
+refused  packages | fmt Sprintf("%#9.4g", 1.0)
+refused  packages | fmt Sprintf("%#b", 1.0)
+refused  packages | fmt Sprintf("%.4b", float32(1.0))
+refused  packages | fmt Sprintf("%.4b", -1.0)
+refused  packages | fmt Sprintf("%.68f", 1.0)
+refused  packages | fmt Sprintf("%.68f", -1.0)
+refused  packages | fmt Sprintf("%f", posInf)
+refused  packages | fmt Sprintf("%.1f", negInf)
+refused  packages | fmt Sprintf("% f", NaN)
+refused  packages | fmt Sprintf("%20f", posInf)
+refused  packages | fmt Sprintf("% 20F", posInf)
+refused  packages | fmt Sprintf("% 20e", negInf)
+refused  packages | fmt Sprintf("% 20x", negInf)
+refused  packages | fmt Sprintf("%+20E", negInf)
+refused  packages | fmt Sprintf("%+20X", negInf)
+refused  packages | fmt Sprintf("% +20g", negInf)
+refused  packages | fmt Sprintf("%+-20G", posInf)
+refused  packages | fmt Sprintf("%20e", NaN)
+refused  packages | fmt Sprintf("%20x", NaN)
+refused  packages | fmt Sprintf("% +20E", NaN)
+refused  packages | fmt Sprintf("% +20X", NaN)
+refused  packages | fmt Sprintf("% -20g", NaN)
+refused  packages | fmt Sprintf("%+-20G", NaN)
+refused  packages | fmt Sprintf("%+020e", posInf)
+refused  packages | fmt Sprintf("%+020x", posInf)
+refused  packages | fmt Sprintf("%-020f", negInf)
+refused  packages | fmt Sprintf("%-020E", NaN)
+refused  packages | fmt Sprintf("%-020X", NaN)
+refused  packages | fmt Sprintf("%.f", 0i)
+refused  packages | fmt Sprintf("% .f", 0i)
+refused  packages | fmt Sprintf("%+.f", 0i)
+refused  packages | fmt Sprintf("% +.f", 0i)
+refused  packages | fmt Sprintf("%+.3e", 0i)
+refused  packages | fmt Sprintf("%+.3x", 0i)
+refused  packages | fmt Sprintf("%+.3f", 0i)
+refused  packages | fmt Sprintf("%+.3g", 0i)
+refused  packages | fmt Sprintf("%+.3e", 1 + 2i)
+refused  packages | fmt Sprintf("%+.3x", 1 + 2i)
+refused  packages | fmt Sprintf("%+.3f", 1 + 2i)
+refused  packages | fmt Sprintf("%+.3g", 1 + 2i)
+refused  packages | fmt Sprintf("%.3e", 0i)
+refused  packages | fmt Sprintf("%.3x", 0i)
+refused  packages | fmt Sprintf("%.3f", 0i)
+refused  packages | fmt Sprintf("%.3F", 0i)
+refused  packages | fmt Sprintf("%.3F", complex64(0i))
+refused  packages | fmt Sprintf("%.3g", 0i)
+refused  packages | fmt Sprintf("%.3e", 1 + 2i)
+refused  packages | fmt Sprintf("%.3x", 1 + 2i)
+refused  packages | fmt Sprintf("%.3f", 1 + 2i)
+refused  packages | fmt Sprintf("%.3g", 1 + 2i)
+refused  packages | fmt Sprintf("%.3e", -1 - 2i)
+refused  packages | fmt Sprintf("%.3x", -1 - 2i)
+refused  packages | fmt Sprintf("%.3f", -1 - 2i)
+refused  packages | fmt Sprintf("%.3g", -1 - 2i)
+refused  packages | fmt Sprintf("% .3E", -1 - 2i)
+refused  packages | fmt Sprintf("% .3X", -1 - 2i)
+refused  packages | fmt Sprintf("%+.3g", complex64(1 + 2i))
+refused  packages | fmt Sprintf("%#g", 1 + 2i)
+refused  packages | fmt Sprintf("%#g", 123456 + 789012i)
+refused  packages | fmt Sprintf("%#g", 1e-10i)
+refused  packages | fmt Sprintf("%#g", -1e10 - 1.11e100i)
+refused  packages | fmt Sprintf("%#.0f", 1.23 + 1.0i)
+refused  packages | fmt Sprintf("%#.0e", 1.23 + 1.0i)
+refused  packages | fmt Sprintf("%#.0x", 1.23 + 1.0i)
+refused  packages | fmt Sprintf("%#.0g", 1.23 + 1.0i)
+refused  packages | fmt Sprintf("%#.0g", 0 + 100000i)
+refused  packages | fmt Sprintf("%#.0g", 1230000 + 0i)
+refused  packages | fmt Sprintf("%#.4f", 1 + 1.23i)
+refused  packages | fmt Sprintf("%#.4e", 123 + 1i)
+refused  packages | fmt Sprintf("%#.4x", 123 + 1i)
+refused  packages | fmt Sprintf("%#.4g", 123 + 1.23i)
+refused  packages | fmt Sprintf("%#12.5g", 0 + 100000i)
+refused  packages | fmt Sprintf("%#12.5g", 1230000 - 0i)
+refused  packages | fmt Sprintf("%b", 1 + 2i)
+refused  packages | fmt Sprintf("%b", complex64(1 + 2i))
+refused  packages | fmt Sprintf("%#b", 1 + 2i)
+refused  packages | fmt Sprintf("%.4b", 1 + 2i)
+refused  packages | fmt Sprintf("%.4b", complex64(1 + 2i))
+refused  packages | fmt Sprintf("%f", complex(posInf, posInf))
+refused  packages | fmt Sprintf("%f", complex(negInf, negInf))
+refused  packages | fmt Sprintf("%f", complex(NaN, NaN))
+refused  packages | fmt Sprintf("%.1f", complex(posInf, posInf))
+refused  packages | fmt Sprintf("% f", complex(posInf, posInf))
+refused  packages | fmt Sprintf("% f", complex(negInf, negInf))
+refused  packages | fmt Sprintf("% f", complex(NaN, NaN))
+refused  packages | fmt Sprintf("%8e", complex(posInf, posInf))
+refused  packages | fmt Sprintf("%8x", complex(posInf, posInf))
+refused  packages | fmt Sprintf("% 8E", complex(posInf, posInf))
+refused  packages | fmt Sprintf("% 8X", complex(posInf, posInf))
+refused  packages | fmt Sprintf("%+8f", complex(negInf, negInf))
+refused  packages | fmt Sprintf("% +8g", complex(negInf, negInf))
+refused  packages | fmt Sprintf("% -8G", complex(NaN, NaN))
+refused  packages | fmt Sprintf("%+-8b", complex(NaN, NaN))
+refused  packages | fmt Sprintf("%08f", complex(posInf, posInf))
+refused  packages | fmt Sprintf("%-08g", complex(negInf, negInf))
+refused  packages | fmt Sprintf("%-08G", complex(NaN, NaN))
+refused  packages | fmt Sprintf("%e", 1.0)
+refused  packages | fmt Sprintf("%e", 1234.5678e3)
+refused  packages | fmt Sprintf("%e", 1234.5678e-8)
+refused  packages | fmt Sprintf("%e", -7.0)
+refused  packages | fmt Sprintf("%e", -1e-9)
+refused  packages | fmt Sprintf("%f", 1234.5678e3)
+refused  packages | fmt Sprintf("%f", 1234.5678e-8)
+refused  packages | fmt Sprintf("%f", -7.0)
+refused  packages | fmt Sprintf("%f", -1e-9)
+refused  packages | fmt Sprintf("%g", 1234.5678e3)
+refused  packages | fmt Sprintf("%g", float32(1234.5678e3))
+refused  packages | fmt Sprintf("%g", 1234.5678e-8)
+refused  packages | fmt Sprintf("%g", -7.0)
+refused  packages | fmt Sprintf("%g", -1e-9)
+refused  packages | fmt Sprintf("%g", float32(-1e-9))
+refused  packages | fmt Sprintf("%E", 1.0)
+refused  packages | fmt Sprintf("%E", 1234.5678e3)
+refused  packages | fmt Sprintf("%E", 1234.5678e-8)
+refused  packages | fmt Sprintf("%E", -7.0)
+refused  packages | fmt Sprintf("%E", -1e-9)
+refused  packages | fmt Sprintf("%G", 1234.5678e3)
+refused  packages | fmt Sprintf("%G", float32(1234.5678e3))
+refused  packages | fmt Sprintf("%G", 1234.5678e-8)
+refused  packages | fmt Sprintf("%G", -7.0)
+refused  packages | fmt Sprintf("%G", -1e-9)
+refused  packages | fmt Sprintf("%G", float32(-1e-9))
+refused  packages | fmt Sprintf("%20.5s", "qwertyuiop")
+refused  packages | fmt Sprintf("%.5s", "qwertyuiop")
+refused  packages | fmt Sprintf("%-20.5s", "qwertyuiop")
+refused  packages | fmt Sprintf("%20c", 'x')
+refused  packages | fmt Sprintf("%-20c", 'x')
+refused  packages | fmt Sprintf("%20.6e", 1.2345e3)
+refused  packages | fmt Sprintf("%20.6e", 1.2345e-3)
+refused  packages | fmt Sprintf("%20e", 1.2345e3)
+refused  packages | fmt Sprintf("%20e", 1.2345e-3)
+refused  packages | fmt Sprintf("%20.8e", 1.2345e3)
+refused  packages | fmt Sprintf("%20f", 1.23456789e3)
+refused  packages | fmt Sprintf("%20f", 1.23456789e-3)
+refused  packages | fmt Sprintf("%20f", 12345678901.23456789)
+refused  packages | fmt Sprintf("%-20f", 1.23456789e3)
+refused  packages | fmt Sprintf("%20.8f", 1.23456789e3)
+refused  packages | fmt Sprintf("%20.8f", 1.23456789e-3)
+refused  packages | fmt Sprintf("%g", 1.23456789e3)
+refused  packages | fmt Sprintf("%g", 1.23456789e-3)
+refused  packages | fmt Sprintf("%g", 1.23456789e20)
+refused  packages | fmt Sprintf("%v", array)
+refused  packages | fmt Sprintf("%v", iarray)
+refused  packages | fmt Sprintf("%v", barray)
+refused  packages | fmt Sprintf("%v", &array)
+refused  packages | fmt Sprintf("%v", &iarray)
+refused  packages | fmt Sprintf("%v", &barray)
+refused  packages | fmt Sprintf("%v", slice)
+refused  packages | fmt Sprintf("%v", islice)
+refused  packages | fmt Sprintf("%v", bslice)
+refused  packages | fmt Sprintf("%v", &slice)
+refused  packages | fmt Sprintf("%v", &islice)
+refused  packages | fmt Sprintf("%v", &bslice)
+refused  packages | fmt Sprintf("%b", [3]byte{65, 66, 67})
+refused  packages | fmt Sprintf("%c", [3]byte{65, 66, 67})
+refused  packages | fmt Sprintf("%d", [3]byte{65, 66, 67})
+refused  packages | fmt Sprintf("%o", [3]byte{65, 66, 67})
+refused  packages | fmt Sprintf("%U", [3]byte{65, 66, 67})
+refused  packages | fmt Sprintf("%v", [3]byte{65, 66, 67})
+refused  packages | fmt Sprintf("%v", [1]byte{123})
+refused  packages | fmt Sprintf("%012v", []byte{})
+refused  packages | fmt Sprintf("%#012v", []byte{})
+refused  packages | fmt Sprintf("%6v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%06v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%-6v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%-06v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#6v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#06v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#-6v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#-06v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("% v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%+v", [3]byte{1, 11, 111})
+refused  packages | fmt Sprintf("%# -6v", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#+-6v", [3]byte{1, 11, 111})
+refused  packages | fmt Sprintf("% d", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%+d", [3]byte{1, 11, 111})
+refused  packages | fmt Sprintf("%# -6d", []byte{1, 11, 111})
+refused  packages | fmt Sprintf("%#+-6d", [3]byte{1, 11, 111})
+refused  packages | fmt Sprintf("%v", 1.2345678)
+refused  packages | fmt Sprintf("%v", float32(1.2345678))
+refused  packages | fmt Sprintf("%v", 1 + 2i)
+refused  packages | fmt Sprintf("%v", complex64(1 + 2i))
+refused  packages | fmt Sprintf("%v", A{1, 2, "a", []int{1, 2}})
+refused  packages | fmt Sprintf("%+v", A{1, 2, "a", []int{1, 2}})
+refused  packages | fmt Sprintf("%+v", B{1, 2})
+refused  packages | fmt Sprintf("%+v", C{1, B{2, 3}})
+refused  packages | fmt Sprintf("%s", I(23))
+refused  packages | fmt Sprintf("%q", I(23))
+refused  packages | fmt Sprintf("%x", I(23))
+refused  packages | fmt Sprintf("%#x", I(23))
+refused  packages | fmt Sprintf("%# x", I(23))
+refused  packages | fmt Sprintf("%d", I(23))
+refused  packages | fmt Sprintf("%s", reflect.ValueOf(I(23)))
+refused  packages | fmt Sprintf("%#v", A{1, 2, "a", []int{1, 2}})
+refused  packages | fmt Sprintf("%#v", uint64(1<<64 - 1))
+refused  packages | fmt Sprintf("%#v", 1000000000)
+refused  packages | fmt Sprintf("%#v", map[string]int{"a": 1})
+refused  packages | fmt Sprintf("%#v", map[string]B{"a": {1, 2}})
+refused  packages | fmt Sprintf("%#v", []string{"a", "b"})
+refused  packages | fmt Sprintf("%#v", SI{})
+refused  packages | fmt Sprintf("%#v", []int(nil))
+refused  packages | fmt Sprintf("%#v", []int{})
+refused  packages | fmt Sprintf("%#v", array)
+refused  packages | fmt Sprintf("%#v", &array)
+refused  packages | fmt Sprintf("%#v", iarray)
+refused  packages | fmt Sprintf("%#v", &iarray)
+refused  packages | fmt Sprintf("%#v", map[int]byte(nil))
+refused  packages | fmt Sprintf("%#v", map[int]byte{})
+refused  packages | fmt Sprintf("%#v", "foo")
+refused  packages | fmt Sprintf("%#v", barray)
+refused  packages | fmt Sprintf("%#v", bslice)
+refused  packages | fmt Sprintf("%#v", []int32(nil))
+refused  packages | fmt Sprintf("%#v", 1.2345678)
+refused  packages | fmt Sprintf("%#v", float32(1.2345678))
+refused  packages | fmt Sprintf("%v", fnValue)
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(fnValue))
+refused  packages | fmt Sprintf("%v", [1]Fn{fnValue})
+refused  packages | fmt Sprintf("%v", reflect.ValueOf([1]Fn{fnValue}))
+refused  packages | fmt Sprintf("%v", U{}.u)
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(U{}.u))
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(U{}).Field(0))
+refused  packages | fmt Sprintf("%v", U{fn: fnValue}.fn)
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(U{fn: fnValue}.fn))
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(U{fn: fnValue}).Field(1))
+refused  packages | fmt Sprintf("%#v", fnValue)
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf(fnValue))
+refused  packages | fmt Sprintf("%#v", [1]Fn{fnValue})
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf([1]Fn{fnValue}))
+refused  packages | fmt Sprintf("%#v", U{}.u)
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf(U{}.u))
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf(U{}).Field(0))
+refused  packages | fmt Sprintf("%#v", U{fn: fnValue}.fn)
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf(U{fn: fnValue}.fn))
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf(U{fn: fnValue}).Field(1))
+refused  packages | fmt Sprintf("%#v", 1.0)
+refused  packages | fmt Sprintf("%#v", 1000000.0)
+refused  packages | fmt Sprintf("%#v", float32(1.0))
+refused  packages | fmt Sprintf("%#v", float32(1000000.0))
+refused  packages | fmt Sprintf("%#v", []byte(nil))
+refused  packages | fmt Sprintf("%#v", []uint8(nil))
+refused  packages | fmt Sprintf("%#v", []byte{})
+refused  packages | fmt Sprintf("%#v", []uint8{})
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf([]byte{}))
+refused  packages | fmt Sprintf("%#v", reflect.ValueOf([]uint8{}))
+refused  packages | fmt Sprintf("%#v", &[]byte{})
+refused  packages | fmt Sprintf("%#v", [3]byte{})
+refused  packages | fmt Sprintf("%#v", [3]uint8{})
+refused  packages | fmt Sprintf("%#x", []int{1, 2, 15})
+refused  packages | fmt Sprintf("%x", []int{1, 2, 15})
+refused  packages | fmt Sprintf("%d", []int{1, 2, 15})
+refused  packages | fmt Sprintf("%d", []byte{1, 2, 15})
+refused  packages | fmt Sprintf("%q", []string{"a", "b"})
+refused  packages | fmt Sprintf("% 02x", []byte{1})
+refused  packages | fmt Sprintf("% 02x", []byte{1, 2, 3})
+refused  packages | fmt Sprintf("%2x", []byte{})
+refused  packages | fmt Sprintf("%#2x", []byte{})
+refused  packages | fmt Sprintf("% 02x", []byte{})
+refused  packages | fmt Sprintf("%# 02x", []byte{})
+refused  packages | fmt Sprintf("%-2x", []byte{})
+refused  packages | fmt Sprintf("%-02x", []byte{})
+refused  packages | fmt Sprintf("%8x", []byte{0xab})
+refused  packages | fmt Sprintf("% 8x", []byte{0xab})
+refused  packages | fmt Sprintf("%#8x", []byte{0xab})
+refused  packages | fmt Sprintf("%# 8x", []byte{0xab})
+refused  packages | fmt Sprintf("%08x", []byte{0xab})
+refused  packages | fmt Sprintf("% 08x", []byte{0xab})
+refused  packages | fmt Sprintf("%#08x", []byte{0xab})
+refused  packages | fmt Sprintf("%# 08x", []byte{0xab})
+refused  packages | fmt Sprintf("%10x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("% 10x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%#10x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%# 10x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%010x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("% 010x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%#010x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%# 010x", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%-10X", []byte{0xab})
+refused  packages | fmt Sprintf("% -010X", []byte{0xab})
+refused  packages | fmt Sprintf("%#-10X", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%# -010X", []byte{0xab, 0xcd})
+refused  packages | fmt Sprintf("%2x", "")
+refused  packages | fmt Sprintf("%#2x", "")
+refused  packages | fmt Sprintf("% 02x", "")
+refused  packages | fmt Sprintf("%# 02x", "")
+refused  packages | fmt Sprintf("%-2x", "")
+refused  packages | fmt Sprintf("%-02x", "")
+refused  packages | fmt Sprintf("%8x", "\xab")
+refused  packages | fmt Sprintf("% 8x", "\xab")
+refused  packages | fmt Sprintf("%#8x", "\xab")
+refused  packages | fmt Sprintf("%# 8x", "\xab")
+refused  packages | fmt Sprintf("%08x", "\xab")
+refused  packages | fmt Sprintf("% 08x", "\xab")
+refused  packages | fmt Sprintf("%#08x", "\xab")
+refused  packages | fmt Sprintf("%# 08x", "\xab")
+refused  packages | fmt Sprintf("%10x", "\xab\xcd")
+refused  packages | fmt Sprintf("% 10x", "\xab\xcd")
+refused  packages | fmt Sprintf("%#10x", "\xab\xcd")
+refused  packages | fmt Sprintf("%# 10x", "\xab\xcd")
+refused  packages | fmt Sprintf("%010x", "\xab\xcd")
+refused  packages | fmt Sprintf("% 010x", "\xab\xcd")
+refused  packages | fmt Sprintf("%#010x", "\xab\xcd")
+refused  packages | fmt Sprintf("%# 010x", "\xab\xcd")
+refused  packages | fmt Sprintf("%-10X", "\xab")
+refused  packages | fmt Sprintf("% -010X", "\xab")
+refused  packages | fmt Sprintf("%#-10X", "\xab\xcd")
+refused  packages | fmt Sprintf("%# -010X", "\xab\xcd")
+refused  packages | fmt Sprintf("%v", renamedBool(true))
+refused  packages | fmt Sprintf("%d", renamedBool(true))
+refused  packages | fmt Sprintf("%o", renamedInt(8))
+refused  packages | fmt Sprintf("%d", renamedInt8(-9))
+refused  packages | fmt Sprintf("%v", renamedInt16(10))
+refused  packages | fmt Sprintf("%v", renamedInt32(-11))
+refused  packages | fmt Sprintf("%X", renamedInt64(255))
+refused  packages | fmt Sprintf("%v", renamedUint(13))
+refused  packages | fmt Sprintf("%o", renamedUint8(14))
+refused  packages | fmt Sprintf("%X", renamedUint16(15))
+refused  packages | fmt Sprintf("%d", renamedUint32(16))
+refused  packages | fmt Sprintf("%X", renamedUint64(17))
+refused  packages | fmt Sprintf("%o", renamedUintptr(18))
+refused  packages | fmt Sprintf("%x", renamedString("thing"))
+refused  packages | fmt Sprintf("%d", renamedBytes([]byte{1, 2, 15}))
+refused  packages | fmt Sprintf("%q", renamedBytes([]byte("hello")))
+refused  packages | fmt Sprintf("%x", []renamedUint8{'h', 'e', 'l', 'l', 'o'})
+refused  packages | fmt Sprintf("%X", []renamedUint8{'h', 'e', 'l', 'l', 'o'})
+refused  packages | fmt Sprintf("%s", []renamedUint8{'h', 'e', 'l', 'l', 'o'})
+refused  packages | fmt Sprintf("%q", []renamedUint8{'h', 'e', 'l', 'l', 'o'})
+refused  packages | fmt Sprintf("%v", renamedFloat32(22))
+refused  packages | fmt Sprintf("%v", renamedFloat64(33))
+refused  packages | fmt Sprintf("%v", renamedComplex64(3 + 4i))
+refused  packages | fmt Sprintf("%v", renamedComplex128(4 - 3i))
+refused  packages | fmt Sprintf("%x", F(1))
+refused  packages | fmt Sprintf("%x", G(2))
+refused  packages | fmt Sprintf("%+v", S{F(4), G(5)})
+refused  packages | fmt Sprintf("%#v", G(6))
+refused  packages | fmt Sprintf("%#v", S{F(7), G(8)})
+refused  packages | fmt Sprintf("%T", byte(0))
+refused  packages | fmt Sprintf("%T", reflect.ValueOf(nil))
+refused  packages | fmt Sprintf("%T", (4 - 3i))
+refused  packages | fmt Sprintf("%T", renamedComplex128(4 - 3i))
+refused  packages | fmt Sprintf("%T", intVar)
+refused  packages | fmt Sprintf("%6T", &intVar)
+refused  packages | fmt Sprintf("%10T", nil)
+refused  packages | fmt Sprintf("%-10T", nil)
+refused  packages | fmt Sprintf("%p", (*int)(nil))
+refused  packages | fmt Sprintf("%#p", (*int)(nil))
+refused  packages | fmt Sprintf("%8.2p", (*int)(nil))
+refused  packages | fmt Sprintf("%p", 27)
+refused  packages | fmt Sprintf("%p", nil)
+refused  packages | fmt Sprintf("%#p", nil)
+refused  packages | fmt Sprintf("%v", nil)
+refused  packages | fmt Sprintf("%#v", nil)
+refused  packages | fmt Sprintf("%v", (*int)(nil))
+refused  packages | fmt Sprintf("%#v", (*int)(nil))
+refused  packages | fmt Sprintf("%8.2v", (*int)(nil))
+refused  packages | fmt Sprintf("%s", &pValue)
+refused  packages | fmt Sprintf("%s", time.Time{}.Month())
+refused  packages | fmt Sprintf("%d", time.Time{}.Month())
+refused  packages | fmt Sprintf("", nil)
+refused  packages | fmt Sprintf("", 2)
+refused  packages | fmt Sprintf("no args", "hello")
+refused  packages | fmt Sprintf("%s %", "hello")
+refused  packages | fmt Sprintf("%s %.2", "hello")
+refused  packages | fmt Sprintf("%017091901790959340919092959340919017929593813360", 0)
+refused  packages | fmt Sprintf("%184467440737095516170v", 0)
+refused  packages | fmt Sprintf("%010.2", "12345")
+refused  packages | fmt Sprintf("%v", map[float64]int{NaN: 1, NaN: 1})
+refused  packages | fmt Sprintf("%.2f", 1.0)
+refused  packages | fmt Sprintf("%.2f", -1.0)
+refused  packages | fmt Sprintf("% .2f", 1.0)
+refused  packages | fmt Sprintf("% .2f", -1.0)
+refused  packages | fmt Sprintf("%+.2f", 1.0)
+refused  packages | fmt Sprintf("%+.2f", -1.0)
+refused  packages | fmt Sprintf("%7.2f", 1.0)
+refused  packages | fmt Sprintf("%7.2f", -1.0)
+refused  packages | fmt Sprintf("% 7.2f", 1.0)
+refused  packages | fmt Sprintf("% 7.2f", -1.0)
+refused  packages | fmt Sprintf("%+7.2f", 1.0)
+refused  packages | fmt Sprintf("%+7.2f", -1.0)
+refused  packages | fmt Sprintf("% +7.2f", 1.0)
+refused  packages | fmt Sprintf("% +7.2f", -1.0)
+refused  packages | fmt Sprintf("%07.2f", 1.0)
+refused  packages | fmt Sprintf("%07.2f", -1.0)
+refused  packages | fmt Sprintf("% 07.2f", 1.0)
+refused  packages | fmt Sprintf("% 07.2f", -1.0)
+refused  packages | fmt Sprintf("% +07.2f", 1.0)
+refused  packages | fmt Sprintf("% +07.2f", -1.0)
+refused  packages | fmt Sprintf("%7.2f", 1 + 2i)
+refused  packages | fmt Sprintf("%+07.2f", -1 - 2i)
+refused  packages | fmt Sprintf("%0-5s", "abc")
+refused  packages | fmt Sprintf("%-05.1f", 1.0)
+refused  packages | fmt Sprintf("%06v", []any{+10.0, 10})
+refused  packages | fmt Sprintf("%06v", []any{-10.0, 10})
+refused  packages | fmt Sprintf("%06v", []any{+10.0 + 10i, 10})
+refused  packages | fmt Sprintf("%06v", []any{-10.0 + 10i, 10})
+refused  packages | fmt Sprintf("%03.6v", []any{1, 2.0, "x"})
+refused  packages | fmt Sprintf("%03.0v", []any{0, 2.0, "x"})
+refused  packages | fmt Sprintf("%v", []complex64{1, 2, 3})
+refused  packages | fmt Sprintf("%v", []complex128{1, 2, 3})
+refused  packages | fmt Sprintf("%.", 3)
+refused  packages | fmt Sprintf("%+10.2f", +104.66 + 440.51i)
+refused  packages | fmt Sprintf("%+10.2f", -104.66 + 440.51i)
+refused  packages | fmt Sprintf("%+10.2f", +104.66 - 440.51i)
+refused  packages | fmt Sprintf("%+10.2f", -104.66 - 440.51i)
+refused  packages | fmt Sprintf("%+010.2f", +104.66 + 440.51i)
+refused  packages | fmt Sprintf("%+010.2f", -104.66 + 440.51i)
+refused  packages | fmt Sprintf("%+010.2f", +104.66 - 440.51i)
+refused  packages | fmt Sprintf("%+010.2f", -104.66 - 440.51i)
+refused  packages | fmt Sprintf("%v", byteStringerSlice)
+refused  packages | fmt Sprintf("%s", byteStringerSlice)
+refused  packages | fmt Sprintf("%q", byteStringerSlice)
+refused  packages | fmt Sprintf("%x", byteStringerSlice)
+refused  packages | fmt Sprintf("%X", byteStringerSlice)
+refused  packages | fmt Sprintf("%#v", byteStringerSlice)
+refused  packages | fmt Sprintf("%v", byteFormatterSlice)
+refused  packages | fmt Sprintf("%s", byteFormatterSlice)
+refused  packages | fmt Sprintf("%q", byteFormatterSlice)
+refused  packages | fmt Sprintf("%x", byteFormatterSlice)
+refused  packages | fmt Sprintf("%X", byteFormatterSlice)
+refused  packages | fmt Sprintf("%#v", byteFormatterSlice)
+refused  packages | fmt Sprintf("%s", writeStringFormatter(""))
+refused  packages | fmt Sprintf("%s", writeStringFormatter("xyz"))
+refused  packages | fmt Sprintf("%s", writeStringFormatter("⌘/⌘"))
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(A{}).Field(0).String())
+refused  packages | fmt Sprintf("%v", reflect.ValueOf(A{}).Field(0))
+refused  packages | fmt Sprintf("%s", reflect.ValueOf("hello"))
+refused  packages | fmt Sprintf("%q", reflect.ValueOf("hello"))
+refused  packages | fmt Sprintf("%#04x", reflect.ValueOf(256))
+refused  packages | fmt Sprintf("%v", reflect.Value{})
+refused  packages | fmt Sprintf("%v", &reflect.Value{})
+refused  packages | fmt Sprintf("%v", SI{reflect.Value{}})
+refused  packages | fmt Sprintf("%☠", nil)
+refused  packages | fmt Sprintf("%☠", any(nil))
+refused  packages | fmt Sprintf("%☠", int(0))
+refused  packages | fmt Sprintf("%☠", uint(0))
+refused  packages | fmt Sprintf("%☠", []byte{0, 1})
+refused  packages | fmt Sprintf("%☠", []uint8{0, 1})
+refused  packages | fmt Sprintf("%☠", [1]byte{0})
+refused  packages | fmt Sprintf("%☠", [1]uint8{0})
+refused  packages | fmt Sprintf("%☠", "hello")
+refused  packages | fmt Sprintf("%☠", 1.2345678)
+refused  packages | fmt Sprintf("%☠", float32(1.2345678))
+refused  packages | fmt Sprintf("%☠", 1.2345678 + 1.2345678i)
+refused  packages | fmt Sprintf("%☠", complex64(1.2345678 + 1.2345678i))
+refused  packages | fmt Sprintf("%☠", reflect.ValueOf(renamedInt(0)))
+refused  packages | fmt Sprintf("%☠", SI{renamedInt(0)})
+refused  packages | fmt Sprintf("%☠", &[]any{I(1), G(2)})
+refused  packages | fmt Sprintf("%☠", SI{&[]any{I(1), G(2)}})
+refused  packages | fmt Sprintf("%☠", reflect.Value{})
+refused  packages | fmt Sprintf("%☠", map[float64]int{NaN: 1})
+refused  packages | fmt TestSprintf
+refused  packages | fmt TestComplexFormatting
+refused  packages | fmt TestReorder
+refused  packages | fmt TestFlagParser
+refused  packages | fmt TestStructPrinter
+refused  packages | fmt TestSlicePrinter
+refused  packages | fmt TestMapPrinter
+refused  packages | fmt TestEmptyMap
+refused  packages | fmt TestBlank
+refused  packages | fmt TestBlankln
+refused  packages | fmt TestFormatterPrintln
+refused  packages | fmt TestWidthAndPrecision
+refused  packages | fmt TestPanics
+refused  packages | fmt TestBadVerbRecursion
+refused  packages | fmt TestNilDoesNotBecomeTyped
+refused  packages | fmt TestFormatterFlags
+refused  packages | fmt TestAppendf
+refused  packages | fmt TestAppend
+refused  packages | fmt TestAppendln
+refused  packages | fmt TestScan
+refused  packages | fmt TestScanln
+refused  packages | fmt TestScanf
+refused  packages | fmt TestScanOverflow
+refused  packages | fmt TestNaN
+refused  packages | fmt TestInf
+refused  packages | fmt TestScanfMulti
+refused  packages | fmt TestScanMultiple
+refused  packages | fmt TestScanEmpty
+refused  packages | fmt TestScanNotPointer
+refused  packages | fmt TestScanlnNoNewline
+refused  packages | fmt TestScanlnWithMiddleNewline
+refused  packages | fmt TestEOF
+refused  packages | fmt TestEOFAtEndOfInput
+refused  packages | fmt TestEOFAllTypes
+refused  packages | fmt TestUnreadRuneWithBufio
+refused  packages | fmt TestMultiLine
+refused  packages | fmt TestLineByLineFscanf
+refused  packages | fmt TestScanStateCount
+refused  packages | fmt TestScanInts
+refused  packages | fmt TestHexBytes
+refused  packages | fmt TestScanNewlinesAreSpaces
+refused  packages | fmt TestScanlnNewlinesTerminate
+refused  packages | fmt TestScanfNewlineMatchFormat
+refused  packages | fmt TestHexByte
+refused  packages | fmt TestFormatString
+refused  packages | fmt TestStringer
+refused  packages | strings TestBuilder
+refused  packages | strings TestBuilderString
+refused  packages | strings TestBuilderReset
+refused  packages | strings TestBuilderWrite2
+refused  packages | strings TestBuilderWriteByte
+refused  packages | strings TestBuilderCopyPanic
+refused  packages | strings TestBuilderWriteInvalidRune
+refused  packages | strings TestClone
+refused  packages | strings TestCompare
+refused  packages | strings TestCompareIdenticalString
+refused  packages | strings TestReader
+refused  packages | strings TestReadAfterBigSeek
+refused  packages | strings TestReaderAt
+refused  packages | strings TestReaderAtConcurrent
+refused  packages | strings TestEmptyReaderConcurrent
+refused  packages | strings TestWriteTo
+refused  packages | strings TestReaderLenSize
+refused  packages | strings TestReaderReset
+refused  packages | strings TestReaderZero
+refused  packages | strings TestReplacer
+refused  packages | strings TestWriteStringError
+refused  packages | strings TestLines
+refused  packages | strings TestIndex
+refused  packages | strings TestLastIndex
+refused  packages | strings TestIndexAny
+refused  packages | strings TestLastIndexAny
+refused  packages | strings TestIndexByte
+refused  packages | strings TestLastIndexByte
+refused  packages | strings TestIndexRandom
+refused  packages | strings TestSplit
+refused  packages | strings TestSplitAfter
+refused  packages | strings TestFields
+refused  packages | strings TestFieldsFunc
+refused  packages | strings TestMap
+right    packages | strings TestToUpper
+right    packages | strings TestToLower
+refused  packages | strings TestToValidUTF8
+refused  packages | strings TestSpecialCase
+refused  packages | strings TestTrimSpace
+refused  packages | strings TestTrim
+refused  packages | strings TestTrimFunc
+refused  packages | strings TestIndexFunc
+refused  packages | strings TestCaseConsistency
+refused  packages | strings TestRepeat
+refused  packages | strings TestRepeatCatchesOverflow
+refused  packages | strings TestRunes
+refused  packages | strings TestReadByte
+refused  packages | strings TestReadRune
+refused  packages | strings TestUnreadRuneError
+refused  packages | strings TestTitle
+right    packages | strings TestContains
+refused  packages | strings TestContainsAny
+refused  packages | strings TestContainsRune
+refused  packages | strings TestContainsFunc
+refused  packages | strings TestEqualFold
+refused  packages | strings TestCount
+refused  packages | strings TestCut
+refused  packages | strings TestCutLast
+refused  packages | strings TestCutPrefix
+refused  packages | strings TestCutSuffix
+refused  packages | strconv TestParseBool
+refused  packages | strconv TestFormatBool
+refused  packages | strconv TestAppendBool
+refused  packages | strconv TestParseComplex
+refused  packages | strconv TestParseComplexIncorrectBitSize
+refused  packages | strconv TestAtof
+refused  packages | strconv TestParseUint32
+refused  packages | strconv TestParseUint64
+refused  packages | strconv TestParseUint64Base
+refused  packages | strconv TestParseInt32
+refused  packages | strconv TestParseInt64
+refused  packages | strconv TestParseInt64Base
+refused  packages | strconv TestParseUint
+refused  packages | strconv TestParseInt
+refused  packages | strconv TestAtoi
+refused  packages | strconv TestNumError
+refused  packages | strconv TestNumErrorUnwrap
+refused  packages | strconv TestFormatComplex
+refused  packages | strconv TestFormatComplexInvalidBitSize
+refused  packages | strconv TestItoa
+refused  packages | strconv TestUitoa
+refused  packages | strconv TestFormatUintVarlen
+refused  packages | strconv TestIsPrint
+refused  packages | strconv TestIsGraphic
+refused  packages | strconv TestQuote
+refused  packages | strconv TestQuoteToASCII
+refused  packages | strconv TestQuoteToGraphic
+refused  packages | strconv TestQuoteRune
+refused  packages | strconv TestQuoteRuneToASCII
+refused  packages | strconv TestQuoteRuneToGraphic
+refused  packages | strconv TestCanBackquote
+refused  packages | strconv TestUnquote
+refused  packages | strconv TestUnquoteInvalidUTF8
+refused  packages | strconv TestErrorPrefixes
+refused  packages | bytes TestNewBuffer
+refused  packages | bytes TestNewBufferString
+refused  packages | bytes TestBasicOperations
+refused  packages | bytes TestLargeStringWrites
+refused  packages | bytes TestLargeByteWrites
+refused  packages | bytes TestLargeStringReads
+refused  packages | bytes TestLargeByteReads
+refused  packages | bytes TestMixedReadsAndWrites
+refused  packages | bytes TestCapWithPreallocatedSlice
+refused  packages | bytes TestCapWithSliceAndWrittenData
+refused  packages | bytes TestNil
+refused  packages | bytes TestReadFrom
+refused  packages | bytes TestReadFromPanicReader
+refused  packages | bytes TestReadFromNegativeReader
+refused  packages | bytes TestWriteTo
+refused  packages | bytes TestRuneIO
+refused  packages | bytes TestWriteInvalidRune
+refused  packages | bytes TestNext
+refused  packages | bytes TestReadBytes
+refused  packages | bytes TestReadString
+refused  packages | bytes TestPeek
+refused  packages | bytes TestGrowOverflow
+refused  packages | bytes TestReadEmptyAtEOF
+refused  packages | bytes TestUnreadByte
+refused  packages | bytes TestBufferGrowth
+refused  packages | bytes TestIssue65571
+refused  packages | bytes TestLines
+refused  packages | bytes TestEqualExhaustive
+refused  packages | bytes TestNotEqual
+refused  packages | bytes TestIndexAny
+refused  packages | bytes TestLastIndexAny
+refused  packages | bytes TestIndexByte
+refused  packages | bytes TestLastIndexByte
+refused  packages | bytes TestIndexByteBig
+refused  packages | bytes TestIndexByteSmall
+refused  packages | bytes TestCountByte
+refused  packages | bytes TestCountByteNoMatch
+refused  packages | bytes TestSplit
+refused  packages | bytes TestSplitAfter
+refused  packages | bytes TestFields
+refused  packages | bytes TestFieldsFunc
+refused  packages | bytes TestMap
+refused  packages | bytes TestToUpper
+refused  packages | bytes TestToLower
+refused  packages | bytes TestToValidUTF8
+refused  packages | bytes TestTrimSpace
+refused  packages | bytes TestRepeat
+refused  packages | bytes TestRepeatCatchesOverflow
+refused  packages | bytes TestRunes
+refused  packages | bytes TestTrim
+refused  packages | bytes TestTrimFunc
+refused  packages | bytes TestIndexFunc
+refused  packages | bytes TestTitle
+refused  packages | bytes TestToTitle
+refused  packages | bytes TestEqualFold
+refused  packages | bytes TestCut
+refused  packages | bytes TestCutLast
+refused  packages | bytes TestCutPrefix
+refused  packages | bytes TestCutSuffix
+refused  packages | bytes TestBufferGrowNegative
+refused  packages | bytes TestBufferTruncateNegative
+refused  packages | bytes TestBufferTruncateOutOfRange
+refused  packages | bytes TestContains
+refused  packages | bytes TestContainsAny
+refused  packages | bytes TestContainsRune
+refused  packages | bytes TestContainsFunc
+refused  packages | bytes TestClone
+refused  packages | bytes TestCompare
+refused  packages | bytes TestCompareIdenticalSlice
+refused  packages | bytes TestCompareBytes
+refused  packages | bytes TestEndianBaseCompare
+refused  packages | bytes TestReader
+refused  packages | bytes TestReadAfterBigSeek
+refused  packages | bytes TestReaderAt
+refused  packages | bytes TestReaderAtConcurrent
+refused  packages | bytes TestEmptyReaderConcurrent
+refused  packages | bytes TestReaderWriteTo
+refused  packages | bytes TestReaderLen
+refused  packages | bytes TestUnreadRuneError
+refused  packages | bytes TestReaderDoubleUnreadRune
+refused  packages | bytes TestReaderCopyNothing
+refused  packages | bytes TestReaderLenSize
+refused  packages | bytes TestReaderReset
+refused  packages | bytes TestReaderZero
+refused  packages | unicode TestDigit
+refused  packages | unicode TestDigitOptimization
+refused  packages | unicode TestIsControlLatin1
+refused  packages | unicode TestIsLetterLatin1
+refused  packages | unicode TestIsUpperLatin1
+refused  packages | unicode TestIsLowerLatin1
+refused  packages | unicode TestNumberLatin1
+refused  packages | unicode TestIsPrintLatin1
+refused  packages | unicode TestIsGraphicLatin1
+refused  packages | unicode TestIsPunctLatin1
+refused  packages | unicode TestIsSpaceLatin1
+refused  packages | unicode TestIsSymbolLatin1
+refused  packages | unicode TestIsLetter
+refused  packages | unicode TestIsUpper
+refused  packages | unicode TestTo
+refused  packages | unicode TestToUpperCase
+refused  packages | unicode TestToLowerCase
+refused  packages | unicode TestToTitleCase
+refused  packages | unicode TestIsSpace
+refused  packages | unicode TestLetterOptimizations
+refused  packages | unicode TestTurkishCase
+refused  packages | unicode TestSimpleFold
+refused  packages | unicode TestLatinOffset
+refused  packages | unicode TestSpecialCaseNoMapping
+refused  packages | unicode TestNegativeRune
+refused  packages | unicode TestCategories
+refused  packages | unicode TestProperties
+right    packages | unicode/utf8 TestConstants
+refused  packages | unicode/utf8 TestFullRune
+refused  packages | unicode/utf8 TestEncodeRune
+refused  packages | unicode/utf8 TestAppendRune
+refused  packages | unicode/utf8 TestDecodeRune
+refused  packages | unicode/utf8 TestDecodeSurrogateRune
+refused  packages | unicode/utf8 TestSequencing
+refused  packages | unicode/utf8 TestRuntimeConversion
+refused  packages | unicode/utf8 TestDecodeInvalidSequence
+refused  packages | unicode/utf8 TestNegativeRune
+refused  packages | unicode/utf8 TestRuneCount
+refused  packages | unicode/utf8 TestRuneLen
+refused  packages | unicode/utf8 TestValid
+refused  packages | unicode/utf8 TestValidRune
+refused  packages | unicode/utf16 TestEncode
+refused  packages | unicode/utf16 TestAppendRune
+refused  packages | unicode/utf16 TestEncodeRune
+refused  packages | unicode/utf16 TestDecode
+refused  packages | unicode/utf16 TestDecodeRune
+refused  packages | unicode/utf16 TestIsSurrogate
+refused  packages | sort TestSearch
+refused  packages | sort TestFind
+refused  packages | sort TestSearchEfficiency
+refused  packages | sort TestSearchWrappers
+refused  packages | sort TestSearchExhaustive
+refused  packages | sort TestFindExhaustive
+refused  packages | sort TestStructSorts
+refused  packages | sort TestSortIntSlice
+refused  packages | sort TestSortFloat64Slice
+refused  packages | sort TestSortFloat64sCompareSlicesSort
+refused  packages | sort TestSortStringSlice
+refused  packages | sort TestInts
+refused  packages | sort TestFloat64s
+refused  packages | sort TestStrings
+refused  packages | sort TestSlice
+refused  packages | sort TestSortLarge_Random
+refused  packages | sort TestReverseSortIntSlice
+refused  packages | sort TestBreakPatterns
+refused  packages | sort TestNonDeterministicComparison
+refused  packages | sort TestSortBM
+refused  packages | sort TestStableBM
+refused  packages | sort TestAdversary
+refused  packages | sort TestStableInts
+refused  packages | sort TestStability
+refused  packages | slices TestAll
+refused  packages | slices TestBackward
+refused  packages | slices TestValues
+refused  packages | slices TestAppendSeq
+refused  packages | slices TestCollect
+refused  packages | slices TestValuesAppendSeq
+refused  packages | slices TestValuesCollect
+refused  packages | slices TestSorted
+refused  packages | slices TestSortedFunc
+refused  packages | slices TestSortedStableFunc
+refused  packages | slices TestChunk
+refused  packages | slices TestChunkPanics
+refused  packages | slices TestChunkRange
+refused  packages | slices TestEqual
+refused  packages | slices TestEqualFunc
+refused  packages | slices TestCompare
+refused  packages | slices TestCompareFunc
+refused  packages | slices TestIndex
+refused  packages | slices TestIndexFunc
+refused  packages | slices TestContains
+refused  packages | slices TestContainsFunc
+refused  packages | slices TestInsertOverlap
+refused  packages | slices TestInsertPanics
+refused  packages | slices TestDelete
+refused  packages | slices TestDeleteFunc
+refused  packages | slices TestDeletePanics
+refused  packages | slices TestDeleteClearTail
+refused  packages | slices TestDeleteFuncClearTail
+refused  packages | slices TestClone
+refused  packages | slices TestCompact
+refused  packages | slices TestCompactFunc
+refused  packages | slices TestCompactClearTail
+refused  packages | slices TestCompactFuncClearTail
+refused  packages | slices TestClip
+refused  packages | slices TestReverse
+refused  packages | slices TestReplace
+refused  packages | slices TestReplacePanics
+refused  packages | slices TestReplaceGrow
+refused  packages | slices TestReplaceClearTail
+refused  packages | slices TestReplaceOverlap
+refused  packages | slices TestReplaceEndClearTail
+refused  packages | slices TestInsertGrowthRate
+refused  packages | slices TestReplaceGrowthRate
+refused  packages | slices TestInference
+refused  packages | slices TestConcat_too_large
+refused  packages | slices TestRepeat
+refused  packages | slices TestRepeatPanics
+refused  packages | slices TestIssue68488
+refused  packages | slices TestNilness
+refused  packages | slices TestSortIntSlice
+refused  packages | slices TestSortFuncIntSlice
+refused  packages | slices TestSortFloat64Slice
+refused  packages | slices TestSortStringSlice
+refused  packages | slices TestSortLarge_Random
+refused  packages | slices TestStability
+refused  packages | slices TestMinMax
+refused  packages | slices TestMinMaxNaNs
+refused  packages | slices TestMinMaxPanics
+refused  packages | slices TestBinarySearch
+refused  packages | slices TestBinarySearchInts
+refused  packages | slices TestBinarySearchFloats
+refused  packages | slices TestBinarySearchFunc
+refused  packages | maps TestAll
+refused  packages | maps TestKeys
+refused  packages | maps TestValues
+refused  packages | maps TestInsert
+refused  packages | maps TestCollect
+refused  packages | maps TestEqual
+refused  packages | maps TestEqualFunc
+refused  packages | maps TestClone
+refused  packages | maps TestCloneNil
+refused  packages | maps TestCopy
+refused  packages | maps TestDeleteFunc
+refused  packages | maps TestCloneWithDelete
+refused  packages | maps TestCloneWithMapAssign
+refused  packages | maps TestCloneLarge
+refused  packages | cmp TestLess
+refused  packages | cmp TestCompare
+refused  packages | cmp TestSort
+refused  packages | cmp TestOr
+refused  packages | iter TestPull
+refused  packages | iter TestPull2
+refused  packages | iter TestPullDoubleNext
+refused  packages | iter TestPullDoubleNext2
+refused  packages | iter TestPullDoubleYield
+refused  packages | iter TestPullDoubleYield2
+refused  packages | iter TestPullPanic
+refused  packages | iter TestPull2Panic
+refused  packages | iter TestPullGoexit
+refused  packages | iter TestPull2Goexit
+refused  packages | iter TestPullImmediateStop
+refused  packages | iter TestPull2ImmediateStop
+right    packages | math TestNaN
+refused  packages | math TestAcos
+refused  packages | math TestAcosh
+refused  packages | math TestAsin
+refused  packages | math TestAsinh
+refused  packages | math TestAtan
+refused  packages | math TestAtanh
+refused  packages | math TestAtan2
+refused  packages | math TestCbrt
+right    packages | math TestCeil
+right    packages | math TestCopysign
+refused  packages | math TestCos
+refused  packages | math TestCosh
+refused  packages | math TestErf
+refused  packages | math TestErfc
+refused  packages | math TestErfinv
+refused  packages | math TestErfcinv
+refused  packages | math TestExpm1
+right    packages | math TestAbs
+right    packages | math TestDim
+right    packages | math TestFloor
+right    packages | math TestMax
+right    packages | math TestMin
+right    packages | math TestMod
+refused  packages | math TestFrexp
+refused  packages | math TestGamma
+refused  packages | math TestHypot
+refused  packages | math TestIlogb
+refused  packages | math TestJ0
+refused  packages | math TestJ1
+refused  packages | math TestJn
+refused  packages | math TestLdexp
+refused  packages | math TestLgamma
+refused  packages | math TestLog
+refused  packages | math TestLogb
+refused  packages | math TestLog10
+refused  packages | math TestLog1p
+refused  packages | math TestLog2
+right    packages | math TestModf
+refused  packages | math TestNextafter32
+refused  packages | math TestNextafter64
+refused  packages | math TestPow
+refused  packages | math TestPow10
+refused  packages | math TestRemainder
+right    packages | math TestRound
+right    packages | math TestRoundToEven
+limit    packages | math TestSignbit
+refused  packages | math TestSin
+refused  packages | math TestSincos
+refused  packages | math TestSinh
+refused  packages | math TestTan
+refused  packages | math TestTanh
+right    packages | math TestTrunc
+refused  packages | math TestY0
+refused  packages | math TestY1
+refused  packages | math TestYn
+refused  packages | math TestFMA
+refused  packages | math TestFMANegativeArgs
+refused  packages | math TestLargeCos
+refused  packages | math TestLargeSin
+refused  packages | math TestLargeSincos
+refused  packages | math TestLargeTan
+refused  packages | math TestFloatMinMax
+right    packages | math TestFloatMinima
+right    packages | math TestFloat32Sqrt
+right    packages | math TestMaxUint
+right    packages | math TestMaxInt
+refused  packages | math TestHugeCos
+refused  packages | math TestHugeSin
+refused  packages | math TestHugeSinCos
+refused  packages | math TestHugeTan
+refused  packages | math/bits TestUintSize
+refused  packages | math/bits TestLeadingZeros
+refused  packages | math/bits TestTrailingZeros
+refused  packages | math/bits TestOnesCount
+refused  packages | math/bits TestReverse
+refused  packages | math/bits TestReverseBytes
+refused  packages | math/bits TestLen
+refused  packages | math/bits TestAddSubUint
+refused  packages | math/bits TestAddSubUint32
+refused  packages | math/bits TestAddSubUint64
+refused  packages | math/bits TestAdd64OverflowPanic
+refused  packages | math/bits TestSub64OverflowPanic
+refused  packages | math/bits TestMulDiv
+refused  packages | math/bits TestMulDiv32
+refused  packages | math/bits TestMulDiv64
+refused  packages | math/bits TestDivPanicOverflow
+refused  packages | math/bits TestDiv32PanicOverflow
+refused  packages | math/bits TestDiv64PanicOverflow
+refused  packages | math/bits TestDivPanicZero
+refused  packages | math/bits TestDiv32PanicZero
+refused  packages | math/bits TestDiv64PanicZero
+refused  packages | math/bits TestRem32
+refused  packages | math/bits TestRem32Overflow
+refused  packages | math/bits TestRem64
+refused  packages | math/bits TestRem64Overflow
+refused  packages | math/cmplx TestAbs
+refused  packages | math/cmplx TestAcos
+refused  packages | math/cmplx TestAcosh
+refused  packages | math/cmplx TestAsin
+refused  packages | math/cmplx TestAsinh
+refused  packages | math/cmplx TestAtan
+refused  packages | math/cmplx TestAtanh
+refused  packages | math/cmplx TestConj
+refused  packages | math/cmplx TestCos
+refused  packages | math/cmplx TestCosh
+refused  packages | math/cmplx TestExp
+refused  packages | math/cmplx TestIsNaN
+refused  packages | math/cmplx TestLog
+refused  packages | math/cmplx TestLog10
+refused  packages | math/cmplx TestPolar
+refused  packages | math/cmplx TestPow
+refused  packages | math/cmplx TestRect
+refused  packages | math/cmplx TestSin
+refused  packages | math/cmplx TestSinh
+refused  packages | math/cmplx TestSqrt
+refused  packages | math/cmplx TestTan
+refused  packages | math/cmplx TestTanh
+refused  packages | math/cmplx TestInfiniteLoopIntanSeries
+refused  packages | math/cmplx TestTanHuge
+refused  packages | math/rand TestAuto
+refused  packages | math/rand TestConcurrent
+refused  packages | math/rand TestStandardNormalValues
+refused  packages | math/rand TestNonStandardNormalValues
+refused  packages | math/rand TestStandardExponentialValues
+refused  packages | math/rand TestNonStandardExponentialValues
+refused  packages | math/rand TestReadUniformity
+refused  packages | math/rand TestReadEmpty
+refused  packages | math/rand TestReadByOneByte
+refused  packages | math/rand TestReadSeedReset
+refused  packages | math/rand TestShuffleSmall
+refused  packages | math/rand/v2 TestAuto
+refused  packages | math/rand/v2 TestChaCha8
+refused  packages | math/rand/v2 TestChaCha8Read
+refused  packages | math/rand/v2 TestChaCha8Marshal
+refused  packages | math/rand/v2 TestChaCha8MarshalRead
+refused  packages | math/rand/v2 TestPCGMarshal
+refused  packages | math/rand/v2 TestPCG
+refused  packages | math/rand/v2 TestConcurrent
+refused  packages | math/rand/v2 TestStandardNormalValues
+refused  packages | math/rand/v2 TestNonStandardNormalValues
+refused  packages | math/rand/v2 TestStandardExponentialValues
+refused  packages | math/rand/v2 TestNonStandardExponentialValues
+refused  packages | math/rand/v2 TestShuffleSmall
+refused  packages | math/rand/v2 TestUniformFactorial
+refused  packages | math/rand/v2 TestN
+refused  packages | math/big TestAliasing
+refused  packages | math/big TestFloatSetPrec
+refused  packages | math/big TestFloatMinPrec
+refused  packages | math/big TestFloatSign
+refused  packages | math/big TestFloatMantExp
+refused  packages | math/big TestFloatMantExpAliasing
+refused  packages | math/big TestFloatSetMantExp
+refused  packages | math/big TestFloatPredicates
+refused  packages | math/big TestFloatIsInt
+refused  packages | math/big TestFloatRound24
+refused  packages | math/big TestFloatSetFloat64
+refused  packages | math/big TestFloatSetInt
+refused  packages | math/big TestFloatSetRat
+refused  packages | math/big TestFloatSetInf
+refused  packages | math/big TestFloatUint64
+refused  packages | math/big TestFloatInt64
+refused  packages | math/big TestFloatFloat32
+refused  packages | math/big TestFloatFloat64
+refused  packages | math/big TestFloatInt
+refused  packages | math/big TestFloatRat
+refused  packages | math/big TestFloatAbs
+refused  packages | math/big TestFloatNeg
+refused  packages | math/big TestFloatInc
+refused  packages | math/big TestFloatAdd32
+refused  packages | math/big TestFloatAdd64
+refused  packages | math/big TestIssue20490
+refused  packages | math/big TestFloatMul64
+refused  packages | math/big TestIssue6866
+refused  packages | math/big TestFloatArithmeticSpecialValues
+refused  packages | math/big TestFloatArithmeticOverflow
+refused  packages | math/big TestFloatArithmeticRounding
+refused  packages | math/big TestFloatCmpSpecialValues
+refused  packages | math/big TestFloatSetFloat64String
+refused  packages | math/big TestFloat64Text
+refused  packages | math/big TestRoundShortestNormal
+refused  packages | math/big TestFloatText
+refused  packages | math/big TestFloatFormat
+refused  packages | math/big TestFloatScan
+refused  packages | math/big TestFloatGobEncoding
+refused  packages | math/big TestFloatCorruptGob
+refused  packages | math/big TestFloatJSONEncoding
+refused  packages | math/big TestFloatGobDecodeShortBuffer
+refused  packages | math/big TestFloatGobDecodeInvalid
+refused  packages | math/big TestFloatAppendText
+refused  packages | math/big TestFloatAppendTextNil
+refused  packages | math/big TestHilbert
+refused  packages | math/big TestSignZ
+refused  packages | math/big TestAbsZ
+refused  packages | math/big TestMul
+refused  packages | math/big TestMulRangeZ
+refused  packages | math/big TestBinomial
+refused  packages | math/big TestSetBytes
+refused  packages | math/big TestBytes
+refused  packages | math/big TestIntDivide
+refused  packages | math/big TestBitLen
+refused  packages | math/big TestCmpAbs
+refused  packages | math/big TestIntCmpSelf
+refused  packages | math/big TestInt64
+refused  packages | math/big TestUint64
+refused  packages | math/big TestBitSet
+refused  packages | math/big TestTrailingZeroBits
+refused  packages | math/big TestBitwise
+refused  packages | math/big TestNot
+refused  packages | math/big TestModInverse
+refused  packages | math/big TestModSqrt
+refused  packages | math/big TestJacobi
+refused  packages | math/big TestJacobiPanic
+refused  packages | math/big TestIssue2607
+refused  packages | math/big TestSqrt
+refused  packages | math/big TestIssue22830
+refused  packages | math/big TestFillBytes
+refused  packages | math/big TestNewIntMinInt64
+refused  packages | math/big TestFloat64
+refused  packages | math/big TestIntText
+refused  packages | math/big TestAppendText
+refused  packages | math/big TestGetString
+refused  packages | math/big TestFormat
+refused  packages | math/big TestScan
+refused  packages | math/big TestIntGobEncoding
+refused  packages | math/big TestGobEncodingNilIntInSlice
+refused  packages | math/big TestIntJSONEncoding
+refused  packages | math/big TestIntJSONEncodingNil
+refused  packages | math/big TestIntXMLEncoding
+refused  packages | math/big TestIntAppendText
+refused  packages | math/big TestIntAppendTextNil
+refused  packages | math/big TestProbablyPrime
+refused  packages | math/big TestZeroRat
+refused  packages | math/big TestRatSign
+refused  packages | math/big TestRatCmp
+refused  packages | math/big TestIsInt
+refused  packages | math/big TestRatAbs
+refused  packages | math/big TestRatNeg
+refused  packages | math/big TestRatInv
+refused  packages | math/big TestRatBin
+refused  packages | math/big TestIssue820
+refused  packages | math/big TestRatSetFrac64Rat
+refused  packages | math/big TestIssue2379
+refused  packages | math/big TestSetFloat64NonFinite
+right    packages | math/big TestIsFinite
+refused  packages | math/big TestRatSetInt64
+refused  packages | math/big TestRatSetUint64
+refused  packages | math/big TestDenomRace
+refused  packages | math/big TestRatSetString
+refused  packages | math/big TestRatSetStringZero
+refused  packages | math/big TestRatScan
+refused  packages | math/big TestFloatString
+refused  packages | math/big TestIssue31184
+refused  packages | math/big TestIssue45910
+refused  packages | math/big TestFloatPrec
+refused  packages | math/big TestRatGobEncoding
+refused  packages | math/big TestGobEncodingNilRatInSlice
+refused  packages | math/big TestRatJSONEncoding
+refused  packages | math/big TestRatXMLEncoding
+refused  packages | math/big TestRatGobDecodeShortBuffer
+refused  packages | math/big TestRatAppendText
+refused  packages | math/big TestFloatSqrt64
+refused  packages | math/big TestFloatSqrt
+refused  packages | time TestRFC3339Conversion
+refused  packages | time TestFormat
+refused  packages | time TestGoString
+refused  packages | time TestFormatSingleDigits
+refused  packages | time TestFormatShortYear
+refused  packages | time TestParse
+refused  packages | time TestParseDayOutOfRange
+refused  packages | time TestParseInLocation
+refused  packages | time TestRubyParse
+refused  packages | time TestFormatAndParse
+refused  packages | time TestParseErrors
+refused  packages | time TestNoonIs12PM
+refused  packages | time TestMidnightIs12AM
+refused  packages | time Test12PMIsNoon
+refused  packages | time Test12AMIsMidnight
+refused  packages | time TestMissingZone
+refused  packages | time TestMinutesInTimeZone
+refused  packages | time TestParseSecondsInTimeZone
+refused  packages | time TestFormatSecondsInTimeZone
+refused  packages | time TestUnderscoreTwoThousand
+refused  packages | time TestStd0xParseError
+refused  packages | time TestParseMonthOutOfRange
+refused  packages | time TestParseYday
+refused  packages | time TestFormatFractionalSecondSeparators
+refused  packages | time TestParseFractionalSecondsLongerThanNineDigits
+refused  packages | time TestAfterFunc
+refused  packages | time TestTickerStress
+refused  packages | time TestTickerConcurrentStress
+refused  packages | time TestAfterFuncStarvation
+refused  packages | time TestAfterTick
+refused  packages | time TestAfterStop
+refused  packages | time TestAfterQueuing
+refused  packages | time TestTimerStopStress
+refused  packages | time TestSleepZeroDeadlock
+refused  packages | time TestReset
+refused  packages | time TestOverflowSleep
+refused  packages | time TestIssue5745
+refused  packages | time TestZeroTimerResetPanics
+refused  packages | time TestZeroTimerStopPanics
+refused  packages | time TestAdjustTimers
+refused  packages | time TestStopResult
+refused  packages | time TestResetResult
+refused  packages | time TestTicker
+refused  packages | time TestTickerStopWithDirectInitialization
+refused  packages | time TestTeardown
+refused  packages | time TestTick
+refused  packages | time TestNewTickerLtZeroDuration
+refused  packages | time TestTickerResetLtZeroDuration
+refused  packages | time TestLongAdjustTimers
+refused  packages | time TestTimerGC
+refused  packages | time TestChan
+refused  packages | time TestManualTicker
+refused  packages | time TestAfterTimes
+refused  packages | time TestTickTimes
+refused  packages | time TestZeroTime
+refused  packages | time TestZoneData
+refused  packages | time TestUnixUTC
+refused  packages | time TestUnixNanoUTC
+refused  packages | time TestUnix
+refused  packages | time TestUnixNano
+refused  packages | time TestUnixUTCAndBack
+refused  packages | time TestUnixNanoUTCAndBack
+refused  packages | time TestUnixMilli
+refused  packages | time TestUnixMicro
+refused  packages | time TestTruncateRound
+refused  packages | time TestISOWeek
+refused  packages | time TestYearDay
+refused  packages | time TestDurationString
+refused  packages | time TestDate
+refused  packages | time TestAddDate
+refused  packages | time TestAddToExactSecond
+refused  packages | time TestTimeGob
+refused  packages | time TestInvalidTimeGob
+refused  packages | time TestNotGobEncodableTime
+refused  packages | time TestTimeJSON
+refused  packages | time TestMarshalInvalidTimes
+refused  packages | time TestParseDuration
+refused  packages | time TestParseDurationErrors
+refused  packages | time TestParseDurationRoundTrip
+refused  packages | time TestLoadFixed
+refused  packages | time TestDurationNanoseconds
+refused  packages | time TestDurationMicroseconds
+refused  packages | time TestDurationMilliseconds
+refused  packages | time TestDurationSeconds
+refused  packages | time TestDurationMinutes
+refused  packages | time TestDurationHours
+refused  packages | time TestDurationTruncate
+refused  packages | time TestDurationRound
+refused  packages | time TestDurationAbs
+refused  packages | time TestDefaultLoc
+refused  packages | time TestMarshalBinaryZeroTime
+refused  packages | time TestMarshalBinaryVersion2
+refused  packages | time TestMarshalBinaryVersion2Bugfix
+refused  packages | time TestZeroMonthString
+refused  packages | time TestWeekdayString
+refused  packages | time TestConcurrentTimerReset
+refused  packages | time TestConcurrentTimerResetStop
+refused  packages | time TestMalformedTZData
+refused  packages | container/heap TestInit0
+refused  packages | container/heap TestInit1
+refused  packages | container/heap Test
+refused  packages | container/heap TestRemove0
+refused  packages | container/heap TestRemove1
+refused  packages | container/heap TestRemove2
+refused  packages | container/heap TestFix
+refused  packages | container/list TestExtending
+refused  packages | container/list TestIssue4103
+refused  packages | container/list TestIssue6349
+refused  packages | container/list TestZeroList
+refused  packages | container/list TestInsertBeforeUnknownMark
+refused  packages | container/list TestInsertAfterUnknownMark
+refused  packages | container/list TestMoveUnknownMark
+refused  packages | regexp TestGoodCompile
+refused  packages | regexp TestBadCompile
+refused  packages | regexp TestMatch
+refused  packages | regexp TestMatchFunction
+refused  packages | regexp TestCopyMatch
+refused  packages | regexp TestReplaceAll
+refused  packages | regexp TestReplaceAllLiteral
+refused  packages | regexp TestReplaceAllFunc
+refused  packages | regexp TestQuoteMeta
+refused  packages | regexp TestLiteralPrefix
+refused  packages | regexp TestSubexp
+refused  packages | regexp TestSplit
+refused  packages | regexp TestParseAndCompile
+refused  packages | regexp TestDeepEqual
+refused  packages | regexp TestUnmarshalText
+refused  packages | regexp TestLongest
+refused  packages | regexp TestProgramTooLongForBacktrack
+refused  packages | regexp TestFind
+refused  packages | regexp TestFindString
+refused  packages | regexp TestFindIndex
+refused  packages | regexp TestFindStringIndex
+refused  packages | regexp TestFindReaderIndex
+refused  packages | regexp TestFindAll
+refused  packages | regexp TestFindAllString
+refused  packages | regexp TestFindAllIndex
+refused  packages | regexp TestFindAllStringIndex
+refused  packages | regexp TestFindSubmatch
+refused  packages | regexp TestFindStringSubmatch
+refused  packages | regexp TestFindSubmatchIndex
+refused  packages | regexp TestFindStringSubmatchIndex
+refused  packages | regexp TestFindReaderSubmatchIndex
+refused  packages | regexp TestFindAllSubmatch
+refused  packages | regexp TestFindAllStringSubmatch
+refused  packages | regexp TestFindAllSubmatchIndex
+refused  packages | regexp TestFindAllStringSubmatchIndex
+refused  packages | path TestMatch
+refused  packages | path TestClean
+refused  packages | path TestSplit
+refused  packages | path TestJoin
+refused  packages | path TestExt
+refused  packages | path TestBase
+refused  packages | path TestDir
+refused  packages | path TestIsAbs
+refused  packages | html TestUnescape
+refused  packages | html TestUnescapeEscape
+refused  packages | html/template TestTemplateClone
+refused  packages | html/template TestRedefineNonEmptyAfterExecution
+refused  packages | html/template TestRedefineEmptyAfterExecution
+refused  packages | html/template TestRedefineAfterNonExecution
+refused  packages | html/template TestRedefineAfterNamedExecution
+refused  packages | html/template TestRedefineNestedByNameAfterExecution
+refused  packages | html/template TestRedefineNestedByTemplateAfterExecution
+refused  packages | html/template TestRedefineSafety
+refused  packages | html/template TestRedefineTopUse
+refused  packages | html/template TestRedefineOtherParsers
+refused  packages | html/template TestNumbers
+refused  packages | html/template TestStringsInScriptsWithJsonContentTypeAreCorrectlyEscaped
+refused  packages | html/template TestSkipEscapeComments
+refused  packages | html/template TestAddParseTreeHTML
+refused  packages | html/template TestClone
+refused  packages | html/template TestCloneCrash
+refused  packages | html/template TestCloneThenParse
+refused  packages | html/template TestFuncMapWorksAfterClone
+refused  packages | html/template TestTemplateCloneExecuteRace
+refused  packages | html/template TestTemplateCloneLookup
+refused  packages | html/template TestCloneGrowth
+refused  packages | html/template TestCloneRedefinedName
+refused  packages | html/template TestClonePipe
+refused  packages | html/template TestTypedContent
+refused  packages | html/template TestStringer
+refused  packages | html/template TestEscapingNilNonemptyInterfaces
+refused  packages | html/template TestEscapeMap
+refused  packages | html/template TestEscapeSet
+refused  packages | html/template TestErrors
+refused  packages | html/template TestEscapeMalformedPipelines
+refused  packages | html/template TestEscapeErrorsNotIgnorable
+refused  packages | html/template TestEscapeSetErrorsNotIgnorable
+refused  packages | html/template TestIndirectPrint
+refused  packages | html/template TestEmptyTemplateHTML
+refused  packages | html/template TestPipeToMethodIsEscaped
+refused  packages | html/template TestErrorOnUndefined
+refused  packages | html/template TestIdempotentExecute
+refused  packages | html/template TestOrphanedTemplate
+refused  packages | html/template TestAliasedParseTreeDoesNotOverescape
+refused  packages | html/template TestIssue81821
+refused  packages | html/template TestCVE202656858
+refused  packages | html/template TestIssue81823
+refused  packages | html/template TestDelims
+refused  packages | html/template TestExecError
+refused  packages | html/template TestJSEscaping
+refused  packages | html/template TestTree
+refused  packages | html/template TestExecuteOnNewTemplate
+refused  packages | html/template TestMessageForExecuteEmpty
+refused  packages | html/template TestFinalForPrintf
+refused  packages | html/template TestComparison
+refused  packages | html/template TestMissingMapKey
+refused  packages | html/template TestUnterminatedStringError
+refused  packages | html/template TestExecuteGivesExecError
+refused  packages | html/template TestGoodFuncNames
+refused  packages | html/template TestBadFuncNames
+refused  packages | html/template TestBlock
+refused  packages | html/template TestEvalFieldErrors
+refused  packages | html/template TestAddrOfIndex
+refused  packages | html/template TestInterfaceValues
+refused  packages | html/template TestEscapeRace
+refused  packages | html/template TestRecursiveExecute
+refused  packages | html/template TestRecursiveExecuteViaMethod
+refused  packages | html/template TestTemplateFuncsAfterClone
+refused  packages | html/template TestAddParseTreeToUnparsedTemplate
+refused  packages | html/template TestRedefinition
+refused  packages | html/template TestEmptyTemplateCloneCrash
+refused  packages | html/template TestParse
+refused  packages | html/template TestEmptyTemplate
+refused  packages | html/template TestIssue19294
+refused  packages | text/template TestDelims
+refused  packages | text/template TestExecError
+refused  packages | text/template TestExecError_CustomError
+refused  packages | text/template TestJSEscaping
+refused  packages | text/template TestTree
+refused  packages | text/template TestExecuteOnNewTemplate
+refused  packages | text/template TestMessageForExecuteEmpty
+refused  packages | text/template TestFinalForPrintf
+refused  packages | text/template TestComparison
+refused  packages | text/template TestMissingMapKey
+refused  packages | text/template TestUnterminatedStringError
+refused  packages | text/template TestExecuteGivesExecError
+refused  packages | text/template TestGoodFuncNames
+refused  packages | text/template TestBadFuncNames
+refused  packages | text/template TestIsTrue
+refused  packages | text/template TestBlock
+refused  packages | text/template TestEvalFieldErrors
+refused  packages | text/template TestAddrOfIndex
+refused  packages | text/template TestInterfaceValues
+refused  packages | text/template TestIssue31810
+refused  packages | text/template TestIssue43065
+refused  packages | text/template TestIssue39807
+refused  packages | text/template TestIssue48215
+refused  packages | text/template TestAddParseTreeToUnparsedTemplate
+refused  packages | text/template TestRedefinition
+refused  packages | text/template TestEmptyTemplateCloneCrash
+refused  packages | text/template TestTemplateLookUp
+refused  packages | text/template TestParse
+refused  packages | text/template TestEmptyTemplate
+refused  packages | text/template TestIssue19294
+refused  packages | text/tabwriter Test
+refused  packages | text/tabwriter TestPanicDuringFlush
+refused  packages | text/tabwriter TestPanicDuringWrite
+refused  packages | text/scanner TestNext
+refused  packages | text/scanner TestScan
+refused  packages | text/scanner TestInvalidExponent
+refused  packages | text/scanner TestPosition
+refused  packages | text/scanner TestScanZeroMode
+refused  packages | text/scanner TestScanSelectedMask
+refused  packages | text/scanner TestScanCustomIdent
+refused  packages | text/scanner TestScanNext
+refused  packages | text/scanner TestScanWhitespace
+refused  packages | text/scanner TestError
+refused  packages | text/scanner TestIOError
+refused  packages | text/scanner TestPos
+refused  packages | text/scanner TestNextEOFHandling
+refused  packages | text/scanner TestScanEOFHandling
+refused  packages | text/scanner TestIssue29723
+refused  packages | text/scanner TestNumbers
+refused  packages | text/scanner TestIssue30320
+refused  packages | text/scanner TestIssue50909
+refused  packages | net/url TestParse
+refused  packages | net/url TestParseRequestURI
+refused  packages | net/url TestURLString
+refused  packages | net/url TestURLRedacted
+refused  packages | net/url TestUnescape
+refused  packages | net/url TestQueryEscape
+refused  packages | net/url TestPathEscape
+refused  packages | net/url TestEncodeQuery
+refused  packages | net/url TestResolveReference
+refused  packages | net/url TestQueryValues
+refused  packages | net/url TestParseQuery
+refused  packages | net/url TestRequestURI
+refused  packages | net/url TestParseFailure
+refused  packages | net/url TestParseErrors
+refused  packages | net/url TestStarRequest
+refused  packages | net/url TestURLErrorImplementsNetError
+refused  packages | net/url TestURLHostnameAndPort
+refused  packages | net/url TestJSON
+refused  packages | net/url TestGob
+refused  packages | net/url TestNilUser
+refused  packages | net/url TestInvalidUserPassword
+refused  packages | net/url TestRejectControlCharacters
+refused  packages | net/url TestJoinPath
+refused  packages | net/url TestURLClone
+refused  packages | net/url TestValuesClone
+refused  packages | bufio TestReaderSimple
+refused  packages | bufio TestReader
+refused  packages | bufio TestZeroReader
+refused  packages | bufio TestReadRune
+refused  packages | bufio TestUnreadRune
+refused  packages | bufio TestNoUnreadRuneAfterPeek
+refused  packages | bufio TestNoUnreadByteAfterPeek
+refused  packages | bufio TestNoUnreadRuneAfterDiscard
+refused  packages | bufio TestNoUnreadByteAfterDiscard
+refused  packages | bufio TestNoUnreadRuneAfterWriteTo
+refused  packages | bufio TestNoUnreadByteAfterWriteTo
+refused  packages | bufio TestUnreadByte
+refused  packages | bufio TestUnreadByteMultiple
+refused  packages | bufio TestUnreadByteOthers
+refused  packages | bufio TestUnreadRuneError
+refused  packages | bufio TestUnreadRuneAtEOF
+refused  packages | bufio TestReadWriteRune
+refused  packages | bufio TestWriteInvalidRune
+refused  packages | bufio TestWriter
+refused  packages | bufio TestWriterAppend
+refused  packages | bufio TestWriteErrors
+refused  packages | bufio TestNewReaderSizeIdempotent
+refused  packages | bufio TestNewWriterSizeIdempotent
+refused  packages | bufio TestWriteString
+refused  packages | bufio TestWriteStringStringWriter
+refused  packages | bufio TestBufferFull
+refused  packages | bufio TestPeek
+refused  packages | bufio TestPeekThenUnreadRune
+refused  packages | bufio TestReadLine
+refused  packages | bufio TestLineTooLong
+refused  packages | bufio TestReadAfterLines
+refused  packages | bufio TestReadEmptyBuffer
+refused  packages | bufio TestLinesAfterRead
+refused  packages | bufio TestReadLineNonNilLineOrError
+refused  packages | bufio TestReadLineNewlines
+refused  packages | bufio TestReaderWriteTo
+refused  packages | bufio TestReaderWriteToErrors
+refused  packages | bufio TestWriterReadFrom
+refused  packages | bufio TestWriterReadFromErrors
+refused  packages | bufio TestWriterReadFromCounts
+refused  packages | bufio TestNegativeRead
+refused  packages | bufio TestReaderClearError
+refused  packages | bufio TestWriterReadFromWhileFull
+refused  packages | bufio TestWriterReadFromUntilEOF
+refused  packages | bufio TestWriterReadFromErrNoProgress
+refused  packages | bufio TestWriterReadFromWithBufferedData
+refused  packages | bufio TestReadZero
+refused  packages | bufio TestReaderReset
+refused  packages | bufio TestWriterReset
+refused  packages | bufio TestReaderDiscard
+refused  packages | bufio TestPartialReadEOF
+refused  packages | bufio TestWriterReadFromMustSetUnderlyingError
+refused  packages | bufio TestWriterReadFromMustReturnUnderlyingError
+refused  packages | bufio TestScanByte
+refused  packages | bufio TestScanRune
+refused  packages | bufio TestScanWords
+refused  packages | bufio TestScanLineNoNewline
+refused  packages | bufio TestScanLineReturnButNoNewline
+refused  packages | bufio TestScanLineEmptyFinalLine
+refused  packages | bufio TestScanLineEmptyFinalLineWithCR
+refused  packages | bufio TestSplitError
+refused  packages | bufio TestNonEOFWithEmptyRead
+refused  packages | bufio TestBadReader
+refused  packages | bufio TestEmptyTokens
+refused  packages | bufio TestWithNoEmptyTokens
+refused  packages | bufio TestDontLoopForever
+refused  packages | bufio TestBlankLines
+refused  packages | bufio TestEmptyLinesOK
+refused  packages | bufio TestHugeBuffer
+refused  packages | bufio TestNegativeEOFReader
+refused  packages | bufio TestLargeReader
+refused  packages | io TestCopy
+refused  packages | io TestCopyNegative
+refused  packages | io TestCopyBuffer
+refused  packages | io TestCopyBufferNil
+refused  packages | io TestCopyReadFrom
+refused  packages | io TestCopyWriteTo
+refused  packages | io TestCopyPriority
+refused  packages | io TestCopyReadErrWriteErr
+refused  packages | io TestCopyN
+refused  packages | io TestCopyNReadFrom
+refused  packages | io TestCopyNWriteTo
+refused  packages | io TestCopyNEOF
+refused  packages | io TestReadAtLeast
+refused  packages | io TestReadAtLeastWithDataAndEOF
+refused  packages | io TestReadAtLeastWithDataAndError
+refused  packages | io TestTeeReader
+refused  packages | io TestSectionReader_ReadAt
+refused  packages | io TestSectionReader_Seek
+refused  packages | io TestSectionReader_Size
+refused  packages | io TestSectionReader_Max
+refused  packages | io TestNopCloserWriterToForwarding
+refused  packages | io TestMultiReader
+refused  packages | io TestMultiReaderAsWriterTo
+refused  packages | io TestMultiWriter
+refused  packages | io TestMultiWriter_String
+refused  packages | io TestMultiWriter_StringCheckCall
+refused  packages | io TestMultiWriterSingleChainFlatten
+refused  packages | io TestMultiWriterError
+refused  packages | io TestMultiReaderCopy
+refused  packages | io TestMultiWriterCopy
+refused  packages | io TestMultiReaderFlatten
+refused  packages | io TestMultiReaderSingleByteWithEOF
+refused  packages | io TestMultiReaderFinalEOF
+refused  packages | io TestMultiReaderFreesExhaustedReaders
+refused  packages | io TestInterleavedMultiReader
+refused  packages | io TestPipe1
+refused  packages | io TestPipe2
+refused  packages | io TestPipe3
+refused  packages | io TestPipeReadClose
+refused  packages | io TestPipeReadClose2
+refused  packages | io TestPipeWriteClose
+refused  packages | io TestPipeWriteClose2
+refused  packages | io TestWriteEmpty
+refused  packages | io TestWriteNil
+refused  packages | io TestWriteAfterWriterClose
+refused  packages | io TestPipeCloseError
+refused  packages | io TestPipeConcurrent
+refused  packages | encoding/json TestCaseSensitivity
+refused  packages | encoding/json TestOmitEmptyOption
+refused  packages | encoding/json TestStringOption
+refused  packages | encoding/json TestNilSlicesAndMaps
+refused  packages | encoding/json TestArrays
+refused  packages | encoding/json TestByteArrays
+refused  packages | encoding/json TestPointerReceiver
+refused  packages | encoding/json TestMapDeterminism
+refused  packages | encoding/json TestEscapeHTML
+refused  packages | encoding/json TestInvalidUTF8
+refused  packages | encoding/json TestDuplicateNames
+refused  packages | encoding/json TestMergeNull
+refused  packages | encoding/json TestMergeComposite
+refused  packages | encoding/json TestEmptyStructs
+refused  packages | encoding/json TestMarshal
+WRONG    packages | encoding/json TestMarshalNumberZeroVal
+refused  packages | encoding/json TestMarshalEmbeds
+refused  packages | encoding/json TestUnmarshalMarshal
+refused  packages | encoding/json TestLargeByteSlice
+refused  packages | encoding/json TestUnmarshalInterface
+refused  packages | encoding/json TestUnmarshalPtrPtr
+right    packages | encoding/json TestEscape
+refused  packages | encoding/json TestRefUnmarshal
+refused  packages | encoding/json TestEmptyString
+refused  packages | encoding/json TestNullString
+refused  packages | encoding/json TestUnmarshalNulls
+refused  packages | encoding/json TestStringKind
+refused  packages | encoding/json TestByteKind
+refused  packages | encoding/json TestSliceOfCustomByte
+refused  packages | encoding/json TestUnmarshalTypeErrorMessage
+refused  packages | encoding/json TestUnmarshalUnexported
+refused  packages | encoding/json TestUnmarshalJSONLiteralError
+refused  packages | encoding/json TestSkipArrayObjects
+refused  packages | encoding/json TestInvalidStringOption
+refused  packages | encoding/json TestUnmarshalPanic
+refused  packages | encoding/json TestUnmarshalMapWithTextUnmarshalerStringKey
+refused  packages | encoding/json TestUnmarshalRescanLiteralMangledUnquote
+refused  packages | encoding/json TestOmitEmpty
+refused  packages | encoding/json TestOmitZero
+refused  packages | encoding/json TestOmitZeroMap
+refused  packages | encoding/json TestOmitEmptyZero
+refused  packages | encoding/json TestEncodeRenamedByteSlice
+refused  packages | encoding/json TestSamePointerNoCycle
+refused  packages | encoding/json TestSliceNoCycle
+refused  packages | encoding/json TestMarshalTextFloatMap
+refused  packages | encoding/json TestRefValMarshal
+refused  packages | encoding/json TestMarshalerEscaping
+refused  packages | encoding/json TestEmbeddedBug
+refused  packages | encoding/json TestTaggedFieldDominates
+refused  packages | encoding/json TestDuplicatedFieldDisappears
+WRONG    packages | encoding/json TestIssue10281
+refused  packages | encoding/json TestMarshalErrorAndReuseEncodeState
+refused  packages | encoding/json TestHTMLEscape
+refused  packages | encoding/json TestEncodePointerString
+right    packages | encoding/json TestEncodeString
+refused  packages | encoding/json TestTextMarshalerMapKeysAreSorted
+refused  packages | encoding/json TestNilMarshalerTextMapKey
+refused  packages | encoding/json TestStringKindTextMarshalerMapKey
+refused  packages | encoding/json TestMarshalFloat
+refused  packages | encoding/json TestMarshalPanic
+refused  packages | encoding/json TestMarshalUncommonFieldNames
+refused  packages | encoding/json TestIssue63379
+refused  packages | encoding/json TestCompactBig
+refused  packages | encoding/json TestIndentBig
+refused  packages | encoding/json TestEncoder
+refused  packages | encoding/json TestEncoderErrorAndReuseEncodeState
+refused  packages | encoding/json TestEncoderIndent
+refused  packages | encoding/json TestDecoder
+refused  packages | encoding/json TestDecoderBuffered
+refused  packages | encoding/json TestRawMessage
+refused  packages | encoding/json TestNullRawMessage
+refused  packages | encoding/json TestHTTPDecoding
+refused  packages | encoding/json TestDecoderInputOffset
+refused  packages | encoding/json TestDecoderMaxBytesError
+refused  packages | encoding/base64 TestEncode
+refused  packages | encoding/base64 TestEncoder
+refused  packages | encoding/base64 TestEncoderBuffering
+refused  packages | encoding/base64 TestDecode
+refused  packages | encoding/base64 TestDecoder
+refused  packages | encoding/base64 TestDecoderBuffering
+refused  packages | encoding/base64 TestDecodeCorrupt
+refused  packages | encoding/base64 TestDecodeBounds
+refused  packages | encoding/base64 TestEncodedLen
+refused  packages | encoding/base64 TestDecodedLen
+refused  packages | encoding/base64 TestBig
+refused  packages | encoding/base64 TestNewLineCharacters
+refused  packages | encoding/base64 TestDecoderIssue3577
+refused  packages | encoding/base64 TestDecoderIssue4779
+refused  packages | encoding/base64 TestDecoderIssue7733
+refused  packages | encoding/base64 TestDecoderIssue15656
+refused  packages | encoding/base64 TestDecoderRaw
+refused  packages | encoding/hex TestEncode
+refused  packages | encoding/hex TestDecode
+refused  packages | encoding/hex TestEncodeToString
+refused  packages | encoding/hex TestDecodeString
+refused  packages | encoding/hex TestDecodeErr
+refused  packages | encoding/hex TestDecodeStringErr
+refused  packages | encoding/hex TestEncoderDecoder
+refused  packages | encoding/hex TestDecoderErr
+refused  packages | encoding/hex TestDumper
+refused  packages | encoding/hex TestDumper_doubleclose
+refused  packages | encoding/hex TestDumper_earlyclose
+refused  packages | encoding/hex TestDump
+refused  packages | encoding/csv TestError
+refused  packages | encoding/binary TestLittleEndianRead
+refused  packages | encoding/binary TestLittleEndianWrite
+refused  packages | encoding/binary TestLittleEndianPtrWrite
+refused  packages | encoding/binary TestBigEndianRead
+refused  packages | encoding/binary TestBigEndianWrite
+refused  packages | encoding/binary TestBigEndianPtrWrite
+refused  packages | encoding/binary TestReadSlice
+refused  packages | encoding/binary TestWriteSlice
+refused  packages | encoding/binary TestReadBool
+refused  packages | encoding/binary TestReadBoolSlice
+refused  packages | encoding/binary TestSliceRoundTrip
+refused  packages | encoding/binary TestWriteT
+refused  packages | encoding/binary TestBlankFields
+refused  packages | encoding/binary TestSizeInvalid
+refused  packages | encoding/binary TestUnexportedRead
+refused  packages | encoding/binary TestReadErrorMsg
+refused  packages | encoding/binary TestReadTruncated
+refused  packages | encoding/binary TestByteOrder
+refused  packages | encoding/binary TestEarlyBoundsChecks
+refused  packages | encoding/binary TestReadInvalidDestination
+refused  packages | encoding/binary TestNoFixedSize
+refused  packages | encoding/binary TestNativeEndian
+refused  packages | encoding/binary TestConstants
+refused  packages | encoding/binary TestVarint
+refused  packages | encoding/binary TestUvarint
+refused  packages | encoding/binary TestBufferTooSmall
+refused  packages | encoding/binary TestBufferTooBigWithOverflow
+refused  packages | encoding/binary TestNonCanonicalZero
+refused  packages | hash/crc32 TestCastagnoliRace
+refused  packages | hash/crc32 TestGoldenMarshal
+refused  packages | hash/crc32 TestMarshalTableMismatch
+refused  packages | hash/crc32 TestGolden
+refused  packages | hash/fnv TestGolden32
+refused  packages | hash/fnv TestGolden32a
+refused  packages | hash/fnv TestGolden64
+refused  packages | hash/fnv TestGolden64a
+refused  packages | hash/fnv TestGolden128
+refused  packages | hash/fnv TestGolden128a
+refused  packages | hash/fnv TestGoldenMarshal
+refused  packages | hash/fnv TestIntegrity32
+refused  packages | hash/fnv TestIntegrity32a
+refused  packages | hash/fnv TestIntegrity64
+refused  packages | hash/fnv TestIntegrity64a
+refused  packages | hash/fnv TestIntegrity128
+refused  packages | hash/fnv TestIntegrity128a
 refused  folders | alias3.go
 refused  folders | asmhdr.go
 right    folders | ddd2.go
@@ -2703,7 +4694,7 @@ refused  loops | fixedbugs/issue12108.go
 right    loops | fixedbugs/issue12133.go
 right    loops | fixedbugs/issue12226.go
 right    loops | fixedbugs/issue12411.go
-refused  loops | fixedbugs/issue12577.go
+right    loops | fixedbugs/issue12577.go
 refused  loops | fixedbugs/issue12621.go
 refused  loops | fixedbugs/issue1304.go
 refused  loops | fixedbugs/issue13160.go
@@ -2796,7 +4787,7 @@ refused  loops | fixedbugs/issue23017.go
 refused  loops | fixedbugs/issue23188.go
 right    loops | fixedbugs/issue23305.go
 right    loops | fixedbugs/issue23489.go
-refused  loops | fixedbugs/issue23522.go
+right    loops | fixedbugs/issue23522.go
 right    loops | fixedbugs/issue23536.go
 refused  loops | fixedbugs/issue23545.go
 refused  loops | fixedbugs/issue23546.go
@@ -2817,7 +4808,7 @@ refused  loops | fixedbugs/issue24763.go
 right    loops | fixedbugs/issue24799.go
 right    loops | fixedbugs/issue24817.go
 right    loops | fixedbugs/issue24937.go
-refused  loops | fixedbugs/issue25322.go
+right    loops | fixedbugs/issue25322.go
 refused  loops | fixedbugs/issue25776.go
 refused  loops | fixedbugs/issue25897a.go
 refused  loops | fixedbugs/issue25897b.go
@@ -3054,7 +5045,7 @@ refused  loops | fixedbugs/issue68525.go
 right    loops | fixedbugs/issue6866.go
 right    loops | fixedbugs/issue68809.go
 refused  loops | fixedbugs/issue68816.go
-refused  loops | fixedbugs/issue6899.go
+right    loops | fixedbugs/issue6899.go
 right    loops | fixedbugs/issue6902.go
 -        loops | fixedbugs/issue69434.go
 -        loops | fixedbugs/issue69507.go
@@ -3167,7 +5158,7 @@ refused  loops | fixedbugs/splitload_pointer_compare.go
 refused  loops | fixedbugs/walk_bounded_overshift_empty_bound.go
 right    loops | float_lit.go
 refused  loops | float_lit2.go
-refused  loops | floatcmp.go
+right    loops | floatcmp.go
 refused  loops | for.go
 refused  loops | func.go
 refused  loops | func5.go
@@ -3568,6 +5559,41 @@ right    loops | another name for an import, and import .
 limit    loops | 9,000 nested calls
 limit    loops | 100,000 nested calls
 right    loops | unsafe.Sizeof
+right    modules | github.com/asaskevich/govalidator.Abs
+right    modules | github.com/asaskevich/govalidator.Contains
+right    modules | github.com/asaskevich/govalidator.Error.Error
+right    modules | github.com/asaskevich/govalidator.Errors.Errors
+right    modules | github.com/asaskevich/govalidator.GetLine
+right    modules | github.com/asaskevich/govalidator.GetLines
+right    modules | github.com/asaskevich/govalidator.InRangeFloat32
+right    modules | github.com/asaskevich/govalidator.InRangeFloat64
+right    modules | github.com/asaskevich/govalidator.IsByteLength
+right    modules | github.com/asaskevich/govalidator.IsISO3166Alpha2
+right    modules | github.com/asaskevich/govalidator.IsISO3166Alpha3
+right    modules | github.com/asaskevich/govalidator.IsISO4217
+right    modules | github.com/asaskevich/govalidator.IsISO693Alpha2
+right    modules | github.com/asaskevich/govalidator.IsISO693Alpha3b
+right    modules | github.com/asaskevich/govalidator.IsIn
+right    modules | github.com/asaskevich/govalidator.IsInRaw
+right    modules | github.com/asaskevich/govalidator.IsLowerCase
+right    modules | github.com/asaskevich/govalidator.IsNegative
+right    modules | github.com/asaskevich/govalidator.IsNonNegative
+right    modules | github.com/asaskevich/govalidator.IsNonPositive
+right    modules | github.com/asaskevich/govalidator.IsNotNull
+right    modules | github.com/asaskevich/govalidator.IsNull
+right    modules | github.com/asaskevich/govalidator.IsPort
+right    modules | github.com/asaskevich/govalidator.IsPositive
+right    modules | github.com/asaskevich/govalidator.IsULID
+right    modules | github.com/asaskevich/govalidator.IsUnixTime
+right    modules | github.com/asaskevich/govalidator.IsUpperCase
+right    modules | github.com/asaskevich/govalidator.PadBoth
+right    modules | github.com/asaskevich/govalidator.PadLeft
+right    modules | github.com/asaskevich/govalidator.PadRight
+right    modules | github.com/asaskevich/govalidator.Reverse
+right    modules | github.com/asaskevich/govalidator.SetFieldsRequiredByDefault
+right    modules | github.com/asaskevich/govalidator.SetNilPtrAllowedByRequired
+right    modules | github.com/asaskevich/govalidator.Sign
+right    modules | github.com/aymanbagabas/go-udiff.OpKind.String
 right    modules | github.com/blang/semver/v4.PRVersion.IsNumeric
 right    modules | github.com/blang/semver/v4.PRVersion.Compare
 right    modules | github.com/blang/semver/v4.Range.OR
@@ -3618,9 +5644,13 @@ right    modules | github.com/golang/geo/r1.Interval.InteriorContains
 right    modules | github.com/golang/geo/r1.Interval.InteriorContainsInterval
 right    modules | github.com/golang/geo/r1.Interval.Intersects
 right    modules | github.com/golang/geo/r1.Interval.InteriorIntersects
+right    modules | github.com/golang/geo/r1.Interval.Intersection
 right    modules | github.com/golang/geo/r1.Interval.AddPoint
+right    modules | github.com/golang/geo/r1.Interval.ClampPoint
 right    modules | github.com/golang/geo/r1.Interval.Expanded
+right    modules | github.com/golang/geo/r1.Interval.Union
 right    modules | github.com/golang/geo/r1.Interval.ApproxEqual
+right    modules | github.com/golang/geo/r1.Interval.DirectedHausdorffDistance
 right    modules | github.com/golang/geo/r1.IntervalFromPoint
 right    modules | github.com/golang/geo/r2.EmptyRect
 right    modules | github.com/golang/geo/r2.Point.Add
@@ -3644,8 +5674,12 @@ right    modules | github.com/golang/geo/r2.Rect.InteriorContains
 right    modules | github.com/golang/geo/r2.Rect.Intersects
 right    modules | github.com/golang/geo/r2.Rect.InteriorIntersects
 right    modules | github.com/golang/geo/r2.Rect.AddPoint
+right    modules | github.com/golang/geo/r2.Rect.AddRect
+right    modules | github.com/golang/geo/r2.Rect.ClampPoint
 right    modules | github.com/golang/geo/r2.Rect.Expanded
 right    modules | github.com/golang/geo/r2.Rect.ExpandedByMargin
+right    modules | github.com/golang/geo/r2.Rect.Union
+right    modules | github.com/golang/geo/r2.Rect.Intersection
 right    modules | github.com/golang/geo/r2.Rect.ApproxEqual
 right    modules | github.com/golang/geo/r2.RectFromCenterSize
 right    modules | github.com/golang/geo/r2.RectFromPoints
@@ -3656,8 +5690,12 @@ right    modules | github.com/golang/geo/s1.Angle.E6
 right    modules | github.com/golang/geo/s1.Angle.E7
 right    modules | github.com/golang/geo/s1.Angle.Abs
 right    modules | github.com/golang/geo/s1.Angle.ApproxEqual
+right    modules | github.com/golang/geo/s1.ChordAngle.Expanded
+right    modules | github.com/golang/geo/s1.ChordAngle.IsInfinity
 right    modules | github.com/golang/geo/s1.ChordAngle.MaxPointError
 right    modules | github.com/golang/geo/s1.ChordAngle.MaxAngleError
+right    modules | github.com/golang/geo/s1.ChordAngle.Add
+right    modules | github.com/golang/geo/s1.ChordAngle.Sub
 right    modules | github.com/golang/geo/s1.ChordAngle.Sin
 right    modules | github.com/golang/geo/s1.ChordAngle.Sin2
 right    modules | github.com/golang/geo/s1.ChordAngle.Cos
@@ -3665,6 +5703,8 @@ right    modules | github.com/golang/geo/s1.ChordAngle.Tan
 right    modules | github.com/golang/geo/s1.ChordAngleFromSquaredLength
 right    modules | github.com/golang/geo/s1.EmptyInterval
 right    modules | github.com/golang/geo/s1.FullInterval
+right    modules | github.com/golang/geo/s1.InfAngle
+right    modules | github.com/golang/geo/s1.InfChordAngle
 right    modules | github.com/golang/geo/s1.Interval.IsValid
 right    modules | github.com/golang/geo/s1.Interval.IsFull
 right    modules | github.com/golang/geo/s1.Interval.IsEmpty
@@ -3683,10 +5723,12 @@ right    modules | github.com/golang/geo/s1.Interval.Intersection
 right    modules | github.com/golang/geo/s1.Interval.AddPoint
 right    modules | github.com/golang/geo/s1.Interval.Complement
 right    modules | github.com/golang/geo/s1.Interval.ComplementCenter
+right    modules | github.com/golang/geo/s1.Interval.DirectedHausdorffDistance
 right    modules | github.com/golang/geo/s1.Interval.Project
 right    modules | github.com/golang/geo/s1.IntervalFromEndpoints
 right    modules | github.com/golang/geo/s1.IntervalFromPointPair
 right    modules | github.com/gomarkdown/markdown/ast.CellAlignFlags.String
+right    modules | github.com/gomarkdown/markdown/md.WithRenderInFooter
 right    modules | github.com/hashicorp/go-version.Collection.Len
 right    modules | github.com/hashicorp/go-version.Collection.Swap
 right    modules | github.com/hashicorp/go-version.Constraint.Check
@@ -3709,11 +5751,92 @@ right    modules | github.com/huandu/xstrings.Len
 right    modules | github.com/huandu/xstrings.Partition
 right    modules | github.com/huandu/xstrings.RuneWidth
 right    modules | github.com/huandu/xstrings.Translator.HasPattern
+right    modules | github.com/microcosm-cc/bluemonday/css.AlignContentHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.AlignItemsHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.AlignSelfHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.AllHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.AnimationDirectionHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.AnimationFillModeHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.AnimationPlayStateHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BackfaceVisibilityHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BackgroundAttachmentHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BackgroundBlendModeHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BackgroundClipHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BackgroundOriginHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BackgroundRepeatHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BaseHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BorderCollapseHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BorderImageRepeatHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BorderSideStyleHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BorderStyleHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BoxDecorationBreakHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BoxSizingHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BreakBeforeAfterHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.BreakInsideHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.CaptionSideHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ClearHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ColumnFillHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ColumnSpanHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.CursorHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.DirectionHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.DisplayHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.EmptyCellsHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FlexDirectionHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FlexFlowHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FlexWrapHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FloatHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontKerningHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontStretchHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontStyleHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontSynthesisHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontVariantCapsHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontVariantHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontVariantPositionHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.FontWeightHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.GridAutoFlowHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.HangingPunctuationHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.HyphensHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ImageRenderingHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.IsolationHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.JustifyContentHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.LineBreakHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ListStylePositionHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ListStyleTypeHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.MixBlendModeHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ObjectFitHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.OutlineStyleHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.OverflowHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.OverflowWrapHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.OverflowXYHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.PageBreakBeforeAfterHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.PageBreakInsideHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.PointerEventsHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.PositionHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ResizeHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.ScrollBehaviorHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TableLayoutHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextAlignHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextAlignLastHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextDecorationLineHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextDecorationStyleHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextJustifyHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextOrientationHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TextTransformHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.TransformStyleHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.UnicodeBidiHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.UserSelectHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.VisiblityHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.WhiteSpaceHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.WordBreakHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.WordWrapHandler
+right    modules | github.com/microcosm-cc/bluemonday/css.WritingModeHandler
 right    modules | github.com/mitchellh/mapstructure.Error.WrappedErrors
 right    modules | github.com/paulmach/orb.Bound.GeoJSONType
 right    modules | github.com/paulmach/orb.Bound.Dimensions
 right    modules | github.com/paulmach/orb.Bound.ToPolygon
 right    modules | github.com/paulmach/orb.Bound.ToRing
+right    modules | github.com/paulmach/orb.Bound.Extend
+right    modules | github.com/paulmach/orb.Bound.Union
 right    modules | github.com/paulmach/orb.Bound.Contains
 right    modules | github.com/paulmach/orb.Bound.Intersects
 right    modules | github.com/paulmach/orb.Bound.Pad
@@ -3731,18 +5854,22 @@ right    modules | github.com/paulmach/orb.Bound.Equal
 right    modules | github.com/paulmach/orb.LineString.GeoJSONType
 right    modules | github.com/paulmach/orb.LineString.Dimensions
 right    modules | github.com/paulmach/orb.LineString.Reverse
+right    modules | github.com/paulmach/orb.LineString.Bound
 right    modules | github.com/paulmach/orb.LineString.Equal
 right    modules | github.com/paulmach/orb.LineString.Clone
 right    modules | github.com/paulmach/orb.MultiLineString.GeoJSONType
 right    modules | github.com/paulmach/orb.MultiLineString.Dimensions
+right    modules | github.com/paulmach/orb.MultiLineString.Bound
 right    modules | github.com/paulmach/orb.MultiLineString.Equal
 right    modules | github.com/paulmach/orb.MultiLineString.Clone
 right    modules | github.com/paulmach/orb.MultiPoint.GeoJSONType
 right    modules | github.com/paulmach/orb.MultiPoint.Dimensions
 right    modules | github.com/paulmach/orb.MultiPoint.Clone
+right    modules | github.com/paulmach/orb.MultiPoint.Bound
 right    modules | github.com/paulmach/orb.MultiPoint.Equal
 right    modules | github.com/paulmach/orb.MultiPolygon.GeoJSONType
 right    modules | github.com/paulmach/orb.MultiPolygon.Dimensions
+right    modules | github.com/paulmach/orb.MultiPolygon.Bound
 right    modules | github.com/paulmach/orb.MultiPolygon.Equal
 right    modules | github.com/paulmach/orb.MultiPolygon.Clone
 right    modules | github.com/paulmach/orb.Point.GeoJSONType
@@ -3756,15 +5883,18 @@ right    modules | github.com/paulmach/orb.Point.Lon
 right    modules | github.com/paulmach/orb.Point.Equal
 right    modules | github.com/paulmach/orb.Polygon.GeoJSONType
 right    modules | github.com/paulmach/orb.Polygon.Dimensions
+right    modules | github.com/paulmach/orb.Polygon.Bound
 right    modules | github.com/paulmach/orb.Polygon.Equal
 right    modules | github.com/paulmach/orb.Polygon.Clone
 right    modules | github.com/paulmach/orb.Ring.GeoJSONType
 right    modules | github.com/paulmach/orb.Ring.Dimensions
 right    modules | github.com/paulmach/orb.Ring.Closed
 right    modules | github.com/paulmach/orb.Ring.Reverse
+right    modules | github.com/paulmach/orb.Ring.Bound
 right    modules | github.com/paulmach/orb.Ring.Orientation
 right    modules | github.com/paulmach/orb.Ring.Equal
 right    modules | github.com/paulmach/orb.Ring.Clone
+right    modules | github.com/paulmach/orb/clip.Bound
 right    modules | github.com/paulmach/orb/clip.LineString
 right    modules | github.com/paulmach/orb/clip.MultiLineString
 right    modules | github.com/paulmach/orb/clip.MultiPoint
@@ -3793,6 +5923,18 @@ right    modules | github.com/rivo/uniseg.Graphemes.LineBreak
 right    modules | github.com/rivo/uniseg.Graphemes.Width
 right    modules | github.com/rivo/uniseg.Graphemes.Reset
 right    modules | github.com/rivo/uniseg.NewGraphemes
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffCommonPrefix
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffCommonSuffix
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffCommonOverlap
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffHalfMatch
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffCleanupEfficiency
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffCleanupMerge
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffXIndex
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.DiffLevenshtein
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.MatchAlphabet
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.PatchDeepCopy
+right    modules | github.com/sergi/go-diff/diffmatchpatch.DiffMatchPatch.PatchAddPadding
+right    modules | github.com/sergi/go-diff/diffmatchpatch.New
 right    modules | github.com/skip2/go-qrcode/bitset.Bitset.AppendBools
 right    modules | github.com/skip2/go-qrcode/bitset.Bitset.AppendNumBools
 right    modules | github.com/skip2/go-qrcode/bitset.Bitset.Len
@@ -3839,16 +5981,24 @@ right    modules | gonum.org/v1/gonum/floats.Div
 right    modules | gonum.org/v1/gonum/floats.DivTo
 right    modules | gonum.org/v1/gonum/floats.Dot
 right    modules | gonum.org/v1/gonum/floats.Equal
+right    modules | gonum.org/v1/gonum/floats.EqualApprox
 right    modules | gonum.org/v1/gonum/floats.EqualFunc
 right    modules | gonum.org/v1/gonum/floats.EqualLengths
 right    modules | gonum.org/v1/gonum/floats.Find
 right    modules | gonum.org/v1/gonum/floats.HasNaN
+right    modules | gonum.org/v1/gonum/floats.Max
+right    modules | gonum.org/v1/gonum/floats.MaxIdx
+right    modules | gonum.org/v1/gonum/floats.Min
+right    modules | gonum.org/v1/gonum/floats.MinIdx
 right    modules | gonum.org/v1/gonum/floats.Mul
 right    modules | gonum.org/v1/gonum/floats.MulTo
+right    modules | gonum.org/v1/gonum/floats.NearestIdx
+right    modules | gonum.org/v1/gonum/floats.NearestIdxForSpan
 right    modules | gonum.org/v1/gonum/floats.Prod
 right    modules | gonum.org/v1/gonum/floats.Same
 right    modules | gonum.org/v1/gonum/floats.Scale
 right    modules | gonum.org/v1/gonum/floats.ScaleTo
+right    modules | gonum.org/v1/gonum/floats.Span
 right    modules | gonum.org/v1/gonum/floats.Sub
 right    modules | gonum.org/v1/gonum/floats.SubTo
 right    modules | gonum.org/v1/gonum/floats.Sum

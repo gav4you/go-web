@@ -112,48 +112,47 @@ The language: 97 features of Go's specification
     right      unsafe.Sizeof
 
 The library: the 150 functions that most of the 64 modules call
-    21  right
-   129  refused
-  page code can use errors.New, strings.Join, strings.Split, strings.ToLower, strings.HasPrefix, strconv.Itoa, strings.TrimSpace, strings.Index, strings.Contains, strings.HasSuffix, strconv.Atoi, strings.Repeat, strings.ReplaceAll, unicode/utf8.RuneCountInString, math.Abs, math.Floor, math.IsNaN, strings.ToUpper, math.Sqrt, math.Ceil, strings.Fields
-  the most used of the others: fmt.Sprintf, fmt.Errorf, regexp.MustCompile, strconv.ParseUint, time.Now, fmt.Fprintf, strconv.ParseFloat, strings.Replace, unicode/utf8.DecodeRuneInString, strconv.ParseInt, strconv.FormatInt, sort.Sort, bytes.Equal, strings.LastIndex, sort.Slice, unicode.IsLetter, unicode.IsDigit, strings.SplitN, bytes.IndexByte, unicode/utf8.DecodeRune, strings.IndexByte, strconv.FormatUint, strings.TrimPrefix, strconv.FormatFloat, strings.Count, time.Parse, encoding/json.Unmarshal, math.IsInf, strconv.AppendInt, sort.Strings, time.ParseDuration, encoding/json.Marshal, strings.TrimRight, math.Inf, unicode/utf8.EncodeRune, strings.ContainsAny, strconv.ParseBool, math.Max, math.Pow, math.Log
+    31  right
+   119  refused
+  page code can use errors.New, strings.Join, strings.Split, strings.ToLower, strings.HasPrefix, strconv.Itoa, strings.TrimSpace, strings.Index, strings.Contains, strings.HasSuffix, strconv.Atoi, strings.Repeat, strings.ReplaceAll, unicode/utf8.RuneCountInString, math.Abs, math.Floor, math.IsNaN, math.IsInf, strings.ToUpper, math.Sqrt, math.Ceil, math.Inf, strings.Fields, math.Max, math.Min, math.Float64bits, math.Round, math.Copysign, math.Float64frombits, math.NaN, math.Signbit
+  the most used of the others: fmt.Sprintf, fmt.Errorf, regexp.MustCompile, strconv.ParseUint, time.Now, fmt.Fprintf, strconv.ParseFloat, strings.Replace, unicode/utf8.DecodeRuneInString, strconv.ParseInt, strconv.FormatInt, sort.Sort, bytes.Equal, strings.LastIndex, sort.Slice, unicode.IsLetter, unicode.IsDigit, strings.SplitN, bytes.IndexByte, unicode/utf8.DecodeRune, strings.IndexByte, strconv.FormatUint, strings.TrimPrefix, strconv.FormatFloat, strings.Count, time.Parse, encoding/json.Unmarshal, strconv.AppendInt, sort.Strings, time.ParseDuration, encoding/json.Marshal, strings.TrimRight, unicode/utf8.EncodeRune, strings.ContainsAny, strconv.ParseBool, math.Pow, math.Log, strings.Trim, strings.TrimSuffix, errors.Is
 
 Examples that people copy: 942 programs
-    81  right
-   849  refused
+    87  right
+   843  refused
     12  can't be compared, because it doesn't build for a browser
   the documentation of Go's packages: 768 programs
-      0 work as they stand, 12 more with println instead of fmt.Println, and 13 more if the page shows the results itself
-    of these packages: errors 1 of 12, fmt 4 of 17, math 5 of 35, strconv 2 of 31, strings 12 of 57, unicode/utf8 1 of 16
+      0 work as they stand, 12 more with println instead of fmt.Println, and 19 more if the page shows the results itself
+    of these packages: errors 1 of 12, fmt 4 of 17, math 11 of 35, strconv 2 of 31, strings 12 of 57, unicode/utf8 1 of 16
     none of these: archive/tar 1, archive/zip 1, bufio 8, bytes 67, cmp 4, compress/flate 3, compress/gzip 3, compress/zlib 2, container/heap 2, container/list 1, container/ring 7, context 5, crypto/cipher 7, crypto/hkdf 1, crypto/md5 2, crypto/mldsa 1, crypto/sha1 2, crypto/sha256 2, encoding/base32 5, encoding/base64 6, encoding/binary 10, encoding/csv 5, encoding/gob 3, encoding/hex 6, encoding/json 13, encoding/json/jsontext 3, encoding/json/v2 13, encoding/pem 2, encoding/xml 5, flag 4, go/ast 4, go/constant 6, go/doc 1, go/format 1, go/parser 1, go/printer 1, go/scanner 1, go/token 1, hash 1, hash/crc32 1, hash/maphash 1, html 2, html/template 9, image 2, index/suffixarray 1, io 18, io/fs 3, io/ioutil 2, log 2, log/slog 10, maps 10, math/big 14, math/bits 36, math/cmplx 3, math/rand 2, math/rand/v2 2, mime 5, mime/multipart 1, mime/quotedprintable 2, net 19, net/http/httptest 4, net/http/httputil 4, net/mail 4, net/url 28, os 8, os/signal 1, path 8, path/filepath 10, reflect 10, regexp 31, runtime 2, slices 41, sort 19, sync 4, testing/iotest 1, testing/slogtest 1, text/scanner 4, text/tabwriter 3, text/template 8, time 39, unicode 14
-  3% are accepted now. What would help most, one after the other:
+  4% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                32%       40%   the rest of strings, strconv, unicode, bytes, sort, slices
-                48%       26%   other packages (net/url, html, image, base64, …)
-                58%       11%   the rest of math
+                33%       40%   the rest of strings, strconv, unicode, bytes, sort, slices
+                48%       25%   other packages (net/url, html, image, base64, …)
+                58%       10%   the rest of math
                 67%       18%   files, network and system (os, io, net, log, runtime)
-                73%       10%   interfaces and own error types
+                73%       11%   interfaces and own error types
                 79%        6%   time
                 83%        5%   fmt
                 87%        4%   regexp
-                89%        4%   defer and recover
-                90%        2%   something else
-                92%        2%   range over functions
-                94%        2%   goroutines and channels
-                95%        2%   reflect
-                96%        1%   pointers to other things than structs
+                89%        3%   something else
+                91%        4%   defer and recover
+                93%        2%   range over functions
+                95%        2%   goroutines and channels
+                96%        2%   reflect
+                97%        1%   pointers to other things than structs
   A Tour of Go: 79 programs
       0 work as they stand, 14 more with println instead of fmt.Println, and 28 more if the page shows the results itself
   53% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                62%       13%   interfaces and own error types
-                70%        8%   slices of arrays, cap, clear
-                76%        9%   goroutines and channels
-                81%        6%   time
-                85%        4%   the rest of math
-                87%        4%   defer and recover
-                90%        3%   other packages (net/url, html, image, base64, …)
-                92%        3%   fmt
-                94%        3%   some kinds of assignment
+                63%       13%   interfaces and own error types
+                71%        8%   slices of arrays, cap, clear
+                77%        9%   goroutines and channels
+                82%        6%   time
+                86%        4%   the rest of math
+                89%        4%   defer and recover
+                91%        3%   other packages (net/url, html, image, base64, …)
+                94%        3%   fmt
                 95%        1%   random numbers
                 96%        1%   pointers to other things than structs
                 97%        1%   locks (sync)
@@ -164,20 +163,18 @@ Examples that people copy: 942 programs
       0 work as they stand, 9 more with println instead of fmt.Println, and 5 more if the page shows the results itself
   17% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                30%       24%   goroutines and channels
-                36%       14%   the rest of strings, strconv, unicode, bytes, sort, slices
-                41%       24%   files, network and system (os, io, net, log, runtime)
-                49%       16%   other packages (net/url, html, image, base64, …)
-                55%       12%   fmt
-                63%       12%   defer and recover
-                70%       14%   interfaces and own error types
-                78%       10%   time
-                81%        4%   some kinds of assignment
-                84%        4%   pointers to other things than structs
-                87%        5%   something else
-                90%        4%   locks (sync)
-                93%        5%   generic types and functions
-                94%        2%   unsafe, uintptr, assembly
+                31%       24%   goroutines and channels
+                37%       14%   the rest of strings, strconv, unicode, bytes, sort, slices
+                42%       24%   files, network and system (os, io, net, log, runtime)
+                51%       16%   other packages (net/url, html, image, base64, …)
+                57%       12%   fmt
+                64%       12%   defer and recover
+                72%       14%   interfaces and own error types
+                81%       10%   time
+                84%        5%   generic types and functions
+                88%        4%   pointers to other things than structs
+                90%        5%   something else
+                94%        4%   locks (sync)
                 95%        1%   the rest of math
                 96%        1%   slices of arrays, cap, clear
                 98%        1%   regexp
@@ -185,34 +182,85 @@ Examples that people copy: 942 programs
                100%        1%   random numbers
 
 Go's own tests: 1082 programs, without what they print
-   223  right
-   829  refused
+   228  right
+   824  refused
      2  stops at a limit that the guide names
     28  can't be compared, because it doesn't build for a browser
     limit      fixedbugs/bug341.go
     limit      fixedbugs/issue27278.go
-  21% are accepted now. What would help most, one after the other:
+  22% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                28%       23%   interfaces and own error types
-                35%       15%   generic types and functions
-                41%       15%   defer and recover
-                46%       15%   pointers to other things than structs
-                50%       11%   goroutines and channels
-                55%       12%   files, network and system (os, io, net, log, runtime)
-                60%        9%   unsafe, uintptr, assembly
-                66%       12%   fmt
-                72%        8%   panic with a value that isn't a text
-                77%        7%   some kinds of assignment
-                80%        4%   slices of arrays, cap, clear
-                83%        4%   something else
-                86%        4%   reflect
-                88%        3%   the rest of strings, strconv, unicode, bytes, sort, slices
+                29%       23%   interfaces and own error types
+                37%       15%   generic types and functions
+                44%       15%   defer and recover
+                50%       16%   pointers to other things than structs
+                56%       12%   fmt
+                62%        8%   panic with a value that isn't a text
+                67%       11%   goroutines and channels
+                73%       12%   files, network and system (os, io, net, log, runtime)
+                77%        6%   unsafe, uintptr, assembly
+                80%        4%   reflect
+                83%        4%   slices of arrays, cap, clear
+                87%        4%   something else
+                89%        3%   the rest of strings, strconv, unicode, bytes, sort, slices
                 91%        3%   other packages (net/url, html, image, base64, …)
-                93%        2%   the rest of math
-                94%        2%   maps with other keys
-                96%        2%   complex numbers
-                97%        2%   time
+                93%        2%   maps with other keys
+                94%        2%   complex numbers
+                95%        2%   time
+                97%        1%   some kinds of assignment
                 98%        1%   locks (sync)
+
+The tests that Go has for its own packages: 1991 functions and lines of a table
+    26  right
+  1962  refused
+     1  stops at a limit that the guide names
+     2  WRONG
+                             tests  right  wait only for more of the package itself
+  errors                        10      2      4
+  fmt                           48      0     23
+  fmt.Sprintf, line by line    760      0    753
+  strings                       60      3     23
+  strconv                       34      0      7
+  bytes                         84      0     45
+  unicode                       27      0     26
+  unicode/utf8                  14      1      4
+  unicode/utf16                  6      0      3
+  sort                          24      0     11
+  slices                        62      0     28
+  maps                          14      0      9
+  cmp                            4      0      1
+  iter                          12      0      4
+  math                          71     17     52
+  math/bits                     25      0     16
+  math/cmplx                    24      0      0
+  math/rand                     11      0      3
+  math/rand/v2                  15      0      4
+  math/big                     117      1     78
+  time                          98      0     54
+  container/heap                 7      0      0
+  container/list                 7      0      1
+  regexp                        35      0     11
+  path                           8      0      8
+  html                           2      0      2
+  html/template                 69      0     15
+  text/template                 30      0      9
+  text/tabwriter                 3      0      0
+  text/scanner                  18      0     11
+  net/url                       25      0     15
+  bufio                         71      0     25
+  io                            47      0      7
+  encoding/json                 74      2     16
+  encoding/base64               17      0      3
+  encoding/hex                  12      0      2
+  encoding/csv                   1      0      0
+  encoding/binary               28      0      6
+  hash/crc32                     4      0      0
+  hash/fnv                      13      0      0
+    limit      math TestSignbit
+    WRONG      encoding/json TestMarshalNumberZeroVal
+               only Go Web stops: Error: the test finds a mistake
+    WRONG      encoding/json TestIssue10281
+               only Go Web stops: Error: the test finds a mistake
 
 Go's own tests with several packages: 120 programs
     22  right
@@ -220,8 +268,8 @@ Go's own tests with several packages: 120 programs
      4  can't be compared, because it doesn't build for a browser
 
 The same tests and features in a module for Go 1.21
-   269  right
-   853  refused
+   274  right
+   848  refused
      7  stops at a limit that the guide names
     50  can't be compared, because it doesn't build for a browser
     limit      fixedbugs/bug341.go
@@ -234,34 +282,33 @@ The same tests and features in a module for Go 1.21
 
 Popular modules: 64 modules, 143 packages, 6222 exported functions and methods
   37 modules ask for Go 1.21 or older, and 11 name no version, which Go reads as 1.16
-  page code can use 285 functions, of 17 modules
-  6% are accepted now. What would help most, one after the other:
+  page code can use 444 functions, of 21 modules
+  8% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                12%       49%   interfaces and own error types
-                17%       48%   the rest of strings, strconv, unicode, bytes, sort, slices
-                23%       34%   regexp
-                28%       11%   generic types and functions
-                33%       30%   fmt
-                37%       15%   time
-                41%       19%   files, network and system (os, io, net, log, runtime)
-                44%       14%   the rest of math
-                48%       16%   pointers to other things than structs
-                52%       22%   locks (sync)
-                55%       17%   other packages (net/url, html, image, base64, …)
-                60%       16%   defer and recover
-                64%       16%   slices of arrays, cap, clear
-                69%       16%   some kinds of assignment
-                72%       11%   reflect
-                79%       13%   unsafe, uintptr, assembly
-                84%        8%   goto and other labels
-                88%        5%   random numbers
-                92%        5%   something else
-                95%        3%   maps with other keys
-                97%        3%   goroutines and channels
+                15%       49%   interfaces and own error types
+                20%       45%   the rest of strings, strconv, unicode, bytes, sort, slices
+                26%       11%   generic types and functions
+                31%       19%   regexp
+                36%       30%   fmt
+                40%       13%   time
+                44%       19%   files, network and system (os, io, net, log, runtime)
+                49%       14%   pointers to other things than structs
+                53%       17%   other packages (net/url, html, image, base64, …)
+                57%       12%   the rest of math
+                61%       16%   slices of arrays, cap, clear
+                65%       16%   defer and recover
+                70%       19%   locks (sync)
+                72%       10%   reflect
+                77%       12%   unsafe, uintptr, assembly
+                82%        7%   maps with other keys
+                84%        8%   something else
+                89%        7%   goto and other labels
+                94%        5%   random numbers
+                96%        3%   goroutines and channels
                 98%        2%   panic with a value that isn't a text
 
 Every function in 2128 of Go's own test files and in 64 standard packages
-  2794 are accepted, and 8798 refused
+  2897 are accepted, and 8695 refused
 
 The language with an older version, bc87d23, which makes mistakes
     49  right

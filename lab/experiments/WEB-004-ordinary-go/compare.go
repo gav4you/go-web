@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,7 +55,7 @@ const testDriver = `export default async (page) => {
 const testPage = `package page
 
 import (
-	"example.test/programs/TEST/prog"
+	prog "example.test/programs/TEST/prog"
 
 	"PLATFORM/web"
 )
@@ -76,7 +77,7 @@ const testMain = `package main
 import (
 	"os"
 
-	"example.test/programs/TEST/prog"
+	prog "example.test/programs/TEST/prog"
 )
 
 func main() {
@@ -107,7 +108,8 @@ func (p *platform) compare(dir string, tests []*test) error {
 			}
 		}
 	}
-	broken, err := unbuildable(dir)
+	// Only the pages, since Go would also link each main, and that takes longer than all the rest.
+	broken, err := unbuildable(dir, []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "./.../page")
 	if err != nil {
 		return err
 	}
@@ -137,7 +139,7 @@ func (p *platform) compare(dir string, tests []*test) error {
 			return nil
 		}
 		js, jsPrints, jsErr := timed(patience, dir, nil, "node", folder(i)+"/page.mjs")
-		native, nativePrints, nativeErr := timed(patience, dir, nil, "go", "run", "./"+folder(i)+"/main")
+		native, nativePrints, nativeErr := runGo(dir, folder(i)+"/main")
 		if t.shuffled {
 			jsPrints, nativePrints = sorted(jsPrints), sorted(nativePrints)
 		}
@@ -159,15 +161,26 @@ func (p *platform) compare(dir string, tests []*test) error {
 	})
 }
 
+// runGo builds the program in this folder, runs it and removes it. "go run" would keep it in Go's cache, and with 2 MB
+// for each program, that fills a disk after some runs.
+func runGo(dir, folder string) (out, prints string, err error) {
+	program := filepath.Join(dir, filepath.FromSlash(folder), "program.exe")
+	defer os.Remove(program)
+	if _, _, err := timed(patience, dir, nil, "go", "build", "-o", program, "./"+folder); err != nil {
+		return "", "", err
+	}
+	return timed(patience, dir, nil, program)
+}
+
 func sorted(lines string) string {
 	return strings.Join(slices.Sorted(strings.Lines(lines)), "")
 }
 
-// unbuildable takes the tests out of dir that Go itself can't build for a browser, and names them.
-func unbuildable(dir string) ([]string, error) {
+// unbuildable takes the tests out of dir that Go itself can't build, and names them.
+func unbuildable(dir string, env []string, packages string) ([]string, error) {
 	var broken []string
 	for {
-		_, err := command(dir, []string{"GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0"}, "go", "build", "./...")
+		_, err := command(dir, env, "go", "build", packages)
 		if err == nil {
 			return broken, nil
 		}
