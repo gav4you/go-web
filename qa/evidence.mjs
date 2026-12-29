@@ -57,6 +57,7 @@ for (const { id, title, ...report } of reports) {
 	writeFileSync(join(evidence, "results", id + ".json"), JSON.stringify(report, null, "\t") + "\n");
 }
 const areas = [...new Set(checks.map((c) => c.area))];
+const full = reports.filter((r) => r.checks.length > 1); // a browser that is too old only has to say so
 const tables = {};
 
 tables.browsers = table(
@@ -65,10 +66,10 @@ tables.browsers = table(
 );
 
 tables.areas = table(
-	["Area", ...reports.map((r) => r.title)],
+	["Area", ...full.map((r) => r.title)],
 	...areas.map((area) => [
 		area,
-		...reports.map((r) => {
+		...full.map((r) => {
 			const list = r.checks.filter((c) => c.area == area);
 			const count = (result) => list.filter((c) => c.result == result).length;
 			return `${count("passed")} of ${list.length}${count("failed") ? `, ${count("failed")} failed` : ""}`;
@@ -77,7 +78,7 @@ tables.areas = table(
 );
 
 const signs = { passed: "yes", failed: "**no**", "not tested": "not tested" };
-tables.checks = table(["Area", "Check", ...reports.map((r) => r.title)], ...checks.map((c) => [c.area, c.name, ...reports.map((r) => signs[find(r, c.id)?.result] ?? "")]));
+tables.checks = table(["Area", "Check", ...full.map((r) => r.title)], ...checks.map((c) => [c.area, c.name, ...full.map((r) => signs[find(r, c.id)?.result] ?? "")]));
 
 // One line for each reason, with all the checks that it applies to.
 const list = (result) =>
@@ -139,7 +140,7 @@ opens the 3D model.`,
 const lines = { none: "none", fast: "165 ms, 9 Mbit/s", slow: "560 ms, 1.6 Mbit/s" };
 tables.times = table(
 	["Browser", "Network", "Text visible", "Play can be pressed", "Click to answer", "Click to first picture", "The same with one bundle"],
-	...reports.flatMap((r) =>
+	...full.filter((r) => find(r, "time-none-auto")?.result == "passed").flatMap((r) =>
 		Object.entries(lines).map(([line, name]) => {
 			const [auto, bundle] = ["auto", "bundle"].map((mode) => find(r, `time-${line}-${mode}`)?.notes?.milliseconds ?? {});
 			return [r.title, name, auto.text, auto.usable, auto.click, auto.picture, bundle.picture].map((x) => x ?? "");
@@ -156,7 +157,7 @@ tables.same = `* ${number(same.values)} values from page code in the style of or
   ${number(Object.values(grid.limits).reduce((a, b) => a + b))} cases the page stops at one of the limits that
   [the guide](../platform/emit/README.md#where-a-browser-differs-from-go) names, where Go goes on.
 * The other case of every Unicode character.
-* The steps of real lessons, recorded in the browser and repeated by native Go: ${reports.map((r) => `${r.title} ${steps(r)}`).join(", ")}.`;
+* The steps of real lessons, recorded in the browser and repeated by native Go: ${full.map((r) => `${steps(r)} from ${r.title}`).join("; ")}.`;
 
 const pages = join(flags.from, "pages-check");
 if (existsSync(pages)) {
