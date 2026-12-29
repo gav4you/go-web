@@ -4,9 +4,11 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -30,6 +32,8 @@ func (w *website) write(name string, v any) error {
 	return errors.Join(err, writeFile(filepath.Join(w.dir, name+".json"), string(text)))
 }
 
+var fileName = regexp.MustCompile(`^[\w-]+$`)
+
 // add takes a page, if Go Web translates it.
 func (w *website) add(s sample, a answer) error {
 	if a.script == "" {
@@ -38,11 +42,18 @@ func (w *website) add(s sample, a answer) error {
 	name := strings.TrimPrefix(strings.TrimSuffix(s.name, ".go"), "page ")
 	w.lock.Lock()
 	defer w.lock.Unlock()
+	page := struct {
+		result
+		Name string // for a person, if the files have another name
+	}{result: a.web}
+	if !fileName.MatchString(name) {
+		name, page.Name = fmt.Sprintf("table-%05d", len(w.pages)+1), name
+	}
 	w.pages = append(w.pages, name)
 	if len(a.web.Notes) > len(w.control.Notes) {
 		w.control, w.from = a.web, name
 	}
-	return errors.Join(w.write("pages/"+name, a.web), writeFile(filepath.Join(w.dir, "pages", name+".js"), a.script))
+	return errors.Join(w.write("pages/"+name, page), writeFile(filepath.Join(w.dir, "pages", name+".js"), a.script))
 }
 
 // done writes the rest, with a page that has to differ: one with its last note changed.

@@ -99,3 +99,5 @@ The question about 4K and 8K (Q-09) will get its steps when its test page exists
 |---|---|---|
 | Can a page made with Go Web do what ordinary websites do? | Not yet. Known test apps nearly all work, but of 42 small things that looked doubtful, 30 fail and 3 are refused. [The coverage page](COVERAGE.md) has all gaps and their order | [EXP-054](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-054-ordinary-pages) |
 | In which order does Go start packages that don't need each other? | In the order of its linker, which isn't the order in Go's specification | [EXP-051](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-051-start-up-order) |
+| Do the random pages give the same answers in other browsers? A first answer to Q-24 | Yes, in Chromium and Firefox, new ones and those from 2020. Safari hasn't run them yet | [WEB-030](experiments/WEB-030-random-pages-in-browsers) |
+| Which mistakes would the random pages not notice? A first answer to Q-25 | ANSWER25 | [WEB-007](experiments/WEB-007-what-random-pages-miss) |

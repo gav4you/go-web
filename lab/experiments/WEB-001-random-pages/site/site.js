@@ -20,8 +20,10 @@ const compare = (should, does) => {
 const all = async () => {
 	const { pages, control } = await json("pages.json");
 	const answer = { pages: pages.length, notes: 0, stops: 0, differences: [] };
+	const titles = {};
 	const differs = async (name) => {
 		const [should, does] = await Promise.all([json(`pages/${name}.json`), run(() => import(`./pages/${name}.js`))]);
+		if (should.Name) titles[name] = should.Name;
 		answer.notes += does.Notes.length;
 		answer.stops += does.Stopped != "";
 		return compare(should, does);
@@ -29,7 +31,7 @@ const all = async () => {
 	for (const [i, name] of pages.entries()) {
 		if (i % 20 == 0) tell(`Page ${i + 1} of ${pages.length} …`);
 		const why = await differs(name);
-		if (why) answer.differences.push(`${name}: ${why}`);
+		if (why) answer.differences.push(`${titles[name] ?? name}: ${why}`);
 	}
 	// What this one should say was changed, so it has to differ.
 	if (!(await differs(control))) answer.differences.push("control: nobody would notice a wrong answer here");

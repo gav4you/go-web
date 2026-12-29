@@ -1,15 +1,18 @@
-# WEB-018 Do the random pages give the same answers in every browser?
+# WEB-030 Do the random pages give the same answers in every browser?
 
 | | |
 |---|---|
 | **Question** | Does a page that gives Go's answers in Node.js also give them in Chrome, Firefox and Safari, new and old, and on a phone? |
-| **Answer** | Yes in Chromium and Firefox, new ones and those from 2020. Safari, WebKit, Windows and phones are still open |
+| **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -site DIR` on Linux, and then any web server for DIR |
 | **Date** | 29 December 2026 |
 
 [WEB-001](../WEB-001-random-pages) compares random pages with Go, but it runs them in Node.js. That has the engine of
 Chrome. Firefox and Safari have others, and what page code does there was only tested with the pages that we wrote
 ourselves.
+
+[What came out so far](#result): yes in Chromium and Firefox, new ones and those from 2020. Safari, WebKit, Windows and
+phones are still open.
 
 ## Prediction
 
