@@ -61,7 +61,7 @@ It needs Go 1.26 or newer, Node.js 24, Chrome and the network, and takes about f
 
 Since [097766d](https://github.com/gav4you/go-web/commit/097766d), all 28 programs, the form, and all 53 ordinary pages
 and test apps work next to all eleven libraries. [result.txt](result.txt) is from
-[d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf).
+[6d62660](https://github.com/gav4you/go-web/commit/6d62660).
 
 With [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), three of them made results wrong. All of these pages
 work next to them when they are made by hand:

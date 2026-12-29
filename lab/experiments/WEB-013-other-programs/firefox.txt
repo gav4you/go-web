@@ -28,19 +28,12 @@ a form that the server answers                                        same     t
 a page that is gone hears no keys                                     same     told     same     same     same
 a page that has stopped, and the next one                             same     told     same     same     same
 the page before its code is there: a button                           same     told     same     same     same
-the page before its code is there: a form                             same     told     SILENT   same     same
+the page before its code is there: a form                             same     told     same     same     same
 the page before its code is there: a text                             same     told     same     same     same
 somebody goes on before the code is there                             same     told     same     same     same
 somebody goes on before the code is there, to a page without any      same     told     same     same     same
 somebody goes back before the code is there                           same     told     same     same     same
 somebody presses something, and goes on before the code is there      same     told     same     same     same
 what was typed is there after Back                                    same     told     same     same     same
-
-~ The steps up to the first look that is different, and what is different there
-~   the page before its code is there: a form, when the scripts come from another address
-~     open plain, hold, go search, there, enter q milk, release, wait 300
-~     page: "search for " instead of "search for Ada"
-~     text: "Nothing yet" instead of "milk | 3 pages with milk 1"
-~     fields: "" instead of "milk"
 
 ~ Firefox 162.0.2

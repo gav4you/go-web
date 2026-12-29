@@ -43,7 +43,7 @@ geckodriver. Safari has to allow its driver, once, with `sudo safaridriver --ena
 
 ## Result
 
-With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
+With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 
 | | Forms | The same | Page code that forgets a value |
 |---|---|---|---|

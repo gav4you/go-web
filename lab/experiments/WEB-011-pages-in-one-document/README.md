@@ -72,7 +72,7 @@ alone, because Safari's driver opens one page at a time.
 
 ## Result
 
-With [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), in Chrome, Firefox and Safari. The random ways ran
+With [6d62660](https://github.com/gav4you/go-web/commit/6d62660), in Chrome, Firefox and Safari. The random ways ran
 in the first two:
 
 | | 24 ways | 25 random ways |

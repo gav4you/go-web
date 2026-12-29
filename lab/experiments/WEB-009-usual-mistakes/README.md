@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | When somebody who starts with Go Web makes a usual mistake, does anybody tell them what it is? |
-| **Answer** | For 74 of 82 mistakes, yes. One is told, but not what it is, and nobody tells two. The other five make no difference. On the first day, nobody told 28 |
+| **Answer** | For 75 of 82 mistakes, yes. Nobody tells two, and the other five make no difference. On the first day, nobody told 28 |
 | **Evidence** | Level 2: a small project with one mistake at a time, in Chrome 159 on Linux. Without a mistake it has to work, and does |
 | **Decision** | Nothing more to repair. This was gap 14 of the [coverage page](../../COVERAGE.md#what-has-closed), and it runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -33,22 +33,20 @@ It needs Go 1.26 or newer, Node.js 24 and Chrome, and takes 45 seconds.
 
 ## Result
 
-With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf):
+With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 
-| | Mistakes | Told | Told, but not what it is | Nobody | No difference |
-|---|---|---|---|---|---|
-| In the server | 13 | 11 | | | 2 |
-| In the HTML | 11 | 7 | | 2 | 2 |
-| In the list of actions | 20 | 20 | | | |
-| In what page code asks for | 22 | 22 | | | |
-| In Go | 16 | 14 | 1 | | 1 |
+| | Mistakes | Told | Nobody | No difference |
+|---|---|---|---|---|
+| In the server | 13 | 11 | | 2 |
+| In the HTML | 11 | 7 | 2 | 2 |
+| In the list of actions | 20 | 20 | | |
+| In what page code asks for | 22 | 22 | | |
+| In Go | 16 | 15 | | 1 |
 
 [result.txt](result.txt) has all of them, and `go run . -v` prints what is said.
 
 - **Nobody tells that `.Head` is forgotten,** because then nothing of Go Web is in the page. The guide does: when the
   message about the missing part appears and the console is empty, `.Head` isn't there.
-- **`time.Now().String()`** is refused as "page code can't use (time.Time).String". That doesn't say how a page gets the
-  time.
 
 ### What changed
 

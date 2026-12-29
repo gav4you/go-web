@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Question** | Between a website and its visitors stand programs that change its pages, and people have extensions that do that, too. Does page code still do the same? |
-| **Answer** | Nearly always. Of the 50 most used extensions of Firefox, 49 change nothing that page code does. The last one, NoScript, blocks scripts, and then the page says so. Of five changes on the way, three make no difference. One that touches the JavaScript is noticed, and the page says so. When the scripts come from another address, a form that somebody sends early is lost, and nobody is told |
+| **Answer** | Yes, or the visitor is told. Of the 50 most used extensions of Firefox, 49 change nothing that page code does. The last one, NoScript, blocks scripts, and then the page says so. Of five changes on the way, four make no difference. The one that touches the JavaScript is noticed, and the page says so. Until [6d62660](https://github.com/gav4you/go-web/commit/6d62660), a form was lost and nobody was told |
 | **Evidence** | Level 2: 24 ways through a small shop with each of five changes, in Chrome 159 and Firefox 162, and one page with the real extensions in Firefox 162, all on Linux |
-| **Decision** | Repair the silent one. It is gap 20 of the [coverage page](../../COVERAGE.md#what-to-close-first). This runs whenever the platform changes |
+| **Decision** | Nothing to repair any more. The silent one was gap 20 of the [coverage page](../../COVERAGE.md#what-has-closed). This runs whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
 | **Date** | 29 December 2026 |
 | **Next** | Q-29 |
@@ -66,22 +66,23 @@ browser, and five for the extensions. Firefox needs [geckodriver](https://github
 
 ## Result
 
-With commit [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), the same in Chrome and in Firefox:
+With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660), the same in Chrome and in Firefox:
 
 | The change | 24 ways through the shop |
 |---|---|
 | HTML | All are the same |
 | code | The browser refuses the changed code, and the page says every time that a part of it is missing |
-| address | 23 are the same, and 1 is SILENT |
+| address | All are the same |
 | bar | All are the same |
 | Rocket | All are the same |
 
 [chrome.txt](chrome.txt) and [firefox.txt](firefox.txt) name them.
 
-**The silent one:** somebody fills in a form and presses Enter before the page's code is there. Usually, a small script
-in the page keeps that, and the code gets it when it comes. But the script asks whether the address of the code starts
-as the page says, and with another address it doesn't. So the browser sends the form to the page itself and loads it
-again, and the text is gone.
+**One was silent until then,** when the scripts come from another address: somebody fills in a form and presses Enter
+before the page's code is there. Usually, a small script in the page keeps that, and the code gets it when it comes. But
+the script asked whether the address of the code starts as the page says, and with another address it didn't. So the
+browser sent the form to the page itself and loaded it again, and the text was gone. Now the page itself says which
+forms these are.
 
 **With 49 of the 50 extensions, page code does the same** as without one: [extended.txt](extended.txt). Nine of them
 change the page meanwhile. Dark Reader gives it other colours, and DuckDuckGo and I don't care about cookies hide the

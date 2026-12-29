@@ -77,7 +77,7 @@ In Go
   fmt.Println, to see what happens                          goweb build
   println, to see what happens                              the console
   fmt.Sprintf                                               goweb build
-  time.Now                                                  goweb build, but not what it is
+  time.Now                                                  goweb build
   time.Sleep                                                goweb build
   rand.IntN                                                 goweb build
   http.Get                                                  goweb build
@@ -91,6 +91,6 @@ In Go
   any in the state                                          goweb build
   the Browser is kept for later                             it makes no difference
 
-Of 82 mistakes, the maker hears of 74. Of 1 they hear something, but not what it is. 5 make no difference, and nobody tells them of 2.
+Of 82 mistakes, the maker hears of 75. Of 0 they hear something, but not what it is. 5 make no difference, and nobody tells them of 2.
 
 ~ Chrome 159.0.8154.112
