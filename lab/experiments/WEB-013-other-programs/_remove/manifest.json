@@ -1,0 +1,7 @@
+{
+	"manifest_version": 2,
+	"name": "Takes something away",
+	"version": "1",
+	"description": "Removes a line that page code writes, so that the test can show that it notices this.",
+	"content_scripts": [{ "matches": ["<all_urls>"], "js": ["remove.js"] }]
+}

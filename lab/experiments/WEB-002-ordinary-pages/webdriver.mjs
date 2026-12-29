@@ -28,14 +28,14 @@ const browsers = {
 			if (!folder) throw new Missing("Firefox needs geckodriver in one of the folders of PATH");
 			return [join(folder, file), "--log", "fatal", "--port"];
 		},
-		wants: (path, memory) => ({
+		wants: (path, memory, prefs) => ({
 			browserName: "firefox",
 			pageLoadStrategy: "none", // otherwise nothing can look at a page that never ends
 			"moz:firefoxOptions": {
 				...(path ? { binary: path } : {}),
 				args: ["-headless"],
 				// The driver switches off some of what Firefox does for a visitor.
-				prefs: { "dom.disable_beforeunload": false, "security.fileuri.strict_origin_policy": true, "network.proxy.type": 0, ...(memory ? {} : { "browser.sessionhistory.max_total_viewers": 0 }) },
+				prefs: { "dom.disable_beforeunload": false, "security.fileuri.strict_origin_policy": true, "network.proxy.type": 0, ...(memory ? {} : { "browser.sessionhistory.max_total_viewers": 0 }), ...prefs },
 			},
 		}),
 	},
@@ -49,8 +49,8 @@ const browsers = {
 	},
 };
 
-/** Starts Firefox or Safari. Without memory, a page in Firefox starts again after Back. */
-export const webdriver = async (name, path, { memory = true } = {}) => {
+/** Starts Firefox or Safari. Without memory, a page in Firefox starts again after Back. prefs are settings of Firefox. */
+export const webdriver = async (name, path, { memory = true, prefs = {} } = {}) => {
 	const { driver, wants } = browsers[name];
 	const [program, ...args] = driver();
 	const port = await freePort();
@@ -75,7 +75,7 @@ export const webdriver = async (name, path, { memory = true } = {}) => {
 		});
 	let session;
 	for (let i = 0; !session; i++) {
-		session = await call("POST", "", { capabilities: { alwaysMatch: wants(path, memory) } }).catch((e) => {
+		session = await call("POST", "", { capabilities: { alwaysMatch: wants(path, memory, prefs) } }).catch((e) => {
 			if (/binary/i.test(e.message)) throw new Missing("geckodriver doesn't find Firefox. Name it with -program");
 			if (i == 20) throw e;
 			return sleep(500);

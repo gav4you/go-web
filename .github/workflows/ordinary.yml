@@ -1,7 +1,7 @@
-# Repeats eight experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
+# Repeats nine experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
 # ordinary Go, random forms, large websites, the usual mistakes of somebody who starts, old libraries on the same page,
-# and websites that put their pages into one document. They fail if anything does less than before. When the
-# experiments themselves change, lab.yml repeats them, and also every week on Linux.
+# websites that put their pages into one document, and other programs that change a page. They fail if anything does
+# less than before. When the experiments themselves change, lab.yml repeats them, and also every week on Linux.
 name: Ordinary pages and code
 
 on:
@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       max-parallel: 3 # the platform's own tests need computers, too
       matrix:
-        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010, WEB-011]
+        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010, WEB-011, WEB-013]
     steps: &steps
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -48,7 +48,7 @@ jobs:
       - name: Run it
         env:
           EXPERIMENT: ${{ matrix.experiment }}
-          FLAGS: ${{ runner.os == 'macOS' && '-browser safari' || '' }}
+          FLAGS: ${{ runner.os == 'macOS' && '-browser safari' || '' }} ${{ matrix.flags }}
         run: |
           cd lab/experiments/"$EXPERIMENT"-*/
           { echo '```'; go run . $FLAGS 2>&1 || result=$?; echo '```'; exit ${result:-0}; } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -61,5 +61,8 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        experiment: [WEB-002, WEB-003, WEB-005]
+        experiment: [WEB-002, WEB-003, WEB-005, WEB-011]
+        include:
+          - experiment: WEB-011
+            flags: -random 0 # this driver opens one page at a time, so the random ways would take much longer
     steps: *steps

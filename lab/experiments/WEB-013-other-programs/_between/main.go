@@ -1,5 +1,12 @@
 // Command between stands between a visitor and a website, as programs of hosts, companies and providers do, and
-// changes what comes by. For each kind of change it prints a name, and the address where the changed website is.
+// changes what comes by. For each kind of change it prints a name, and the address where the changed website is:
+//
+//	html      the HTML is smaller
+//	code      the JavaScript is smaller, too
+//	address   the scripts come from another address
+//	bar       a bar and scripts of somebody else are there
+//	rocket    Cloudflare's Rocket Loader starts the scripts
+//	none      no script runs
 //
 //	go run . ADDRESS LOADER
 //
@@ -52,11 +59,12 @@ func main() {
 		page func(text []byte) []byte
 		file func(kind string, text []byte) []byte
 	}{
-		{"a program that makes the HTML smaller", func(text []byte) []byte { return smaller("text/html", text) }, nil},
-		{"a program that makes the JavaScript smaller, too", func(text []byte) []byte { return smaller("text/html", text) }, smaller},
-		{"scripts that come from another address", func(text []byte) []byte { return bytes.ReplaceAll(text, []byte(` src="/`), []byte(` src="`+other)) }, nil},
-		{"a bar and a script that somebody adds", bar, nil},
-		{"Cloudflare's Rocket Loader", rocket, nil},
+		{"html", func(text []byte) []byte { return smaller("text/html", text) }, nil},
+		{"code", func(text []byte) []byte { return smaller("text/html", text) }, smaller},
+		{"address", func(text []byte) []byte { return bytes.ReplaceAll(text, []byte(` src="/`), []byte(` src="`+other)) }, nil},
+		{"bar", bar, nil},
+		{"rocket", rocket, nil},
+		{"none", func(text []byte) []byte { return script.ReplaceAll(text, []byte(`<script type="text/plain">`)) }, nil},
 	} {
 		fmt.Printf("%s\t%s\n", c.name, listen(website, loader, func(kind string, text []byte) []byte {
 			switch {

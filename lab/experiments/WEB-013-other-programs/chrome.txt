@@ -1,0 +1,46 @@
+Does a visitor see the same when another program changes the pages on their way?
+
+  HTML     a program makes the HTML smaller
+  code     it makes the JavaScript smaller, too
+  address  the scripts come from another address
+  bar      somebody adds a bar and scripts of their own
+  Rocket   Cloudflare's Rocket Loader starts the scripts
+
+  same    yes
+  told    no, and the page says that it stopped or that a part is missing
+  SILENT  no, and nobody is told
+
+                                                                      HTML     code     address  bar      Rocket
+every page once, and all the way back                                 same     told     same     same     same
+back and forward                                                      same     told     same     same     same
+things from the shop are in the basket, also on the second visit      same     told     same     same     same
+back and forward, when the first page has code                        same     told     same     same     same
+an address that is new, for code that was there before the last page  same     told     same     same     same
+the same page for somebody else                                       same     told     same     same     same
+a note is stored a moment after the last letter                       same     told     same     same     same
+a note is stored when somebody leaves at once                         same     told     same     same     same
+an answer comes when somebody is somewhere else                       same     told     same     same     same
+an answer comes after the same page has opened again                  same     told     same     same     same
+a clock stops when somebody leaves                                    same     told     same     same     same
+a clock goes on while the page before it is on its way                same     told     same     same     same
+code that comes when it is needed, on the second visit                same     told     same     same     same
+a form that the server answers                                        same     told     same     same     same
+a page that is gone hears no keys                                     same     told     same     same     same
+a page that has stopped, and the next one                             same     told     same     same     same
+the page before its code is there: a button                           same     told     same     same     same
+the page before its code is there: a form                             same     told     SILENT   same     same
+the page before its code is there: a text                             same     told     same     same     same
+somebody goes on before the code is there                             same     told     same     same     same
+somebody goes on before the code is there, to a page without any      same     told     same     same     same
+somebody goes back before the code is there                           same     told     same     same     same
+somebody presses something, and goes on before the code is there      same     told     same     same     same
+what was typed is there after Back                                    same     told     same     same     same
+
+~ The steps up to the first look that is different, and what is different there
+~   the page before its code is there: a form, when the scripts come from another address
+~     open plain, hold, go search, there, enter q milk, release, wait 300
+~     page: "search for " instead of "search for Ada"
+~     text: "Nothing yet" instead of "milk | 3 pages with milk 1"
+~     fields: "" instead of "milk"
+
+~ Chrome 159.0.8154.112
