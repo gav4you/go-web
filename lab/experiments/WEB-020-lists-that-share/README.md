@@ -14,7 +14,7 @@ anything else in Go.
 
 ## Prediction
 
-Written on 29 December 2026 at 19:20 UTC, before the first run. It is about `a7727b1`, the newest Go Web, with the
+Written on 29 December 2026 at 19:17 UTC, before the first run. It is about `a7727b1`, the newest Go Web, with the
 repairs of WEB-016:
 
 - **At least one new kind of mistake shows up:** 30 of 100. Lists are in nearly every random page, and no wrong answer
