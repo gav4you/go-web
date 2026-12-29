@@ -1,0 +1,31 @@
+{
+	"url": "http://127.0.0.1:36117/go-web/",
+	"browser": "chromium 153.0.8010.12",
+	"date": "2026-12-27T07:53:36.284Z",
+	"checks": {
+		"files": {
+			"result": "passed",
+			"release": "837a097996b2aadb",
+			"files": 37,
+			"bytes": 4638758,
+			"cache": [
+				"max-age=600"
+			]
+		},
+		"missing": {
+			"result": "passed"
+		},
+		"search": {
+			"result": "passed",
+			"steps": 24,
+			"first": [
+				"assets/catalog-bb2e7e3442b95ac0.json",
+				"assets/home-search-74effba6e2b3a13a.js"
+			]
+		},
+		"lesson": {
+			"result": "passed",
+			"title": "איך גשר מאבן נושא משקל"
+		}
+	}
+}

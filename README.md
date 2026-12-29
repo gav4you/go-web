@@ -13,10 +13,10 @@ code, compressed:
 <!-- sizes -->
 |  | Bytes |
 | --- | --- |
-| Go's own WebAssembly target, Go 1.27 | 1,254,796 |
-| This platform | 6,829 |
+| Go's own WebAssembly target, Go 1.27 | 1,256,666 |
+| This platform | 12,726 |
 
-The rest comes when it is used: 2,024 bytes of code with the first Play, and 3,215 when someone
+The rest comes when it is used: 4,332 bytes of code with the first Play, and 3,426 when someone
 opens the 3D model.
 <!-- end -->
 
