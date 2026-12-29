@@ -8,7 +8,7 @@
 | **Date** | 25 December 2026 |
 
 Two of the eleven mistakes that showed up on 25 December 2026 had to do with embedded structs, and both only in
-[WEB-012](../WEB-012-value-next-to-a-call), which was about something else: a call replaced an embedded pointer, and a
+[WEB-018](../WEB-018-value-next-to-a-call), which was about something else: a call replaced an embedded pointer, and a
 pointer to an embedded struct lost it. In both cases two things came together that are right alone. So here a program
 writes all pairs of things that can happen to such a struct.
 

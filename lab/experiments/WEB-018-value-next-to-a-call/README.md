@@ -1,4 +1,4 @@
-# WEB-012 Does Go Web notice when a call changes the value next to it?
+# WEB-018 Does Go Web notice when a call changes the value next to it?
 
 | | |
 |---|---|

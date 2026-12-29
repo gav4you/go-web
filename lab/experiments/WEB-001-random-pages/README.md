@@ -68,7 +68,7 @@ go run . -seed 5000 -pages 1000           # other pages, about 300 in a minute
 go run . -seed 5000 -pages 1000 -shrink   # and makes those that fail as small as possible
 go run . -page testdata/left-replaced.go  # only this one
 go run . -goweb DIR                       # with the Go Web in another folder
-go run . -forms                           # nothing random, but all forms of WEB-012
+go run . -forms                           # nothing random, but all forms of WEB-018
 go run . -copies                          # the same with the copies of WEB-014
 go run . -embedded                        # and with the embedded structs of WEB-016
 ```
@@ -126,7 +126,7 @@ third of the code, but 530 statements on each page and not 92.
 **Three of them are in ordinary code**, and all are as old as the translator, or nearly. `d8710c3`, whose 26,283 right
 pages hadn't shown them, has them, too.
 
-The second one was the first of a family: a call that changes the value next to it. [WEB-012](../WEB-012-value-next-to-a-call)
+The second one was the first of a family: a call that changes the value next to it. [WEB-018](../WEB-018-value-next-to-a-call)
 went through all forms of that, and found six more kinds that these random pages hadn't shown.
 
 The first 2,000 numbers, from 10000001 on, ran with `71cd616` itself. Then the first two kinds were repaired in a

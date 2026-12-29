@@ -11,7 +11,7 @@ In JavaScript, `b = a` gives a second name to the same object. So Go Web has to 
 and it leaves that out where it can tell that nobody would notice. Two of the eleven mistakes that showed up on
 25 December 2026 were of this kind: a method that was stored as a value had one copy of its receiver for all calls
 ([WEB-001](../WEB-001-random-pages)), and a pointer to an embedded struct lost its struct when somebody replaced it
-([WEB-012](../WEB-012-value-next-to-a-call)). Copies are in nearly all Go code, and in WEB-012 a program that wrote
+([WEB-018](../WEB-018-value-next-to-a-call)). Copies are in nearly all Go code, and in WEB-018 a program that wrote
 all forms of one thing found mistakes that thousands of random pages had missed. So here it does the same with copies.
 
 ## Prediction
