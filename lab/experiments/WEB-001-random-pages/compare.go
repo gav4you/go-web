@@ -449,12 +449,14 @@ func judge(real, web result) (verdict, string) {
 		return wrong, why
 	case web.Stopped == "" && (at < len(real.Notes) || real.Stopped != ""):
 		return wrong, why
-	case web.Stopped == "" || at == len(real.Notes) && real.Stopped != "":
+	case web.Stopped == "" || at == len(real.Notes) && alike(real.Stopped, web.Stopped):
 		return same, ""
 	case slices.ContainsFunc(limits, func(l string) bool { return strings.Contains(web.Stopped, l) }):
 		return limit, web.Stopped
 	case alike(real.Stopped, web.Stopped):
 		return sooner, fmt.Sprintf("after %d notes instead of %d, %s", at, len(real.Notes), real.Stopped)
+	case at == len(real.Notes) && real.Stopped != "": // both stop here, but for different reasons
+		return wrong, why
 	}
 	return stopped, why
 }
@@ -473,7 +475,7 @@ var stops = [][]string{
 // nil, and Go Web finds it out first. Go's specification allows both. Nobody who looks at the page can see it,
 // because an action that stops doesn't change anything there.
 func alike(real, web string) bool {
-	return slices.ContainsFunc(stops, func(s []string) bool {
+	return real != "" && real == web || slices.ContainsFunc(stops, func(s []string) bool {
 		return strings.Contains(real, s[0]) && slices.ContainsFunc(s[1:], func(w string) bool { return strings.Contains(web, w) })
 	})
 }

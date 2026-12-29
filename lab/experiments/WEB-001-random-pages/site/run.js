@@ -5,7 +5,8 @@ const say = ({ Kind, Int, Float, Text, Bool }) => {
 	const type = typeof [Int, Float, Text, Bool][Kind];
 	if (Kind == 0 && type == "bigint" && !Number.isSafeInteger(Number(Int))) return String(Int); // since version 0673984
 	if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
-	if (Kind == 0) return Object.is(Int, -0) ? "integer -0" : Number.isSafeInteger(Int) ? String(Int) : "integer " + Int;
+	// Firefox 79 sometimes says that Object.is(0, -0), see WEB-030.
+	if (Kind == 0) return Int === 0 && 1 / Int < 0 ? "integer -0" : Number.isSafeInteger(Int) ? String(Int) : "integer " + Int;
 	if (Kind == 2) return "text " + Text;
 	if (Kind == 3) return String(Bool);
 	bits.setFloat64(0, Float);
