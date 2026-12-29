@@ -42,8 +42,12 @@ type Program struct {
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
 	sizes          types.Sizes // of values in native Go on a computer with 64 bits
-	module         string      // the path of the module that the asked packages are in
-	sources        map[string][]byte
+	// nameless are the struct types without a name, each one once. first leads from
+	// the fields of the same type at another place in the source to its fields.
+	nameless []*types.Struct
+	first    map[*types.Var]*types.Var
+	module   string // the path of the module that the asked packages are in
+	sources  map[string][]byte
 }
 
 // Package names a package.
@@ -210,7 +214,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		return nil, err
 	}
 
-	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, sources: map[string][]byte{}}
+	prog := &Program{sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root, pkgs: map[string]*pkg{}, shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{}, sources: map[string][]byte{}}
 	export := map[string]string{}
 	for _, p := range list {
 		if p.Standard {
@@ -242,6 +246,34 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		prog.findShared(p)
 	}
 	return prog, nil
+}
+
+// findNameless looks for struct types without a name. To Go, two of them with the
+// same fields are one type, but the type checker gives each its own fields.
+func (prog *Program) findNameless(p *pkg) {
+	named := map[ast.Expr]bool{}
+	for _, f := range p.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.TypeSpec:
+				named[ast.Unparen(n.Type)] = !n.Assign.IsValid()
+			case *ast.StructType:
+				t, ok := p.info.TypeOf(n).(*types.Struct)
+				if !ok || named[n] {
+					break
+				}
+				i := slices.IndexFunc(prog.nameless, func(u *types.Struct) bool { return types.Identical(t, u) })
+				if i < 0 {
+					prog.nameless = append(prog.nameless, t)
+					break
+				}
+				for j := range t.NumFields() {
+					prog.first[t.Field(j)] = prog.nameless[i].Field(j)
+				}
+			}
+			return true
+		})
+	}
 }
 
 type importFunc func(path string) (*types.Package, error)
@@ -330,6 +362,7 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 		return err
 	}
 	p.types = tp
+	prog.findNameless(p)
 	for _, f := range p.files {
 		if v := p.info.FileVersions[f]; v != "" && version.Compare(v, "go1.22") < 0 {
 			p.old[prog.fset.File(f.FileStart)] = true

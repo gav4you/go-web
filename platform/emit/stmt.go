@@ -350,12 +350,13 @@ func (f *fn) replaces(l, r ast.Expr) bool {
 		return false
 	}
 	o := &order{b: f.b}
+	in = o.firsts(in)
 	found := false
 	ast.Inspect(r, func(n ast.Node) bool {
 		if x, ok := n.(*ast.CallExpr); ok {
 			fun, fn := f.p.info.Types[x.Fun], named(f.p, x.Fun)
 			known := fun.IsType() || fun.IsBuiltin() || fn != nil && f.b.prog.standard(fn.Pkg())
-			found = found || !known || o.builtin(f.p, x).meets(in)
+			found = found || !known || o.firsts(o.builtin(f.p, x)).meets(in)
 		}
 		_, literal := n.(*ast.FuncLit)
 		return !found && !literal
@@ -395,6 +396,9 @@ func (f *fn) store(l ast.Expr, value string) string {
 		return f.local(v) + "=" + value
 	}
 	switch x := l.(type) {
+	case *ast.StarExpr:
+		f.unsupported(x, "a pointer to a %s: only pointers to structs work", typeName(t))
+		return ""
 	case *ast.SelectorExpr:
 		return f.expr(x).s + "=" + value
 	case *ast.IndexExpr:
@@ -456,7 +460,6 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 	held := f.hold(lhs, f.changes(n))
 	code, first := f.several(r)
 	if code == "" {
-		f.unsupported(n, "this assignment")
 		return nil
 	}
 	// divided reports whether a part of v is assigned, too. Then the order counts.
@@ -530,6 +533,7 @@ func (f *fn) several(e ast.Expr) (code string, first types.Type) {
 	case *ast.CallExpr:
 		return f.expr(x).at(precAssign), nil
 	}
+	f.refuse(e, e, "several values from this")
 	return "", nil
 }
 

@@ -312,7 +312,33 @@ func listFloat(t string) {
 		s.F(math.Sqrt(y))
 		s.F(math.Trunc(y))
 		s.B(math.IsNaN(y))
-		s.B(x == x)`)
+		s.B(x == x)
+		round := math.Round
+		s.F(round(y))
+		s.F(math.RoundToEven(y))
+		whole, part := math.Modf(y)
+		s.F(whole)
+		s.F(part)
+		s.B(math.IsInf(y, 1))
+		s.B(math.IsInf(y, 0))
+		s.B(math.IsInf(y, -1))`)
+	add("math_two_"+t, two(t), `
+		a, b := float64(x), float64(y)
+		s.F(math.Max(a, b))
+		s.F(math.Min(a, b))
+		s.F(math.Mod(a, b))
+		s.F(math.Dim(a, b))
+		s.F(math.Copysign(a, b))`)
+	add("bits_"+t, one(t), `
+		y := float64(x)
+		s.B(math.Signbit(y))
+		long := math.Float64bits(y)
+		s.I(int(long>>32))
+		s.I(int(long&0xffffffff))
+		s.F(math.Float64frombits(long))
+		short := math.Float32bits(float32(x))
+		s.I(int(short))
+		s.F(float64(math.Float32frombits(short)))`)
 	if t == "float64" {
 		add("marshal_"+t, one(t), marshal, t)
 		add("unmarshal_"+t, []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.F", "END", "").Replace(unmarshal), t)
@@ -386,6 +412,8 @@ func listText(t string) {
 }
 
 func listLibrary() {
+	add("frombits_uint64", one("uint64"), `s.F(math.Float64frombits(x))`)
+	add("frombits_uint32", one("uint32"), `s.F(float64(math.Float32frombits(x)))`)
 	add("strings", two("string"), `
 		s.B(strings.Contains(x, y))
 		s.B(strings.HasPrefix(x, y))

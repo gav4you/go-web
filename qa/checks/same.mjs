@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed files prints echo both late again both started".split(" ");
-const stops = 44;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints echo both late again both started".split(" ");
+const stops = 46;
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {

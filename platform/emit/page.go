@@ -434,8 +434,8 @@ func (l *layout) repeats(d *decl) bool {
 }
 
 // startup collects the code that Go runs before main: the values of package
-// variables that have to be computed, and init functions. All of it runs when
-// the page opens, in Go's order.
+// variables that have to be computed, and init functions. It runs when the page
+// opens, in Go's order.
 func (l *layout) startup() {
 	b := l.b
 	var order []*pkg
@@ -452,78 +452,123 @@ func (l *layout) startup() {
 		order = append(order, p)
 	}
 	visit(l.t.pkg)
-	var parts []*decl
+
+	starts := map[*pkg]*fn{}
+	code := map[any]string{} // of a value, or of the init functions of a package
+	collect := func(p *pkg, key any, translate func(f *fn)) {
+		f := starts[p]
+		if f == nil {
+			d := b.add(startDecl, p.types.Name()+"$start")
+			d.pkg, d.pos = p, p.files[0].Pos()
+			f = newFn(b, p, d)
+			f.indent = 1
+			starts[p] = f
+		}
+		translate(f)
+		code[key] = f.out.String()
+		f.out.Reset()
+	}
 	for _, p := range order {
-		var d *decl
-		var f *fn
-		step := func() {
-			if d == nil {
-				d = b.add(startDecl, p.types.Name()+"$start")
-				d.pkg, d.pos = p, p.files[0].Pos()
-				f = newFn(b, p, d)
-				f.indent = 1
-				parts = append(parts, d)
-			}
-		}
-		for _, i := range p.computed() {
-			step()
-			b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
-			if len(i.Lhs) == 1 {
-				v := i.Lhs[0]
-				if v.Name() == "_" {
-					f.line(f.start(f.expr(i.Rhs).s) + ";")
-					continue
+		if len(p.inits) > 0 {
+			collect(p, p, func(f *fn) {
+				for _, src := range p.inits {
+					f.startInit(src)
 				}
-				vd := b.variable(v)
-				vd.assigned = true
-				f.line(f.ref(vd) + "=" + f.value(i.Rhs, v.Type()) + ";")
-				continue
-			}
-			code, first := f.several(i.Rhs)
-			if code == "" {
-				f.unsupported(i.Rhs, "this value of several variables")
-				continue
-			}
-			var names, stores []string
-			for k, v := range i.Lhs {
-				t := f.temp()
-				names = append(names, t)
-				if v.Name() != "_" {
-					vd := b.variable(v)
-					vd.assigned = true
-					if k == 0 && first != nil {
-						t = b.copying(d, first, t)
-					}
-					stores = append(stores, f.ref(vd)+"="+t)
-				}
-			}
-			f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")
-			for _, s := range stores {
-				f.line(s + ";")
-			}
-		}
-		for _, src := range p.inits {
-			step()
-			if !returns(src.Body) {
-				f.block(src.Body.List)
-				continue
-			}
-			f.at = src.Pos()
-			f.line(f.own("(()=>{"))
-			f.enter(p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
-			f.block(src.Body.List)
-			f.leave()
-			f.line(f.own("})();"))
-		}
-		if d != nil {
-			d.code = "function " + b.ref(d, d) + "(){" + f.out.String() + "\n}"
-			b.ref(l.entry, d)
-			l.roots = append(l.roots, d)
-			l.why[d] = "start-up code of " + p.path
+			})
 		}
 	}
+	// Go computes every variable. Page code only computes those that something uses,
+	// and those that can't be left out without a trace, see idle. What they use comes
+	// next, until there is nothing new.
+	for again := true; again; {
+		again = false
+		b.drain()
+		for _, p := range order {
+			for _, i := range p.computed() {
+				used := slices.ContainsFunc(i.Lhs, func(v *types.Var) bool { return b.byObj[v] != nil })
+				if _, done := code[i]; !done && (used || !p.idle(i.Rhs)) {
+					said := len(b.errs)
+					collect(p, i, func(f *fn) { f.startValue(i) })
+					for _, e := range b.errs[said:] {
+						if !used && i.Lhs[0].Name() != "_" {
+							e.Msg += ". Nothing here uses " + i.Lhs[0].Name() + ", but Go computes it at the start"
+						}
+					}
+					again = true
+				}
+			}
+		}
+	}
+	for _, p := range order {
+		f := starts[p]
+		if f == nil {
+			continue
+		}
+		d, all := f.d, ""
+		for _, i := range p.computed() {
+			if part, ok := code[i]; ok {
+				d.values = append(d.values, i.Rhs)
+				all += part
+			}
+		}
+		d.code = "function " + b.ref(d, d) + "(){" + all + code[p] + "\n}"
+		b.ref(l.entry, d)
+		l.roots = append(l.roots, d)
+		l.why[d] = "start-up code of " + p.path
+		l.starts = append(l.starts, d)
+	}
+}
 
-	l.starts = parts
+// startValue translates the first value of one or more package variables.
+func (f *fn) startValue(i *types.Initializer) {
+	b := f.b
+	b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
+	if len(i.Lhs) == 1 {
+		v := i.Lhs[0]
+		if v.Name() == "_" {
+			f.line(f.start(f.expr(i.Rhs).s) + ";")
+			return
+		}
+		d := b.variable(v)
+		d.assigned = true
+		f.line(f.ref(d) + "=" + f.value(i.Rhs, v.Type()) + ";")
+		return
+	}
+	code, first := f.several(i.Rhs)
+	if code == "" {
+		return
+	}
+	var names, stores []string
+	for k, v := range i.Lhs {
+		t := f.temp()
+		names = append(names, t)
+		if v.Name() != "_" {
+			d := b.variable(v)
+			d.assigned = true
+			if k == 0 && first != nil {
+				t = b.copying(f.d, first, t)
+			}
+			stores = append(stores, f.ref(d)+"="+t)
+		}
+	}
+	f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")
+	for _, s := range stores {
+		f.line(s + ";")
+	}
+}
+
+// startInit translates an init function.
+func (f *fn) startInit(src *ast.FuncDecl) {
+	if !returns(src.Body) {
+		f.block(src.Body.List)
+		return
+	}
+	f.at = src.Pos()
+	f.line(f.own("(()=>{"))
+	f.enter(f.p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
+	f.block(src.Body.List)
+	f.leave()
+	f.line(f.own("})();"))
 }
 
 func returns(body *ast.BlockStmt) bool {

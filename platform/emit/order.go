@@ -46,6 +46,19 @@ func (p places) meets(q places) bool {
 	return false
 }
 
+// firsts returns the same places with only one of those that are the same field of
+// the same struct type, see Program.nameless.
+func (o *order) firsts(set places) places {
+	list := places{}
+	for k := range set {
+		if v, ok := k.(*types.Var); ok && o.b.prog.first[v] != nil {
+			k = o.b.prog.first[v]
+		}
+		list[k] = true
+	}
+	return list
+}
+
 type order struct {
 	b      *builder
 	direct map[*decl]places    // what a function changes itself
@@ -114,8 +127,8 @@ func (d *decl) bodies() []body {
 	case d.init != nil:
 		list = append(list, body{d.pkg, d.init})
 	case d.kind == startDecl && d.pkg != nil:
-		for _, i := range d.pkg.computed() {
-			list = append(list, body{d.pkg, i.Rhs})
+		for _, e := range d.values {
+			list = append(list, body{d.pkg, e})
 		}
 		for _, src := range d.pkg.inits {
 			list = append(list, body{d.pkg, src.Body})
@@ -338,7 +351,10 @@ func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 	return set
 }
 
-// builtin returns what a call to a built-in or library function changes.
+// builtin returns what a call to a built-in or library function changes. Of the
+// library functions that page code can use, only Unmarshal changes something that the
+// page has, and none calls a function of the page. One that sorts a list, or gets a
+// function, has to be named here, too.
 func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	set := places{}
 	if p.info.Types[x.Fun].IsBuiltin() {
@@ -538,7 +554,7 @@ func (o *order) sequence(p *pkg, list []operand) {
 				o.reads(p, x.e, reads)
 			}
 			var next *ast.CallExpr
-			for r := range reads {
+			for r := range o.firsts(reads) {
 				if call := later[r]; call != nil && (next == nil || call.Pos() < next.Pos()) {
 					next = call
 				}
@@ -548,7 +564,7 @@ func (o *order) sequence(p *pkg, list []operand) {
 			}
 		}
 		changed, call := o.called(p, x.e)
-		for c := range changed {
+		for c := range o.firsts(changed) {
 			later[c] = call
 		}
 	}
@@ -791,7 +807,7 @@ func (o *order) starts(parts []*decl) {
 			if set[anyFunction] {
 				o.functionsUse(set)
 			}
-			held[v] = set
+			held[v] = o.firsts(set)
 		}
 		return held[v]
 	}
@@ -804,6 +820,7 @@ func (o *order) starts(parts []*decl) {
 				changed[d].add(o.values)
 			}
 		}
+		changed[d] = o.firsts(changed[d])
 	}
 
 	prog := o.b.prog
