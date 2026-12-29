@@ -51,7 +51,7 @@ On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d6
 | **Another answer, a crash, or a stop where Go goes on** | **0** |
 | All | **1,930** |
 
-They write down about 13 million results.
+They write down 13,280,529 results.
 
 **The old version failed,** as it had to: of every twentieth page, 97 in all, `50db315` got 70 wrong, and its translator
 crashed on four more. It says that there is no error where Go finds one and the other way round, or leaves something else
@@ -78,5 +78,6 @@ that is in its own element, and none of the fields here starts with one.
 - **What Go Web refuses:** embedded fields, the option `string`, own methods for JSON, `[]byte` and `float32`.
 - **The words of an error.** They differ, and Go Web's guide says so.
 - **Texts with thousands of levels, and very long ones.** Go Web's own tests have some.
-- **Other browsers.** Go Web leaves the first step to the browser's `JSON.parse`, and this ran in Node, which has the
-  one of Chrome.
+- **Other engines.** Go Web leaves the first step to the browser's `JSON.parse`. This ran in Node.js, which has the one
+  of Chrome. [WEB-030](../WEB-030-random-pages-in-browsers) ran the same pages in Firefox and in the engine of Safari,
+  and they were right there, too.

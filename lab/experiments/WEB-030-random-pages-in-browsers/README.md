@@ -11,8 +11,8 @@
 Chrome. Firefox and Safari have others, and what page code does there was only tested with the pages that we wrote
 ourselves.
 
-[What came out so far](#result): yes in Chromium and Firefox, new ones and those from 2020. Safari, WebKit, Windows and
-phones are still open.
+[What came out so far](#result): yes in Chromium and Firefox, new ones and those from 2020, and in the engine of Safari.
+Safari itself, Windows and phones are still open.
 
 ## Prediction
 
@@ -64,6 +64,10 @@ This ran with [`6d62660`](https://github.com/gav4you/go-web/commit/6d62660), the
 Go 1.27.5. Together with the smallest pages of older mistakes, that gives 990 pages. The ones that Go Web refuses are
 not in there. A second website has all pages about JSON and calculations, `-site DIR -json -values`.
 
+Safari only runs on Apple's computers, but its engine, JavaScriptCore, also comes with Linux, as the program `jsc`. The
+website can run there without a browser: `cd DIR && jsc -m jsc.js`. A page may ask for `TextEncoder` and `TextDecoder`,
+which only a browser has, and gets them from the test then.
+
 **The case that has to fail** is a part of every such website: one more page, with the last of Go's answers changed.
 Without a difference there, the website says that it can't tell anything.
 
@@ -77,6 +81,7 @@ On 29 December 2026:
 | Chromium 86, from 2020 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
 | Firefox 162 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
 | Firefox 79, from 2020 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
+| JavaScriptCore of WebKitGTK 2.52.6, without a browser | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
 
 Each of them noticed the changed answer. With 990 random pages and no difference, at most 3 in 1,000 would differ in one
 of these browsers, with 95% certainty. 226 of the 990 stop before their end, in Go, too, and nobody compares what would
@@ -94,12 +99,14 @@ have come after that.
 
 ### What the prediction was worth
 
-It holds so far. But it was about every browser, and the engine of Safari hasn't run these pages yet. For JSON and
-calculations, the browsers from 2020 are as good as the new ones. I had given 85 of 100 for that.
+It holds so far, also in the engine of Safari. But it was about every browser, and Safari itself hasn't run these pages
+yet. For JSON and calculations, the browsers from 2020 are as good as the new ones. I had given 85 of 100 for that,
+and as much for the engine of Safari. That one knew no letters of Unicode 16, such as U+A7CB, and Go does. So what Go
+Web adds for them works.
 
 ## What this doesn't show
 
-- **Safari, WebKit, Windows and phones.** The browser tests of Go Web get a check that opens such a website, with new
+- **Safari itself, Windows and phones.** The browser tests of Go Web get a check that opens such a website, with new
   random pages in every run. Their results belong into the table above.
 - **What a page does with the browser,** such as writing into an element or sending a form. These pages only
   calculate.
