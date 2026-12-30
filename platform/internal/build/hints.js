@@ -1,7 +1,7 @@
 // Names usual mistakes in the browser's console, on the computer of whoever makes
 // the page. Browsers say nothing about them, and the page just doesn't do what it
-// should. The adapter of package web loads this file on localhost and nowhere else.
-// It only looks, and changes nothing.
+// should. The adapter of package web loads this file at addresses such as localhost,
+// and nowhere else. It only looks, and changes nothing.
 //
 // actions is the table of the page's actions, see web.js. steps has the name of
 // each action that has run, and what it asked for. The adapter goes on putting

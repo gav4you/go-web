@@ -379,15 +379,17 @@ export default [
 			);
 			await t.replay(t.save("hints", { page: "Usual", steps: await page.evaluate(() => gowebSteps) }));
 			if (!page.route) return;
-			// Visitors come to another address, and download nothing of this.
-			const visitor = await (await t.profile()).newPage();
-			await visitor.route("http://shop.example/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://shop.example", site.origin) }) }));
-			const before = site.log.length;
-			await visitor.goto("http://shop.example/parts/Usual/");
-			await until(visitor, "the page's code", () => document.getElementById("double").textContent == "A");
-			await sleep(500);
-			ok(!site.log.slice(before).some(({ path }) => path.includes("hints")), "a visitor downloads the hints");
-			is(await visitor.evaluate(() => qa.problems), [], "what a visitor's console says");
+			// The maker can have a certificate, too. Visitors come to other addresses, and download nothing of this.
+			for (const [origin, own] of [["https://localhost:8443", true], ["https://my-shop.test", true], ["http://shop.example", false], ["https://localhost.shop.example", false]]) {
+				const other = await (await t.profile()).newPage();
+				await other.route(origin + "/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(origin, site.origin) }) }));
+				const before = site.log.length;
+				await other.goto(origin + "/parts/Usual/");
+				await until(other, "the page's code", () => document.getElementById("double").textContent == "A");
+				await sleep(500);
+				is(site.log.slice(before).some(({ path }) => path.includes("hints")), own, "whether the hints come at " + origin);
+				is((await other.evaluate(() => qa.problems)).length > 0, own, "whether the console names mistakes at " + origin);
+			}
 		},
 	},
 	{

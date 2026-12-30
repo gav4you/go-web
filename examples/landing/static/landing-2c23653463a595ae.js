@@ -477,7 +477,7 @@ restored = false;
 const open = () => {
 dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 config = JSON.parse(document.getElementById("goweb").textContent);
-if (config.hints && isSecureContext && location.protocol == "http:") {
+if (config.hints && /^(127\.[\d.]+|\[::1\])$|(^|\.)(localhost|test)$/.test(location.hostname)) {
 steps = [];
 import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = null));
 }
@@ -516,4 +516,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>($g()),take:()=>F($p(browser)),start(){},open:$k,loading:$m,actions:[["example",$l,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:F,$list:G,$read:V,$rmap:X,$robj:Y,$room:I,$rtext:Z,$str:J,$type:D,web$Effect$zero:E,web$Event$copy:$f,web$Event$Form:$n,web$Form$Get:$o,web$Browser$Do:C,web$Browser$SetText:$q,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$r,web$Browser$Show:$s,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-52542eb12d038483.js.map
+//# sourceMappingURL=landing-2c23653463a595ae.js.map

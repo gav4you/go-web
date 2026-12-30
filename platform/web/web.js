@@ -679,8 +679,8 @@ export default (p) => {
 	const open = () => {
 		dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 		config = JSON.parse(document.getElementById("goweb").textContent);
-		// Without a certificate, only what comes from the same computer counts as secure.
-		if (config.hints && isSecureContext && location.protocol == "http:") {
+		// Visitors never come to these addresses, with a certificate or without one.
+		if (config.hints && /^(127\.[\d.]+|\[::1\])$|(^|\.)(localhost|test)$/.test(location.hostname)) {
 			steps = [];
 			// The page works without them.
 			import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = null));

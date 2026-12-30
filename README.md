@@ -173,16 +173,19 @@ browser differs from Go, and all the JavaScript that is written by hand.
 Some mistakes are none for a browser. It does nothing, or something else, and tells nobody. `goweb
 build` refuses those that it can see, such as an event called `clik` or a time limit of 5
 milliseconds. The rest shows when the page runs. So on your own computer, at an address such as
-`http://localhost:8080`, a page loads one more small file, which writes hints into the browser's
-console:
+`http://localhost:8080` or `https://my-shop.test`, a page loads one more small file, which writes
+hints into the browser's console:
 
 ```
 goweb: the button "help" also sends the form that it stands in. If it shouldn't, give it type="button"
 goweb: two elements have the id "price". Page code only finds the first one
 ```
 
-Visitors of your website never download that file. A page with a `Nonce` goes without it, and
-`page.NoHints` switches it off. `println` in page code writes to the console, too.
+Visitors of your website never download that file. It only comes at `localhost`, `127.0.0.1`,
+`[::1]` and names that end with `.localhost` or `.test`. If you work at another address, such as the
+one that a service in the cloud gives your page, open the page at one of these now and then. A page
+with a `Nonce` goes without the file, too, and `page.NoHints` switches it off. `println` in page code
+writes to the console, too.
 
 If the message `goweb-waiting` shows and the console says nothing, `.Head` is missing in the page. If
 the console says that a digest in `integrity` is wrong, something between `goweb build` and the browser
