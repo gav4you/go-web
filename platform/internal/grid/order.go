@@ -571,6 +571,44 @@ y := func() (k int, r Line) { defer func() { recover() }(); k = 3; return k, Lin
 y := func() (r Liner) { defer func() { recover() }(); return Liner{Line{X: #1, Y: "a"}, float64(l[#2])} }; w := y() = w.X, w.Y, w.Z
 y := func() (r Line) { defer add(1, 2); defer func() { recover() }(); for i := range l { if i == #1 { return Line{i, rows[#2].Y} } }; return }; q = y() = q.X, q.Y
 y := func() (r Line) { defer func() { recover() }(); for i := range Counted(4) { if i == #1 { return Line{i, rows[#2].Y} } }; return }; q = y() = q.X, q.Y
+x = fs[#1](#2) = x
+x = fs[#1+1](#2) = x
+x = fs[l[#1]](l[#2]) + #3 = x
+x = fs[len(l)-#1](#2) = x
+x = fs[*new(int)+#1](#2) = x
+x = fs[int(int8(#1))](l[#2]) = x
+x = fs[#1:][l[#2]](#3) = x
+x = aim(#1)(#2) = x
+x = (*aims(#1))(#2) = x
+x = anything(#1).(func(int) int)(#2) = x
+x = empty.(func(int) int)(#1) = x
+x = holds(#1).F(#2) = x
+x = holds(#1).S.Letters(#2) = x
+x = nocalled.F(#1) + nocalled.S.Letters(#2) = x
+x = shapes[#1].Letters(#2) = x
+x = shapes[#1+1].Letters(#2) = x
+x = shapes[l[#1]].Letters(l[#2]) = x
+x = anything(#1).(Spelled).Letters(#2) = x
+x = orders[#1].Get(#2) = x
+x = orders[#1+1].Get(#2) = x
+x = orders[#1+1].Nothing(#2) = x
+x = orders[#1].In.Get(#2) = x
+x = rows[#1].Far(#2) = x
+x = Line{l[#1], "a"}.Far(#2) = x
+x = Alphabet{#1}.Letters(l[#2]) = x
+x = fs[#1](fs[#2](#3)) = x
+x, n = #1, fs[#2](#3) = x, n
+two(fs[#1](#2), #3) = 0
+func() { defer fs[#1](#2) }() = 0
+func() { defer fs[#1+1](#2) }() = 0
+func() { defer aim(#1)(l[#2]) }() = 0
+func() { defer shapes[#1].Letters(#2) }() = 0
+func() { defer shapes[#1+1].Letters(l[#2]) }() = 0
+func() { defer orders[#1].Get(#2) }() = 0
+func() { defer orders[#1+1].Get(#2) }() = 0
+func() { defer rows[#1].Far(#2) }() = 0
+y := func() (r struct{ A, _, B int }) { defer func() { recover() }(); return struct{ A, _, B int }{#1, 3, l[#2]} }; w := y() = w.A, w.B
+type Gap struct { A int; _ Line; B int; _ string; C int }; y := func() (r Gap) { defer func() { recover() }(); return Gap{#1, Line{4, "a"}, l[#2], "", 5} }; w := y() = w.A, w.B, w.C
 `), "\n")
 
 // What stands in the places of the statements: a number, one that isn't there, a call that
@@ -714,6 +752,14 @@ four := func(x int) [4]int { s.I(1100 + x); return [4]int{x, 1, 2} }
 four2 := func(x int) *[4]int { s.I(1200 + x); return &[4]int{x, 1, 2} }
 nothing := func(x int) struct{} { s.I(1300 + x); return struct{}{} }
 println2 := func(list ...any) { s.I(1400 + len(list)) }
+fs := []func(int) int{nil, func(x int) int { s.I(1600 + x); return x }, nil, func(x int) int { return x }}
+aim := func(x int) func(int) int { s.I(1700 + x); return nil }
+aims := func(x int) *func(int) int { s.I(1800 + x); return nil }
+anything := func(x int) any { s.I(1900 + x); return x }
+holds := func(x int) *Called { s.I(2000 + x); return []*Called{nil, {}}[x] }
+nocalled := (*Called)(nil)
+shapes := []Spelled{nil, Alphabet{3}, nil, Alphabet{4}}
+orders := []*Order{nil, p, nil, p}
 `), "\n")
 
 // look takes notes of the variables when something has failed.

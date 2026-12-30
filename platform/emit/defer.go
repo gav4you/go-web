@@ -176,17 +176,23 @@ func (f *fn) fill(place string, x *ast.CompositeLit) []string {
 		for i, o := range (&turns{f: f}).elements(x) {
 			kv, _ := x.Elts[i].(*ast.KeyValueExpr)
 			at := place
-			switch f.p.literal(x).(type) {
+			switch t := f.p.literal(x).(type) {
 			case *types.Struct:
 				path := []int{i}
 				if kv != nil {
 					_, path, _ = types.LookupFieldOrMethod(f.typeOf(x), false, f.p.types, kv.Key.(*ast.Ident).Name)
 				}
 				in := f.typeOf(x)
+				if kv == nil && t.Field(i).Name() == "_" { // nobody can look at it
+					if !f.fixed(o.e) {
+						f.unsupported(o.e, "a value for a field called _ that is not a constant")
+					}
+					continue
+				}
 				for _, i := range path {
 					v := types.Unalias(in).Underlying().(*types.Struct).Field(i)
 					own, ok := types.Unalias(f.b.prog.canon(in)).Underlying().(*types.Struct)
-					if v.Name() == "_" || !ok || fieldIndex(own, v.Name()) < 0 {
+					if !ok || fieldIndex(own, v.Name()) < 0 {
 						f.unsupported(o.e, "the field %s of %s", v.Name(), typeName(in))
 					}
 					at += "." + v.Name()

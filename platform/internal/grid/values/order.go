@@ -49,6 +49,12 @@ func (a Alphabet) Letters(n int) int { return a.N * n }
 // Spelled is what Alphabet can do.
 type Spelled interface{ Letters(n int) int }
 
+// Called has a function and an interface to call.
+type Called struct {
+	F func(int) int
+	S Spelled
+}
+
 // Greater is a function with a type parameter.
 func Greater[T cmp.Ordered](a, b T) T {
 	if a > b {

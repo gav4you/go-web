@@ -918,6 +918,7 @@ func (t *turns) call(x *ast.CallExpr, list []part) {
 		return
 	}
 	fun, args, rest := t.parts(x)
+	t.step(t.called(fun))
 	t.early(fun)
 	each(args, t.early)
 	t.walk(fun)
@@ -927,6 +928,41 @@ func (t *turns) call(x *ast.CallExpr, list []part) {
 	t.late(fun)
 	each(args, t.late)
 	t.add(x, asValue)
+}
+
+// called returns what Go finishes before it looks at the arguments of a call: the function or the
+// interface with the method, if something in there is called itself, also len and others that Go
+// has built in, but not new. The receiver of a method that is known is an argument like others.
+func (t *turns) called(fun part) part {
+	of := fun
+	if fun.as == asBearer {
+		sel := fun.e.(*ast.SelectorExpr)
+		if t.f.b.prog.late[sel] {
+			return part{}
+		}
+		of = part{e: sel.X} // it can still be nil
+	}
+	found := false
+	if of.e != nil {
+		ast.Inspect(of.e, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.CallExpr:
+				info := t.f.p.info
+				if info.Types[n].Value != nil {
+					return false
+				}
+				of := info.Types[n.Fun]
+				found = found || !of.IsType() && !(of.IsBuiltin() && ownName(n) == "new")
+			}
+			return !found
+		})
+	}
+	if !found {
+		return part{}
+	}
+	return of
 }
 
 // builtin does the arguments of a function that Go has built in.
@@ -1109,6 +1145,7 @@ func (t *turns) deferred(x *ast.CallExpr) {
 	} else if fun.e != nil {
 		list = append([]part{fun}, args...)
 	}
+	t.step(t.called(fun))
 	each(list, t.early)
 	each(list, t.finish)
 	if fun.as == asBearer && !t.f.b.prog.late[fun.e.(*ast.SelectorExpr)] {
