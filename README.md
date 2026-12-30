@@ -112,7 +112,9 @@ page with a form that the browser and the server check with the same Go code.
 When someone forgets step 3, a server that runs beside its source writes into its log which files have
 changed, and `go tool goweb build --check` tells a test or a build server. Page code gives the answers
 of the Go that translated it, and Go 1.27 knows more letters than Go 1.26, for example. So with
-another version of Go, the check only looks whether the sources are the same. The translator is not
+another version of Go, the check only looks whether the sources are the same. On Windows, git writes
+other line ends into a text for `//go:embed`, and page code has them, too. The line
+`* text=auto eol=lf` in `.gitattributes` keeps it the same on every computer. The translator is not
 part of the finished server.
 
 ## Page code

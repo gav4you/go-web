@@ -102,10 +102,16 @@ func write(dir, name, code string) error {
 	return <-native
 }
 
+// compilers lets two programs be compiled at the same time. One can take 2.5 GB of memory.
+var compilers = make(chan bool, 2)
+
 // run compiles the page as ordinary Go and keeps what it prints.
 func run(source, to string) error {
 	program := filepath.Join(source, "native.exe")
-	if text, err := exec.Command("go", "build", "-gcflags=-N -l", "-o", program, "./"+filepath.ToSlash(source)).CombinedOutput(); err != nil {
+	compilers <- true
+	text, err := exec.Command("go", "build", "-gcflags=-N -l", "-o", program, "./"+filepath.ToSlash(source)).CombinedOutput()
+	<-compilers
+	if err != nil {
 		return fmt.Errorf("%w\n%s", err, text)
 	}
 	out, err := os.Create(to)

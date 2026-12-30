@@ -256,7 +256,14 @@ func Check(dir string, pages []Page) error {
 	}
 	if len(wrong) > 0 {
 		slices.Sort(wrong)
-		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(slices.Compact(wrong), ", "))
+		text := fmt.Sprintf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(slices.Compact(wrong), ", "))
+		// Page code has an embedded text as it is, also with the line ends that git
+		// writes on Windows. Then two computers never agree. Code has no such trouble.
+		texts := slices.DeleteFunc(slices.Sorted(maps.Keys(list.Sources)), func(name string) bool { return slices.Contains([]string{".go", ".js"}, path.Ext(name)) })
+		if len(texts) > 0 && maps.Equal(here.Sources, list.Sources) {
+			text += fmt.Sprintf(". The sources are the same, though. If git writes other line ends into %s on Windows, the line \"* text=auto eol=lf\" in .gitattributes stops that", strings.Join(texts, " or "))
+		}
+		return errors.New(text)
 	}
 	return nil
 }

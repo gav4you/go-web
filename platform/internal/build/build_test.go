@@ -246,6 +246,26 @@ func TestCheckOtherGo(t *testing.T) {
 	}
 }
 
+// Git writes other line ends into an embedded text on Windows, and page code has
+// them, too. So a build here never fits one from there, and the message says why.
+func TestCheckLineEnds(t *testing.T) {
+	const page, text = "../conform/page", "internal/conform/page/files.txt"
+	dir := t.TempDir()
+	list := write(t, dir, translate(t, emit.Options{Mode: emit.Bundle}, page), 30)
+	if list.Sources[text] == "" {
+		t.Fatalf("%s isn't among the sources: %v", text, list.Sources)
+	}
+	here := translate(t, emit.Options{}, page)
+	const why = "writes other line ends into " + text + " on Windows"
+	if err := Check(dir, here); err == nil || !strings.Contains(err.Error(), why) {
+		t.Errorf("other files from the same sources: %v", err)
+	}
+	place(t, filepath.Join(dir, asset.ListName), `{"version": 0}`)
+	if err := Check(dir, here); err == nil || strings.Contains(err.Error(), why) {
+		t.Errorf("another list: %v", err)
+	}
+}
+
 // What git has as its last commit counts as released, and builds in between don't.
 func TestWriteInGit(t *testing.T) {
 	top := t.TempDir()
