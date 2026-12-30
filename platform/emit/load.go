@@ -454,6 +454,15 @@ func (prog *Program) check(l *listed, std types.Importer) error {
 	})); err != nil {
 		return err
 	}
+	var odd *ast.Ident
+	for name := range p.info.Defs {
+		if strings.ContainsRune(name.Name, 0x2E2F) && (odd == nil || name.Pos() < odd.Pos()) {
+			odd = name
+		}
+	}
+	if odd != nil {
+		return prog.errorf(odd.Pos(), "page code can't use the name %s: its letter U+2E2F is the only one that Go allows in names and JavaScript doesn't", odd.Name)
+	}
 	prog.pkgs[p.path] = p
 	return nil
 }

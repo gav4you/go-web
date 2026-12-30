@@ -205,6 +205,7 @@ func TestBadModules(t *testing.T) {
 		{"no such package", "1.26", []string{"page.go", start + page, "use.go", "package site\n\nimport _ \"nothere\"\n"}, "nothere"},
 		{"assembly", "1.26", []string{"page.go", start + page, "add.s", "", "add.go", "package site"}, "contains assembly"},
 		{"type error", "1.26", []string{"page.go", start + page + "var x int = \"\""}, "cannot use"},
+		{"letter for no name", "1.26", []string{"page.go", start + page + "type T struct{ ä, ⸯ int }"}, "page.go:11:20: page code can't use the name ⸯ"},
 		{"import cycle", "1.26", []string{"page.go", strings.Replace(start, "import (", "", 1) + page, "a/a.go", "package a\nimport _ \"site/b\"", "b/b.go", "package b\nimport _ \"site/a\"", "c.go", "package site\nimport _ \"site/a\""}, "import cycle"},
 		{"adapter path", "1.26", []string{"page.go", start + page + "//goweb:adapter ../x.js\n"}, "one .js file in this directory"},
 		{"adapter missing", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n"}, "x.js"},

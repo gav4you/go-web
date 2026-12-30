@@ -111,6 +111,9 @@ than a page can use.
   `__proto__`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
   standard library, cgo and assembly.
+* **Names:** those with the letter U+2E2F (ⸯ), the only one that Go allows in names and JavaScript
+  doesn't. A page whose names have letters that Unicode has got since 2020 doesn't start in browsers
+  from that year.
 * **Values from outside of the source:** `embed.FS`, `//go:embed` with several files, with `*`, `?` or
   `[`, or with a file that isn't text, functions without a body, and variables with `//go:linkname`.
 * **Sending twice:** an action for `input` or `change` that sends something to the server, unless its
