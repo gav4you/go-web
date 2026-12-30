@@ -1,588 +1,851 @@
-order                   web.js 38: const actions = new Map(p.actions.map((a) => [a[[0 -> 1]], a]));
-trusted                 web.js 44: [policy = trustedTypes.createPolicy("goweb", { crea… -> ;]
-tabs                    web.js 51: let running = [false -> true];
-cancel-module           web.js 52: let stopped = [false -> true];
-NOTHING                 web.js 55: const text = (s) => ([s.toWellFormed -> !(s.toWellFormed)] ? s.toWellFormed() : new Text…
-NOTHING                 web.js 55: …Formed() : new TextDecoder("utf-8", { ignoreBOM: [true -> false] }).decode(new TextEncoder().e…
-mistakes                web.js 59: if ([!e -> false]) throw Error("the page has no…
-order                   web.js 59: if ([!e -> e]) throw Error("the page has no…
-order                   web.js 60: [return e; -> return;]
-NOTHING                 web.js 64: if ([stopped -> false]) return;
-cancel-module           web.js 64: if ([stopped -> true]) return;
-cancel-module           web.js 66: if ([running -> true]) return;
-order                   web.js 66: if ([running -> false]) return;
-order                   web.js 67: [running = true; -> ;]
-order                   web.js 67: running = [true -> false];
-cancel-module           web.js 68: while (queue.length && [!stopped -> stopped]) {
-order                   web.js 68: while (queue.length [&& -> ||] !stopped) {
-cancel-module           web.js 70: [queue.shift()[0](); -> ;]
-cancel-module           web.js 70: queue.shift()[[0 -> 1]]();
-stops-auto              web.js 72: [stopped = true; -> ;]
-stops-auto              web.js 72: stopped = [true -> false];
-WEB-002                 web.js 78: [document.getElementById("goweb-stopped")?.removeAt… -> ;]
-cancel-module           web.js 81: [running = false; -> ;]
-cancel-module           web.js 81: running = [false -> true];
-cancel-module           web.js 86: [f(p.state, p.browser, x); -> ;]
-order                   web.js 88: if ([config.trace -> false]) dispatchEvent(new CustomEven…
-order                   web.js 88: if (config.trace) [dispatchEvent(new CustomEvent("goweb", { detail: [… -> ;]
-mistakes                web.js 91: if ([!effects[e.Op] -> false]) throw Error("no adapter for …
-order                   web.js 91: if ([!effects[e.Op] -> effects[e.Op]]) throw Error("no adapter for …
-order                   web.js 91: if ([!effects[e.Op] -> true]) throw Error("no adapter for …
-same-month              web.js 92: [e.Num = Number(e.Num); -> ;] // more than 2^53 is a BigInt…
-cancel-module           web.js 93: [effects[e.Op](e); -> ;]
-NOTHING                 web.js 97: if ([x instanceof Error -> true]) Object.defineProperty(x, "me…
-delivery-search         web.js 97: if (x instanceof Error) [Object.defineProperty(x, "message", { value: `${x.… -> ;]
-mistakes                web.js 97: if ([x instanceof Error -> false]) Object.defineProperty(x, "me…
-cancel-module           web.js 105: if ([!actions.has(name) -> true]) throw Error("the page has no…
-mistakes                web.js 105: if ([!actions.has(name) -> false]) throw Error("the page has no…
-cancel-module           web.js 113: if ([!a -> a]) return;
-cancel-module           web.js 113: if ([!a -> true]) return;
-order                   web.js 114: …ent = Object.assign(p.event(), { Name: name, OK: [true -> false], Time: Date.now() }, x);
-cancel-data             web.js 116: if (typeof a[1] == "string") [return wait(a[1], event); -> return;]
-cancel-module           web.js 116: if ([typeof a[1] == "string" -> false]) return wait(a[1], event);
-cancel-module           web.js 116: if ([typeof a[1] == "string" -> true]) return wait(a[1], event);
-cancel-module           web.js 116: if (typeof a[1] == "string") return wait(a[[1 -> 2]], event);
-cancel-module           web.js 116: if (typeof a[1] [== -> !=] "string") return wait(a[1], e…
-cancel-module           web.js 116: if (typeof a[[1 -> 2]] == "string") return wait(a[1…
-cancel-module           web.js 118: [step(a[1], name, event); -> ;]
-cancel-module           web.js 118: step(a[[1 -> 2]], name, event);
-NOTHING                 web.js 125: let native = [false -> true];
-NOTHING                 web.js 127: native = [true -> false];
-NOTHING                 web.js 128: [form.requestSubmit(button?.form == form ? button :… -> ;]
-NOTHING                 web.js 128: form.requestSubmit([button?.form == form -> !(button?.form == fo…] ? button : null);
-NOTHING                 web.js 128: form.requestSubmit(button?.form [== -> !=] form ? button : null);
-NOTHING                 web.js 129: native = [false -> true];
-cancel-module           web.js 134: const loading = (f, x) => p.loading [&& -> ||] step(p.loading, "loading", { …
-cancel-module           web.js 134: …ading", { Feature: f.name, Slow: f.slow, Failed: [false -> true], Gone: false, Reason: "", ...…
-told                    web.js 134: …ture: f.name, Slow: f.slow, Failed: false, Gone: [false -> true], Reason: "", ...x });
-cancel-data             web.js 138: const f = features.get(name) [|| -> &&] features.set(name, { name, wa…
-cancel-module           web.js 138: …| features.set(name, { name, waiting: [], tries: [0 -> 1], slow: false }).get(name);
-told                    web.js 138: …s.set(name, { name, waiting: [], tries: 0, slow: [false -> true] }).get(name);
-cancel-data             web.js 139: if ([f.actions -> true]) return step(f.actions[event.…
-tabs                    web.js 139: if ([f.actions -> false]) return step(f.actions[event.…
-tabs                    web.js 139: if (f.actions) [return step(f.actions[event.Name], event.Name, eve… -> return;]
-told                    web.js 141: [loading(f); -> ;]
-cancel-module           web.js 142: if ([!f.busy -> f.busy]) load(f);
-cancel-module           web.js 142: if ([!f.busy -> false]) load(f);
-cancel-module           web.js 142: if ([!f.busy -> true]) load(f);
-cancel-module           web.js 153: if ([f.tries++ -> true]) url.searchParams.set("retry"…
-delivery-search         web.js 153: if (f.tries++) [url.searchParams.set("retry", Date.now()); -> ;]
-fail-module-500         web.js 153: if ([f.tries++ -> false]) url.searchParams.set("retry"…
-cancel-module           web.js 155: [f.busy = true; -> ;]
-cancel-module           web.js 155: f.busy = [true -> false];
-delivery-search         web.js 156: [f.slow = false; -> ;]
-told                    web.js 156: f.slow = [false -> true];
-told                    web.js 158: [f.slow = true; -> ;]
-told                    web.js 158: f.slow = [true -> false];
-told                    web.js 159: [run(() => f.waiting.length && loading(f)); -> ;]
-NOTHING                 web.js 160: }, [4000 -> 4001]);
-NOTHING                 web.js 164: const late = after([20000 -> 20001]);
-nonce                   web.js 167: …e = document.getElementById("goweb-code")?.nonce [|| -> &&] "";
-cancel-module           web.js 168: [Object.assign(script, { type: "module", integrity,… -> ;]
-delivery-search         web.js 169: [script.onerror = () => no(Error("the download fail… -> ;]
-cancel-module           web.js 170: [document.head.append(script); -> ;]
-NOTHING                 web.js 172: [await Promise.race([checked, late]); -> ;]
-tabs                    web.js 174: [add(module.adapters); -> ;]
-tabs                    web.js 175: [f.actions = module.actions; -> ;]
-tabs                    web.js 176: [run(() => { for (const x of f.waiting.splice(0)) f… -> ;]
-order                   web.js 177: for (const x of f.waiting.splice([0 -> 1])) fire(x.Name, x);
-tabs                    web.js 177: for (const x of f.waiting.splice(0)) [fire(x.Name, x); -> ;]
-NOTHING                 web.js 182: let status = [0 -> 1];
-NOTHING                 web.js 183: [clearTimeout(timer); -> ;]
-NOTHING                 web.js 185: if (e != limit) await Promise.race([after([3000 -> 3001]), ask]).then((r) => (status =…
-delivery-search         web.js 185: if ([e != limit -> false]) await Promise.race([after(30…
-delivery-search         web.js 185: if (e [!= -> ==] limit) await Promise.race([af…
-delivery-search         web.js 185: …tus = /html/.test(r.headers.get("content-type")) [&& -> ||] r.ok ? 404 : r.status), () =>…
-fail-module-404         web.js 185: if (e != limit) [await Promise.race([after(3000), ask]).then((r) =>… -> ;]
-fail-module-page        web.js 185: …l/.test(r.headers.get("content-type")) && r.ok ? [404 -> 405] : r.status), () => {});
-fail-module-500         web.js 186: [run(() => { const waiting = f.waiting.splice(0); i… -> ;]
-fail-search             web.js 187: const waiting = f.waiting.splice([0 -> 1]);
-NOTHING                 web.js 188: if ([!waiting.length -> false]) return;
-fail-module-500         web.js 188: if ([!waiting.length -> true]) return;
-fail-module-500         web.js 188: if ([!waiting.length -> waiting.length]) return;
-NOTHING                 web.js 190: …ng.map((x) => forms.get(x.Name)).find((x) => x?.[[0 -> 1]].requestSubmit);
-NOTHING                 web.js 191: if ([form && status -> false]) return submit(form);
-NOTHING                 web.js 191: if (form && status) [return submit(form); -> return;]
-delivery-search         web.js 191: if ([form && status -> true]) return submit(form);
-NOTHING                 web.js 193: …{ Failed: true, Gone: status == 404 || status == [410 -> 411], Reason: e.message });
-delivery-search         web.js 193: …f, { Failed: true, Gone: status == 404 || status [== -> !=] 410, Reason: e.message });
-fail-module-404         web.js 193: loading(f, { Failed: true, Gone: status == 404 [|| -> &&] status == 410, Reason: e.mess…
-fail-module-500         web.js 193: [loading(f, { Failed: true, Gone: status == 404 || … -> ;]
-fail-module-500         web.js 193: loading(f, { Failed: [true -> false], Gone: status == 404 || statu…
-fail-module-500         web.js 193: loading(f, { Failed: true, Gone: status [== -> !=] 404 || status == 410, Reason:…
-delivery-search         web.js 196: [clearTimeout(slow); -> ;]
-NOTHING                 web.js 197: [clearTimeout(timer); -> ;] (2)
-NOTHING                 web.js 198: [script.remove(); -> ;]
-delivery-search         web.js 199: f.busy = [false -> true];
-fail-module-500         web.js 199: [f.busy = false; -> ;]
-delivery-search         web.js 209: const now = Math.min(ms, [2 -> 3] ** 31 - 1);
-same-month              web.js 209: const now = Math.min(ms, 2 ** 31 - [1 -> 2]);
-same-month              web.js 209: const now = Math.min(ms, 2 ** [31 -> 32] - 1);
-others                  web.js 210: [ms -= now; -> ;]
-others                  web.js 211: [timer = setTimeout(ms ? wait : f, now); -> ;]
-others                  web.js 211: timer = setTimeout([ms -> !(ms)] ? wait : f, now);
-tabs                    web.js 214: [return () => clearTimeout(timer); -> return;]
-delivery-search         web.js 222: [known(name); -> ;]
-cancel-module           web.js 223: const set = pending.get(name) [|| -> &&] pending.set(name, new Set()).…
-tabs                    web.js 224: [set.add(stop); -> ;]
-tabs                    web.js 225: [return () => set.delete(stop); -> return;]
-cancel-module           web.js 229: const set = pending.get(name) [|| -> &&] [];
-delivery-search         web.js 230: [pending.delete(name); -> ;]
-cancel-data             web.js 232: [set.delete(stop); -> ;]
-NOTHING                 web.js 233: [stop(); -> ;]
-order                   web.js 235: for (let i = queue.length; i--; ) if ([queue[i][1] == name -> true]) queue.splice(i, 1);
-order                   web.js 235: for (let i = queue.length; i--; ) if (queue[i][1] [== -> !=] name) queue.splice(i, 1);
-order                   web.js 235: for (let i = queue.length; i--; ) if (queue[i][[1 -> 2]] == name) queue.splice(i, 1);
-order                   web.js 235: … = queue.length; i--; ) if (queue[i][1] == name) [queue.splice(i, 1); -> ;]
-order                   web.js 235: … i--; ) if (queue[i][1] == name) queue.splice(i, [1 -> 2]);
-order                   web.js 237: …es()) f.waiting = f.waiting.filter((x) => x.Name [!= -> ==] name);
-NOTHING                 web.js 246: let slow = [false -> true];
-NOTHING                 web.js 248: [slow = true; -> ;]
-NOTHING                 web.js 248: slow = [true -> false];
-fail-data-slow          web.js 249: [abort.abort(); -> ;]
-NOTHING                 web.js 252: [stop(); -> ;] (2)
-saving                  web.js 253: [done?.(); -> ;]
-cancel-data             web.js 254: if ([wanted() -> true]) fire(e.ID, { ID: e.Name, ...…
-tabs                    web.js 254: if ([wanted() -> false]) fire(e.ID, { ID: e.Name, ...…
-tabs                    web.js 254: if (wanted()) [fire(e.ID, { ID: e.Name, ...x }); -> ;]
-NOTHING                 web.js 258: .catch((x) => reply({ OK: [false -> true], Body: slow ? "no reply in ti…
-NOTHING                 web.js 258: .catch((x) => reply({ OK: false, Body: [slow -> !(slow)] ? "no reply in time" : x.mess…
-NOTHING                 web.js 265: let kept = [0 -> 1];
-NOTHING                 web.js 267: const size = new Blob([String(body)]).size [+ -> -] 1000;
-NOTHING                 web.js 268: const keepalive = kept + size < [65000 -> 65001];
-delivery-search         web.js 268: const keepalive = kept + size [< -> <=] 65000;
-saving                  web.js 268: const keepalive = kept [+ -> -] size < 65000;
-NOTHING                 web.js 269: if ([keepalive -> true]) kept += size;
-saving                  web.js 269: if ([keepalive -> false]) kept += size;
-saving                  web.js 269: if (keepalive) [kept += size; -> ;]
-NOTHING                 web.js 270: …e": "application/json" } : {} }, () => keepalive [&& -> ||] (kept -= size));
-delivery-search         web.js 270: request(e, { method, body, keepalive, headers: [body == e.Text -> !(body == e.Text)] ? { "Content-Type": "applicat…
-native-answer           web.js 270: …uest(e, { method, body, keepalive, headers: body [== -> !=] e.Text ? { "Content-Type": "a…
-saving                  web.js 270: [request(e, { method, body, keepalive, headers: bod… -> ;]
-NOTHING                 web.js 279: [Object.assign(probe.appendChild(document.createEle… -> ;]
-NOTHING                 web.js 282: const files = example.get("b") [=== -> !==] "" ? "input[type=file]" : "no…
-delivery-search         web.js 282: const files = [example.get("b") === "" -> !(example.get("b") =…] ? "input[type=file]" : "none";
-back                    web.js 290: if (!complete && button?.name [&& -> ||] button.type != "image") {
-early                   web.js 290: if (!complete [&& -> ||] button?.name && button.type !…
-early                   web.js 290: if ([!complete -> complete] && button?.name && button.typ…
-fields                  web.js 290: if (!complete && button?.name && button.type [!= -> ==] "image") {
-fields                  web.js 290: if ([!complete && button?.name && button.type != "image" -> false]) {
-fields                  web.js 291: …"form", button.getAttribute("form")]]) if (value [!= -> ==] null) field.setAttribute(name…
-fields                  web.js 291: …ue], ["form", button.getAttribute("form")]]) if ([value != null -> false]) field.setAttribute(name, val…
-fields                  web.js 291: …ue], ["form", button.getAttribute("form")]]) if ([value != null -> true]) field.setAttribute(name, val…
-fields                  web.js 291: …utton.getAttribute("form")]]) if (value != null) [field.setAttribute(name, value); -> ;]
-fields                  web.js 292: [button.before(field); -> ;]
-fields                  web.js 295: [field.remove(); -> ;]
-WEB-005                 web.js 298: if (typeof value == "string" && (value || [!empty.includes(name) -> empty.includes(name)])) (Fields[lines(name)] ||= []…
-back                    web.js 298: if ([typeof value == "string" && (value || !empty.inclu… -> false]) (Fields[lines(name)] ||= [])…
-back                    web.js 298: if ([typeof value == "string" && (value || !empty.inclu… -> true]) (Fields[lines(name)] ||= [])…
-back                    web.js 298: if (typeof value == "string" [&& -> ||] (value || !empty.includes(nam…
-back                    web.js 298: if (typeof value [== -> !=] "string" && (value || !empty.…
-back                    web.js 298: …== "string" && (value || !empty.includes(name))) [(Fields[lines(name)] ||= []).push(lines(value)); -> ;]
-back                    web.js 300: [return JSON.stringify({ Fields }); -> return;]
-NOTHING                 web.js 308: if ([x.textContent != e.Text -> true]) x.textContent = e.Text;
-cancel-data             web.js 308: if ([x.textContent != e.Text -> false]) x.textContent = e.Text;
-cancel-data             web.js 308: if (x.textContent != e.Text) [x.textContent = e.Text; -> ;]
-cancel-data             web.js 308: if (x.textContent [!= -> ==] e.Text) x.textContent = e.Tex…
-early                   web.js 313: if ([!("value" in x) -> "value" in x]) throw Error(`the element ${e…
-early                   web.js 313: if ([!("value" in x) -> true]) throw Error(`the element ${e…
-mistakes                web.js 313: if ([!("value" in x) -> false]) throw Error(`the element ${e…
-fields                  web.js 316: if ([x.value == e.Text && !(x.validity?.badInput && x !… -> false]) return;
-fields                  web.js 316: if (x.value == e.Text && [!(x.validity?.badInput && x != document.activeElem… -> x.validity?.badInput…]) return;
-fields                  web.js 316: if (x.value == e.Text [&& -> ||] !(x.validity?.badInput && x !…
-fields                  web.js 316: if (x.value [== -> !=] e.Text && !(x.validity?.badIn…
-fields                  web.js 316: …x.value == e.Text && !(x.validity?.badInput && x [!= -> ==] document.activeElement)) retu…
-fields                  web.js 318: [x.value = e.Text; -> ;]
-NOTHING                 web.js 319: if (selectionStart == null [|| -> &&] x != document.activeElement) …
-WEB-002                 web.js 319: if ([selectionStart == null || x != document.activeElem… -> false]) return;
-fields                  web.js 319: if ([selectionStart == null || x != document.activeElem… -> true]) return;
-fields                  web.js 319: if (selectionStart == null || x [!= -> ==] document.activeElement) retur…
-fields                  web.js 319: if (selectionStart [== -> !=] null || x != document.activeE…
-fields                  web.js 322: const place = (at) => ([x.value.endsWith(value.slice(at)) -> !(x.value.endsWith(v…] ? x.value.length - value.leng…
-fields                  web.js 322: …value.endsWith(value.slice(at)) ? x.value.length [- -> +] value.length + at : at);
-fields                  web.js 322: …value.slice(at)) ? x.value.length - value.length [+ -> -] at : at);
-back                    web.js 329: if ([name == "srcdoc" || (name.startsWith("on") && name… -> true]) throw Error(`page code can't…
-elements                web.js 329: if (name [== -> !=] "srcdoc" || (name.startsWith(…
-mistakes                web.js 329: if ([name == "srcdoc" || (name.startsWith("on") && name… -> false]) throw Error(`page code can't…
-mistakes                web.js 329: if (name == "srcdoc" [|| -> &&] (name.startsWith("on") && nam…
-fields                  web.js 331: …|action|formaction|data|xlink:href)$/.test(name) [&& -> ||] /^javascript:/i.test(e.Text.r…
-WEB-002                 web.js 332: if ([e.On -> true]) x.setAttribute(e.Name, code …
-fields                  web.js 332: if ([e.On -> false]) x.setAttribute(e.Name, code …
-fields                  web.js 332: if (e.On) [x.setAttribute(e.Name, code ? "about:invalid" : e.… -> ;]
-fields                  web.js 332: if (e.On) x.setAttribute(e.Name, [code -> !(code)] ? "about:invalid" : e.Text);
-WEB-002                 web.js 333: else [x.removeAttribute(e.Name); -> ;]
-fields                  web.js 336: if (/^(checked|selected|muted)$/.test(name) [&& -> ||] name in x) x[name] = e.On;
-fields                  web.js 336: if ([/^(checked|selected|muted)$/.test(name) && name in… -> false]) x[name] = e.On;
-fields                  web.js 336: if ([/^(checked|selected|muted)$/.test(name) && name in… -> true]) x[name] = e.On;
-fields                  web.js 336: …ecked|selected|muted)$/.test(name) && name in x) [x[name] = e.On; -> ;]
-WEB-002                 web.js 337: if (name == "value" [&& -> ||] x.localName == "input" && x.t…
-fields                  web.js 337: if ([name == "value" && x.localName == "input" && x.typ… -> false]) x.value = e.Text;
-fields                  web.js 337: if (name == "value" && x.localName [== -> !=] "input" && x.type != "file") …
-fields                  web.js 337: if (name [== -> !=] "value" && x.localName == "in…
-fields                  web.js 337: …" && x.localName == "input" && x.type != "file") [x.value = e.Text; -> ;]
-fields                  web.js 337: …e == "value" && x.localName == "input" && x.type [!= -> ==] "file") x.value = e.Text;
-cancel-data             web.js 342: if ("hidden" in x) x.hidden = [!e.On -> e.On];
-cancel-module           web.js 342: if ("hidden" in x) [x.hidden = !e.On; -> ;]
-cancel-module           web.js 342: if (["hidden" in x -> false]) x.hidden = !e.On;
-elements                web.js 342: if (["hidden" in x -> true]) x.hidden = !e.On;
-elements                web.js 343: else [x.style.display = e.On ? "" : "none"; -> ;]
-elements                web.js 343: else x.style.display = [e.On -> !(e.On)] ? "" : "none";
-early                   web.js 347: if ([!("disabled" in x) -> "disabled" in x]) throw Error(`the element ${e…
-early                   web.js 347: if ([!("disabled" in x) -> true]) throw Error(`the element ${e…
-tabs                    web.js 348: [x.disabled = !e.On; -> ;]
-tabs                    web.js 348: x.disabled = [!e.On -> e.On];
-cancel-module           web.js 353: [x.focus(); -> ;]
-elements                web.js 355: if ([x == document.activeElement || x.tabIndex >= 0 -> true]) return;
-elements                web.js 355: if (x == document.activeElement [|| -> &&] x.tabIndex >= 0) return;
-elements                web.js 355: if (x == document.activeElement || x.tabIndex >= [0 -> 1]) return;
-elements                web.js 355: if (x == document.activeElement || x.tabIndex [>= -> >] 0) return;
-elements                web.js 355: if (x [== -> !=] document.activeElement || x.t…
-elements                web.js 356: [x.tabIndex = -1; -> ;]
-elements                web.js 356: x.tabIndex = -[1 -> 2];
-elements                web.js 357: [x.focus(); -> ;] (2)
-delivery-search         web.js 363: if ([/^script$/i.test(e.Name) -> false]) throw Error("page code can't…
-elements                web.js 363: if ([/^script$/i.test(e.Name) -> true]) throw Error("page code can't…
-elements                web.js 364: if ([e.Text && document.getElementById(e.Text) -> true]) throw Error("the page alread…
-elements                web.js 364: if (e.Text [&& -> ||] document.getElementById(e.Tex…
-elements                web.js 367: let space = [to.localName == "foreignObject" -> !(to.localName == "f…] ? w3 + "1999/xhtml" : to.name…
-elements                web.js 367: let space = to.localName [== -> !=] "foreignObject" ? w3 + "1999/…
-elements                web.js 368: if ([e.Name == "svg" -> true]) space = w3 + "2000/svg";
-elements                web.js 368: if (e.Name == "svg") [space = w3 + "2000/svg"; -> ;]
-elements                web.js 368: if (e.Name [== -> !=] "svg") space = w3 + "2000/svg…
-elements                web.js 369: if ([e.Name == "math" -> false]) space = w3 + "1998/Math/Math…
-elements                web.js 369: if ([e.Name == "math" -> true]) space = w3 + "1998/Math/Math…
-elements                web.js 369: if (e.Name == "math") [space = w3 + "1998/Math/MathML"; -> ;]
-elements                web.js 369: if (e.Name [== -> !=] "math") space = w3 + "1998/Ma…
-elements                web.js 370: const x = [space.endsWith("xhtml") -> !(space.endsWith("xh…] ? document.createElement(e.Na…
-elements                web.js 371: if ([e.Text -> false]) x.id = e.Text;
-elements                web.js 371: if ([e.Text -> true]) x.id = e.Text;
-elements                web.js 371: if (e.Text) [x.id = e.Text; -> ;]
-tabs                    web.js 379: [localStorage.setItem(config.key, e.Text); -> ;]
-saving                  web.js 381: [fire("saved", { OK: false, Body: x.message }); -> ;]
-saving                  web.js 381: fire("saved", { OK: [false -> true], Body: x.message });
-parts                   web.js 386: [localStorage.removeItem(config.key); -> ;]
-WEB-005                 web.js 400: …N.parse(e.Text)).flatMap(([name, list]) => (list [|| -> &&] []).map((x) => [name, x])))),
-NOTHING                 web.js 404: [known(e.ID); -> ;]
-cancel-data             web.js 405: [drop(e.ID); -> ;]
-cancel-data             web.js 412: [stop = later(() => wanted() && fire(e.ID, {}), e.N… -> ;]
-others                  web.js 412: stop = later(() => wanted() [&& -> ||] fire(e.ID, {}), e.Num);
-NOTHING                 web.js 416: [known(e.ID); -> ;] (2)
-order                   web.js 417: [fire(e.ID, {}); -> ;]
-static-leave            web.js 424: [addEventListener("pagehide", () => leaving.forEach… -> ;]
-tabs                    web.js 427: for (const make of list) [Object.assign(effects, make({ find, fire, text, le… -> ;]
-keys                    web.js 433: const kind = [t.localName == "input" -> !(t.localName == "in…] ? t.type : t.localName;
-keys                    web.js 436: if ([/^(button|submit|reset|image|file|color|checkbox|s… -> false]) return press;
-keys                    web.js 436: if ([/^(button|submit|reset|image|file|color|checkbox|s… -> true]) return press;
-keys                    web.js 436: …image|file|color|checkbox|summary)$/.test(kind)) [return press; -> return;]
-keys                    web.js 437: if (/^(radio|range)$/.test(kind)) [return press || move; -> return;]
-keys                    web.js 437: if (/^(radio|range)$/.test(kind)) return press [|| -> &&] move;
-keys                    web.js 437: if ([/^(radio|range)$/.test(kind) -> true]) return press || move;
-keys                    web.js 438: if (/^(a|area)$/.test(kind)) [return t.href && key == "Enter"; -> return;]
-keys                    web.js 438: if (/^(a|area)$/.test(kind)) return t.href && key [== -> !=] "Enter";
-keys                    web.js 438: if (/^(a|area)$/.test(kind)) return t.href [&& -> ||] key == "Enter";
-keys                    web.js 438: if ([/^(a|area)$/.test(kind) -> false]) return t.href && key == "Ent…
-keys                    web.js 438: if ([/^(a|area)$/.test(kind) -> true]) return t.href && key == "Ent…
-keys                    web.js 439: if ([t.localName == "input" && key == "Enter" -> false]) return t.form; // which it w…
-keys                    web.js 439: if ([t.localName == "input" && key == "Enter" -> true]) return t.form; // which it w…
-keys                    web.js 439: if (t.localName == "input" && key == "Enter") [return t.form; -> return;] // which it would send
-keys                    web.js 439: if (t.localName == "input" && key [== -> !=] "Enter") return t.form; // wh…
-keys                    web.js 439: if (t.localName [== -> !=] "input" && key == "Enter") re…
-keys                    web.js 440: [return (/^(input|textarea|select)$/.test(t.localNa… -> return;]
-keys                    web.js 440: …ContentEditable) && (press || move || key.length [== -> !=] 1 || /^(Backspace|Delete)$/.t…
-keys                    web.js 440: …lName) || t.isContentEditable) && (press || move [|| -> &&] key.length == 1 || /^(Backspa…
-keys                    web.js 440: …n (/^(input|textarea|select)$/.test(t.localName) [|| -> &&] t.isContentEditable) && (pres…
-keys                    web.js 440: …ntEditable) && (press || move || key.length == 1 [|| -> &&] /^(Backspace|Delete)$/.test(k…
-keys                    web.js 440: …t(t.localName) || t.isContentEditable) && (press [|| -> &&] move || key.length == 1 || /^…
-keys                    web.js 440: …tentEditable) && (press || move || key.length == [1 -> 2] || /^(Backspace|Delete)$/.tes…
-fields                  web.js 449: let restored = [false -> true];
-NOTHING                 web.js 456: if ([!on -> false]) return;
-cancel-module           web.js 456: if ([!on -> on]) return;
-cancel-module           web.js 456: if ([!on -> true]) return;
-back                    web.js 457: const form = is & [1 -> 2];
-NOTHING                 web.js 462: if ([on == "storage" -> false]) localStorage.length;
-NOTHING                 web.js 462: if ([on == "storage" -> true]) localStorage.length;
-NOTHING                 web.js 462: if (on == "storage") [localStorage.length; -> ;]
-NOTHING                 web.js 462: if (on [== -> !=] "storage") localStorage.lengt…
-others                  web.js 466: const far = form && on [!= -> ==] "submit";
-NOTHING                 web.js 470: if (plain [&& -> ||] (native || stopped)) return;
-mistakes                web.js 470: if ([plain && (native || stopped) -> false]) return;
-mistakes                web.js 470: if ([plain && (native || stopped) -> true]) return;
-mistakes                web.js 470: if (plain && (native [|| -> &&] stopped)) return;
-cancel-module           web.js 472: if ([stopped && on != "submit" -> true]) return;
-cancel-module           web.js 472: if (stopped [&& -> ||] on != "submit") return;
-delivery-search         web.js 472: if ([stopped && on != "submit" -> false]) return;
-mistakes                web.js 472: if (stopped && on [!= -> ==] "submit") return;
-back                    web.js 473: const x = { ID: id [|| -> &&] "" };
-back                    web.js 476: if (far && t != here [&& -> ||] (!here || (t.form || t.closes…
-back                    web.js 476: if (far [&& -> ||] t != here && (!here || (t.for…
-others                  web.js 476: if ([far && t != here && (!here || (t.form || t.closest… -> false]) return;
-others                  web.js 476: if (far && t != here && (!here [|| -> &&] (t.form || t.closest?.("form"…
-others                  web.js 476: if (far && t != here && (!here || (t.form [|| -> &&] t.closest?.("form")) != here)…
-others                  web.js 476: if (far && t [!= -> ==] here && (!here || (t.form || …
-others                  web.js 476: …ere && (!here || (t.form || t.closest?.("form")) [!= -> ==] here)) return;
-early                   web.js 479: if ([restored -> false]) x.Restored = true;
-early                   web.js 479: if (restored) [x.Restored = true; -> ;]
-early                   web.js 479: if (restored) x.Restored = [true -> false];
-fields                  web.js 479: if ([restored -> true]) x.Restored = true;
-tabs                    web.js 482: if ([on == "storage" -> false]) {
-tabs                    web.js 482: if ([on == "storage" -> true]) {
-tabs                    web.js 482: if (on [== -> !=] "storage") {
-parts                   web.js 483: if ([e.key != null && e.key != config.key -> false]) return; // without a key, ev…
-parts                   web.js 483: if (e.key [!= -> ==] null && e.key != config.key) …
-tabs                    web.js 483: if (e.key != null && e.key [!= -> ==] config.key) return; // withou…
-tabs                    web.js 483: if (e.key != null [&& -> ||] e.key != config.key) return; …
-tabs                    web.js 484: x.Value = text(e.newValue [|| -> &&] "");
-cancel-data             web.js 488: if ([on == "keydown" || on == "keyup" -> true]) {
-cancel-module           web.js 488: if (on == "keydown" || on [== -> !=] "keyup") {
-keys                    web.js 488: if ([on == "keydown" || on == "keyup" -> false]) {
-keys                    web.js 488: if (on == "keydown" [|| -> &&] on == "keyup") {
-keys                    web.js 488: if (on [== -> !=] "keydown" || on == "keyup") {
-WEB-002                 web.js 491: if (!e.key [|| -> &&] e.isComposing || e.keyCode ==…
-WEB-002                 web.js 491: if ([!e.key || e.isComposing || e.keyCode == 229 -> false]) return;
-keys                    web.js 491: if (!e.key || e.isComposing || e.keyCode [== -> !=] 229) return;
-keys                    web.js 491: if ([!e.key -> e.key] || e.isComposing || e.keyCode…
-keys                    web.js 491: if ([!e.key || e.isComposing || e.keyCode == 229 -> true]) return;
-parts                   web.js 491: if (!e.key || e.isComposing || e.keyCode == [229 -> 230]) return;
-keys                    web.js 492: [x.Value = e.key == " " ? "Space" : text(e.key); -> ;]
-keys                    web.js 492: x.Value = [e.key == " " -> !(e.key == " ")] ? "Space" : text(e.key);
-WEB-002                 web.js 493: if ([keys -> true]) {
-keys                    web.js 493: if ([keys -> false]) {
-early                   web.js 494: const inner = e.composedPath()[0] [|| -> &&] t; // there is no path when t…
-keys                    web.js 494: const inner = e.composedPath()[[0 -> 1]] || t; // there is no path wh…
-NOTHING                 web.js 495: if (e.ctrlKey || e.metaKey [|| -> &&] e.altKey || (e.shiftKey && x.…
-NOTHING                 web.js 495: …y || e.altKey || (e.shiftKey && x.Value.length > [1 -> 2]) || !keys.split(" ").includes…
-keys                    web.js 495: if ([e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey … -> false]
-keys                    web.js 495: if ([e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey … -> true]
-keys                    web.js 495: if (e.ctrlKey [|| -> &&] e.metaKey || e.altKey || (e.s…
-keys                    web.js 495: if (e.ctrlKey || e.metaKey || e.altKey [|| -> &&] (e.shiftKey && x.Value.length…
-keys                    web.js 495: ….altKey || (e.shiftKey && x.Value.length > 1) || [!keys.split(" ").includes(x.Value) -> keys.split(" ").incl…] || (inner != here && uses(inn…
-keys                    web.js 495: ….ctrlKey || e.metaKey || e.altKey || (e.shiftKey [&& -> ||] x.Value.length > 1) || !keys.…
-keys                    web.js 495: …ength > 1) || !keys.split(" ").includes(x.Value) [|| -> &&] (inner != here && uses(inner,…
-keys                    web.js 495: …s.split(" ").includes(x.Value) || (inner != here [&& -> ||] uses(inner, x.Value))) return;
-keys                    web.js 495: …| e.altKey || (e.shiftKey && x.Value.length > 1) [|| -> &&] !keys.split(" ").includes(x.V…
-parts                   web.js 496: [e.preventDefault(); -> ;]
-fields                  web.js 501: if ([on == "click" -> true]) {
-fields                  web.js 501: if (on [== -> !=] "click") {
-others                  web.js 501: if ([on == "click" -> false]) {
-cancel-data             web.js 503: if ([b && (!id || here.contains(b)) -> true]) Object.assign(x, { ID: b.id,…
-early                   web.js 503: if ([b && (!id || here.contains(b)) -> false]) Object.assign(x, { ID: b.id,…
-early                   web.js 503: if (b && (!id [|| -> &&] here.contains(b))) Object.ass…
-early                   web.js 503: if (b && ([!id -> id] || here.contains(b))) Object.…
-early                   web.js 503: if (b [&& -> ||] (!id || here.contains(b))) Ob…
-early                   web.js 503: …ct.assign(x, { ID: b.id, Value: text(b.localName [== -> !=] "input" ? b.value : b.getAttr…
-early                   web.js 503: …ns(b))) Object.assign(x, { ID: b.id, Value: text([b.localName == "input" -> !(b.localName == "in…] ? b.value : b.getAttribute("v…
-NOTHING                 web.js 507: if ([form -> true]) {
-back                    web.js 507: if ([form -> false]) {
-fields                  web.js 508: if ([on == "submit" -> false]) e.preventDefault();
-fields                  web.js 508: if (on == "submit") [e.preventDefault(); -> ;]
-fields                  web.js 508: if (on [== -> !=] "submit") e.preventDefault();
-NOTHING                 web.js 510: if ([plain -> true]) forms.set(name, [here, e.sub…
-NOTHING                 web.js 510: if (plain) [forms.set(name, [here, e.submitter]); -> ;]
-delivery-search         web.js 510: if ([plain -> false]) forms.set(name, [here, e.sub…
-others                  web.js 512: [x.ID = t.getAttribute("id") || ""; -> ;] // form.id can be a field tha…
-others                  web.js 512: x.ID = t.getAttribute("id") [|| -> &&] ""; // form.id can be a field…
-back                    web.js 513: [x.Value = fields(here, e.submitter); -> ;]
-NOTHING                 web.js 517: if ([on == "visibilitychange" -> true]) {
-WEB-002                 web.js 517: if (on [== -> !=] "visibilitychange") {
-WEB-002                 web.js 518: [x.Value = document.visibilityState; -> ;]
-NOTHING                 web.js 521: if (t.currentTime >= [0 -> 1]) {
-back                    web.js 521: if ([t.currentTime >= 0 -> true]) {
-elements                web.js 521: if ([t.currentTime >= 0 -> false]) {
-elements                web.js 522: [x.Num = Math.round(t.currentTime * 1000); -> ;]
-elements                web.js 522: x.Num = Math.round(t.currentTime * [1000 -> 1001]);
-elements                web.js 522: x.Num = Math.round(t.currentTime [* -> /] 1000);
-back                    web.js 523: } else if ([typeof t.value == "string" -> false]) {
-back                    web.js 523: } else if (typeof t.value [== -> !=] "string") {
-order                   web.js 523: } else if ([typeof t.value == "string" -> true]) {
-back                    web.js 524: [x.Value = text(t.value); -> ;]
-back                    web.js 525: x.OK = [t.type == "checkbox" -> !(t.type == "checkbo…] ? t.checked : !t.validity?.ba…
-back                    web.js 525: x.OK = t.type == "checkbox" ? t.checked : [!t.validity?.badInput -> t.validity?.badInput];
-fields                  web.js 525: [x.OK = t.type == "checkbox" ? t.checked : !t.valid… -> ;]
-cancel-module           web.js 527: [fire(name, x); -> ;]
-NOTHING                 web.js 531: if ([x == here -> false]) return;
-cancel-module           web.js 531: if ([x == here -> true]) return;
-NOTHING                 web.js 532: [here?.removeEventListener(on, hear); -> ;]
-cancel-data             web.js 533: [here = x; -> ;]
-cancel-data             web.js 534: if (!far) [here?.addEventListener(on, hear); -> ;]
-cancel-data             web.js 534: if ([!far -> far]) here?.addEventListener(on, h…
-cancel-module           web.js 534: if ([!far -> false]) here?.addEventListener(on, h…
-others                  web.js 534: if ([!far -> true]) here?.addEventListener(on, h…
-cancel-data             web.js 536: if ([id -> true]) {
-cancel-module           web.js 536: if ([id -> false]) {
-cancel-data             web.js 537: [place(); -> ;]
-NOTHING                 web.js 538: if (!here && !(is & [4 -> 5])) throw Error(`the page has n…
-cancel-data             web.js 538: if (!here [&& -> ||] !(is & 4)) throw Error(`the p…
-mistakes                web.js 538: if ([!here && !(is & 4) -> false]) throw Error(`the page has no…
-others                  web.js 538: if (!here && [!(is & 4) -> is & 4]) throw Error(`the page has no…
-tabs                    web.js 538: if ([!here -> here] && !(is & 4)) throw Error(`th…
-back                    web.js 541: if ([far || !id -> false]) (id ? document : window).add…
-back                    web.js 541: if (far [|| -> &&] !id) (id ? document : window)…
-back                    web.js 541: if (far || !id) [(id ? document : window).addEventListener(on, hear… -> ;]
-cancel-module           web.js 541: if ([far || !id -> true]) (id ? document : window).add…
-cancel-module           web.js 541: if (far || [!id -> id]) (id ? document : window).add…
-tabs                    web.js 541: if (far || !id) ([id -> !(id)] ? document : window).addEvent…
-NOTHING                 web.js 543: if ([/^(click|submit|keydown)$/.test(on) -> true]) heard.push([on, () => (id ? …
-early                   web.js 543: if (/^(click|submit|keydown)$/.test(on)) [heard.push([on, () => (id ? here : document), hear… -> ;]
-early                   web.js 543: if ([/^(click|submit|keydown)$/.test(on) -> false]) heard.push([on, () => (id ? …
-early                   web.js 543: …bmit|keydown)$/.test(on)) heard.push([on, () => ([id -> !(id)] ? here : document), hear]);
-NOTHING                 web.js 564: if ([x.type == "select-one" -> false]) {
-cancel-data             web.js 564: if ([x.type == "select-one" -> true]) {
-cancel-data             web.js 564: if (x.type [== -> !=] "select-one") {
-NOTHING                 web.js 566: …Index == Math.max(list.lastIndexOf(true), x.size [< -> <=] 2 ? 0 : -1)) return true;
-NOTHING                 web.js 566: …dex == Math.max(list.lastIndexOf(true), x.size < [2 -> 3] ? 0 : -1)) return true;
-NOTHING                 web.js 566: …electedIndex == Math.max(list.lastIndexOf(true), [x.size < 2 -> !(x.size < 2)] ? 0 : -1)) return true;
-NOTHING                 web.js 566: …th.max(list.lastIndexOf(true), x.size < 2 ? 0 : -[1 -> 2])) return true;
-cancel-data             web.js 566: …ax(list.lastIndexOf(true), x.size < 2 ? 0 : -1)) [return true; -> return;]
-cancel-module           web.js 566: ….lastIndexOf(true), x.size < 2 ? 0 : -1)) return [true -> false];
-early                   web.js 566: if ([x.selectedIndex == Math.max(list.lastIndexOf(true)… -> true]) return true;
-early                   web.js 566: if (x.selectedIndex == Math.max(list.lastIndexOf([true -> false]), x.size < 2 ? 0 : -1)) retur…
-early                   web.js 566: if (x.selectedIndex [== -> !=] Math.max(list.lastIndexOf(tru…
-early                   web.js 566: …== Math.max(list.lastIndexOf(true), x.size < 2 ? [0 -> 1] : -1)) return true;
-NOTHING                 web.js 567: …options ? [...x.options].every((o) => o.selected [== -> !=] o.defaultSelected) : /^(check…
-early                   web.js 567: ….every((o) => o.selected == o.defaultSelected) : [/^(checkbox|radio)$/.test(x.type) -> !(/^(checkbox|radio)…] ? x.checked == x.defaultCheck…
-fields                  web.js 567: } else if ([x.options ? [...x.options].every((o) => o.selected… -> false]
-fields                  web.js 567: … : /^(checkbox|radio)$/.test(x.type) ? x.checked [== -> !=] x.defaultChecked : x.value ==…
-fields                  web.js 567: …== x.defaultChecked : x.value == x.defaultValue) [return true; -> return;]
-fields                  web.js 567: …faultChecked : x.value == x.defaultValue) return [true -> false];
-tabs                    web.js 567: } else if ([x.options -> !(x.options)] ? [...x.options].every((o) =>…
-early                   web.js 569: const copy = form.appendChild(x.cloneNode([true -> false]));
-early                   web.js 570: [form.reset(); -> ;]
-early                   web.js 571: [return now(x) == now(copy); -> return;]
-early                   web.js 571: return now(x) [== -> !=] now(copy);
-back                    web.js 575: if ([x.type == "radio" && !x.checked -> true]) return; // the one that is o…
-back                    web.js 575: if (x.type == "radio" [&& -> ||] !x.checked) return; // the on…
-back                    web.js 575: if (x.type [== -> !=] "radio" && !x.checked) return…
-early                   web.js 575: if ([x.type == "radio" && !x.checked -> false]) return; // the one that is o…
-early                   web.js 576: const seen = early.filter((e) => e.target [== -> !=] x);
-back                    web.js 577: [restored = !seen.length; -> ;]
-back                    web.js 577: restored = [!seen.length -> seen.length];
-back                    web.js 578: … if (restored || seen.some((e) => e.type == on)) [x.dispatchEvent(new Event(on, { bubbles: true })); -> ;]
-back                    web.js 578: …== on)) x.dispatchEvent(new Event(on, { bubbles: [true -> false] }));
-back                    web.js 578: …r (const on of ["input", "change"]) if (restored [|| -> &&] seen.some((e) => e.type == on…
-early                   web.js 578: for (const on of ["input", "change"]) if ([restored || seen.some((e) => e.type == on) -> true]) x.dispatchEvent(new Event(on…
-early                   web.js 578: …hange"]) if (restored || seen.some((e) => e.type [== -> !=] on)) x.dispatchEvent(new Even…
-back                    web.js 579: [restored = false; -> ;]
-early                   web.js 579: restored = [false -> true];
-NOTHING                 web.js 587: let typed = [false -> true];
-NOTHING                 web.js 590: [typed = false; -> ;]
-NOTHING                 web.js 590: typed = [false -> true];
-delivery-search         web.js 591: [before = t.value; -> ;]
-NOTHING                 web.js 593: addEventListener("focusin", settled, [true -> false]);
-NOTHING                 web.js 594: addEventListener("change", settled, [true -> false]);
-early                   web.js 594: [addEventListener("change", settled, true); -> ;]
-NOTHING                 web.js 595: [addEventListener("input", () => (typed = true), tr… -> ;]
-NOTHING                 web.js 595: addEventListener("input", () => (typed = true), [true -> false]);
-NOTHING                 web.js 596: [addEventListener("focusout", ({ target: t }) => { … -> ;]
-NOTHING                 web.js 597: if ([typed && t.value != before -> false]) t.dispatchEvent(new Event("c…
-NOTHING                 web.js 597: if (typed && t.value != before) [t.dispatchEvent(new Event("change", { bubbles: tru… -> ;]
-NOTHING                 web.js 597: if (typed && t.value [!= -> ==] before) t.dispatchEvent(new E…
-NOTHING                 web.js 597: if (typed [&& -> ||] t.value != before) t.dispatch…
-NOTHING                 web.js 597: …) t.dispatchEvent(new Event("change", { bubbles: [true -> false] }));
-early                   web.js 597: if ([typed && t.value != before -> true]) t.dispatchEvent(new Event("c…
-delivery-search         web.js 598: }, [true -> false]);
-mistakes                web.js 603: if (document.querySelectorAll("#goweb").length > [1 -> 2]) throw Error("one document ca…
-tabs                    web.js 603: if ([document.querySelectorAll("#goweb").length > 1 -> true]) throw Error("one document ca…
-tabs                    web.js 603: if (document.querySelectorAll("#goweb").length [> -> >=] 1) throw Error("one document …
-early                   web.js 604: [dispatchEvent(new CustomEvent("goweb-early", { det… -> ;]
-cancel-module           web.js 606: [config = JSON.parse(element.textContent); -> ;]
-same-auto               web.js 608: [p.start(); -> ;]
-cancel-data             web.js 609: [p.actions.forEach(listen); -> ;]
-others                  web.js 612: [new MutationObserver(() => { if (element.isConnect… -> ;]
-NOTHING                 web.js 613: if ([element.isConnected -> true]) places.forEach((f) => f());
-cancel-module           web.js 613: if ([element.isConnected -> false]) places.forEach((f) => f());
-others                  web.js 613: if (element.isConnected) [places.forEach((f) => f()); -> ;]
-NOTHING                 web.js 614: else [stopped = true; -> ;]
-NOTHING                 web.js 614: else stopped = [true -> false];
-cancel-data             web.js 615: }).observe(document, { childList: [true -> false], subtree: true });
-others                  web.js 615: }).observe(document, { childList: true, subtree: [true -> false] });
-NOTHING                 web.js 621: [localStorage.setItem("goweb?", ""); -> ;]
-NOTHING                 web.js 622: [localStorage.removeItem("goweb?"); -> ;]
-WEB-002                 web.js 623: [Saved = text(localStorage.getItem(config.key) || "… -> ;]
-tabs                    web.js 623: Saved = text(localStorage.getItem(config.key) [|| -> &&] "");
-storage-blocked         web.js 625: Blocked = [true -> false];
-cancel-data             web.js 629: const written = [...look()].filter(([x]) => [!came(x) -> came(x)]);
-back                    web.js 631: [addEventListener("load", () => (loaded = look())); -> ;]
-back                    web.js 632: [addEventListener("pageshow", () => { loaded.forEac… -> ;]
-back                    web.js 633: [loaded.forEach((value, x) => value != now(x) && ch… -> ;]
-cancel-module           web.js 633: loaded.forEach((value, x) => value != now(x) [&& -> ||] changed(x));
-cancel-module           web.js 633: loaded.forEach((value, x) => value [!= -> ==] now(x) && changed(x));
-NOTHING                 web.js 634: [loaded.clear(); -> ;]
-NOTHING                 web.js 637: …RandomValues(new Uint8Array(9))].map((n) => (n % [36 -> 37]).toString(36)).join("");
-NOTHING                 web.js 637: …isit = [...crypto.getRandomValues(new Uint8Array([9 -> 10]))].map((n) => (n % 36).toStri…
-tabs                    web.js 638: [step(p.open, "open", { Data: document.getElementBy… -> ;]
-early                   web.js 641: for (const [x, value] of written) if ([value == now(x) -> false]) changed(x);
-early                   web.js 641: for (const [x, value] of written) if ([value == now(x) -> true]) changed(x);
-early                   web.js 641: for (const [x, value] of written) if (value [== -> !=] now(x)) changed(x);
-cancel-module           web.js 645: [run(open); -> ;]
-early                   web.js 648: if ((e.submitter [|| -> &&] e.target).closest?.(":disable…
-early                   web.js 648: if ([(e.submitter || e.target).closest?.(":disabled") -> false]) continue; // since the last …
-early                   web.js 648: if ([(e.submitter || e.target).closest?.(":disabled") -> true]) continue; // since the last …
-early                   web.js 649: …de) for (const [on, here, hear] of heard) if (on [== -> !=] e.type && here() == x) hear(e…
-early                   web.js 649: …hear] of heard) if (on == e.type && here() == x) [hear(e); -> ;]
-early                   web.js 649: …here, hear] of heard) if (on == e.type && here() [== -> !=] x) hear(e);
-early                   web.js 649: …onst [on, here, hear] of heard) if (on == e.type [&& -> ||] here() == x) hear(e);
-early                   web.js 649: …tNode) for (const [on, here, hear] of heard) if ([on == e.type && here() == x -> false]) hear(e);
-early                   web.js 649: …tNode) for (const [on, here, hear] of heard) if ([on == e.type && here() == x -> true]) hear(e);
-NOTHING                 web.js 652: early.length = [0 -> 1];
-fail-opening            web.js 654: [document.getElementById("goweb-waiting")?.remove(); -> ;]
-NOTHING                 web.js 656: …entListener("prerenderingchange", begin, { once: [true -> false] });
-cancel-module           web.js 656: if ([document.prerendering -> true]) document.addEventListener("p…
-others                  web.js 656: if ([document.prerendering -> false]) document.addEventListener("p…
-cancel-module           web.js 657: else [begin(); -> ;]
-NOTHING                 first.js 8: const waits = [250, [2000 -> 2001]];
-NOTHING                 first.js 8: const waits = [[250 -> 251], 2000];
-landing-mistake         first.js 14: [addEventListener("error", ({ target: t, message, f… -> ;]
-fail-opening            first.js 15: const lost = t.id == "goweb-code" && [!waits.length -> waits.length];
-fail-opening            first.js 15: const lost = t.id == "goweb-code" [&& -> ||] !waits.length;
-fail-opening            first.js 15: const lost = t.id [== -> !=] "goweb-code" && !waits.length;
-landing-mistake         first.js 16: if ([told || !(lost || /-[0-9a-f]{16}\.js/.test(filenam… -> true]) return;
-landing-mistake         first.js 16: if (told || !(lost [|| -> &&] /-[0-9a-f]{16}\.js/.test(file…
-landing-newer           first.js 16: if ([told || !(lost || /-[0-9a-f]{16}\.js/.test(filenam… -> false]) return;
-landing-newer           first.js 16: if (told || [!(lost || /-[0-9a-f]{16}\.js/.test(filename)) -> lost || /-[0-9a-f]{1…]) return;
-NOTHING                 first.js 17: [told = true; -> ;]
-NOTHING                 first.js 17: told = [true -> false];
-landing-mistake         first.js 18: …f the page didn't come: " + t.src : String(error [|| -> &&] message);
-fail-opening            first.js 19: const stack = (error && error.stack) || ([lost -> !(lost)] ? "" : filename + ":" + linen…
-landing-mistake         first.js 19: const stack = (error [&& -> ||] error.stack) || (lost ? "" : …
-stops-bundle            first.js 19: const stack = (error && error.stack) [|| -> &&] (lost ? "" : filename + ":" +…
-NOTHING                 first.js 20: …es(what) ? stack : what + "\n" + stack).slice(0, [10000 -> 10001]));
-landing-mistake         first.js 20: [navigator.sendBeacon(document.getElementById("gowe… -> ;]
-landing-mistake         first.js 20: …ludes(what) ? stack : what + "\n" + stack).slice([0 -> 1], 10000));
-landing-mistake         first.js 20: …nt.getElementById("goweb-code").dataset.report, ([stack.includes(what) -> !(stack.includes(wha…] ? stack : what + "\n" + stack…
-delivery-search         first.js 21: }, [true -> false]);
-fail-disk               first.js 27: [addEventListener("error", ({ target: t }) => { if … -> ;]
-delivery-search         first.js 28: if (t.id [!= -> ==] "goweb-code" || !waits.length…
-fail-disk               first.js 28: if (t.id != "goweb-code" || [!waits.length -> waits.length]) return;
-fail-video-damaged      first.js 28: if ([t.id != "goweb-code" || !waits.length -> false]) return;
-fail-video-damaged      first.js 28: if (t.id != "goweb-code" [|| -> &&] !waits.length) return;
-delivery-search         first.js 29: if (location.protocol [== -> !=] "file:") return console.error…
-fail-disk               first.js 29: if ([location.protocol == "file:" -> false]) return console.error("This p…
-fail-disk               first.js 29: if (location.protocol == "file:") [return console.error("This page was opened from th… -> return;]
-fail-opening            first.js 30: [src = src || t.src; -> ;]
-fail-opening            first.js 30: src = src [|| -> &&] t.src;
-fail-opening            first.js 31: [setTimeout(() => { const again = document.createEl… -> ;]
-nonce                   first.js 33: for (const { name, value } of t.attributes) if ([name != "src" -> false]) again.setAttribute(name, val…
-nonce                   first.js 33: …(const { name, value } of t.attributes) if (name [!= -> ==] "src") again.setAttribute(nam…
-nonce                   first.js 33: …ame, value } of t.attributes) if (name != "src") [again.setAttribute(name, value); -> ;]
-trusted                 first.js 33: for (const { name, value } of t.attributes) if ([name != "src" -> true]) again.setAttribute(name, val…
-fail-opening            first.js 36: let next = src + ([src.includes("?") -> !(src.includes("?"))] ? "&" : "?") + "retry=" + Dat…
-fail-opening            first.js 36: let next = src [+ -> -] (src.includes("?") ? "&" : "?…
-trusted                 first.js 38: [policy = policy || trustedTypes.createPolicy("gowe… -> ;]
-trusted                 first.js 38: policy = policy [|| -> &&] trustedTypes.createPolicy("go…
-fail-opening            first.js 41: [again.src = next; -> ;]
-fail-opening            first.js 42: [t.replaceWith(again); -> ;]
-fail-disk               first.js 44: }, [true -> false]); (2)
-early                   first.js 51: if ([e.type == "submit" -> false]) {
-early                   first.js 51: if ([e.type == "submit" -> true]) {
-early                   first.js 51: if (e.type [== -> !=] "submit") {
-early                   first.js 52: …ument.getElementById("goweb-code").dataset.forms [|| -> &&] "";
-early                   first.js 53: if ([!forms.split(" ").includes(e.target.getAttribute("… -> true]) return;
-landing-early           first.js 53: if ([!forms.split(" ").includes(e.target.getAttribute("… -> false]) return;
-landing-early           first.js 53: if ([!forms.split(" ").includes(e.target.getAttribute("… -> forms.split(" ").inc…]) return;
-early                   first.js 56: [early.push(e); -> ;]
-WEB-002                 first.js 59: …r (const on of kinds) addEventListener(on, keep, [true -> false]);
-early                   first.js 59: for (const on of kinds) [addEventListener(on, keep, true); -> ;]
-early                   first.js 60: [addEventListener("goweb-early", ({ detail }) => { … -> ;]
-WEB-002                 first.js 61: …const on of kinds) removeEventListener(on, keep, [true -> false]);
-early                   first.js 62: [detail.push(...early.splice(0)); -> ;]
-early                   first.js 62: detail.push(...early.splice([0 -> 1]));
+order                   web.js 42: const actions = new Map(p.actions.map((a) => [a[[0 -> 1]], a]));
+trusted                 web.js 48: [policy = trustedTypes.createPolicy("goweb", { crea… -> ;]
+tabs                    web.js 59: let running = [false -> true];
+cancel-module           web.js 60: let stopped = [false -> true];
+cancel-module           web.js 62: let gone = [false -> true];
+cancel-module           web.js 73: [return new URL(address, base).href; -> return;]
+WEB-017                 web.js 75: [return address; -> return;]
+NOTHING                 web.js 81: const text = (s) => ([s.toWellFormed -> !(s.toWellFormed)] ? s.toWellFormed() : new Text…
+NOTHING                 web.js 81: …Formed() : new TextDecoder("utf-8", { ignoreBOM: [true -> false] }).decode(new TextEncoder().e…
+order                   web.js 85: if ([!e -> e]) throw Error("the page has no…
+mistakes                web.js 85: if ([!e -> false]) throw Error("the page has no…
+order                   web.js 85: if ([!e -> true]) throw Error("the page has no…
+order                   web.js 86: [return e; -> return;]
+NOTHING                 web.js 90: if ([stopped -> false]) return;
+cancel-module           web.js 90: if ([stopped -> true]) return;
+cancel-module           web.js 91: [queue.push([job, name]); -> ;]
+order                   web.js 92: if ([running -> false]) return;
+cancel-module           web.js 92: if ([running -> true]) return;
+order                   web.js 93: [running = true; -> ;]
+order                   web.js 93: running = [true -> false];
+cancel-module           web.js 94: while (queue.length && [!stopped -> stopped]) {
+order                   web.js 94: while (queue.length [&& -> ||] !stopped) {
+cancel-module           web.js 96: [queue.shift()[0](); -> ;]
+cancel-module           web.js 96: queue.shift()[[0 -> 1]]();
+stops-auto              web.js 98: [stopped = true; -> ;]
+stops-auto              web.js 98: stopped = [true -> false];
+WEB-002                 web.js 101: [setTimeout(() => { throw e; }); -> ;]
+WEB-002                 web.js 104: if (!gone) [document.getElementById("goweb-stopped")?.removeAt… -> ;]
+WEB-002                 web.js 104: if ([!gone -> false]) document.getElementById("gow…
+WEB-002                 web.js 104: if ([!gone -> gone]) document.getElementById("gow…
+WEB-017                 web.js 104: if ([!gone -> true]) document.getElementById("gow…
+cancel-module           web.js 107: [running = false; -> ;]
+cancel-module           web.js 107: running = [false -> true];
+cancel-module           web.js 112: [f(p.state, p.browser, x); -> ;]
+order                   web.js 114: if ([config.trace -> false]) dispatchEvent(new CustomEven…
+NOTHING                 web.js 114: if ([config.trace -> true]) dispatchEvent(new CustomEven…
+order                   web.js 114: if (config.trace) [dispatchEvent(new CustomEvent("goweb", { detail: [… -> ;]
+hints                   web.js 115: [steps?.push([name, list]); -> ;]
+swap-own                web.js 119: if ([gone && !/^(save|forget|put|post|postform|fire)$/.… -> false]) continue;
+cancel-module           web.js 119: if ([gone && !/^(save|forget|put|post|postform|fire)$/.… -> true]) continue;
+swap-turbo              web.js 119: if (gone && [!/^(save|forget|put|post|postform|fire)$/.test(e.O… -> /^(save|forget|put|p…]) continue;
+cancel-module           web.js 119: if (gone [&& -> ||] !/^(save|forget|put|post|post…
+order                   web.js 122: if ([!effects[e.Op] -> effects[e.Op]]) throw Error("no adapter for …
+mistakes                web.js 122: if ([!effects[e.Op] -> false]) throw Error("no adapter for …
+order                   web.js 122: if ([!effects[e.Op] -> true]) throw Error("no adapter for …
+same-month              web.js 124: [e.Num = Number(e.Num); -> ;]
+cancel-module           web.js 125: [effects[e.Op](e); -> ;]
+mistakes                web.js 129: if ([x instanceof Error -> false]) Object.defineProperty(x, "me…
+NOTHING                 web.js 129: if ([x instanceof Error -> true]) Object.defineProperty(x, "me…
+mistakes                web.js 129: if (x instanceof Error) [Object.defineProperty(x, "message", { value: `${x.… -> ;]
+cancel-module           web.js 138: if ([!actions.has(name) -> actions.has(name)]) throw Error("the page has no…
+mistakes                web.js 138: if ([!actions.has(name) -> false]) throw Error("the page has no…
+cancel-module           web.js 138: if ([!actions.has(name) -> true]) throw Error("the page has no…
+cancel-module           web.js 147: if ([!a -> a]) return;
+WEB-017                 web.js 147: if ([!a -> false]) return;
+cancel-module           web.js 147: if ([!a -> true]) return;
+order                   web.js 148: …ent = Object.assign(p.event(), { Name: name, OK: [true -> false], Time: Date.now() }, x);
+cancel-module           web.js 150: if ([typeof a[1] == "string" -> false]) return wait(a[1], event);
+cancel-module           web.js 150: if ([typeof a[1] == "string" -> true]) return wait(a[1], event);
+cancel-data             web.js 150: if (typeof a[1] == "string") [return wait(a[1], event); -> return;]
+cancel-module           web.js 150: if (typeof a[1] == "string") return wait(a[[1 -> 2]], event);
+cancel-module           web.js 150: if (typeof a[1] [== -> !=] "string") return wait(a[1], e…
+cancel-module           web.js 150: if (typeof a[[1 -> 2]] == "string") return wait(a[1…
+cancel-module           web.js 152: [step(a[1], name, event); -> ;]
+cancel-module           web.js 152: step(a[[1 -> 2]], name, event);
+WEB-017                 web.js 159: let native = [false -> true];
+WEB-017                 web.js 161: [native = true; -> ;]
+WEB-017                 web.js 161: native = [true -> false];
+WEB-017                 web.js 162: [form.requestSubmit(button?.form == form ? button :… -> ;]
+WEB-017                 web.js 162: form.requestSubmit([button?.form == form -> !(button?.form == fo…] ? button : null);
+WEB-017                 web.js 162: form.requestSubmit(button?.form [== -> !=] form ? button : null);
+WEB-017                 web.js 163: [native = false; -> ;]
+WEB-017                 web.js 163: native = [false -> true];
+cancel-module           web.js 168: const loading = (f, x) => p.loading [&& -> ||] step(p.loading, "loading", { …
+cancel-module           web.js 168: …ading", { Feature: f.name, Slow: f.slow, Failed: [false -> true], Gone: false, Reason: "", ...…
+WEB-017                 web.js 168: …ture: f.name, Slow: f.slow, Failed: false, Gone: [false -> true], Reason: "", ...x });
+cancel-data             web.js 172: const f = features.get(name) [|| -> &&] features.set(name, { name, wa…
+told                    web.js 172: …s.set(name, { name, waiting: [], tries: 0, slow: [false -> true] }).get(name);
+cancel-module           web.js 172: …| features.set(name, { name, waiting: [], tries: [0 -> 1], slow: false }).get(name);
+tabs                    web.js 173: if ([f.actions -> false]) return step(f.actions[event.…
+cancel-data             web.js 173: if ([f.actions -> true]) return step(f.actions[event.…
+tabs                    web.js 173: if (f.actions) [return step(f.actions[event.Name], event.Name, eve… -> return;]
+tabs                    web.js 174: [f.waiting.push(event); -> ;]
+told                    web.js 175: [loading(f); -> ;]
+cancel-module           web.js 176: if (!f.busy) [load(f); -> ;]
+cancel-module           web.js 176: if ([!f.busy -> f.busy]) load(f);
+cancel-module           web.js 176: if ([!f.busy -> false]) load(f);
+cancel-module           web.js 176: if ([!f.busy -> true]) load(f);
+fail-module-500         web.js 187: if ([f.tries++ -> false]) url.searchParams.set("retry"…
+cancel-module           web.js 187: if ([f.tries++ -> true]) url.searchParams.set("retry"…
+fail-module-500         web.js 187: if (f.tries++) [url.searchParams.set("retry", Date.now()); -> ;]
+cancel-module           web.js 189: [f.busy = true; -> ;]
+cancel-module           web.js 189: f.busy = [true -> false];
+NOTHING                 web.js 190: [f.slow = false; -> ;]
+told                    web.js 190: f.slow = [false -> true];
+told                    web.js 192: [f.slow = true; -> ;]
+told                    web.js 192: f.slow = [true -> false];
+told                    web.js 193: [run(() => f.waiting.length && loading(f)); -> ;]
+told                    web.js 193: run(() => f.waiting.length [&& -> ||] loading(f));
+NOTHING                 web.js 194: }, [4000 -> 4001]);
+NOTHING                 web.js 198: const late = after([20000 -> 20001]);
+nonce                   web.js 201: …e = document.getElementById("goweb-code")?.nonce [|| -> &&] "";
+cancel-module           web.js 202: [Object.assign(script, { type: "module", integrity,… -> ;]
+trusted                 web.js 202: …script, { type: "module", integrity, nonce, src: [policy -> !(policy)] ? policy.createScriptURL(url)…
+fail-module-404         web.js 203: [script.onerror = () => no(Error("the download fail… -> ;]
+cancel-module           web.js 204: [document.head.append(script); -> ;]
+NOTHING                 web.js 206: [await Promise.race([checked, late]); -> ;]
+tabs                    web.js 208: [add(module.adapters); -> ;]
+tabs                    web.js 209: [f.actions = module.actions; -> ;]
+tabs                    web.js 210: [run(() => { for (const x of f.waiting.splice(0)) f… -> ;]
+tabs                    web.js 211: for (const x of f.waiting.splice(0)) [fire(x.Name, x); -> ;]
+order                   web.js 211: for (const x of f.waiting.splice([0 -> 1])) fire(x.Name, x);
+WEB-017                 web.js 216: let status = [0 -> 1];
+NOTHING                 web.js 217: [clearTimeout(timer); -> ;]
+fail-module-404         web.js 219: if ([e != limit -> false]) await Promise.race([after(30…
+WEB-017                 web.js 219: if ([e != limit -> true]) await Promise.race([after(30…
+fail-module-404         web.js 219: if (e != limit) [await Promise.race([after(3000), ask]).then((r) =>… -> ;]
+NOTHING                 web.js 219: if (e != limit) await Promise.race([after([3000 -> 3001]), ask]).then((r) => (status =…
+fail-module-404         web.js 219: if (e [!= -> ==] limit) await Promise.race([af…
+fail-module-500         web.js 219: …e.race([after(3000), ask]).then((r) => (status = [/html/.test(r.headers.get("content-type")) && r.ok -> !(/html/.test(r.head…] ? 404 : r.status), () => {});
+fail-module-page        web.js 219: …l/.test(r.headers.get("content-type")) && r.ok ? [404 -> 405] : r.status), () => {});
+fail-module-cut         web.js 219: …tus = /html/.test(r.headers.get("content-type")) [&& -> ||] r.ok ? 404 : r.status), () =>…
+fail-module-500         web.js 220: [run(() => { const waiting = f.waiting.splice(0); i… -> ;]
+fail-scene              web.js 221: const waiting = f.waiting.splice([0 -> 1]);
+WEB-017                 web.js 222: if ([!waiting.length -> false]) return;
+fail-module-500         web.js 222: if ([!waiting.length -> true]) return;
+fail-module-500         web.js 222: if ([!waiting.length -> waiting.length]) return;
+WEB-017                 web.js 224: …ng.map((x) => forms.get(x.Name)).find((x) => x?.[[0 -> 1]].requestSubmit);
+WEB-017                 web.js 225: if ([form && status -> false]) return submit(form);
+WEB-017                 web.js 225: if ([form && status -> true]) return submit(form);
+WEB-017                 web.js 225: if (form && status) [return submit(form); -> return;]
+WEB-017                 web.js 225: if (form [&& -> ||] status) return submit(form);
+fail-module-500         web.js 227: [loading(f, { Failed: true, Gone: status == 404 || … -> ;]
+fail-module-500         web.js 227: loading(f, { Failed: [true -> false], Gone: status == 404 || statu…
+fail-module-404         web.js 227: loading(f, { Failed: true, Gone: status == 404 [|| -> &&] status == 410, Reason: e.mess…
+fail-module-404         web.js 227: loading(f, { Failed: true, Gone: status == [404 -> 405] || status == 410, Reason: e.m…
+fail-module-500         web.js 227: loading(f, { Failed: true, Gone: status [== -> !=] 404 || status == 410, Reason:…
+fail-module-500         web.js 227: …f, { Failed: true, Gone: status == 404 || status [== -> !=] 410, Reason: e.message });
+WEB-017                 web.js 227: …{ Failed: true, Gone: status == 404 || status == [410 -> 411], Reason: e.message });
+told                    web.js 230: [clearTimeout(slow); -> ;]
+NOTHING                 web.js 231: [clearTimeout(timer); -> ;] (2)
+NOTHING                 web.js 232: [script.remove(); -> ;]
+fail-module-500         web.js 233: [f.busy = false; -> ;]
+fail-module-500         web.js 233: f.busy = [false -> true];
+same-month              web.js 243: const now = Math.min(ms, 2 ** 31 - [1 -> 2]);
+same-month              web.js 243: const now = Math.min(ms, 2 ** 31 [- -> +] 1);
+same-month              web.js 243: const now = Math.min(ms, 2 ** [31 -> 32] - 1);
+same-month              web.js 243: const now = Math.min(ms, [2 -> 3] ** 31 - 1);
+others                  web.js 244: [ms -= now; -> ;]
+others                  web.js 245: [timer = setTimeout(ms ? wait : f, now); -> ;]
+others                  web.js 245: timer = setTimeout([ms -> !(ms)] ? wait : f, now);
+others                  web.js 247: [wait(); -> ;]
+tabs                    web.js 248: [return () => clearTimeout(timer); -> return;]
+mistakes                web.js 256: [known(name); -> ;]
+cancel-module           web.js 257: const set = pending.get(name) [|| -> &&] pending.set(name, new Set()).…
+tabs                    web.js 258: [set.add(stop); -> ;]
+tabs                    web.js 259: [return () => set.delete(stop); -> return;]
+cancel-module           web.js 263: const set = pending.get(name) [|| -> &&] [];
+NOTHING                 web.js 264: [pending.delete(name); -> ;]
+cancel-data             web.js 266: [set.delete(stop); -> ;]
+WEB-017                 web.js 267: [stop(); -> ;]
+order                   web.js 269: for (let i = queue.length; i--; ) if ([queue[i][1] == name -> false]) queue.splice(i, 1);
+order                   web.js 269: for (let i = queue.length; i--; ) if ([queue[i][1] == name -> true]) queue.splice(i, 1);
+order                   web.js 269: for (let i = queue.length; i--; ) if (queue[i][1] [== -> !=] name) queue.splice(i, 1);
+order                   web.js 269: for (let i = queue.length; i--; ) if (queue[i][[1 -> 2]] == name) queue.splice(i, 1);
+order                   web.js 269: … = queue.length; i--; ) if (queue[i][1] == name) [queue.splice(i, 1); -> ;]
+order                   web.js 269: … i--; ) if (queue[i][1] == name) queue.splice(i, [1 -> 2]);
+cancel-module           web.js 271: for (const f of features.values()) [f.waiting = f.waiting.filter((x) => x.Name != name… -> ;]
+order                   web.js 271: …es()) f.waiting = f.waiting.filter((x) => x.Name [!= -> ==] name);
+WEB-017                 web.js 280: let slow = [false -> true];
+WEB-017                 web.js 282: [slow = true; -> ;]
+WEB-017                 web.js 282: slow = [true -> false];
+fail-data-slow          web.js 283: [abort.abort(); -> ;]
+NOTHING                 web.js 286: [stop(); -> ;] (2)
+saving                  web.js 287: [done?.(); -> ;]
+tabs                    web.js 288: if ([wanted() -> false]) fire(e.ID, { ID: e.Name, ...…
+cancel-data             web.js 288: if ([wanted() -> true]) fire(e.ID, { ID: e.Name, ...…
+tabs                    web.js 288: if (wanted()) [fire(e.ID, { ID: e.Name, ...x }); -> ;]
+cancel-module           web.js 290: [fetch(full(e.Name), { ...init, signal: abort.signa… -> ;]
+NOTHING                 web.js 293: if ([r.status < 200 || r.status > 999 -> false]) throw Error("no reply");
+tabs                    web.js 293: if ([r.status < 200 || r.status > 999 -> true]) throw Error("no reply");
+NOTHING                 web.js 293: if (r.status < 200 [|| -> &&] r.status > 999) throw Error("…
+NOTHING                 web.js 293: if (r.status < 200 || r.status > [999 -> 1000]) throw Error("no reply");
+NOTHING                 web.js 293: if (r.status < 200 || r.status [> -> >=] 999) throw Error("no reply");
+tabs                    web.js 293: if (r.status < [200 -> 201] || r.status > 999) throw Erro…
+tabs                    web.js 293: if (r.status [< -> <=] 200 || r.status > 999) throw …
+tabs                    web.js 294: [reply({ OK: r.ok, Status: r.status, Body: text(awa… -> ;]
+WEB-017                 web.js 296: .catch((x) => reply({ OK: [false -> true], Body: slow ? "no reply in ti…
+WEB-017                 web.js 296: .catch((x) => reply({ OK: false, Body: [slow -> !(slow)] ? "no reply in time" : x.mess…
+NOTHING                 web.js 303: let kept = [0 -> 1];
+NOTHING                 web.js 305: const size = new Blob([String(body)]).size + [1000 -> 1001];
+WEB-017                 web.js 305: const size = new Blob([String(body)]).size [+ -> -] 1000;
+NOTHING                 web.js 306: const keepalive = kept + size < [65000 -> 65001];
+NOTHING                 web.js 306: const keepalive = kept + size [< -> <=] 65000;
+saving                  web.js 306: const keepalive = kept [+ -> -] size < 65000;
+saving                  web.js 307: if ([keepalive -> false]) kept += size;
+WEB-017                 web.js 307: if ([keepalive -> true]) kept += size;
+saving                  web.js 307: if (keepalive) [kept += size; -> ;]
+saving                  web.js 308: [request(e, { method, body, keepalive, headers: bod… -> ;]
+native-answer           web.js 308: request(e, { method, body, keepalive, headers: [body == e.Text -> !(body == e.Text)] ? { "Content-Type": "applicat…
+WEB-017                 web.js 308: …e": "application/json" } : {} }, () => keepalive [&& -> ||] (kept -= size));
+native-answer           web.js 308: …uest(e, { method, body, keepalive, headers: body [== -> !=] e.Text ? { "Content-Type": "a…
+others                  web.js 316: [probe.appendChild(document.createElement("button")… -> ;]
+NOTHING                 web.js 317: [Object.assign(probe.appendChild(document.createEle… -> ;]
+NOTHING                 web.js 320: const files = [example.get("b") === "" -> !(example.get("b") =…] ? "input[type=file]" : "none";
+NOTHING                 web.js 320: const files = example.get("b") [=== -> !==] "" ? "input[type=file]" : "no…
+fields                  web.js 328: if (!complete && button?.name && button.type [!= -> ==] "image") {
+back                    web.js 328: if (!complete && button?.name [&& -> ||] button.type != "image") {
+early                   web.js 328: if (!complete [&& -> ||] button?.name && button.type !…
+fields                  web.js 328: if ([!complete && button?.name && button.type != "image" -> false]) {
+others                  web.js 328: if ([!complete && button?.name && button.type != "image" -> true]) {
+early                   web.js 328: if ([!complete -> complete] && button?.name && button.typ…
+fields                  web.js 329: …"form", button.getAttribute("form")]]) if (value [!= -> ==] null) field.setAttribute(name…
+fields                  web.js 329: …ue], ["form", button.getAttribute("form")]]) if ([value != null -> false]) field.setAttribute(name, val…
+fields                  web.js 329: …ue], ["form", button.getAttribute("form")]]) if ([value != null -> true]) field.setAttribute(name, val…
+fields                  web.js 329: …utton.getAttribute("form")]]) if (value != null) [field.setAttribute(name, value); -> ;]
+fields                  web.js 330: [button.before(field); -> ;]
+fields                  web.js 333: [field.parentNode?.removeChild(field); -> ;]
+NOTHING                 web.js 334: …nt.querySelectorAll(files)].filter((x) => x.form [== -> !=] form).map((x) => x.name);
+back                    web.js 336: if ([typeof value == "string" && (value || !empty.inclu… -> false]) (Fields[lines(name)] ||= [])…
+back                    web.js 336: if ([typeof value == "string" && (value || !empty.inclu… -> true]) (Fields[lines(name)] ||= [])…
+WEB-005                 web.js 336: if (typeof value == "string" && (value [|| -> &&] !empty.includes(name))) (Fiel…
+WEB-005                 web.js 336: if (typeof value == "string" && (value || [!empty.includes(name) -> empty.includes(name)])) (Fields[lines(name)] ||= []…
+back                    web.js 336: if (typeof value == "string" [&& -> ||] (value || !empty.includes(nam…
+back                    web.js 336: if (typeof value [== -> !=] "string" && (value || !empty.…
+back                    web.js 336: …== "string" && (value || !empty.includes(name))) [(Fields[lines(name)] ||= []).push(lines(value)); -> ;]
+back                    web.js 339: [return `{"Fields":{${Object.keys(Fields).map(list)… -> return;]
+cancel-data             web.js 347: if ([x.textContent != e.Text -> false]) x.textContent = e.Text;
+WEB-017                 web.js 347: if ([x.textContent != e.Text -> true]) x.textContent = e.Text;
+cancel-data             web.js 347: if (x.textContent != e.Text) [x.textContent = e.Text; -> ;]
+cancel-data             web.js 347: if (x.textContent [!= -> ==] e.Text) x.textContent = e.Tex…
+early                   web.js 352: if ([!("value" in x) -> "value" in x]) throw Error(`the element ${e…
+mistakes                web.js 352: if ([!("value" in x) -> false]) throw Error(`the element ${e…
+early                   web.js 352: if ([!("value" in x) -> true]) throw Error(`the element ${e…
+fields                  web.js 355: if ([x.value == e.Text && !(x.validity?.badInput && x !… -> false]) return;
+fields                  web.js 355: if ([x.value == e.Text && !(x.validity?.badInput && x !… -> true]) return;
+fields                  web.js 355: if (x.value == e.Text && !(x.validity?.badInput [&& -> ||] x != document.activeElement))…
+fields                  web.js 355: if (x.value == e.Text && [!(x.validity?.badInput && x != document.activeElem… -> x.validity?.badInput…]) return;
+fields                  web.js 355: if (x.value == e.Text [&& -> ||] !(x.validity?.badInput && x !…
+fields                  web.js 355: if (x.value [== -> !=] e.Text && !(x.validity?.badIn…
+fields                  web.js 355: …x.value == e.Text && !(x.validity?.badInput && x [!= -> ==] document.activeElement)) retu…
+fields                  web.js 357: [x.value = e.Text; -> ;]
+WEB-002                 web.js 358: if ([selectionStart == null || x != document.activeElem… -> false]) return;
+fields                  web.js 358: if ([selectionStart == null || x != document.activeElem… -> true]) return;
+WEB-017                 web.js 358: if (selectionStart == null [|| -> &&] x != document.activeElement) …
+fields                  web.js 358: if (selectionStart == null || x [!= -> ==] document.activeElement) retur…
+fields                  web.js 358: if (selectionStart [== -> !=] null || x != document.activeE…
+fields                  web.js 361: const place = (at) => ([x.value.endsWith(value.slice(at)) -> !(x.value.endsWith(v…] ? x.value.length - value.leng…
+fields                  web.js 361: …value.endsWith(value.slice(at)) ? x.value.length [- -> +] value.length + at : at);
+fields                  web.js 361: …value.slice(at)) ? x.value.length - value.length [+ -> -] at : at);
+fields                  web.js 362: [x.setSelectionRange(place(selectionStart), place(s… -> ;]
+mistakes                web.js 369: if ([name == "srcdoc" || (name.startsWith("on") && name… -> false]) throw Error(`page code can't…
+back                    web.js 369: if ([name == "srcdoc" || (name.startsWith("on") && name… -> true]) throw Error(`page code can't…
+mistakes                web.js 369: if (name == "srcdoc" [|| -> &&] (name.startsWith("on") && nam…
+back                    web.js 369: if (name == "srcdoc" || (name.startsWith("on") [&& -> ||] name in x)) throw Error(`page…
+elements                web.js 369: if (name [== -> !=] "srcdoc" || (name.startsWith(…
+fields                  web.js 371: …|action|formaction|data|xlink:href)$/.test(name) [&& -> ||] /^javascript:/i.test(e.Text.r…
+fields                  web.js 372: if ([e.On -> false]) x.setAttribute(e.Name, code …
+WEB-002                 web.js 372: if ([e.On -> true]) x.setAttribute(e.Name, code …
+fields                  web.js 372: if (e.On) [x.setAttribute(e.Name, code ? "about:invalid" : e.… -> ;]
+fields                  web.js 372: if (e.On) x.setAttribute(e.Name, [code -> !(code)] ? "about:invalid" : e.Text);
+WEB-002                 web.js 373: else [x.removeAttribute(e.Name); -> ;]
+fields                  web.js 376: if (/^(checked|selected|muted)$/.test(name) [&& -> ||] name in x) x[name] = e.On;
+fields                  web.js 376: if ([/^(checked|selected|muted)$/.test(name) && name in… -> false]) x[name] = e.On;
+fields                  web.js 376: if ([/^(checked|selected|muted)$/.test(name) && name in… -> true]) x[name] = e.On;
+fields                  web.js 376: …ecked|selected|muted)$/.test(name) && name in x) [x[name] = e.On; -> ;]
+fields                  web.js 377: if ([name == "value" && x.localName == "input" && x.typ… -> false]) x.value = e.Text;
+fields                  web.js 377: if ([name == "value" && x.localName == "input" && x.typ… -> true]) x.value = e.Text;
+fields                  web.js 377: if (name == "value" && x.localName == "input" [&& -> ||] x.type != "file") x.value = e…
+fields                  web.js 377: if (name == "value" && x.localName [== -> !=] "input" && x.type != "file") …
+WEB-002                 web.js 377: if (name == "value" [&& -> ||] x.localName == "input" && x.t…
+fields                  web.js 377: if (name [== -> !=] "value" && x.localName == "in…
+fields                  web.js 377: …" && x.localName == "input" && x.type != "file") [x.value = e.Text; -> ;]
+fields                  web.js 377: …e == "value" && x.localName == "input" && x.type [!= -> ==] "file") x.value = e.Text;
+cancel-module           web.js 384: if ("hidden" in x) [x.hidden = !e.On; -> ;]
+cancel-data             web.js 384: if ("hidden" in x) x.hidden = [!e.On -> e.On];
+cancel-module           web.js 384: if (["hidden" in x -> false]) x.hidden = !e.On;
+elements                web.js 384: if (["hidden" in x -> true]) x.hidden = !e.On;
+elements                web.js 385: else [x.style.display = e.On ? "" : "none"; -> ;]
+elements                web.js 385: else x.style.display = [e.On -> !(e.On)] ? "" : "none";
+early                   web.js 391: if ([!("disabled" in x) -> "disabled" in x]) throw Error(`the element ${e…
+mistakes                web.js 391: if ([!("disabled" in x) -> false]) throw Error(`the element ${e…
+early                   web.js 391: if ([!("disabled" in x) -> true]) throw Error(`the element ${e…
+tabs                    web.js 392: [x.disabled = !e.On; -> ;]
+tabs                    web.js 392: x.disabled = [!e.On -> e.On];
+cancel-module           web.js 398: [x.focus(); -> ;]
+elements                web.js 400: if ([x == document.activeElement || x.tabIndex >= 0 -> false]) return;
+elements                web.js 400: if ([x == document.activeElement || x.tabIndex >= 0 -> true]) return;
+elements                web.js 400: if (x == document.activeElement [|| -> &&] x.tabIndex >= 0) return;
+elements                web.js 400: if (x == document.activeElement || x.tabIndex >= [0 -> 1]) return;
+elements                web.js 400: if (x == document.activeElement || x.tabIndex [>= -> >] 0) return;
+elements                web.js 400: if (x [== -> !=] document.activeElement || x.t…
+elements                web.js 401: [x.tabIndex = -1; -> ;]
+elements                web.js 401: x.tabIndex = -[1 -> 2];
+elements                web.js 402: [x.focus(); -> ;] (2)
+mistakes                web.js 408: if ([/^script$/i.test(e.Name) -> false]) throw Error("page code can't…
+elements                web.js 408: if ([/^script$/i.test(e.Name) -> true]) throw Error("page code can't…
+mistakes                web.js 409: if ([e.Text && document.getElementById(e.Text) -> false]) throw Error("the page alread…
+elements                web.js 409: if ([e.Text && document.getElementById(e.Text) -> true]) throw Error("the page alread…
+elements                web.js 409: if (e.Text [&& -> ||] document.getElementById(e.Tex…
+elements                web.js 412: let space = [to.localName == "foreignObject" -> !(to.localName == "f…] ? w3 + "1999/xhtml" : to.name…
+elements                web.js 412: let space = to.localName [== -> !=] "foreignObject" ? w3 + "1999/…
+elements                web.js 413: if ([e.Name == "svg" -> false]) space = w3 + "2000/svg";
+elements                web.js 413: if ([e.Name == "svg" -> true]) space = w3 + "2000/svg";
+elements                web.js 413: if (e.Name == "svg") [space = w3 + "2000/svg"; -> ;]
+elements                web.js 413: if (e.Name [== -> !=] "svg") space = w3 + "2000/svg…
+elements                web.js 414: if ([e.Name == "math" -> false]) space = w3 + "1998/Math/Math…
+elements                web.js 414: if ([e.Name == "math" -> true]) space = w3 + "1998/Math/Math…
+elements                web.js 414: if (e.Name == "math") [space = w3 + "1998/Math/MathML"; -> ;]
+elements                web.js 414: if (e.Name [== -> !=] "math") space = w3 + "1998/Ma…
+elements                web.js 415: const x = [space.endsWith("xhtml") -> !(space.endsWith("xh…] ? document.createElement(e.Na…
+elements                web.js 416: if ([e.Text -> false]) x.id = e.Text;
+elements                web.js 416: if ([e.Text -> true]) x.id = e.Text;
+elements                web.js 416: if (e.Text) [x.id = e.Text; -> ;]
+elements                web.js 417: [to.append(x); -> ;]
+tabs                    web.js 424: [localStorage.setItem(config.key, e.Text); -> ;]
+saving                  web.js 426: [fire("saved", { OK: false, Body: x.message }); -> ;]
+saving                  web.js 426: fire("saved", { OK: [false -> true], Body: x.message });
+parts                   web.js 431: [localStorage.removeItem(config.key); -> ;]
+delivery-change         web.js 436: fetch: (e) => request(e, [e.On -> !(e.On)] ? { cache: "reload" } : {}),
+WEB-005                 web.js 445: …RLSearchParams(Object.entries(JSON.parse(e.Text) [|| -> &&] {}).flatMap(([name, list]) =>…
+WEB-005                 web.js 445: …e(e.Text) || {}).flatMap(([name, list]) => (list [|| -> &&] []).map((x) => [name, x])))),
+WEB-017                 web.js 449: [known(e.ID); -> ;]
+cancel-data             web.js 450: [drop(e.ID); -> ;]
+cancel-data             web.js 458: [stop = later(() => wanted() && fire(e.ID, {}), e.N… -> ;]
+others                  web.js 458: stop = later(() => wanted() [&& -> ||] fire(e.ID, {}), e.Num);
+WEB-017                 web.js 463: [known(e.ID); -> ;] (2)
+order                   web.js 464: [fire(e.ID, {}); -> ;]
+static-leave            web.js 472: [attach(window, "pagehide", () => leaving.forEach((… -> ;]
+tabs                    web.js 475: for (const make of list) [Object.assign(effects, make({ find, fire, text, le… -> ;]
+keys                    web.js 481: const kind = [t.localName == "input" -> !(t.localName == "in…] ? t.type : t.localName;
+keys                    web.js 481: const kind = t.localName [== -> !=] "input" ? t.type : t.localNam…
+keys                    web.js 484: if ([/^(button|submit|reset|image|file|color|checkbox|s… -> false]) return press;
+keys                    web.js 484: if ([/^(button|submit|reset|image|file|color|checkbox|s… -> true]) return press;
+keys                    web.js 484: …image|file|color|checkbox|summary)$/.test(kind)) [return press; -> return;]
+keys                    web.js 485: if (/^(radio|range)$/.test(kind)) [return press || move; -> return;]
+keys                    web.js 485: if (/^(radio|range)$/.test(kind)) return press [|| -> &&] move;
+keys                    web.js 485: if ([/^(radio|range)$/.test(kind) -> false]) return press || move;
+keys                    web.js 485: if ([/^(radio|range)$/.test(kind) -> true]) return press || move;
+keys                    web.js 486: if (/^(a|area)$/.test(kind)) [return t.href && key == "Enter"; -> return;]
+keys                    web.js 486: if (/^(a|area)$/.test(kind)) return t.href && key [== -> !=] "Enter";
+keys                    web.js 486: if (/^(a|area)$/.test(kind)) return t.href [&& -> ||] key == "Enter";
+keys                    web.js 486: if ([/^(a|area)$/.test(kind) -> false]) return t.href && key == "Ent…
+keys                    web.js 486: if ([/^(a|area)$/.test(kind) -> true]) return t.href && key == "Ent…
+keys                    web.js 488: if ([t.localName == "input" && key == "Enter" -> false]) return t.form;
+keys                    web.js 488: if ([t.localName == "input" && key == "Enter" -> true]) return t.form;
+keys                    web.js 488: if (t.localName == "input" && key == "Enter") [return t.form; -> return;]
+keys                    web.js 488: if (t.localName == "input" && key [== -> !=] "Enter") return t.form;
+keys                    web.js 488: if (t.localName == "input" [&& -> ||] key == "Enter") return t.form;
+keys                    web.js 488: if (t.localName [== -> !=] "input" && key == "Enter") re…
+keys                    web.js 489: [return (/^(input|textarea|select)$/.test(t.localNa… -> return;]
+keys                    web.js 489: …ContentEditable) && (press || move || key.length [== -> !=] 1 || /^(Backspace|Delete)$/.t…
+WEB-002                 web.js 489: …ect)$/.test(t.localName) || t.isContentEditable) [&& -> ||] (press || move || key.length …
+keys                    web.js 489: …lName) || t.isContentEditable) && (press || move [|| -> &&] key.length == 1 || /^(Backspa…
+keys                    web.js 489: …n (/^(input|textarea|select)$/.test(t.localName) [|| -> &&] t.isContentEditable) && (pres…
+keys                    web.js 489: …ntEditable) && (press || move || key.length == 1 [|| -> &&] /^(Backspace|Delete)$/.test(k…
+keys                    web.js 489: …t(t.localName) || t.isContentEditable) && (press [|| -> &&] move || key.length == 1 || /^…
+keys                    web.js 489: …tentEditable) && (press || move || key.length == [1 -> 2] || /^(Backspace|Delete)$/.tes…
+fields                  web.js 498: let restored = [false -> true];
+NOTHING                 web.js 506: if ([!on -> false]) return;
+cancel-module           web.js 506: if ([!on -> on]) return;
+cancel-module           web.js 506: if ([!on -> true]) return;
+back                    web.js 507: const form = is & [1 -> 2];
+WEB-017                 web.js 508: const plain = is & [2 -> 3];
+NOTHING                 web.js 512: if ([on == "storage" -> false]) localStorage.length;
+NOTHING                 web.js 512: if ([on == "storage" -> true]) localStorage.length;
+NOTHING                 web.js 512: if (on == "storage") [localStorage.length; -> ;]
+NOTHING                 web.js 512: if (on [== -> !=] "storage") localStorage.lengt…
+others                  web.js 516: const far = form && on [!= -> ==] "submit";
+cancel-module           web.js 516: const far = form [&& -> ||] on != "submit";
+cancel-data             web.js 520: [read(e); -> ;]
+WEB-017                 web.js 522: [run(() => { throw x; }); -> ;]
+mistakes                web.js 529: if ([plain && (native || stopped) -> false]) return;
+mistakes                web.js 529: if ([plain && (native || stopped) -> true]) return;
+mistakes                web.js 529: if (plain && (native [|| -> &&] stopped)) return;
+WEB-017                 web.js 529: if (plain [&& -> ||] (native || stopped)) return;
+mistakes                web.js 531: if ([stopped && (gone || on != "submit") -> false]) return;
+cancel-module           web.js 531: if ([stopped && (gone || on != "submit") -> true]) return;
+mistakes                web.js 531: if (stopped && (gone [|| -> &&] on != "submit")) return;
+mistakes                web.js 531: if (stopped && (gone || on [!= -> ==] "submit")) return;
+cancel-module           web.js 531: if (stopped [&& -> ||] (gone || on != "submit")) ret…
+back                    web.js 532: const x = { ID: id [|| -> &&] "" };
+others                  web.js 535: if ([far && t != here && (!here || (t.form || t.closest… -> false]) return;
+back                    web.js 535: if ([far && t != here && (!here || (t.form || t.closest… -> true]) return;
+others                  web.js 535: if (far && t != here && (!here [|| -> &&] (t.form || t.closest?.("form"…
+others                  web.js 535: if (far && t != here && (!here || (t.form [|| -> &&] t.closest?.("form")) != here)…
+back                    web.js 535: if (far && t != here && ([!here -> here] || (t.form || t.closest?.("fo…
+back                    web.js 535: if (far && t != here [&& -> ||] (!here || (t.form || t.closes…
+others                  web.js 535: if (far && t [!= -> ==] here && (!here || (t.form || …
+back                    web.js 535: if (far [&& -> ||] t != here && (!here || (t.for…
+others                  web.js 535: …ere && (!here || (t.form || t.closest?.("form")) [!= -> ==] here)) return;
+early                   web.js 538: if ([restored -> false]) x.Restored = true;
+fields                  web.js 538: if ([restored -> true]) x.Restored = true;
+early                   web.js 538: if (restored) [x.Restored = true; -> ;]
+early                   web.js 538: if (restored) x.Restored = [true -> false];
+tabs                    web.js 541: if ([on == "storage" -> false]) {
+tabs                    web.js 541: if ([on == "storage" -> true]) {
+tabs                    web.js 541: if (on [== -> !=] "storage") {
+parts                   web.js 543: if ([e.key != null && e.key != config.key -> false]) return;
+tabs                    web.js 543: if ([e.key != null && e.key != config.key -> true]) return;
+tabs                    web.js 543: if (e.key != null && e.key [!= -> ==] config.key) return;
+tabs                    web.js 543: if (e.key != null [&& -> ||] e.key != config.key) return;
+parts                   web.js 543: if (e.key [!= -> ==] null && e.key != config.key) …
+tabs                    web.js 544: [x.Value = text(e.newValue || ""); -> ;]
+tabs                    web.js 544: x.Value = text(e.newValue [|| -> &&] "");
+keys                    web.js 548: if ([on == "keydown" || on == "keyup" -> false]) {
+cancel-data             web.js 548: if ([on == "keydown" || on == "keyup" -> true]) {
+keys                    web.js 548: if (on == "keydown" [|| -> &&] on == "keyup") {
+cancel-module           web.js 548: if (on == "keydown" || on [== -> !=] "keyup") {
+keys                    web.js 548: if (on [== -> !=] "keydown" || on == "keyup") {
+WEB-002                 web.js 551: if (!e.key [|| -> &&] e.isComposing || e.keyCode ==…
+WEB-002                 web.js 551: if (!e.key || e.isComposing [|| -> &&] e.keyCode == 229) return;
+parts                   web.js 551: if (!e.key || e.isComposing || e.keyCode == [229 -> 230]) return;
+keys                    web.js 551: if (!e.key || e.isComposing || e.keyCode [== -> !=] 229) return;
+keys                    web.js 551: if ([!e.key -> e.key] || e.isComposing || e.keyCode…
+WEB-002                 web.js 551: if ([!e.key || e.isComposing || e.keyCode == 229 -> false]) return;
+keys                    web.js 551: if ([!e.key || e.isComposing || e.keyCode == 229 -> true]) return;
+keys                    web.js 552: [x.Value = e.key == " " ? "Space" : text(e.key); -> ;]
+keys                    web.js 552: x.Value = [e.key == " " -> !(e.key == " ")] ? "Space" : text(e.key);
+keys                    web.js 552: x.Value = e.key [== -> !=] " " ? "Space" : text(e.key);
+keys                    web.js 553: if ([keys -> false]) {
+WEB-002                 web.js 553: if ([keys -> true]) {
+early                   web.js 555: const inner = e.composedPath()[0] [|| -> &&] t;
+keys                    web.js 555: const inner = e.composedPath()[[0 -> 1]] || t;
+keys                    web.js 556: if ([e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey … -> false]
+keys                    web.js 556: if ([e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey … -> true]
+keys                    web.js 556: if (e.ctrlKey [|| -> &&] e.metaKey || e.altKey || (e.s…
+WEB-017                 web.js 556: if (e.ctrlKey || e.metaKey [|| -> &&] e.altKey || (e.shiftKey && x.…
+keys                    web.js 556: if (e.ctrlKey || e.metaKey || e.altKey [|| -> &&] (e.shiftKey && x.Value.length…
+keys                    web.js 556: … || !keys.split(" ").includes(x.Value) || (inner [!= -> ==] here && uses(inner, x.Value))…
+keys                    web.js 556: ….altKey || (e.shiftKey && x.Value.length > 1) || [!keys.split(" ").includes(x.Value) -> keys.split(" ").incl…] || (inner != here && uses(inn…
+keys                    web.js 556: ….ctrlKey || e.metaKey || e.altKey || (e.shiftKey [&& -> ||] x.Value.length > 1) || !keys.…
+keys                    web.js 556: …Key || e.altKey || (e.shiftKey && x.Value.length [> -> >=] 1) || !keys.split(" ").includ…
+keys                    web.js 556: …ength > 1) || !keys.split(" ").includes(x.Value) [|| -> &&] (inner != here && uses(inner,…
+keys                    web.js 556: …s.split(" ").includes(x.Value) || (inner != here [&& -> ||] uses(inner, x.Value))) return;
+NOTHING                 web.js 556: …y || e.altKey || (e.shiftKey && x.Value.length > [1 -> 2]) || !keys.split(" ").includes…
+keys                    web.js 556: …| e.altKey || (e.shiftKey && x.Value.length > 1) [|| -> &&] !keys.split(" ").includes(x.V…
+parts                   web.js 557: [e.preventDefault(); -> ;]
+others                  web.js 562: if ([on == "click" -> false]) {
+fields                  web.js 562: if ([on == "click" -> true]) {
+fields                  web.js 562: if (on [== -> !=] "click") {
+early                   web.js 564: if ([b && (!id || here.contains(b)) -> false]) Object.assign(x, { ID: b.id,…
+cancel-data             web.js 564: if ([b && (!id || here.contains(b)) -> true]) Object.assign(x, { ID: b.id,…
+early                   web.js 564: if (b && (!id [|| -> &&] here.contains(b))) Object.ass…
+early                   web.js 564: if (b && (!id || here.contains(b))) [Object.assign(x, { ID: b.id, Value: text(b.localNa… -> ;]
+early                   web.js 564: if (b && ([!id -> id] || here.contains(b))) Object.…
+early                   web.js 564: if (b [&& -> ||] (!id || here.contains(b))) Ob…
+early                   web.js 564: …ct.assign(x, { ID: b.id, Value: text(b.localName [== -> !=] "input" ? b.value : b.getAttr…
+early                   web.js 564: …ns(b))) Object.assign(x, { ID: b.id, Value: text([b.localName == "input" -> !(b.localName == "in…] ? b.value : b.getAttribute("v…
+back                    web.js 568: if ([form -> false]) {
+swap-turbo              web.js 568: if ([form -> true]) {
+fields                  web.js 569: if ([on == "submit" -> false]) e.preventDefault();
+WEB-017                 web.js 569: if ([on == "submit" -> true]) e.preventDefault();
+fields                  web.js 569: if (on == "submit") [e.preventDefault(); -> ;]
+fields                  web.js 569: if (on [== -> !=] "submit") e.preventDefault();
+WEB-017                 web.js 571: if ([plain -> false]) forms.set(name, [here, e.sub…
+WEB-017                 web.js 571: if ([plain -> true]) forms.set(name, [here, e.sub…
+WEB-017                 web.js 571: if (plain) [forms.set(name, [here, e.submitter]); -> ;]
+others                  web.js 574: [x.ID = t.getAttribute("id") || ""; -> ;]
+others                  web.js 574: x.ID = t.getAttribute("id") [|| -> &&] "";
+back                    web.js 575: [x.Value = fields(here, e.submitter); -> ;]
+WEB-002                 web.js 579: if ([on == "visibilitychange" -> false]) {
+WEB-017                 web.js 579: if ([on == "visibilitychange" -> true]) {
+WEB-002                 web.js 579: if (on [== -> !=] "visibilitychange") {
+WEB-002                 web.js 580: [x.Value = document.visibilityState; -> ;]
+elements                web.js 583: if ([t.currentTime >= 0 -> false]) {
+back                    web.js 583: if ([t.currentTime >= 0 -> true]) {
+WEB-017                 web.js 583: if (t.currentTime >= [0 -> 1]) {
+NOTHING                 web.js 583: if (t.currentTime [>= -> >] 0) {
+elements                web.js 584: [x.Num = Math.round(t.currentTime * 1000); -> ;]
+elements                web.js 584: x.Num = Math.round(t.currentTime * [1000 -> 1001]);
+elements                web.js 584: x.Num = Math.round(t.currentTime [* -> /] 1000);
+back                    web.js 585: } else if ([typeof t.value == "string" -> false]) {
+order                   web.js 585: } else if ([typeof t.value == "string" -> true]) {
+back                    web.js 585: } else if (typeof t.value [== -> !=] "string") {
+back                    web.js 586: [x.Value = text(t.value); -> ;]
+fields                  web.js 587: [x.OK = t.type == "checkbox" ? t.checked : !t.valid… -> ;]
+back                    web.js 587: x.OK = [t.type == "checkbox" -> !(t.type == "checkbo…] ? t.checked : !t.validity?.ba…
+back                    web.js 587: x.OK = t.type == "checkbox" ? t.checked : [!t.validity?.badInput -> t.validity?.badInput];
+back                    web.js 587: x.OK = t.type [== -> !=] "checkbox" ? t.checked : !t.v…
+cancel-module           web.js 589: [fire(name, x); -> ;]
+NOTHING                 web.js 593: if ([x == here -> false]) return;
+cancel-module           web.js 593: if ([x == here -> true]) return;
+cancel-data             web.js 593: if (x [== -> !=] here) return;
+NOTHING                 web.js 594: [here?.removeEventListener(on, hear); -> ;]
+cancel-data             web.js 595: [here = x; -> ;]
+cancel-module           web.js 596: if (!far && here) [attach(here, on, hear); -> ;]
+others                  web.js 596: if (!far [&& -> ||] here) attach(here, on, hear);
+cancel-module           web.js 596: if ([!far && here -> false]) attach(here, on, hear);
+others                  web.js 596: if ([!far && here -> true]) attach(here, on, hear);
+cancel-module           web.js 596: if ([!far -> far] && here) attach(here, on, hea…
+cancel-module           web.js 598: if ([id -> false]) {
+cancel-data             web.js 598: if ([id -> true]) {
+order                   web.js 599: [place(); -> ;]
+WEB-017                 web.js 600: if (!here && !(is & [4 -> 5])) throw Error(`the page has n…
+others                  web.js 600: if (!here && [!(is & 4) -> is & 4]) throw Error(`the page has no…
+cancel-data             web.js 600: if (!here [&& -> ||] !(is & 4)) throw Error(`the p…
+mistakes                web.js 600: if ([!here && !(is & 4) -> false]) throw Error(`the page has no…
+cancel-module           web.js 600: if ([!here && !(is & 4) -> true]) throw Error(`the page has no…
+tabs                    web.js 600: if ([!here -> here] && !(is & 4)) throw Error(`th…
+mistakes                web.js 602: if ([form && here && here.localName != "form" -> false]) throw Error(`the element ${i…
+others                  web.js 602: if ([form && here && here.localName != "form" -> true]) throw Error(`the element ${i…
+early                   web.js 602: if (form && here && here.localName [!= -> ==] "form") throw Error(`the elem…
+others                  web.js 602: if (form && here [&& -> ||] here.localName != "form") thr…
+early                   web.js 602: if (form [&& -> ||] here && here.localName != "fo…
+others                  web.js 604: [places.push(place); -> ;]
+back                    web.js 606: if ([far || !id -> false]) attach(id ? document : windo…
+cancel-module           web.js 606: if ([far || !id -> true]) attach(id ? document : windo…
+back                    web.js 606: if (far [|| -> &&] !id) attach(id ? document : w…
+back                    web.js 606: if (far || !id) [attach(id ? document : window, on, hear); -> ;]
+order                   web.js 606: if (far || !id) attach([id -> !(id)] ? document : window, on, hear…
+cancel-module           web.js 606: if (far || [!id -> id]) attach(id ? document : windo…
+early                   web.js 608: if (/^(click|submit|keydown|pagehide)$/.test(on)) [heard.push([on, () => (id ? here : document), hear… -> ;]
+early                   web.js 608: if ([/^(click|submit|keydown|pagehide)$/.test(on) -> false]) heard.push([on, () => (id ? …
+WEB-017                 web.js 608: if ([/^(click|submit|keydown|pagehide)$/.test(on) -> true]) heard.push([on, () => (id ? …
+early                   web.js 608: …own|pagehide)$/.test(on)) heard.push([on, () => ([id -> !(id)] ? here : document), hear]);
+cancel-module           web.js 622: …gify([x.value, x.checked, [...(x.selectedOptions [|| -> &&] [])].map((o) => o.index)]);
+NOTHING                 web.js 629: if ([x.type == "select-one" -> false]) {
+cancel-data             web.js 629: if ([x.type == "select-one" -> true]) {
+cancel-data             web.js 629: if (x.type [== -> !=] "select-one") {
+NOTHING                 web.js 631: if ([x.selectedIndex == Math.max(list.lastIndexOf(true)… -> false]) return true;
+early                   web.js 631: if ([x.selectedIndex == Math.max(list.lastIndexOf(true)… -> true]) return true;
+early                   web.js 631: if (x.selectedIndex == Math.max(list.lastIndexOf([true -> false]), x.size < 2 ? 0 : -1)) retur…
+early                   web.js 631: if (x.selectedIndex [== -> !=] Math.max(list.lastIndexOf(tru…
+cancel-module           web.js 631: ….lastIndexOf(true), x.size < 2 ? 0 : -1)) return [true -> false];
+early                   web.js 631: …== Math.max(list.lastIndexOf(true), x.size < 2 ? [0 -> 1] : -1)) return true;
+WEB-017                 web.js 631: …Index == Math.max(list.lastIndexOf(true), x.size [< -> <=] 2 ? 0 : -1)) return true;
+cancel-data             web.js 631: …ax(list.lastIndexOf(true), x.size < 2 ? 0 : -1)) [return true; -> return;]
+WEB-017                 web.js 631: …dex == Math.max(list.lastIndexOf(true), x.size < [2 -> 3] ? 0 : -1)) return true;
+WEB-017                 web.js 631: …electedIndex == Math.max(list.lastIndexOf(true), [x.size < 2 -> !(x.size < 2)] ? 0 : -1)) return true;
+NOTHING                 web.js 631: …th.max(list.lastIndexOf(true), x.size < 2 ? 0 : -[1 -> 2])) return true;
+tabs                    web.js 632: } else if ([x.options -> !(x.options)] ? [...x.options].every((o) =>…
+fields                  web.js 632: } else if ([x.options ? [...x.options].every((o) => o.selected… -> false]
+early                   web.js 632: } else if ([x.options ? [...x.options].every((o) => o.selected… -> true]
+fields                  web.js 632: … : /^(checkbox|radio)$/.test(x.type) ? x.checked [== -> !=] x.defaultChecked : x.value ==…
+early                   web.js 632: ….every((o) => o.selected == o.defaultSelected) : [/^(checkbox|radio)$/.test(x.type) -> !(/^(checkbox|radio)…] ? x.checked == x.defaultCheck…
+fields                  web.js 632: ….type) ? x.checked == x.defaultChecked : x.value [== -> !=] x.defaultValue) return true;
+fields                  web.js 632: …== x.defaultChecked : x.value == x.defaultValue) [return true; -> return;]
+fields                  web.js 632: …faultChecked : x.value == x.defaultValue) return [true -> false];
+WEB-017                 web.js 632: …options ? [...x.options].every((o) => o.selected [== -> !=] o.defaultSelected) : /^(check…
+early                   web.js 634: const copy = form.appendChild(x.cloneNode([true -> false]));
+early                   web.js 635: [form.reset(); -> ;]
+early                   web.js 636: [return now(x) == now(copy); -> return;]
+early                   web.js 636: return now(x) [== -> !=] now(copy);
+early                   web.js 641: if ([x.type == "radio" && !x.checked -> false]) return;
+back                    web.js 641: if ([x.type == "radio" && !x.checked -> true]) return;
+early                   web.js 641: if (x.type == "radio" && [!x.checked -> x.checked]) return;
+back                    web.js 641: if (x.type == "radio" [&& -> ||] !x.checked) return;
+back                    web.js 641: if (x.type [== -> !=] "radio" && !x.checked) return;
+early                   web.js 642: const seen = early.filter((e) => e.target [== -> !=] x);
+back                    web.js 643: [restored = !seen.length; -> ;]
+back                    web.js 643: restored = [!seen.length -> seen.length];
+back                    web.js 644: for (const on of ["input", "change"]) if ([restored || seen.some((e) => e.type == on) -> false]) x.dispatchEvent(new CustomEv…
+early                   web.js 644: for (const on of ["input", "change"]) if ([restored || seen.some((e) => e.type == on) -> true]) x.dispatchEvent(new CustomEv…
+back                    web.js 644: … if (restored || seen.some((e) => e.type == on)) [x.dispatchEvent(new CustomEvent(on, { bubbles: tru… -> ;]
+back                    web.js 644: …) x.dispatchEvent(new CustomEvent(on, { bubbles: [true -> false] }));
+early                   web.js 644: …hange"]) if (restored || seen.some((e) => e.type [== -> !=] on)) x.dispatchEvent(new Cust…
+back                    web.js 644: …r (const on of ["input", "change"]) if (restored [|| -> &&] seen.some((e) => e.type == on…
+back                    web.js 645: [restored = false; -> ;]
+early                   web.js 645: restored = [false -> true];
+NOTHING                 web.js 653: let typed = [false -> true];
+NOTHING                 web.js 656: [typed = false; -> ;]
+NOTHING                 web.js 656: typed = [false -> true];
+NOTHING                 web.js 657: [before = t.value; -> ;]
+NOTHING                 web.js 659: [attach(window, "focusin", settled, true); -> ;]
+NOTHING                 web.js 659: attach(window, "focusin", settled, [true -> false]);
+early                   web.js 660: [attach(window, "change", settled, true); -> ;]
+NOTHING                 web.js 660: attach(window, "change", settled, [true -> false]);
+NOTHING                 web.js 661: [attach(window, "input", () => (typed = true), true… -> ;]
+NOTHING                 web.js 661: attach(window, "input", () => (typed = [true -> false]), true);
+NOTHING                 web.js 661: attach(window, "input", () => (typed = true), [true -> false]);
+NOTHING                 web.js 662: [attach(window, "focusout", ({ target: t }) => { if… -> ;]
+NOTHING                 web.js 663: if ([typed && t.value != before -> false]) t.dispatchEvent(new CustomEv…
+early                   web.js 663: if ([typed && t.value != before -> true]) t.dispatchEvent(new CustomEv…
+NOTHING                 web.js 663: if (typed && t.value != before) [t.dispatchEvent(new CustomEvent("change", { bubble… -> ;]
+NOTHING                 web.js 663: if (typed && t.value [!= -> ==] before) t.dispatchEvent(new C…
+NOTHING                 web.js 663: if (typed [&& -> ||] t.value != before) t.dispatch…
+NOTHING                 web.js 663: …spatchEvent(new CustomEvent("change", { bubbles: [true -> false] }));
+NOTHING                 web.js 664: }, [true -> false]);
+early                   web.js 669: [dispatchEvent(new CustomEvent("goweb-early", { det… -> ;]
+cancel-module           web.js 670: [config = JSON.parse(document.getElementById("goweb… -> ;]
+hints                   web.js 672: if ([config.hints && isSecureContext && location.protoc… -> false]) {
+keys                    web.js 672: if ([config.hints && isSecureContext && location.protoc… -> true]) {
+keys                    web.js 672: if (config.hints && isSecureContext [&& -> ||] location.protocol == "http:")…
+keys                    web.js 672: if (config.hints [&& -> ||] isSecureContext && location.p…
+hints                   web.js 672: …ig.hints && isSecureContext && location.protocol [== -> !=] "http:") {
+hints                   web.js 673: [steps = []; -> ;]
+hints                   web.js 674: [import(config.hints).then((m) => m.default(p.actio… -> ;]
+NOTHING                 web.js 674: …) => m.default(p.actions, steps), () => (steps = [0 -> 1]));
+WEB-002                 web.js 676: [add(p.adapters); -> ;]
+same-auto               web.js 677: [p.start(); -> ;]
+cancel-data             web.js 678: [p.actions.forEach(listen); -> ;]
+tabs                    web.js 680: let Blocked = [false -> true];
+WEB-017                 web.js 684: [localStorage.setItem("goweb?", ""); -> ;]
+WEB-017                 web.js 685: [localStorage.removeItem("goweb?"); -> ;]
+tabs                    web.js 686: Saved = text(localStorage.getItem(config.key) [|| -> &&] "");
+WEB-002                 web.js 686: [Saved = text(localStorage.getItem(config.key) || "… -> ;]
+storage-blocked         web.js 688: Blocked = [true -> false];
+storage-blocked         web.js 688: [Blocked = true; -> ;]
+cancel-data             web.js 692: const written = [...look()].filter(([x]) => [!came(x) -> came(x)]);
+back                    web.js 694: [attach(window, "load", () => (loaded = look())); -> ;]
+back                    web.js 695: [attach(window, "pageshow", () => { loaded.forEach(… -> ;]
+back                    web.js 696: [loaded.forEach((value, x) => value != now(x) && ch… -> ;]
+cancel-module           web.js 696: loaded.forEach((value, x) => value != now(x) [&& -> ||] changed(x));
+cancel-module           web.js 696: loaded.forEach((value, x) => value [!= -> ==] now(x) && changed(x));
+WEB-017                 web.js 697: [loaded.clear(); -> ;]
+NOTHING                 web.js 700: …RandomValues(new Uint8Array(9))].map((n) => (n % [36 -> 37]).toString(36)).join("");
+NOTHING                 web.js 700: …isit = [...crypto.getRandomValues(new Uint8Array([9 -> 10]))].map((n) => (n % 36).toStri…
+cancel-module           web.js 700: …new Uint8Array(9))].map((n) => (n % 36).toString([36 -> 37])).join("");
+tabs                    web.js 701: [step(p.open, "open", { Data: document.getElementBy… -> ;]
+early                   web.js 704: for (const [x, value] of written) if ([value == now(x) -> false]) changed(x);
+early                   web.js 704: for (const [x, value] of written) if ([value == now(x) -> true]) changed(x);
+early                   web.js 704: for (const [x, value] of written) if (value [== -> !=] now(x)) changed(x);
+early                   web.js 704: …onst [x, value] of written) if (value == now(x)) [changed(x); -> ;]
+cancel-module           web.js 708: [run(open); -> ;]
+early                   web.js 712: if ((e.submitter [|| -> &&] e.target).closest?.(":disable…
+early                   web.js 712: if ([(e.submitter || e.target).closest?.(":disabled") -> false]) continue;
+early                   web.js 712: if ([(e.submitter || e.target).closest?.(":disabled") -> true]) continue;
+early                   web.js 713: …de) for (const [on, here, hear] of heard) if (on [== -> !=] e.type && here() == x) hear(e…
+early                   web.js 713: …hear] of heard) if (on == e.type && here() == x) [hear(e); -> ;]
+early                   web.js 713: …here, hear] of heard) if (on == e.type && here() [== -> !=] x) hear(e);
+early                   web.js 713: …onst [on, here, hear] of heard) if (on == e.type [&& -> ||] here() == x) hear(e);
+early                   web.js 713: …tNode) for (const [on, here, hear] of heard) if ([on == e.type && here() == x -> false]) hear(e);
+early                   web.js 713: …tNode) for (const [on, here, hear] of heard) if ([on == e.type && here() == x -> true]) hear(e);
+NOTHING                 web.js 716: [early.length = 0; -> ;]
+NOTHING                 web.js 716: early.length = [0 -> 1];
+fail-opening            web.js 718: [document.getElementById("goweb-waiting")?.remove(); -> ;]
+others                  web.js 720: if ([document.prerendering -> false]) document.addEventListener("p…
+cancel-module           web.js 720: if ([document.prerendering -> true]) document.addEventListener("p…
+others                  web.js 720: if (document.prerendering) [document.addEventListener("prerenderingchange", be… -> ;]
+NOTHING                 web.js 720: …entListener("prerenderingchange", begin, { once: [true -> false] });
+cancel-module           web.js 721: else [begin(); -> ;]
+cancel-data             web.js 724: [return (here) => { if (here) return places.forEach… -> return;]
+cancel-data             web.js 725: if ([here -> false]) return places.forEach((f) =>…
+swap-turbo              web.js 725: if ([here -> true]) return places.forEach((f) =>…
+others                  web.js 725: if (here) [return places.forEach((f) => f()); -> return;]
+swap-own                web.js 726: [gone = true; -> ;]
+swap-own                web.js 726: gone = [true -> false];
+WEB-017                 web.js 729: [leaving.forEach((f) => f()); -> ;]
+swap-turbo              web.js 731: for (const [on, , hear] of heard) if ([on == "pagehide" -> false]) hear({ target: document });
+swap-htmx-body          web.js 731: for (const [on, , hear] of heard) if ([on == "pagehide" -> true]) hear({ target: document });
+swap-turbo              web.js 731: for (const [on, , hear] of heard) if (on [== -> !=] "pagehide") hear({ target: do…
+swap-turbo              web.js 731: …nst [on, , hear] of heard) if (on == "pagehide") [hear({ target: document }); -> ;]
+swap-turbo              web.js 734: [stopped = true; -> ;] (2)
+swap-turbo              web.js 734: stopped = [true -> false]; (2)
+swap-htmx-body          web.js 735: [end.abort(); -> ;]
+mistakes                start.js 14: [document.getElementById("goweb-stopped")?.removeAt… -> ;]
+swap-turbo              start.js 19: const shared = (document.goweb = document.goweb [|| -> &&] {});
+swap-turbo              start.js 25: if ([tell -> false]) tell(false);
+cancel-data             start.js 25: if ([tell -> true]) tell(false);
+swap-turbo              start.js 25: if (tell) [tell(false); -> ;]
+swap-turbo              start.js 25: if (tell) tell([false -> true]);
+WEB-002                 start.js 26: [tell = undefined; -> ;]
+WEB-002                 start.js 36: [return [...document.querySelectorAll("input,textar… -> return;]
+swap-turbo              start.js 37: .filter((x) => [!/^(password|hidden|file)$/.test(x.type) -> /^(password|hidden|f…] && !x.closest("[autocomplete=…
+swap-turbo              start.js 37: …((x) => !/^(password|hidden|file)$/.test(x.type) [&& -> ||] !x.closest("[autocomplete=off…
+swap-turbo              start.js 37: …) => !/^(password|hidden|file)$/.test(x.type) && [!x.closest("[autocomplete=off]") -> x.closest("[autocomp…])
+swap-htmx-head          start.js 39: const { type, id, name } = x.closest("select") [|| -> &&] x;
+swap-turbo              start.js 41: [count[key] = (count[key] || 0) + 1; -> ;]
+swap-turbo              start.js 41: count[key] = (count[key] [|| -> &&] 0) + 1;
+NOTHING                 start.js 41: count[key] = (count[key] || 0) + [1 -> 2];
+NOTHING                 start.js 41: count[key] = (count[key] || 0) [+ -> -] 1;
+NOTHING                 start.js 41: count[key] = (count[key] || [0 -> 1]) + 1;
+swap-turbo              start.js 42: [return [key + count[key], x, x.localName == "optio… -> return;]
+swap-turbo              start.js 42: return [key + count[key], x, [x.localName == "option" -> !(x.localName == "op…] ? "Selected" : /^(checkbox|ra…
+swap-turbo              start.js 42: return [key + count[key], x, x.localName [== -> !=] "option" ? "Selected" : /^(ch…
+swap-turbo              start.js 42: return [key [+ -> -] count[key], x, x.localName ==…
+swap-turbo              start.js 42: …[key], x, x.localName == "option" ? "Selected" : [/^(checkbox|radio)$/.test(type) -> !(/^(checkbox|radio)…] ? "Checked" : "Value"];
+swap-turbo              start.js 47: for (const [key, x, what] of fields()) [kept[key] = x[what.toLowerCase()]; -> ;]
+swap-turbo              start.js 49: [sessionStorage.setItem(place, JSON.stringify(kept)… -> ;]
+WEB-002                 start.js 53: [location.reload(); -> ;]
+swap-turbo              start.js 58: [kept = JSON.parse(sessionStorage.getItem(place)); -> ;]
+swap-turbo              start.js 59: [sessionStorage.removeItem(place); -> ;]
+order                   start.js 61: if ([kept?.at != location.href -> false]) return;
+swap-turbo              start.js 61: if ([kept?.at != location.href -> true]) return;
+order                   start.js 61: if (kept?.at [!= -> ==] location.href) return;
+swap-turbo              start.js 64: if ([key in kept && x[now] != kept[key] && x[now] == x[… -> false]) x[now] = kept[key];
+swap-turbo              start.js 64: if ([key in kept && x[now] != kept[key] && x[now] == x[… -> true]) x[now] = kept[key];
+swap-turbo              start.js 64: if (key in kept && x[now] != kept[key] && x[now] [== -> !=] x["default" + what]) x[now] =…
+swap-turbo              start.js 64: if (key in kept && x[now] != kept[key] [&& -> ||] x[now] == x["default" + what]…
+swap-turbo              start.js 64: if (key in kept && x[now] [!= -> ==] kept[key] && x[now] == x["def…
+swap-turbo              start.js 64: if (key in kept [&& -> ||] x[now] != kept[key] && x[now]…
+swap-turbo              start.js 64: …] != kept[key] && x[now] == x["default" + what]) [x[now] = kept[key]; -> ;]
+mistakes                start.js 70: if ([another -> false]) {
+cancel-data             start.js 70: if ([another -> true]) {
+mistakes                start.js 72: [timer = timer || setTimeout(stop, 2000, "one docum… -> ;]
+mistakes                start.js 72: timer = timer [|| -> &&] setTimeout(stop, 2000, "one d…
+NOTHING                 start.js 72: timer = timer || setTimeout(stop, [2000 -> 2001], "one document can only have …
+WEB-017                 start.js 75: [timer = clearTimeout(timer); -> ;]
+order                   start.js 78: if ([tell && next?.dataset.run == run -> false]) return tell(true);
+tabs                    start.js 78: if ([tell && next?.dataset.run == run -> true]) return tell(true);
+others                  start.js 78: if (tell && next?.dataset.run == run) [return tell(true); -> return;]
+cancel-module           start.js 78: if (tell && next?.dataset.run == run) return tell([true -> false]);
+order                   start.js 78: if (tell && next?.dataset.run [== -> !=] run) return tell(true);
+cancel-module           start.js 78: if (tell [&& -> ||] next?.dataset.run == run) ret…
+WEB-002                 start.js 79: [end(); -> ;]
+swap-turbo              start.js 80: if ([!next -> false]) return;
+cancel-module           start.js 80: if ([!next -> next]) return;
+cancel-module           start.js 80: if ([!next -> true]) return;
+cancel-module           start.js 86: const mine = digest(next.dataset.code) == own [|| -> &&] (first && own == "null");
+cancel-data             start.js 86: const mine = digest(next.dataset.code) [== -> !=] own || (first && own == "null…
+swap-turbo              start.js 86: …igest(next.dataset.code) == own || (first && own [== -> !=] "null");
+swap-turbo              start.js 86: …ine = digest(next.dataset.code) == own || (first [&& -> ||] own == "null");
+swap-htmx-body          start.js 87: if ([early || !mine -> false]) {
+cancel-module           start.js 87: if ([early || !mine -> true]) {
+swap-htmx-body          start.js 87: if (early [|| -> &&] !mine) {
+tabs                    start.js 87: if (early || [!mine -> mine]) {
+fail-hanging            start.js 89: if (!next.dataset.run) [dispatchEvent(new CustomEvent("goweb-early")); -> ;]
+fail-hanging            start.js 89: if ([!next.dataset.run -> false]) dispatchEvent(new CustomEven…
+fail-hanging            start.js 89: if ([!next.dataset.run -> next.dataset.run]) dispatchEvent(new CustomEven…
+NOTHING                 start.js 89: if ([!next.dataset.run -> true]) dispatchEvent(new CustomEven…
+swap-turbo              start.js 92: if ([next.dataset.run -> false]) {
+cancel-module           start.js 92: if ([next.dataset.run -> true]) {
+WEB-002                 start.js 95: [timer = setTimeout(() => { if (shared.back) return… -> ;]
+WEB-002                 start.js 96: if ([shared.back -> false]) return again();
+swap-own                start.js 96: if ([shared.back -> true]) return again();
+WEB-002                 start.js 96: if (shared.back) [return again(); -> return;]
+NOTHING                 start.js 97: [run = next.dataset.run; -> ;]
+NOTHING                 start.js 98: [tell = () => {}; -> ;]
+swap-own                start.js 99: [stop("another script has put an old copy in the pl… -> ;]
+swap-turbo              start.js 104: [shared.end?.(); -> ;]
+swap-turbo              start.js 105: [shared.end = end; -> ;]
+WEB-002                 start.js 106: [run = next.dataset.run = Math.random(); -> ;]
+swap-turbo              start.js 107: if ([first -> false]) fill();
+NOTHING                 start.js 107: if ([first -> true]) fill();
+swap-turbo              start.js 107: if (first) [fill(); -> ;]
+cancel-module           start.js 108: [tell = make(); -> ;]
+WEB-017                 start.js 111: if ([document.readyState != "complete" && shared.at == … -> false]
+cancel-module           start.js 111: if ([document.readyState != "complete" && shared.at == … -> true]
+cancel-module           start.js 111: if (document.readyState != "complete" [&& -> ||] shared.at == location.href &&…
+WEB-017                 start.js 111: if (document.readyState [!= -> ==] "complete" && shared.at == lo…
+WEB-017                 start.js 111: … (document.readyState != "complete" && shared.at [== -> !=] location.href && !document.ge…
+WEB-017                 start.js 111: …ation.href && !document.getElementById("goweb")) [stop("the page has no element goweb. What Body ret… -> ;]
+cancel-module           start.js 111: …e != "complete" && shared.at == location.href && [!document.getElementById("goweb") -> document.getElementB…]) stop("the page has no elemen…
+cancel-module           start.js 111: …tate != "complete" && shared.at == location.href [&& -> ||] !document.getElementById("gow…
+others                  start.js 112: [new MutationObserver(() => look()).observe(documen… -> ;]
+others                  start.js 112: …)).observe(document, { childList: true, subtree: [true -> false] });
+cancel-module           start.js 112: …ver(() => look()).observe(document, { childList: [true -> false], subtree: true });
+swap-htmx-head          start.js 113: [addEventListener("htmx:afterSettle", () => look()); -> ;]
+cancel-module           start.js 114: [look(true); -> ;]
+swap-turbo              start.js 114: look([true -> false]);
+landing-mistake         first.js 3: if ([!document.goweb -> document.goweb]) {
+landing-mistake         first.js 3: if ([!document.goweb -> false]) {
+swap-htmx-body          first.js 3: if ([!document.goweb -> true]) {
+WEB-017                 first.js 4: [document.goweb = { at: location.href }; -> ;]
+WEB-002                 first.js 6: [addEventListener("popstate", () => (document.goweb… -> ;]
+NOTHING                 first.js 6: …("popstate", () => (document.goweb.back = true), [true -> false]);
+WEB-002                 first.js 6: …istener("popstate", () => (document.goweb.back = [true -> false]), true);
+WEB-017                 first.js 13: if ([told == location.href -> false]) return;
+landing-mistake         first.js 13: if ([told == location.href -> true]) return;
+landing-mistake         first.js 13: if (told [== -> !=] location.href) return;
+WEB-017                 first.js 14: [told = location.href; -> ;]
+landing-mistake         first.js 15: [navigator.sendBeacon(document.getElementById("gowe… -> ;]
+NOTHING                 first.js 15: …es(what) ? stack : what + "\n" + stack).slice(0, [10000 -> 10001]));
+landing-mistake         first.js 15: …ludes(what) ? stack : what + "\n" + stack).slice([0 -> 1], 10000));
+landing-mistake         first.js 15: …nt.getElementById("goweb-code").dataset.report, ([stack.includes(what) -> !(stack.includes(wha…] ? stack : what + "\n" + stack…
+landing-mistake         first.js 22: if ([page && !files.includes(page.dataset.code) -> false]) files += page.outerHTML;
+NOTHING                 first.js 22: if ([page && !files.includes(page.dataset.code) -> true]) files += page.outerHTML;
+landing-mistake         first.js 22: if (page && !files.includes(page.dataset.code)) [files += page.outerHTML; -> ;]
+landing-mistake         first.js 22: if (page && [!files.includes(page.dataset.code) -> files.includes(page.…]) files += page.outerHTML;
+NOTHING                 first.js 22: if (page [&& -> ||] !files.includes(page.dataset.…
+landing-mistake         first.js 24: [addEventListener("error", ({ target: t, message, f… -> ;]
+fail-opening            first.js 25: if ([t.id == "goweb-code" && t.tries > 1 -> false]) tell("The code of the page d…
+landing-mistake         first.js 25: if ([t.id == "goweb-code" && t.tries > 1 -> true]) tell("The code of the page d…
+fail-opening            first.js 25: if (t.id == "goweb-code" && t.tries > 1) [tell("The code of the page didn't come: " + t.src); -> ;]
+fail-opening            first.js 25: if (t.id == "goweb-code" && t.tries > [1 -> 2]) tell("The code of the page d…
+WEB-017                 first.js 25: if (t.id == "goweb-code" && t.tries [> -> >=] 1) tell("The code of the page…
+fail-opening            first.js 25: if (t.id == "goweb-code" [&& -> ||] t.tries > 1) tell("The code o…
+fail-opening            first.js 25: if (t.id [== -> !=] "goweb-code" && t.tries > 1) …
+fail-old                first.js 26: [know(); -> ;]
+landing-newer           first.js 27: …[name] = /[^/]+-[0-9a-f]{16}\.js/.exec(filename) [|| -> &&] [];
+landing-mistake         first.js 28: if ([name && files.includes(name) -> false]) tell(String(error || message…
+fail-opening            first.js 28: if ([name && files.includes(name) -> true]) tell(String(error || message…
+landing-mistake         first.js 28: if (name && files.includes(name)) [tell(String(error || message), (error && error.sta… -> ;]
+swap-turbo              first.js 28: if (name [&& -> ||] files.includes(name)) tell(St…
+landing-mistake         first.js 28: …(name && files.includes(name)) tell(String(error [|| -> &&] message), (error && error.sta…
+stops-auto              first.js 28: …String(error || message), (error && error.stack) [|| -> &&] filename + ":" + lineno + ":"…
+landing-mistake         first.js 28: …des(name)) tell(String(error || message), (error [&& -> ||] error.stack) || filename + ":…
+fail-opening            first.js 29: }, [true -> false]);
+fail-hanging            first.js 33: [setTimeout(() => { const page = document.getElemen… -> ;]
+fail-hanging            first.js 35: if ([page && !page.dataset.run && location.href == at -> false]) tell("The code of the page d…
+WEB-017                 first.js 35: if ([page && !page.dataset.run && location.href == at -> true]) tell("The code of the page d…
+fail-hanging            first.js 35: if (page && !page.dataset.run && location.href [== -> !=] at) tell("The code of the pag…
+WEB-017                 first.js 35: if (page && !page.dataset.run [&& -> ||] location.href == at) tell("Th…
+fail-hanging            first.js 35: if (page && [!page.dataset.run -> page.dataset.run] && location.href == at) tell(…
+WEB-017                 first.js 35: if (page [&& -> ||] !page.dataset.run && location…
+fail-hanging            first.js 35: …age && !page.dataset.run && location.href == at) [tell("The code of the page didn't come within 20 s… -> ;]
+NOTHING                 first.js 36: }, [20000 -> 20001]);
+fail-hanging            first.js 38: [watch(); -> ;]
+fail-hanging            first.js 39: [addEventListener("goweb-early", ({ detail }) => (k… -> ;]
+fail-hanging            first.js 39: …r("goweb-early", ({ detail }) => (know(), detail [|| -> &&] watch()));
+fail-disk               first.js 47: [addEventListener("error", ({ target: t }) => { con… -> ;]
+fail-opening            first.js 48: const tries = t.tries [|| -> &&] 0;
+fail-opening            first.js 48: const tries = t.tries || [0 -> 1];
+fail-video-damaged      first.js 49: if ([t.id != "goweb-code" || tries > 1 -> false]) return;
+fail-disk               first.js 49: if ([t.id != "goweb-code" || tries > 1 -> true]) return;
+fail-video-damaged      first.js 49: if (t.id != "goweb-code" [|| -> &&] tries > 1) return;
+WEB-017                 first.js 49: if (t.id != "goweb-code" || tries > [1 -> 2]) return;
+fail-opening            first.js 49: if (t.id != "goweb-code" || tries [> -> >=] 1) return;
+fail-opening            first.js 49: if (t.id [!= -> ==] "goweb-code" || tries > 1) re…
+fail-disk               first.js 50: if ([location.protocol == "file:" -> false]) return console.error("This p…
+fail-opening            first.js 50: if ([location.protocol == "file:" -> true]) return console.error("This p…
+fail-disk               first.js 50: if (location.protocol == "file:") [return console.error("This page was opened from th… -> return;]
+fail-disk               first.js 50: if (location.protocol [== -> !=] "file:") return console.error…
+fail-opening            first.js 51: [setTimeout(() => { const again = document.createEl… -> ;]
+nonce                   first.js 53: for (const { name, value } of t.attributes) if ([name != "src" -> false]) again.setAttribute(name, val…
+trusted                 first.js 53: for (const { name, value } of t.attributes) if ([name != "src" -> true]) again.setAttribute(name, val…
+nonce                   first.js 53: …(const { name, value } of t.attributes) if (name [!= -> ==] "src") again.setAttribute(nam…
+nonce                   first.js 53: …ame, value } of t.attributes) if (name != "src") [again.setAttribute(name, value); -> ;]
+nonce                   first.js 55: [again.nonce = t.nonce; -> ;]
+fail-opening            first.js 56: [again.tries = tries + 1; -> ;]
+fail-opening            first.js 56: again.tries = tries + [1 -> 2];
+fail-opening            first.js 56: again.tries = tries [+ -> -] 1;
+fail-opening            first.js 57: [again.from = t.from || t.src; -> ;]
+fail-opening            first.js 57: again.from = t.from [|| -> &&] t.src;
+fail-opening            first.js 58: let next = again.from + ([again.from.includes("?") -> !(again.from.include…] ? "&" : "?") + "retry=" + Dat…
+fail-opening            first.js 58: let next = again.from [+ -> -] (again.from.includes("?") ? "…
+trusted                 first.js 60: [policy = policy || trustedTypes.createPolicy("gowe… -> ;]
+trusted                 first.js 60: policy = policy [|| -> &&] trustedTypes.createPolicy("go…
+trusted                 first.js 61: [next = policy.createScriptURL(next); -> ;]
+fail-opening            first.js 63: [again.src = next; -> ;]
+fail-opening            first.js 64: [t.replaceWith(again); -> ;]
+WEB-017                 first.js 65: }, [tries -> !(tries)] ? 2000 : 250);
+NOTHING                 first.js 65: }, tries ? 2000 : [250 -> 251]);
+NOTHING                 first.js 65: }, tries ? [2000 -> 2001] : 250);
+fail-disk               first.js 66: }, [true -> false]); (2)
+WEB-017                 first.js 74: if ([document.readyState != "loading" && !page -> false]) return;
+early                   first.js 74: if ([document.readyState != "loading" && !page -> true]) return;
+early                   first.js 74: if (document.readyState != "loading" && [!page -> page]) return;
+early                   first.js 74: if (document.readyState != "loading" [&& -> ||] !page) return;
+WEB-017                 first.js 74: if (document.readyState [!= -> ==] "loading" && !page) return;
+early                   first.js 75: if ([e.type == "submit" -> false]) {
+early                   first.js 75: if ([e.type == "submit" -> true]) {
+early                   first.js 75: if (e.type [== -> !=] "submit") {
+WEB-017                 first.js 78: const { forms } = (page [|| -> &&] document.getElementById("gowe…
+WEB-017                 first.js 78: …= (page || document.getElementById("goweb-code") [|| -> &&] e.target).dataset;
+early                   first.js 79: if (!(forms [|| -> &&] "").split(" ").includes(e.tar…
+landing-early           first.js 79: if ([!(forms || "").split(" ").includes(e.target.getAtt… -> (forms || "").split(…]) return;
+landing-early           first.js 79: if ([!(forms || "").split(" ").includes(e.target.getAtt… -> false]) return;
+early                   first.js 79: if ([!(forms || "").split(" ").includes(e.target.getAtt… -> true]) return;
+early                   first.js 80: [e.preventDefault(); -> ;]
+early                   first.js 82: [early.push(e); -> ;]
+WEB-017                 first.js 85: …isten = (f) => kinds.forEach((on) => f(on, keep, [true -> false]));
+early                   first.js 86: [listen(addEventListener); -> ;]
+early                   first.js 88: [addEventListener("goweb-early", ({ detail }) => { … -> ;]
+WEB-002                 first.js 89: [listen(detail ? removeEventListener : addEventList… -> ;]
+WEB-002                 first.js 89: listen([detail -> !(detail)] ? removeEventListener : addEv…
+early                   first.js 90: if ([detail -> false]) detail.push(...early.splice(…
+swap-part               first.js 90: if ([detail -> true]) detail.push(...early.splice(…
+early                   first.js 90: if (detail) [detail.push(...early.splice(0)); -> ;]
+early                   first.js 90: if (detail) detail.push(...early.splice([0 -> 1]));
