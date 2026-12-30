@@ -20,9 +20,9 @@ import (
 )
 
 // Examples are what people copy first. The documentation of Go's packages has them, A Tour of Go, and Go by
-// Example. Almost all of them show what they do with fmt.Println, which page code doesn't have. So they are
-// changed as little as they can be: println shows what it can, and nobody sees the rest. Go runs the same
-// program, and both have to write the same.
+// Example. Almost all of them show what they do with fmt.Println. If page code doesn't have that, they are changed as
+// little as they can be: println shows what it can, and nobody sees the rest. Go runs the same program, and both have
+// to write the same.
 
 // The modules with the programs of A Tour of Go and Go by Example. Today the Tour is in a module of 169 MB
 // with all of go.dev. This one is its last own version, from May 2021. The programs have the same names today,
@@ -49,16 +49,21 @@ type change int
 const (
 	nothing change = iota // it works as it stands
 	advised               // println instead of fmt.Println, as the platform's own message says
-	more                  // Go has other rules for what fmt can show, so the page has to show it itself
+	more                  // Go has other rules for what fmt and log can show, so the page has to show it itself
 )
 
 func (r *result) examples(p *platform, part, dir string) error {
-	list, err := standardExamples()
+	prints := &test{name: "fmt.Println", code: "package prog\n\nimport \"fmt\"\n\nfunc goWebMain() { fmt.Println(\"Hello, 世界\") }" + goWebRun}
+	if err := p.compareIn(dir+"-fmt", "1.26", []*test{prints}); err != nil {
+		return err
+	}
+	hasFmt := prints.result != refused
+	list, err := standardExamples(hasFmt)
 	if err != nil {
 		return err
 	}
 	for _, c := range collections {
-		found, err := collected(c.name, c.module, c.folder)
+		found, err := collected(c.name, c.module, c.folder, hasFmt)
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.name, err)
 		}
@@ -128,7 +133,7 @@ func (r *result) packages(list []example) {
 
 // standardExamples are the examples in the documentation of the standard library that are complete programs
 // and say what they print.
-func standardExamples() ([]example, error) {
+func standardExamples(hasFmt bool) ([]example, error) {
 	root, err := command(".", nil, "go", "env", "GOROOT")
 	if err != nil {
 		return nil, err
@@ -173,7 +178,7 @@ func standardExamples() ([]example, error) {
 			if err := format.Node(&text, set, e.Play); err != nil {
 				return err
 			}
-			if err := add(&list, documentation, filepath.ToSlash(path)+" Example"+e.Name, text.Bytes()); err != nil {
+			if err := add(&list, documentation, filepath.ToSlash(path)+" Example"+e.Name, text.Bytes(), hasFmt); err != nil {
 				return err
 			}
 		}
@@ -183,7 +188,7 @@ func standardExamples() ([]example, error) {
 }
 
 // collected are the programs in a folder of a module.
-func collected(group, module, folder string) ([]example, error) {
+func collected(group, module, folder string, hasFmt bool) ([]example, error) {
 	answer, err := command(".", nil, "go", "mod", "download", "-json", module)
 	if err != nil {
 		return nil, err
@@ -206,7 +211,7 @@ func collected(group, module, folder string) ([]example, error) {
 		if err != nil {
 			return err
 		}
-		return add(&list, group, group+": "+name, text)
+		return add(&list, group, group+": "+name, text, hasFmt)
 	})
 	return list, err
 }
@@ -214,7 +219,7 @@ func collected(group, module, folder string) ([]example, error) {
 // The types of the packages that examples use.
 var standard = importer.Default()
 
-func add(list *[]example, group, name string, text []byte) error {
+func add(list *[]example, group, name string, text []byte, hasFmt bool) error {
 	set := token.NewFileSet()
 	f, err := parser.ParseFile(set, name, text, parser.SkipObjectResolution)
 	if err != nil {
@@ -232,15 +237,16 @@ func add(list *[]example, group, name string, text []byte) error {
 		}
 		return true
 	})
-	s := &shower{info: info}
+	s := &shower{info: info, hasFmt: hasFmt}
 	t.code, err = packaged(set, f, s.show)
 	*list = append(*list, example{t, s.change})
 	return err
 }
 
-// A shower lets println show what fmt and log would print.
+// A shower lets println show what log would print, and fmt if page code doesn't have it.
 type shower struct {
 	info   *types.Info
+	hasFmt bool
 	change change
 }
 
@@ -263,7 +269,7 @@ func (s *shower) show(list []ast.Stmt) {
 			continue
 		}
 		from, ok := s.info.Uses[id].(*types.PkgName)
-		if !ok {
+		if !ok || s.hasFmt && from.Imported().Path() == "fmt" {
 			continue
 		}
 		args, leaves, change := call.Args, false, more

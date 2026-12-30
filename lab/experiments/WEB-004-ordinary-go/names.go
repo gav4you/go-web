@@ -123,12 +123,14 @@ func (r *result) names(p *platform, part, dir string) error {
 	}
 	var more []string
 	said := program{part, "what the guide says about functions", right}
-	for _, x := range works[functions] {
-		if !guide[x.text] {
-			more = append(more, x.text)
+	for _, x := range slices.Concat(works[functions], works[variables], works[typeNames]) {
+		if x.kind == functions {
+			if !guide[x.text] {
+				more = append(more, x.text)
+			}
+			r.programs = append(r.programs, program{part, x.text, right})
 		}
 		delete(guide, x.text)
-		r.programs = append(r.programs, program{part, x.text, right})
 	}
 	if len(guide) > 0 {
 		said.result = wrong
@@ -138,14 +140,14 @@ func (r *result) names(p *platform, part, dir string) error {
 		says  string
 		names []string
 	}{
-		{"page code can use, but the guide doesn't name", more},
-		{"the guide names, but page code can't use", slices.Sorted(maps.Keys(guide))},
+		{"functions that page code can use, but the guide doesn't name", more},
+		{"names that the guide has, but page code can't use", slices.Sorted(maps.Keys(guide))},
 	} {
 		list := "none"
 		if len(line.names) > 0 {
 			list = strings.Join(line.names, ", ")
 		}
-		fmt.Fprintf(&r.text, "  functions that %s: %s\n", line.says, list)
+		fmt.Fprintf(&r.text, "  %s: %s\n", line.says, list)
 	}
 	if err := r.sameConstants(p, part, filepath.Join(dir, "constants"), works[constants]); err != nil {
 		return err
@@ -153,19 +155,36 @@ func (r *result) names(p *platform, part, dir string) error {
 	return r.sameJSON(p, part, filepath.Join(dir, "types"), works[typeNames])
 }
 
-// publicPackages are all packages of Go's library that others can import, as a browser would get them.
+// librarySource reads Go's library from its source, as a browser would get it.
+func librarySource() (types.Importer, error) {
+	tags, err := command(".", forJS, "go", "list", "-f", `{{join context.ToolTags " "}}`, "errors")
+	if err != nil {
+		return nil, err
+	}
+	return forBrowsers{importer.ForCompiler(token.NewFileSet(), "source", nil), strings.Fields(tags)}, nil
+}
+
+type forBrowsers struct {
+	types.Importer
+	tags []string
+}
+
+func (f forBrowsers) Import(path string) (*types.Package, error) {
+	defer func(old build.Context) { build.Default = old }(build.Default)
+	build.Default.GOOS, build.Default.GOARCH, build.Default.CgoEnabled, build.Default.ToolTags = "js", "wasm", false, f.tags
+	return f.Importer.Import(path)
+}
+
+// publicPackages are all packages of Go's library that others can import.
 func publicPackages() ([]*types.Package, error) {
 	list, err := command(".", forJS, "go", "list", "std")
 	if err != nil {
 		return nil, err
 	}
-	tags, err := command(".", forJS, "go", "list", "-f", `{{join context.ToolTags " "}}`, "errors")
+	from, err := librarySource()
 	if err != nil {
 		return nil, err
 	}
-	defer func(old build.Context) { build.Default = old }(build.Default)
-	build.Default.GOOS, build.Default.GOARCH, build.Default.CgoEnabled, build.Default.ToolTags = "js", "wasm", false, strings.Fields(tags)
-	from := importer.ForCompiler(token.NewFileSet(), "source", nil)
 	var packages []*types.Package
 	for _, path := range strings.Fields(list) {
 		if strings.Contains("/"+path+"/", "/internal/") || strings.HasPrefix(path, "vendor/") || path == "unsafe" {
@@ -206,6 +225,8 @@ func namesOf(pkg *types.Package) (names []name, uses []string) {
 				return // nobody else can make such a value
 			case hidden(t):
 				args = append(args, "nil")
+			case text == "errors.As" && i == 1:
+				args = append(args, "&a0") // it only takes the address of a variable for errors
 			case u != nil && u.Empty():
 				args = append(args, "s") // the page's own struct
 			default:
@@ -265,12 +286,12 @@ func namesOf(pkg *types.Package) (names []name, uses []string) {
 }
 
 // concrete gives a function without type parameters, and how to write it: when it's called, and as a value.
-func concrete(text string, s *types.Signature, in types.Qualifier) (call, value string, full *types.Signature, ok bool) {
+func concrete(text string, s *types.Signature, in types.Qualifier, more ...types.Type) (call, value string, full *types.Signature, ok bool) {
 	list := s.TypeParams()
 	if list.Len() == 0 {
 		return text, text, s, true
 	}
-	args, ok := choose(list)
+	args, ok := choose(list, more...)
 	if !ok {
 		return "", "", nil, false
 	}
@@ -307,8 +328,8 @@ func infers(s, full *types.Signature) bool {
 	return err == nil && types.CheckExpr(token.NewFileSet(), p, token.NoPos, call, nil) == nil
 }
 
-// choose finds a type for each type parameter.
-func choose(list *types.TypeParamList) ([]types.Type, bool) {
+// choose finds a type for each type parameter: a number, a text, one of more, or an interface itself.
+func choose(list *types.TypeParamList, more ...types.Type) ([]types.Type, bool) {
 	args := make([]types.Type, list.Len())
 	var fill func(t types.Type) types.Type
 	fill = func(t types.Type) types.Type {
@@ -340,6 +361,7 @@ func choose(list *types.TypeParamList) ([]types.Type, bool) {
 				args[i] = types.Typ[types.Int]
 			case types.Satisfies(types.Typ[types.String], limit):
 				args[i] = types.Typ[types.String]
+			case slices.ContainsFunc(more, func(t types.Type) bool { args[i] = t; return types.Satisfies(t, limit) }):
 			case limit.IsMethodSet():
 				args[i] = list.At(i).Constraint() // such as error
 			default:
@@ -364,7 +386,9 @@ func hidden(t types.Type) bool {
 	return false
 }
 
-// guided reads the functions in the guide's table, where a line begins with the name of a package, or of several.
+// guided reads the names in the guide's table, where a line begins with the name of a package, or of several. These
+// turns of phrase have a meaning: "`A` and `B`, each also with `f` at the end", "everything that begins with `A`",
+// "except for complex numbers and `A`", and "`T`, without `M`", where M is a method.
 func guided(file string, packages []*types.Package) (map[string]bool, error) {
 	text, err := os.ReadFile(file)
 	if err != nil {
@@ -377,20 +401,56 @@ func guided(file string, packages []*types.Package) (map[string]bool, error) {
 		if len(cells) != 4 || !strings.HasPrefix(cells[1], " `") {
 			continue
 		}
-		short := map[string]string{}
-		first := ""
+		short := map[string]*types.Package{}
+		var first *types.Package
 		for _, m := range code.FindAllStringSubmatch(cells[1], -1) {
 			for _, pkg := range packages {
 				if pkg.Path() == m[1] {
-					first, short[pkg.Name()] = m[1], m[1]
+					first, short[pkg.Name()] = pkg, pkg
 				}
 			}
 		}
-		for _, m := range code.FindAllStringSubmatch(cells[2], -1) {
-			if pkg, id, ok := strings.Cut(m[1], "."); ok && short[pkg] != "" {
-				named[short[pkg]+"."+id] = true
-			} else if first != "" && token.IsExported(m[1]) {
-				named[first+"."+m[1]] = true
+		if first == nil {
+			continue
+		}
+		var here []string // the names in this line so far
+		add := func(pkg *types.Package, id string) {
+			named[pkg.Path()+"."+id] = true
+			if pkg == first {
+				here = append(here, id)
+			}
+		}
+		says, end, upTo := "", 0, 0
+		for _, at := range code.FindAllStringSubmatchIndex(cells[2], -1) {
+			between, what := cells[2][end:at[0]], cells[2][at[2]:at[3]]
+			end = at[1]
+			switch strings.Trim(between, " ,") {
+			case "", "and", "or": // goes on
+			default:
+				says, upTo = between, len(here)
+			}
+			switch {
+			case strings.Contains(says, "without"):
+			case strings.HasSuffix(between, " and ") && strings.Contains(between, "except for"):
+				delete(named, first.Path()+"."+what)
+				says = "" // only this one
+			case strings.Contains(says, "also with"):
+				for _, id := range here[:upTo] {
+					add(first, id+what)
+				}
+			case strings.Contains(says, "begins with"):
+				complex := !strings.Contains(cells[2], "except for complex numbers")
+				for _, id := range first.Scope().Names() {
+					if strings.HasPrefix(id, what) && (complex || !strings.Contains(id, "Complex")) {
+						add(first, id)
+					}
+				}
+			default:
+				if pkg, id, ok := strings.Cut(what, "."); ok && short[pkg] != nil {
+					add(short[pkg], id)
+				} else if token.IsExported(what) {
+					add(first, what)
+				}
 			}
 		}
 	}

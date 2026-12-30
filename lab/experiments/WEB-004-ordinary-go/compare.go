@@ -81,8 +81,10 @@ import (
 )
 
 func main() {
+	out := os.Stdout
+	os.Stdout = os.Stderr // where println writes, because a page has one console for both
 	prog.GoWebRun()
-	os.Stdout.WriteString(prog.GoWebOut)
+	out.WriteString(prog.GoWebOut)
 }
 `
 
@@ -140,6 +142,9 @@ func (p *platform) compare(dir string, tests []*test) error {
 		}
 		js, jsPrints, jsErr := timed(patience, dir, nil, "node", folder(i)+"/page.mjs")
 		native, nativePrints, nativeErr := runGo(dir, folder(i)+"/main")
+		if nativePrints != "" && !strings.HasSuffix(nativePrints, "\n") {
+			nativePrints += "\n" // a console only has whole lines
+		}
 		if t.shuffled {
 			jsPrints, nativePrints = sorted(jsPrints), sorted(nativePrints)
 		}

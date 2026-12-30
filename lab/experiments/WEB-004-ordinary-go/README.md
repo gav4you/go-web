@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Question** | How much ordinary Go does Go Web accept, and does all of that give the same results as Go? |
-| **Answer** | It accepts 228 of 1,054 of Go's own test programs, and about 8 of 100 functions of popular modules. None of the 930 examples that people copy first works as it stands, because they print with `fmt`. When the page shows the results itself, 87 do. All that it accepts is right but for one thing, also with several packages, and in modules for an older Go, whose loops have another meaning. It refuses the rest with a reason, and none of 11,592 functions makes it fail. Of the 10,265 names in Go's library, page code can use exactly the 43 functions that the guide names. The one thing is JSON with `json.Number`, a number that Go keeps as a text: two of the tests that Go has for its own packages found it. Rare mistakes need other tests, too: random programs found six kinds in the version before, and none of these programs had shown them |
+| **Answer** | It accepts 228 of 1,054 of Go's own test programs, and about 8 of 100 functions of popular modules. None of the 930 examples that people copy first works as it stands, because they print with `fmt`. When the page shows the results itself, 87 do. All that it accepts is right but for one thing, also with several packages, and in modules for an older Go, whose loops have another meaning. It refuses the rest with a reason, and none of 12,252 functions makes it fail. Of the 10,265 names in Go's library, page code can use exactly the 43 functions that the guide names. The one thing is JSON with `json.Number`, a number that Go keeps as a text: two of the tests that Go has for its own packages found it. Rare mistakes need other tests, too: random programs found six kinds in the version before, and none of these programs had shown them |
 | **Evidence** | Level 2: every program ran on Linux, with Go and with Go Web's JavaScript in Node.js. An older version of Go Web had to show four mistakes that we know, and did |
 | **Decision** | `json.Number` has to be repaired or refused. Interfaces come next, because they open the most Go code, and `fmt` needs them: it takes values of any type. Then `fmt` itself, for people who copy an example. After that come the rest of `strings`, `strconv`, `sort`, `slices` and `bytes`, generic code and `defer` |
 | **Repeat it** | `go run .` on Linux, every week |
@@ -53,9 +53,9 @@ every name in the library, and naming every function.
    from it, because Go treats some of them in a way of their own.
 4. **Examples that people copy first:** those in the documentation of Go's packages that are complete programs and say
    what they print, and the programs of [A Tour of Go](https://go.dev/tour/) and
-   [Go by Example](https://gobyexample.com/). Nearly all show their results with `fmt`, which page code doesn't have.
-   So the test lets `println` show numbers, texts and truth values, takes lists and structs apart, and only
-   calculates the rest. Nothing else is changed.
+   [Go by Example](https://gobyexample.com/). Nearly all show their results with `fmt`. As long as page code doesn't
+   have that, the test lets `println` show numbers, texts and truth values, takes lists and structs apart, and only
+   calculates the rest. Nothing else is changed. With a version that has `fmt.Println`, they run as they stand.
 5. **Go's own tests:** all programs in the folder `test` of Go's source that start with `// run`. They
    check themselves and stop with an error if Go does something wrong. The statements that print are taken out. What
    they would have printed is still calculated.
@@ -68,9 +68,10 @@ every name in the library, and naming every function.
    only remembers whether a test has found a mistake. What it would say about it is taken out, because that needs `fmt`.
 9. **Popular modules:** 64 modules that a page could want, for dates, texts, money, Markdown, colours,
    geometry and so on, in fixed versions. For each exported function and method, a page that only
-   names it says whether page code could use it.
-10. **Every function by name:** all functions in 2,128 of Go's own test files, also in those that only have to
-    build, and in 64 packages of the standard library. The translator may refuse them, but it has to know why.
+   names it says whether page code could use it. Generic ones get types that fit.
+10. **Every function by name:** all functions in 2,148 of Go's own test files, also in those that only have to
+    build, and in 65 packages of the standard library. The translator may refuse them, but it has to know why.
+    Generic ones are among them where the test finds types that fit.
 
 Programs that are accepted run twice, with Go and with Node.js, and have to give the same result, also in what
 `println` writes. If one is refused, the reasons say which features it needs. From those the program works out in which
@@ -118,7 +119,7 @@ the mistake that [Go's own tests](#the-tests-that-go-has-for-its-own-packages) f
 Of 6,222 functions of popular modules, it can use 444. They belong to 21 of the 64 modules. In the version before,
 [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), it was 285. The exact functions of `math` made the difference.
 
-Of the 11,592 functions that the last part names, the translator accepts 2,897 and refuses 8,695. A version from
+Of the 12,252 functions that the last part names, the translator accepts 2,898 and refuses 9,354. A version from
 25 December, [539437f](https://github.com/gav4you/go-web/commit/539437f), failed with 11 of them and asked to
 report that, for two reasons: a label that is called `_`, and functions without a body, as assembly needs them.
 Both are repaired in [5c6e7d6](https://github.com/gav4you/go-web/commit/5c6e7d6) and
@@ -206,22 +207,22 @@ the modules, every module counts the same.
 |---|---|---|---|
 | Interfaces, with type switches and own error types | 29% | Interfaces, with type switches and own error types | 15% |
 | Generic types and functions | 37% | The rest of `strings`, `strconv`, `unicode`, `bytes`, `sort`, `slices` | 20% |
-| `defer` and `recover` | 44% | Generic types and functions | 26% |
-| Pointers to other things than structs | 50% | `regexp` | 31% |
-| `fmt` | 56% | `fmt` | 36% |
-| `panic` with a value that isn't a text | 62% | `time` | 40% |
-| Goroutines and channels | 67% | Files, network and system | 44% |
-| Files, network and system | 73% | Pointers to other things than structs | 49% |
+| `defer` and `recover` | 44% | `regexp` | 25% |
+| Pointers to other things than structs | 50% | Generic types and functions | 30% |
+| `fmt` | 56% | `fmt` | 34% |
+| `panic` with a value that isn't a text | 62% | `time` | 39% |
+| Goroutines and channels | 67% | Files, network and system | 43% |
+| Files, network and system | 73% | Pointers to other things than structs | 47% |
 
 Go's tests are about the language and hardly use the library. The modules show what people call. Both
-say interfaces first: 49% of the modules' functions need them, if every module counts the same. Goroutines
+say interfaces first: 50% of the modules' functions need them, if every module counts the same. Goroutines
 matter for Go's tests, and only for 3% of the modules' functions.
 
 ## What this doesn't show
 
 - What is rarely wrong. In the version before, [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), random
   programs found six kinds of code that gave another answer than Go, and none of the programs here had shown them. In
-  this one, two rare kinds of start-up code are left: gap 19 of
+  this one, three other rare kinds are left: gap 19 of
   [the coverage page](../../COVERAGE.md#what-to-close-first). EXP-053 asked a still older version, in which reading the code had found
   [25 kinds of mistakes](https://github.com/gav4you/Golang-Development-Project/commit/abb6956f9dafba37f9061b055d7ce28ccc7ce358),
   and found none of them. Programs from elsewhere show well what is missing. For rare mistakes there are

@@ -1,6 +1,8 @@
 // The mistakes. Each has changes, [file, from, to], in the project of _site. names is what a helpful message
 // has to name. If the project works in spite of its mistake, does says whether it also does what its maker
 // wanted, or what is wrong. before is what happens before somebody presses the button. A change from "" makes a new file.
+// With checked, somebody with Go 1.26 looks whether the files are those of the page's code. With installed, goweb
+// comes from Go 1.26.
 const go = "list/list.go", html = "page.html", server = "main.go";
 const imports = (name) => [go, "import (\n", `import (\n	"${name}"\n`];
 const asks = `func ask(s *State, b *web.Browser, e web.Event) { b.Fetch("answer", "/price", 5000) }`;
@@ -120,5 +122,9 @@ export const mistakes = {
 		"a password beside a setting that page code uses": { changes: settings(), names: /settings\.go|password|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
 		"a key for another service, in page code": { changes: [[go, `"/price"`, `"/price?key=swordfish"`]], names: /key|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
 		"the same settings, in a package that is only for servers": { changes: settings("//go:build !js\n\n"), names: /build constraints exclude all Go files in \S*settings/ },
+	},
+	"When an older Go is there, too": {
+		"the build server has it, and looks whether the files fit": { changes: [show(`b.SetText("status", strings.ToUpper(p.Price))`)], checked: true, names: /versions? of Go|go1\.\d/i },
+		"goweb was installed with it, and Go is a newer one now": { changes: [], installed: true, names: /goweb.*(versions? of Go|go1\.\d)/i },
 	},
 };

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"fmt"
 	"go/importer"
+	"go/parser"
 	"go/token"
 	"go/types"
 	"io"
@@ -95,11 +96,20 @@ func (p *platform) askModules(dir string) (*survey, error) {
 		var code strings.Builder
 		fmt.Fprintf(&code, "package page\n\nimport (\n\tlib %q\n\n\t%q\n)\n\ntype State struct{ N int }\n\nfunc open(s *State, b *web.Browser, start web.Start) {}\n", path, p.path+"/web")
 		var group []page
-		add := func(name, expression string, generic bool) {
+		// Generic code can only be used with certain types, so it gets some that fit.
+		in := func(q *types.Package) string {
+			if q == lib {
+				return "lib"
+			}
+			return q.Name()
+		}
+		here := types.NewPackage("page", "page")
+		here.Scope().Insert(types.NewPkgName(token.NoPos, here, "lib", lib))
+		add := func(name, expression string) {
 			f := &function{module: module, name: path + "." + name}
 			s.functions = append(s.functions, f)
-			if generic { // it can't be used without choosing its types, and the platform refuses all of them
-				f.refused = []string{"page code can't use generic functions"}
+			if e, err := parser.ParseExpr(expression); err != nil || types.CheckExpr(token.NewFileSet(), here, token.NoPos, e, nil) != nil {
+				f.refused = []string{"page code can't use generic code for which this test finds no types"}
 				return
 			}
 			n := len(group)
@@ -112,16 +122,30 @@ func (p *platform) askModules(dir string) (*survey, error) {
 			switch o := lib.Scope().Lookup(id).(type) {
 			case *types.Func:
 				if o.Exported() {
-					add(id, "lib."+id, o.Signature().TypeParams().Len() > 0)
+					_, value, _, _ := concrete("lib."+id, o.Signature(), in)
+					add(id, value)
 				}
 			case *types.TypeName:
 				named, ok := o.Type().(*types.Named)
 				if !ok || !o.Exported() || o.IsAlias() || types.IsInterface(named) {
 					continue
 				}
+				full := types.TypeString(named, in)
+				if list := named.TypeParams(); list.Len() > 0 {
+					full = ""
+					if args, ok := choose(list); ok {
+						t, _ := types.Instantiate(nil, named, args, false)
+						named = t.(*types.Named)
+						full = types.TypeString(named, in)
+					}
+				}
 				for m := range named.Methods() {
 					if m.Exported() {
-						add(id+"."+m.Name(), "(*lib."+id+")."+m.Name(), named.TypeParams().Len() > 0)
+						value := ""
+						if full != "" {
+							_, value, _, _ = concrete("(*"+full+")."+m.Name(), m.Signature(), in)
+						}
+						add(id+"."+m.Name(), value)
 					}
 				}
 			}

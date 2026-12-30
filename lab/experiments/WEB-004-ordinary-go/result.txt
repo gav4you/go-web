@@ -126,7 +126,7 @@ Every name in Go's library: 177 packages
   types                 1131    203
   constants             3076   3076
   functions that page code can use, but the guide doesn't name: none
-  functions that the guide names, but page code can't use: none
+  names that the guide has, but page code can't use: none
   all of these constants have the same value as in Go
   JSON with these types, but for those of syscall:
    153  right
@@ -303,30 +303,30 @@ Popular modules: 64 modules, 143 packages, 6222 exported functions and methods
   page code can use 444 functions, of 21 modules
   8% are accepted now. What would help most, one after the other:
     accepted with it   need it
-                15%       49%   interfaces and own error types
-                20%       45%   the rest of strings, strconv, unicode, bytes, sort, slices
-                26%       11%   generic types and functions
-                31%       19%   regexp
-                36%       30%   fmt
-                40%       13%   time
-                44%       19%   files, network and system (os, io, net, log, runtime)
-                49%       14%   pointers to other things than structs
-                53%       17%   other packages (net/url, html, image, base64, …)
-                57%       12%   the rest of math
-                61%       16%   slices of arrays, cap, clear
-                65%       16%   defer and recover
-                70%       19%   locks (sync)
-                72%       10%   reflect
-                77%       12%   unsafe, uintptr, assembly
-                82%        7%   maps with other keys
-                84%        8%   something else
+                15%       50%   interfaces and own error types
+                20%       46%   the rest of strings, strconv, unicode, bytes, sort, slices
+                25%       19%   regexp
+                30%       11%   generic types and functions
+                34%       31%   fmt
+                39%       13%   time
+                43%       19%   files, network and system (os, io, net, log, runtime)
+                47%       14%   pointers to other things than structs
+                51%       18%   other packages (net/url, html, image, base64, …)
+                56%       12%   the rest of math
+                60%       18%   slices of arrays, cap, clear
+                64%       17%   defer and recover
+                68%       19%   locks (sync)
+                73%        9%   maps with other keys
+                75%       10%   reflect
+                81%       12%   unsafe, uintptr, assembly
+                84%        9%   something else
                 89%        7%   goto and other labels
                 94%        5%   random numbers
                 96%        3%   goroutines and channels
                 98%        2%   panic with a value that isn't a text
 
-Every function in 2128 of Go's own test files and in 64 standard packages
-  2897 are accepted, and 8695 refused
+Every function in 2148 of Go's own test files and in 65 standard packages
+  2898 are accepted, and 9354 refused. 660 of them are generic, and got types that fit
 
 The language with an older version, bc87d23, which makes mistakes
     49  right

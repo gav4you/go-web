@@ -16,8 +16,18 @@ const [, , platform, goweb, path, only = ""] = process.argv;
 const module = readFileSync(join(platform, "go.mod"), "utf8").match(/^module (\S+)/m)[1];
 const exe = process.platform == "win32" ? ".exe" : "";
 
-// command runs a program in dir, and gives what it says if it fails.
-const command = (dir, name, ...args) => new Promise((yes) => execFile(name, args, { cwd: dir }, (error, out, err) => yes(error ? (err + out).trim() || String(error) : "")));
+// run runs a program, and gives what it says if it fails. warned hears what it says if it works in spite of that.
+// command does this in dir.
+const run = (options, name, args, warned = () => {}) => new Promise((yes) => execFile(name, args, options, (error, out, err) => (error ? yes((err + out).trim() || String(error)) : (warned(err), yes("")))));
+const command = (cwd, name, ...args) => run({ cwd }, name, args);
+
+// older makes goweb with Go 1.26, which Go downloads if it isn't here.
+const before127 = { ...process.env, GOTOOLCHAIN: "go1.26.0" };
+const older = async (dir) => {
+	const file = join(dir, "older" + exe), wrong = await run({ cwd: platform, env: before127 }, "go", ["build", "-o", file, "./cmd/goweb"]);
+	if (wrong) throw Error(wrong);
+	return file;
+};
 
 const change = (dir, list) => {
 	for (const [file, from, to] of list) {
@@ -38,15 +48,17 @@ const project = (dir, changes) => {
 };
 
 // makes makes the mistake, and gives [who tells its maker, what they say], or how the page goes on without a word.
-const makes = async (browser, { changes, later = [], before, presses = "document.querySelector('#price, #prise')", does, names }) => {
+const makes = async (browser, { changes, later = [], checked, installed, before, presses = "document.querySelector('#price, #prise')", does, names }) => {
 	const dir = mkdtempSync(join(tmpdir(), "WEB-009-"));
-	let child;
+	let child, warning = "";
 	try {
 		project(dir, changes);
 		// This is what the comment for go generate runs.
-		const comment = readFileSync(join(dir, "main.go"), "utf8").match(/^\/\/go:generate go tool goweb (.*)$/m)[1];
-		let wrong = await command(dir, goweb, ...comment.split(" "));
+		const comment = readFileSync(join(dir, "main.go"), "utf8").match(/^\/\/go:generate go tool goweb build (.*)$/m)[1].split(" ");
+		let wrong = await run({ cwd: dir }, installed ? await older(dir) : goweb, ["build", ...comment], (text) => (warning = text));
 		if (wrong) return ["goweb build", wrong];
+		if (checked) wrong = await run({ cwd: dir, env: before127 }, await older(dir), ["build", "--check", ...comment]);
+		if (wrong) return ["goweb build --check", wrong];
 		change(dir, later);
 		wrong = await command(dir, "go", "build", "-o", "site" + exe, ".");
 		if (wrong) return ["Go", wrong];
@@ -79,7 +91,7 @@ const makes = async (browser, { changes, later = [], before, presses = "document
 		const stopped = await t.run("!!document.getElementById('goweb-stopped')?.offsetHeight");
 		const missing = await t.run("(() => { const e = document.getElementById('goweb-waiting'); return !!e && getComputedStyle(e).visibility == 'visible'; })()");
 		await t.close();
-		const told = [["the console", [...new Set(said())].join("\n")], ["the server", err]].filter(([, text]) => text);
+		const told = [["goweb build", warning], ["the console", [...new Set(said())].join("\n")], ["the server", err]].filter(([, text]) => text);
 		if (told.length) return told.find(([, text]) => names?.test(text)) || told[0];
 		if (works) return ["", "it works"];
 		return ["", stopped ? "the page stops" : missing ? "the page says that something is missing" : typeof did == "string" ? did : "the page does something else"];
