@@ -369,6 +369,8 @@ func (o *order) functions(d *decl, x body) {
 					o.more[lit] = append(o.more[lit], d)
 				} else if o.unknown(x.p, m) {
 					o.more[lit] = append(o.more[lit], o.leads(x.p, m.Fun))
+				} else {
+					o.more[lit] = append(o.more[lit], o.handed(x.p, m)...)
 				}
 			case *ast.RangeStmt:
 				if t := x.p.info.TypeOf(m.X); classOf(t) == function {
@@ -401,6 +403,8 @@ func (o *order) functions(d *decl, x body) {
 			}
 			if o.unknown(x.p, n) {
 				o.more[d] = append(o.more[d], o.leads(x.p, n.Fun))
+			} else {
+				o.more[d] = append(o.more[d], o.handed(x.p, n)...)
 			}
 		case *ast.RangeStmt:
 			// The loop calls the function, and that calls the body of the loop.
@@ -647,7 +651,7 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 			}
 		case "errors.As":
 			o.target(p, o.b.prog.simpleAs(p, x), set, nil)
-		case "slices.sortIntegers", "slices.sortTexts":
+		case "crypto/rand.random", "fmt.Append", "fmt.Appendf", "fmt.Appendln", "slices.sortIntegers", "slices.sortTexts":
 			set[o.b.prog.elements(p.info.TypeOf(x.Args[0]))] = true
 			o.value(set, elemOf(p.info.TypeOf(x.Args[0])), o.b.prog.aimed[anElement(elemOf(p.info.TypeOf(x.Args[0])))])
 		case "sort.swapper": // a slice that is in an interface
@@ -737,6 +741,10 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 				set.add(o.reach(d))
 			} else if o.unknown(p, x) {
 				set.add(o.reach(o.leads(p, x.Fun)))
+			} else {
+				for _, d := range o.handed(p, x) {
+					set.add(o.reach(d))
+				}
 			}
 		}
 		return true
@@ -765,6 +773,21 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 func (o *order) unknown(p *pkg, x *ast.CallExpr) bool {
 	tv := p.info.Types[x.Fun]
 	return !tv.IsBuiltin() && !tv.IsType() && named(p, x.Fun) == nil
+}
+
+// handed returns the functions that x hands to a function without Go code, such as
+// strings.FieldsFunc. That calls them.
+func (o *order) handed(p *pkg, x *ast.CallExpr) []*decl {
+	if named(p, x.Fun) == nil || o.callee(p, x.Fun) != nil {
+		return nil
+	}
+	var list []*decl
+	for _, a := range x.Args {
+		if classOf(p.info.TypeOf(a)) == function {
+			list = append(list, o.leads(p, a))
+		}
+	}
+	return list
 }
 
 // check looks for reads to the left of a call that changes what is read.
@@ -813,12 +836,13 @@ func (o *order) check(p *pkg, n ast.Node) {
 		case *ast.IndexExpr:
 			o.sequence(p, whole([]ast.Expr{x.X, x.Index}))
 		case *ast.SliceExpr:
-			o.sequence(p, whole([]ast.Expr{x.X, x.Low, x.High}))
+			o.sequence(p, whole([]ast.Expr{x.X, x.Low, x.High, x.Max}))
 		case *ast.CompositeLit:
 			var list []ast.Expr
+			_, keys := p.literal(x).(*types.Map)
 			for _, e := range x.Elts {
 				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					if _, ok := types.Unalias(p.info.TypeOf(x)).Underlying().(*types.Map); ok {
+					if keys {
 						list = append(list, kv.Key)
 					}
 					e = kv.Value
@@ -948,7 +972,7 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 		} else {
 			o.reads(p, x.X, set)
 		}
-		for _, i := range []ast.Expr{x.Low, x.High} {
+		for _, i := range []ast.Expr{x.Low, x.High, x.Max} {
 			if i != nil {
 				o.reads(p, i, set)
 			}
@@ -967,8 +991,12 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 			o.reads(p, x.Y, set)
 		}
 	case *ast.CompositeLit:
+		_, keys := p.literal(x).(*types.Map)
 		for _, e := range x.Elts {
 			if kv, ok := e.(*ast.KeyValueExpr); ok {
+				if keys {
+					o.reads(p, kv.Key, set)
+				}
 				e = kv.Value
 			}
 			o.reads(p, e, set)

@@ -614,11 +614,27 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	take(w.X, rewrap(w)) // refused: next to the call on line
 	// A function that is handed on.
 	first := 1
-	take(first, call(func() int { first = 5; return 0 })) // refused: next to the call on line
-	take(bumps, call(bump))                               // refused: next to the call on line
-	take(bumps, handed(bump))                             // refused: next to the call on line
-	take(at(s).X, s.Point.Move())                         // refused: next to the call on line
-	take(all(s)[0], more(s))                              // refused: next to the call on line
+	take(first, call(func() int { first = 5; return 0 }))                                    // refused: next to the call on line
+	take(first, len(strings.FieldsFunc("a", func(r rune) bool { first = 5; return false }))) // refused: next to the call on line
+	take(first, words(func(r rune) bool { first = 5; return false }))                        // refused: next to the call on line
+	// What functions change that have no Go code here.
+	var raw [4]byte
+	take(int(raw[0]), len(fmt.Append(raw[:0], 5)))        // refused: next to the call on line
+	take(int(raw[0]), len(fmt.Appendf(raw[:0], "%d", 5))) // refused: next to the call on line
+	take(int(raw[0]), len(fmt.Appendln(raw[:0], 5)))      // refused: next to the call on line
+	take(int(raw[0]), random(raw[:]))                     // refused: next to the call on line
+	// The keys of a map, and the last index of a slice.
+	take(map[int]int{s.Count: 1}[5], next(s))        // refused: next to the call on line
+	take(len([]*map[int]int{{s.Count: 1}}), next(s)) // refused: next to the call on line
+	take(s.List[:1:s.Count][0], next(s))             // refused: next to the call on line
+	_ = s.List[s.Count:2:next(s)]                    // refused: next to the call on line
+	_ = s.List[:s.Count:next(s)]                     // refused: next to the call on line
+	_ = s.List[:1:more(s)]                           // refused: next to the call on line
+	_ = []*map[int]int{{s.Count: next(s)}}           // refused: next to the call on line
+	take(bumps, call(bump))                          // refused: next to the call on line
+	take(bumps, handed(bump))                        // refused: next to the call on line
+	take(at(s).X, s.Point.Move())                    // refused: next to the call on line
+	take(all(s)[0], more(s))                         // refused: next to the call on line
 	// All bytes, all that a pointer leads to, and what is in a map.
 	letters := []byte("ab")
 	take(len(string(letters)+"c"), poke(letters)) // refused: next to the call on line
@@ -745,6 +761,8 @@ func rewrap(w *wrap) int            { w.Point = &Point{}; return 1 }
 func cap1(s *State) int             { return len(s.List) }
 func more(s *State) int             { s.List = append(s.List, 1); s.Map["a"]++; return 1 }
 func poke(b []byte) int             { b[0]++; return 1 }
+func random(b []byte) int           { n, _ := rand.Read(b); return n }
+func words(f func(rune) bool) int   { return len(strings.FieldsFunc("a b", f)) }
 func remove(m map[string]Point) int { delete(m, "a"); return 1 }
 func wipe(m map[string]Point) int   { clear(m); return 1 }
 func give(f func() int, n int)      {}
