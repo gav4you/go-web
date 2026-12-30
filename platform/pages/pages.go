@@ -55,10 +55,10 @@ var source string
 
 // early is the small script of a page, and reports the one of a page that also
 // tells the server what goes wrong.
-var early, reports = script(false), script(true)
+var early, reports = script(source, false), script(source, true)
 
 // script returns source without its comments and tabs.
-func script(report bool) string {
+func script(source string, report bool) string {
 	var b strings.Builder
 	left := false
 	for line := range strings.Lines(source) {
@@ -98,6 +98,14 @@ type Page struct {
 	// Trace makes the page report each step, so that a test can repeat it in Go.
 	// See webtest.Recorder.
 	Trace bool
+
+	// Offline is the address of the function Offline, such as "/offline.js". Whoever has
+	// opened the page once can then open it again without a connection, with its style,
+	// pictures, fonts and all of its code. They see what somebody gets who isn't signed in,
+	// because the browser asks for the page once more after each visit, without cookies.
+	// It doesn't keep a page that sends others somewhere else, or has no-store or private in
+	// its Cache-Control. Its console says why.
+	Offline string
 
 	// NoHints is for a page that others use at the address localhost, or that you
 	// measure there. The browser's console names usual mistakes in such a page
@@ -197,6 +205,13 @@ func (p Page) Body(key string, data any) (template.HTML, error) {
 	}
 	if err := unseen(reflect.ValueOf(data)); err != nil {
 		return "", err
+	}
+	if p.Offline != "" {
+		b.WriteString(`<script async id="goweb-offline" src="` + html.EscapeString(p.Offline) + `"`)
+		if p.Nonce != "" {
+			b.WriteString(` nonce="` + html.EscapeString(p.Nonce) + `"`)
+		}
+		b.WriteString("></script>\n")
 	}
 	return template.HTML(strings.TrimSuffix(b.String(), "\n")), nil
 }

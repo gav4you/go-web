@@ -531,6 +531,52 @@ func menu(s *State, b *web.Browser, e web.Event) { layout.Menu(&s.State, b, e) }
 One document has one such page at a time. A part that arrives later as HTML brings no page code of its
 own, but the actions of the page can be for its elements.
 
+### Without a connection
+
+A schedule, a recipe or a calculator is worth opening on a train, too. With two lines, a browser keeps
+a page that somebody has opened once:
+
+```go
+page.Offline = "/offline.js" // before page.Body
+
+mux.HandleFunc("GET /offline.js", pages.Offline)
+```
+
+While there is a connection, nothing changes, and your server answers each time. Without one, the
+browser shows the page as it was at the last visit. It has the styles, pictures and fonts that came
+from your server, and all of its code, also jobs and the code that comes later. Films and files from
+other websites are missing.
+
+* What the browser keeps is what everybody gets. After each visit it asks your server for the page once
+  more, without cookies. So nothing that you only show to somebody who is signed in stays on a computer
+  that others use, too.
+* A page isn't kept if it sends others to a login, or has `no-store` or `private` in its
+  `Cache-Control`. The browser's console says why.
+* What a page asks your server for still needs a connection. In a page without one, the element `html`
+  has `data-offline`, so your style sheet can take away what makes no sense then:
+  `[data-offline] .order { display: none }`.
+* It works for pages in the folder of `/offline.js` and below, at addresses with `https://` or
+  `http://localhost`. A browser keeps the last 50 that somebody has opened. Safari forgets them after
+  [seven days](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/) on which
+  somebody used Safari, but not the website.
+* To stop, take the line of the mux away. As soon as your server says that nothing is at the address,
+  a browser removes all that it has kept, at the next visit of any page in the folder. To stop for one
+  page, leave out its `Offline`.
+* If your `Content-Security-Policy` only trusts scripts with a nonce, the page also needs `worker-src
+  'self'`. If it has `trusted-types`, add `goweb-offline` there.
+* A page without page code can have it, too. Put this into its HTML in place of the first line:
+  `<script async id="goweb-offline" src="/offline.js"></script>`.
+* It is a service worker, and a website can only have one for a folder. If yours already has one, that
+  one stays, and the console says so.
+* Your server gets the requests for pages from that service worker then. So their `Sec-Fetch-Dest` is
+  `empty` and no longer `document`, and Safari names `/offline.js` as the `Referer` when somebody has
+  typed the address.
+
+It isn't worth it for a page that is of no use without your server, such as a search or a basket, for
+one that only people see who are signed in, and for one whose address is a secret. Your server also
+answers twice for each visit. The second request accepts nothing but `text/html`, so one that counts
+visitors can tell it from the first.
+
 ### While you make a page
 
 Some mistakes are none for a browser. It does nothing, or something else, and tells nobody. `goweb

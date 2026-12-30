@@ -33,7 +33,7 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
  * a request: wait is a promise or a number of milliseconds, status replaces the
  * answer by an error, lose is "request" or "answer" and closes the connection
  * before or after the request is handled, change is a function that alters the
- * body, headers go with the answer, and page is the HTML of a page that comes instead. Bytes of the file from number stop on are sent when the promise hold
+ * body, headers go with the answer, and page is the HTML of a page that comes instead, also as an error with a status. Bytes of the file from number stop on are sent when the promise hold
  * is kept. At byte number cut the connection closes then.
  * live is a function that gets the response, and answers when and how it likes.
  *
@@ -84,6 +84,9 @@ export async function serve({ dir, base = "/", to }) {
 		const tag = site.nonce ? `<script nonce="${site.nonce}">` : "<script>";
 		return scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `${tag}${s}</script>`).join("")) : page;
 	};
+
+	/** Puts the scripts of a browser without a driver into the HTML of a page. */
+	site.add = (page) => add(site.inject, page);
 
 	const forward = (request, body, scripts) =>
 		new Promise((done, fail) => {
@@ -194,7 +197,7 @@ export async function serve({ dir, base = "/", to }) {
 			let answer = to ? await forward(request, body, scripts) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]), scripts);
 			if (fault.lose == "answer") return response.destroy();
 			if (fault.status) answer = { status: fault.status, type: "text/plain", body: Buffer.from("made to fail") };
-			if (fault.page) answer = { status: 200, type: types[".html"], body: Buffer.from(fault.page) };
+			if (fault.page) answer = { status: fault.status ?? 200, type: types[".html"], body: Buffer.from(scripts ? add(scripts, fault.page) : fault.page) };
 			if (fault.change) {
 				const { "content-encoding": zipped, ...headers } = answer.headers ?? {};
 				answer = { ...answer, headers: answer.headers && headers, tag: undefined, body: fault.change(zipped ? gunzipSync(answer.body) : answer.body) };

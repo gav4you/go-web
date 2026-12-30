@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path"
@@ -292,7 +293,19 @@ func write(dir string) error {
 		part(laterPage, "Page", "Nonce", emit.Divided, "b25jZQ=="),
 		part(laterPage, "Links", "Links", emit.Divided, ""),
 		part(laterPage, "Far", "Far", emit.Divided, ""),
+		part(laterPage, "Page", "Kept", emit.Divided, ""),
+		part(laterPage, "Page", "KeptNonce", emit.Divided, "b25jZQ=="),
+		part(laterPage, "Far", "KeptNew", emit.Divided, ""),
+		part(jobPages, "Several", "KeptJob", emit.Auto, ""),
+		offline(dir),
 	)
+}
+
+// offline writes the file for Page.Offline.
+func offline(dir string) error {
+	w := httptest.NewRecorder()
+	pages.Offline(w, httptest.NewRequest("GET", "/offline.js", nil))
+	return os.WriteFile(filepath.Join(dir, "offline.js"), w.Body.Bytes(), 0o644)
 }
 
 // writePage writes a page for the address /name/, with the files that goweb build
@@ -321,6 +334,9 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
+	if strings.HasPrefix(name, "parts/Kept") {
+		page.Offline = "/offline.js"
+	}
 	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Unheard", "parts/Misdrawn", "parts/Search", "parts/Slowly"}, name) && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
