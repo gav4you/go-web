@@ -32,6 +32,9 @@ export default (make) => {
 		gone(nodes, at);
 		tell(false);
 		tell = undefined;
+		//goweb:if push replace
+		shared.page = undefined;
+		//goweb:end
 	};
 
 	// Whoever goes back finds in the fields what was there before. A browser sees to
@@ -172,14 +175,36 @@ export default (make) => {
 		run = next.dataset.run = Math.random();
 		if (first || shared.back) fill();
 		at = here();
+		//goweb:if push replace
+		// page names the page that the server has sent, and the state of each entry that it
+		// makes in the browser's history has this name, see web.js. So it's still the same
+		// one when the browser loads one of its addresses again.
+		const kept = String(history.state?.goweb?.[0]);
+		shared.page = kept.startsWith(next.dataset.code) ? kept : next.dataset.code + " " + Math.random();
+		shared.moved = () => (at = here());
+		//goweb:end
 		tell = make();
 	};
 	// Somebody can have left the page by now.
 	if (document.readyState != "complete" && shared.at == location.href && own != "null" && digest(document.getElementById("goweb")?.dataset.code) != own) stop("the page has no element goweb for this code. What Body returns belongs at the end of its body, and Head and Body have to come from the same page");
 	new MutationObserver((records) => look(false, records)).observe(document, { childList: true, subtree: true });
 	addEventListener("htmx:afterSettle", () => look());
-	// A link to a place in the page isn't the way back.
-	addEventListener("popstate", ({ state }) => !state && tell && here() == at && (shared.back = ""), true);
+	addEventListener("popstate", ({ state }) => {
+		// A link to a place in the page isn't the way back.
+		if (!state) return tell && here() == at && (shared.back = "");
+		// Turbo and HTMX show what belongs to an address themselves.
+		if (!state.goweb || state.turbo || state.htmx) return;
+		//goweb:if push replace
+		// Page code does that for the addresses that it has made.
+		if (state.goweb[0] == shared.page) {
+			at = here();
+			shared.back = "";
+			return;
+		}
+		//goweb:end
+		// Another page has made this address, and somebody has loaded this one there.
+		again();
+	}, true);
 	const back = shared.back == location.href;
 	look(true);
 	// This page had no code yet when HTMX put it in.

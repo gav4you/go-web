@@ -131,7 +131,11 @@ tell = make();
 if (document.readyState != "complete" && shared.at == location.href && own != "null" && digest(document.getElementById("goweb")?.dataset.code) != own) stop("the page has no element goweb for this code. What Body returns belongs at the end of its body, and Head and Body have to come from the same page");
 new MutationObserver((records) => look(false, records)).observe(document, { childList: true, subtree: true });
 addEventListener("htmx:afterSettle", () => look());
-addEventListener("popstate", ({ state }) => !state && tell && here() == at && (shared.back = ""), true);
+addEventListener("popstate", ({ state }) => {
+if (!state) return tell && here() == at && (shared.back = "");
+if (!state.goweb || state.turbo || state.htmx) return;
+again();
+}, true);
 const back = shared.back == location.href;
 look(true);
 if (back && !scrollY) scroll();
@@ -152,10 +156,11 @@ let stopped = false;
 let gone = false;
 const end = new AbortController();
 const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
-const base = document.baseURI;
-const full = (address) => {
+const home = document.baseURI;
+let base = home;
+const full = (address, from = base) => {
 try {
-return new URL(address, base).href;
+return new URL(address, from).href;
 } catch {
 return address;
 }
@@ -233,7 +238,7 @@ if (!f.busy) load(f);
 };
 const load = async (f) => {
 const [address, integrity] = config.modules[f.name];
-const url = new URL(full(address));
+const url = new URL(full(address, home));
 if (f.tries++) url.searchParams.set("retry", Date.now());
 const script = document.createElement("script");
 f.busy = true;
@@ -263,7 +268,7 @@ for (const x of f.waiting.splice(0)) fire(x.Name, x);
 } catch (e) {
 let status = 0;
 clearTimeout(timer);
-if (e != limit) await Promise.race([after(3000), fetch(full(address), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+if (e != limit) await Promise.race([after(3000), fetch(full(address, home), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 tell = () => {
 const waiting = f.waiting.splice(0);
 if (!waiting.length) return;
@@ -383,10 +388,10 @@ x.disabled = !e.On;
 },
 focus: (e) => {
 const x = find(e.ID);
-x.focus();
+x.focus(e.how);
 if (x == document.activeElement || x.tabIndex >= 0) return;
 x.tabIndex = -1;
-x.focus();
+x.focus(e.how);
 },
 postform: (e) => send(e, { method: "POST", body: encoded(JSON.parse(e.Text)), headers: {} }),
 cancel: (e) => {
@@ -484,7 +489,7 @@ dispatchEvent(new CustomEvent("goweb-early", { detail: early }));
 config = JSON.parse(document.getElementById("goweb").textContent);
 if (config.hints && /^(127\.[\d.]+|\[::1\])$|(^|\.)(localhost|test)$/.test(location.hostname)) {
 steps = [];
-import(config.hints).then((m) => m.default(p.actions, steps, !!p.list), () => (steps = null));
+import(config.hints).then((m) => m.default(p, steps), () => (steps = null));
 }
 add(p.adapters);
 p.start();
@@ -499,7 +504,8 @@ loaded.forEach((value, x) => value != now(x) && changed(x));
 loaded.clear();
 });
 const Visit = [...crypto.getRandomValues(new Uint8Array(9))].map((n) => (n % 36).toString(36)).join("");
-step(p.open, "open", { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit, Time: Date.now() });
+const start = { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit, Time: Date.now() };
+step(p.open, "open", start);
 for (const [x, value] of written) if (value == now(x)) changed(x);
 };
 const begin = () => {
@@ -521,4 +527,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>({Value:"",OK:false,Status:0,Body:""}),take:()=>G($o(browser)),start(){},open:$j,loading:$l,actions:[["example",$k,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:G,$list:H,$read:V,$rmap:X,$robj:Y,$room:J,$rtext:Z,$str:D,$type:E,web$Effect$zero:F,web$Event$copy:$f,web$Event$Form:$m,web$Form$Get:$n,web$Browser$Do:C,web$Browser$SetText:$p,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$q,web$Browser$Show:$r,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-4ca27a73c116f497.js.map
+//# sourceMappingURL=landing-def86bad4a0258ea.js.map

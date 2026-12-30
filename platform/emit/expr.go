@@ -1367,6 +1367,18 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 	case "Send":
 		f.request(args[0])
 		return
+	case "PushAddress", "ReplaceAddress", "OpenPage":
+		if ask == "PushAddress" && !f.b.hears["popstate"] {
+			f.b.fail(args[0].Pos(), `after PushAddress, Back only changes the address. An action for "popstate" has to show what belongs to it. ReplaceAddress needs none`)
+		}
+		if address := f.p.info.Types[args[0]].Value; address != nil && elsewhere(constant.StringVal(address)) {
+			if ask == "OpenPage" {
+				f.b.fail(args[0].Pos(), "OpenPage only opens pages of this website, and OpenWebsite those of others")
+			} else {
+				f.b.fail(args[0].Pos(), `%s only changes what stands behind the name of this website, such as "/shop?size=L"`, ask)
+			}
+		}
+		return
 	case "SetCookie":
 		if name := f.p.info.Types[args[0]].Value; name != nil && !isToken(constant.StringVal(name)) {
 			f.b.fail(args[0].Pos(), "a cookie can't be called %s: its name has letters, digits and signs such as - and _", name)

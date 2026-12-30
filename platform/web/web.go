@@ -14,7 +14,11 @@
 // that both do the same.
 package web
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+)
 
 //goweb:adapter web.js
 
@@ -71,6 +75,16 @@ type Action[S any] struct {
 	// of the action can't be downloaded, and after the page has stopped. So it should
 	// lead to something that your server understands.
 	Prevent bool
+	// Links is for a "click" on links that Do answers itself, such as those of a menu.
+	// Event.Address says where the link leads. With an ID, that is every link in this
+	// element, and without one every link of the page.
+	//
+	// The browser follows the others as always: those to another website or to a place
+	// in this page, files to download, and whatever somebody opens in a new tab. It
+	// also does so before the page's code is there, when the code of the action can't
+	// be downloaded, and after the page has stopped. So your server should know these
+	// addresses, too.
+	Links bool
 	// Native is for a "submit" of a form that the server also understands without
 	// page code. The browser then sends the form itself before the page's code is
 	// there, when the code of the action can't be downloaded, and after the page has
@@ -95,6 +109,8 @@ type Start struct {
 	Blocked bool   // the browser refuses to store anything
 	Visit   string // a random name for this visit
 	Time    int    // when the page opened, in milliseconds since the start of 1970, in UTC
+	Address string // the page's address without the name of the website, such as "/shop?size=L#top". See Path, Query and Fragment
+	Site    string // the name of the website, such as "https://example.org"
 }
 
 // Load reports on code that is being downloaded.
@@ -153,7 +169,7 @@ type Event struct {
 	Files    []File // the files in a field or a form, or that were pasted or dropped. It is only nil if there is no place for files
 	Status   int    // the HTTP status of a reply, or 0 if there was none
 	Header   Header // the headers of a reply
-	Address  string // where a reply came from. It differs from ID when the server sent the browser on to another address
+	Address  string // where a reply came from. It differs from ID when the server sent the browser on to another address. For "popstate" and "hashchange", the page's address now, and with Links, where the link leads
 	Body     string // the body of a reply, or why it failed
 	Time     int    // when it happened, in milliseconds since the start of 1970, in UTC
 }
@@ -187,6 +203,185 @@ func (f Form) Get(name string) string {
 
 // Has reports whether there is a value with this name.
 func (f Form) Has(name string) bool { return len(f[name]) > 0 }
+
+// Set gives a name this value and no other one.
+func (f Form) Set(name, value string) { f[name] = []string{value} }
+
+// Add gives a name one more value.
+func (f Form) Add(name, value string) { f[name] = append(f[name], value) }
+
+// Del removes a name with its values.
+func (f Form) Del(name string) { delete(f, name) }
+
+// Encode returns the fields as they stand in an address behind the question mark,
+// sorted by name, such as "color=red&size=L".
+func (f Form) Encode() string {
+	var names []string
+	for name := range f {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	text := ""
+	for _, name := range names {
+		for _, value := range f[name] {
+			if text != "" {
+				text += "&"
+			}
+			text += encoded(name) + "=" + encoded(value)
+		}
+	}
+	return text
+}
+
+// Path returns the path of an address, such as "/shop" for "/shop?size=L#top".
+//
+// Path, Query and Fragment give what package net/url gives: codes such as %20 become
+// the characters that they stand for. But an address can come from anybody, so none of
+// the three ever fails. If a % is no code, Path and Fragment leave everything as it is,
+// and Query leaves this field out. What isn't UTF-8 becomes U+FFFD.
+func Path(address string) string {
+	address, _, _ = strings.Cut(address, "#")
+	address, _, _ = strings.Cut(address, "?")
+	// The name of a website can stand in front.
+	if scheme, rest, ok := strings.Cut(address, "//"); ok && (scheme == "" || scheme == "http:" || scheme == "https:") {
+		_, address, ok = strings.Cut(rest, "/")
+		if ok {
+			address = "/" + address
+		}
+	}
+	return meant(address)
+}
+
+// Query returns the fields that stand in an address behind the question mark.
+func Query(address string) Form {
+	f := Form{}
+	address, _, _ = strings.Cut(address, "#")
+	_, address, _ = strings.Cut(address, "?")
+	for more := true; more; {
+		var field string
+		field, address, more = strings.Cut(address, "&")
+		name, value, _ := strings.Cut(strings.ReplaceAll(field, "+", " "), "=")
+		name, ok := decoded(name)
+		value, fine := decoded(value)
+		if ok && fine && field != "" && !strings.Contains(field, ";") {
+			f[name] = append(f[name], value)
+		}
+	}
+	return f
+}
+
+// Fragment returns what stands in an address behind the #, or "".
+func Fragment(address string) string {
+	_, address, _ = strings.Cut(address, "#")
+	return meant(address)
+}
+
+func meant(s string) string {
+	if d, ok := decoded(s); ok {
+		return d
+	}
+	return s
+}
+
+// decoded returns s with the characters that its codes stand for, or false if a % is
+// no code. This and encoded work without bytes, because lists of them make a page
+// larger.
+func decoded(s string) (string, bool) {
+	text := ""
+	// How many digits of a code are still to come, and what it has given until now. The
+	// same for a character that takes several codes, and the smallest one that needs so
+	// many.
+	var digits, code, left, char, least rune
+	for _, r := range s {
+		if digits == 0 {
+			if r == '%' {
+				digits, code = 2, 0
+				continue
+			}
+			if left > 0 {
+				text += "\uFFFD"
+				left = 0
+			}
+			text += string(r)
+			continue
+		}
+		switch {
+		case '0' <= r && r <= '9':
+			r -= '0'
+		case 'A' <= r && r <= 'F':
+			r -= 'A' - 10
+		case 'a' <= r && r <= 'f':
+			r -= 'a' - 10
+		default:
+			return "", false
+		}
+		code = code<<4 | r
+		digits--
+		if digits > 0 {
+			continue
+		}
+		if left > 0 && code>>6 != 2 {
+			text += "\uFFFD"
+			left = 0
+		}
+		switch {
+		case left > 0:
+			char = char<<6 | code&63
+			left--
+		case code < 0x80:
+			char, least = code, 0
+		case code>>5 == 6:
+			char, left, least = code&31, 1, 0x80
+		case code>>4 == 14:
+			char, left, least = code&15, 2, 0x800
+		case code>>3 == 30:
+			char, left, least = code&7, 3, 0x10000
+		default:
+			char, least = 0, 1
+		}
+		if left == 0 {
+			if char < least {
+				char = '\uFFFD'
+			}
+			text += string(char)
+		}
+	}
+	if left > 0 {
+		text += "\uFFFD"
+	}
+	return text, digits == 0
+}
+
+// encoded returns s as it can stand in a field of an address, as url.QueryEscape does.
+func encoded(s string) string {
+	text := ""
+	for _, r := range s {
+		switch {
+		case 'a' <= r && r <= 'z', 'A' <= r && r <= 'Z', '0' <= r && r <= '9', r == '-', r == '_', r == '.', r == '~':
+			text += string(r)
+		case r == ' ':
+			text += "+"
+		case r < 0x80:
+			text += code(r)
+		case r < 0x800:
+			text += code(0xC0|r>>6) + code(0x80|r&63)
+		case r < 0x10000:
+			text += code(0xE0|r>>12) + code(0x80|r>>6&63) + code(0x80|r&63)
+		default:
+			text += code(0xF0|r>>18) + code(0x80|r>>12&63) + code(0x80|r>>6&63) + code(0x80|r&63)
+		}
+	}
+	return text
+}
+
+func code(b rune) string { return "%" + digit(b>>4) + digit(b&15) }
+
+func digit(d rune) string {
+	if d < 10 {
+		return string('0' + d)
+	}
+	return string('A' - 10 + d)
+}
 
 // A File is one that a visitor has chosen. What is in it stays in the browser:
 // ReadText asks for its text, and a Request takes it to a server.
@@ -408,6 +603,42 @@ func (b *Browser) OpenPage(address string) { b.Do(Effect{Op: "open", Name: addre
 func (b *Browser) OpenWebsite(address string) {
 	b.Do(Effect{Op: "open", Name: address, On: true})
 }
+
+// PushAddress gives this page another address of the website, without opening another
+// page: "?size=L" for a filter, "#photo-3" for a picture in front of the others, or
+// "/shoes/12". Back leads to the address before it. Then the page's action for
+// "popstate" shows what belongs to the one in Event.Address, and a page without such an
+// action can't use PushAddress.
+//
+// As in a link, "?" and "#" change the address that the page has now, and what begins
+// with / counts from the start of the website. With nothing behind them, "?" and "#"
+// take that part away. The address that the page has already changes nothing, and
+// neither does one of another website, because an address can come from a visitor.
+//
+// When somebody loads the page again, or gets a link to it, your server gets this
+// address, and has to answer it with this page. Open finds it in Start.Address.
+//
+// If the path is another one, the page scrolls to its beginning, as with a link.
+func (b *Browser) PushAddress(address string) { b.Do(Effect{Op: "push", Name: address}) }
+
+// ReplaceAddress is PushAddress without a step for Back, and without scrolling. It is
+// for what changes often, such as the words of a search while somebody types.
+func (b *Browser) ReplaceAddress(address string) { b.Do(Effect{Op: "replace", Name: address}) }
+
+// GoBack does the same as the browser's button for Back, for example when somebody
+// closes a picture that PushAddress has opened. Whoever began with this page leaves it
+// that way, or nothing happens in a new tab.
+func (b *Browser) GoBack() { b.Do(Effect{Op: "back"}) }
+
+// ScrollTo scrolls until an element is at the upper edge, as a link to its id does.
+// With "", that is the beginning of the page. The style scroll-margin-top leaves room
+// for a bar that covers the edge.
+func (b *Browser) ScrollTo(id string) { b.Do(Effect{Op: "scroll", ID: id, On: true}) }
+
+// Reveal scrolls no further than it takes to see an element, such as the newest
+// message of a chat. It also scrolls the list in which that stands, and the focus stays
+// where it is.
+func (b *Browser) Reveal(id string) { b.Do(Effect{Op: "scroll", ID: id}) }
 
 // SetCookie gives this website a cookie for a number of days, which your server
 // gets with each request from now on. With 0 days the browser forgets it when it

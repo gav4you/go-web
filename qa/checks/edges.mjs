@@ -461,6 +461,86 @@ export default [
 			]);
 			await page.click("#fill");
 			await hints("something new in a list", ['the event dragstart never comes from the element "rows", because nobody can drag it. Give it draggable="true"']);
+			// The last one gives itself addresses which lead nobody back to it.
+			page = await (await t.profile({ record: true, scripts: ["globalThis.htmx = {};"] })).newPage();
+			await page.goto(site.url + "parts/Astray/");
+			await hints("links", ['HTMX also follows the links that the action go answers. Give them hx-boost="false"']);
+			const encode = "signs such as & and % have another meaning in an address. web.Form{\"q\": {text}}.Encode() writes a text so that it comes back as it was";
+			const begins = (address) => `after PushAddress("${address}"), whoever loads this page again, or opens a link to it, sees the page as it began, because Open doesn't look at Address in its web.Start`;
+			await page.click("#words");
+			await presses(page, "a", " ", "b");
+			await hints("an address with each letter", [
+				"with each letter that somebody writes, the action typed adds a step for Back. ReplaceAddress adds none",
+				begins("?q=a"),
+				...asked("typed", [`PushAddress("?q=a "): ${encode}`]),
+			]);
+			const html = readFileSync(join(site.dir, "parts/Astray/index.html"), "utf8");
+			site.extra["/parts/Astray/next"] = html;
+			site.extra["/parts/newer"] = html.replace(/-[0-9a-f]{16}\.js/g, "-0123456789abcdef.js");
+			site.fault = ({ path }, { accept }) => {
+				const to = { "/parts/moved": "/parts/Astray/", "/parts/Elements": "/parts/Elements/", "/parts/Astray": "/parts/Astray/" }[path];
+				if (to) return { status: 302, headers: { location: to } };
+				// Some servers only say to a browser that opens a page that there is none.
+				if (path.startsWith("/parts/nowhere/") && !(path.endsWith("?kind=tea") && accept == "text/html")) return { page: html };
+			};
+			const answers = (address, what) => `PushAddress("${address}"): the server answers this address with ${what}, and that's what everybody gets who loads this page again, or opens a link to it. It should answer with this page`;
+			const strays = (address, to) => `after PushAddress("${address}"), the address "${to}" in this page leads to /parts/${to}, and no more to /parts/Astray/${to}. With / at the beginning, it always leads to the same place`;
+			const nothing = 'PushAddress("https://shop.example/tea") changes nothing, because this isn\'t an address of this website';
+			for (const [address, ...want] of [
+				["?kind=tea#50% off"],
+				['?kind="tea"', `PushAddress("?kind=\\"tea\\""): ${encode}`],
+				["https://shop.example/tea", nothing],
+				["/parts/Elements", strays("/parts/Elements", "next"), answers("/parts/Elements", "another page")],
+				["/parts/nowhere/2?kind=tea", answers("/parts/nowhere/2?kind=tea", 404)],
+				["/parts/moved", answers("/parts/moved", 'a redirect to "/parts/Astray/"')],
+				// The server has a newer version of the page there.
+				["/parts/newer"],
+				["/parts/Astray"],
+			]) {
+				await page.selectOption("#kind", address);
+				await hints("the address " + address, asked("chosen", want));
+			}
+			await page.evaluate(() => void history.back());
+			await hints("Back", [
+				"the action now runs after Back, and PushAddress adds a step for Back then, so nobody gets any further back. ReplaceAddress adds none",
+				...asked("now", [`PushAddress("?q=<b>"): ${encode}`, 'ScrollTo("gone") did nothing, because the page doesn\'t show this element']),
+			]);
+			await page.evaluate(() => (next.setAttribute("href", "/parts/Astray/next"), next.click()));
+			await hints("a link", asked("go", [`Fetch("reply", "reply.json?q=50%"): ${encode}`]));
+			is(site.log.filter(({ path }) => path.startsWith("/parts/Astray/?")), [], "questions for the address at which the server has given the page");
+			// Two pages in which HTMX leaves the links alone that page code answers.
+			for (const [what, script, to] of [
+				["a page without HTMX", () => ((words.type = "search"), menu.prepend(Object.assign(new Image(), { src: "next.png" }))), "next.png"],
+				[
+					"links that HTMX leaves alone",
+					() => {
+						globalThis.htmx = {};
+						next.removeAttribute("hx-boost");
+						for (const [x, boosts] of [[document.body, "true"], [menu, "false"]]) x.setAttribute("hx-boost", boosts);
+						words.outerHTML = '<textarea id="words"></textarea>';
+						menu.prepend(Object.assign(document.createElement("form"), { action: "send" }));
+					},
+					"send",
+				],
+			]) {
+				const ready = `top == self && document.addEventListener("readystatechange", () => document.readyState == "interactive" && (${script})());`;
+				page = await (await t.profile({ record: true, scripts: [ready] })).newPage();
+				await page.goto(site.url + "parts/Astray/");
+				await until(page, "the page's code", () => gowebSteps.length > 0);
+				await page.selectOption("#kind", "/parts/newer");
+				await hints(what, [begins("/parts/newer"), ...asked("chosen", [strays("/parts/newer", to)])]);
+				await page.click("#words");
+				await presses(page, "a");
+				await hints("a letter in " + what, ["with each letter that somebody writes, the action typed adds a step for Back. ReplaceAddress adds none"]);
+			}
+			// This page is right.
+			page = await (await t.profile({ record: true })).newPage();
+			await page.goto(site.url + "parts/Search/?q=old");
+			await until(page, "the hints", () => performance.getEntriesByType("resource").some(({ name }) => name.includes("hints")));
+			await page.fill("#field", "a & b");
+			await until(page, "the new address", () => location.search == "?q=a+%26+b");
+			await hints("a page that looks at its address", []);
+			site.fault = undefined;
 			if (!page.route) return;
 			// The maker can have a certificate, too. Visitors come to other addresses, and download nothing of this.
 			for (const [origin, own] of [["https://localhost:8443", true], ["https://my-shop.test", true], ["http://shop.example", false], ["https://localhost.shop.example", false]]) {

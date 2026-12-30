@@ -240,6 +240,51 @@ func Saved(s *State, b *web.Browser, e web.Event) {
 * A page can only read the reply of another website if that allows it, and only those of its headers
   that `Access-Control-Expose-Headers` names.
 
+### The address and Back
+
+A page can show something else without opening another page, and still have an address for that. Then
+people can load it again, send a link to it, and go back.
+
+```go
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "go", On: "click", ID: "sizes", Links: true, Do: Go}, // links in there, such as /shoes?size=42
+	{Name: "back", On: "popstate", Do: Back},
+}}
+
+func Open(s *State, b *web.Browser, start web.Start) { show(b, start.Address) }
+
+func Go(s *State, b *web.Browser, e web.Event) {
+	b.PushAddress(e.Address)
+	show(b, e.Address)
+}
+
+func Back(s *State, b *web.Browser, e web.Event) { show(b, e.Address) }
+
+func show(b *web.Browser, address string) {
+	b.SetText("size", web.Query(address).Get("size"))
+}
+```
+
+* Your server has to answer each of these addresses with this page. A handler for `/shoes` does that
+  for every size, and one for `/shoes/{size}` for addresses such as `/shoes/42`.
+* With `Links: true`, page code answers the links in an element, or without an `ID` all links of the
+  page. The browser still follows those to other websites, to files, and to a place in the page, such
+  as `#prices`, and it opens a link in a new tab if somebody wants that.
+* `ReplaceAddress` makes no step for Back. It is for what changes often:
+  `b.ReplaceAddress("?" + web.Form{"q": {e.Value}}.Encode())` keeps a search in the address while
+  somebody types.
+* An address can come from anybody, so `web.Path`, `web.Query` and `web.Fragment` never fail. What makes
+  no sense in it stays out.
+* Whoever goes back finds the page as far down as it was, also when its list only comes with the answer
+  to a request. `GoBack` does the same as the browser's button.
+* An address without `/` at the beginning, such as `help.html`, counts from the page's own address. If
+  the path of that changes, the link leads somewhere else.
+* Who doesn't see the page has to hear that it shows something else now. `b.Focus("title")` does that
+  for a heading with `tabindex="-1"`. If the element `<title>` has an `id`, `SetText` gives the page
+  another name, too.
+* `ScrollTo` takes people to an element, and `Reveal` only as far as it takes to see it, such as the
+  newest message in a chat.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
@@ -288,6 +333,8 @@ can still save something or send it to the server. One document can have one pag
   `Prevent`. Give those `hx-boost="false"`.
 * After `AskBeforeLeaving(true)`, the browser follows links itself, so that it can ask. It can't ask
   whoever goes back to a page that such a script has shown before.
+* When somebody goes back to an address that page code has made, these scripts ask your server for the
+  page. Its code starts anew then, so `Open` has to show what belongs to `start.Address`.
 * These scripts keep copies of pages, and show them to whoever goes back. A copy has none of the
   page's variables, so page code asks both to keep none of its page. Whoever goes back stays on the
   page before until your server has answered, and then finds the page as far down as it was, with the

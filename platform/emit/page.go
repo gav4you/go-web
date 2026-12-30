@@ -99,6 +99,7 @@ type action struct {
 	native             bool // the browser may send the form itself
 	optional           bool // the page may lack the element
 	prevent            bool // the browser must not react to the event
+	links              bool // page code answers the links itself
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -129,6 +130,7 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 		b.readable, b.loose = opts.Readable, loose
 		for _, a := range t.actions {
 			b.actions[a.name] = true
+			b.hears[a.on] = true
 		}
 		l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
 		l.collect()
@@ -231,7 +233,7 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			}
 		}
 		custom := false
-		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Prevent": &a.prevent, "Custom": &custom} {
+		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Prevent": &a.prevent, "Links": &a.links, "Custom": &custom} {
 			if e := fields[field]; e != nil {
 				value := p.info.Types[e].Value
 				if value == nil {
@@ -260,6 +262,10 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
 		case a.on != "submit" && a.native:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
+		case a.links && a.on != "click":
+			return nil, prog.errorf(entry.Pos(), "the action %q has Links, which only works with click", a.name)
+		case a.links && a.prevent:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Links and Prevent. Links is enough: the browser doesn't follow the links that the function gets", a.name)
 		case a.native && a.prevent:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Native and Prevent, so the browser should send the form itself, and it shouldn't", a.name)
 		case a.prevent && a.on == "":
@@ -428,6 +434,9 @@ func (l *layout) collect() {
 	b.drain()
 	b.checkOrder(l.starts)
 	for _, a := range t.actions {
+		if a.links && !l.looks["Address"] {
+			b.fail(a.pos, "the action %q has Links, and no code of the page looks at the Address in the web.Event, which says where a link leads", a.name)
+		}
 		if (a.on == "input" || a.on == "change") && l.repeats(l.fns[a.name]) {
 			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
 		}
@@ -1131,7 +1140,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
 		is := 0
-		for bit, set := range []bool{a.form, a.native, a.optional, a.prevent} {
+		for bit, set := range []bool{a.form, a.native, a.optional, a.prevent, a.links} {
 			if set {
 				is |= 1 << bit
 			}
@@ -1207,9 +1216,9 @@ func or(a, b string) string {
 	return a
 }
 
-// saved reports whether Open may look at what the browser stored before: it
-// reads more of its web.Start than Data, Visit and Time, or passes it on.
-func (l *layout) saved() bool {
+// opens reports whether Open may look at one of these fields of its web.Start: it
+// names one, or passes the web.Start on.
+func (l *layout) opens(fields ...string) bool {
 	open := l.b.byObj[l.t.open]
 	start := l.t.open.Signature().Params().At(2)
 	is := func(n ast.Node) bool {
@@ -1218,7 +1227,7 @@ func (l *layout) saved() bool {
 	}
 	found := false
 	ast.Inspect(open.src.Body, func(n ast.Node) bool {
-		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && x.Sel.Name != "Saved" && x.Sel.Name != "Blocked" {
+		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && !slices.Contains(fields, x.Sel.Name) {
 			return false
 		}
 		found = found || n != nil && is(n)
@@ -1279,13 +1288,17 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
 func (l *layout) adapterCode(file, js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "native": false, "prevent": false, "together": false, "editable": false, "saved": l.saved(), "throws": l.b.byKey["$throws"] != nil, "loose": l.b.loose}
+	uses := map[string]bool{
+		"late": late, "form": false, "native": false, "prevent": false, "links": false, "together": false, "editable": false,
+		"saved": l.opens("Saved", "Blocked"), "start:Address": l.opens("Address", "Site"), "throws": l.b.byKey["$throws"] != nil, "loose": l.b.loose,
+	}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
 		uses["on:drag"] = uses["on:drag"] || a.on == "drop" || strings.HasPrefix(a.on, "drag")
 		uses["form"] = uses["form"] || a.form
-		uses["native"] = uses["native"] || a.native || a.prevent && a.on == "click"
+		uses["native"] = uses["native"] || a.native || a.links || a.prevent && a.on == "click" || late && a.on == "popstate"
 		uses["prevent"] = uses["prevent"] || a.prevent
+		uses["links"] = uses["links"] || a.links
 		uses["editable"] = uses["editable"] || !a.form && slices.Contains([]string{"input", "blur", "focusout"}, a.on)
 		uses["together"] = uses["together"] || strings.Contains(strings.ReplaceAll(" "+a.keys, " +", ""), "+")
 	}

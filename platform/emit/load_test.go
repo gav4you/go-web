@@ -170,8 +170,16 @@ func TestBadPages(t *testing.T) {
 		{"event of the window", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "popstate", ID: "x", Do: Do}}}`, `"popstate" only reaches the window`},
 		{"before leaving", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "beforeunload", Do: Do}}}`, `AskBeforeLeaving says beforehand`},
 		{"space for the space bar", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: " ", Do: Do}}}`, `The space bar is called Space`},
+		{"links without a click", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Links: true, Do: Do}}}`, `has Links, which only works with click`},
+		{"links of nothing", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Links: true, Do: Do}}}`, `has Links, which only works with click`},
+		{"links by a variable", `var l = true
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Links: l, Do: Do}}}`, `Links has to be a constant`},
+		{"links prevented", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Links: true, Prevent: true, Do: Do}}}`, `has Links and Prevent. Links is enough`},
+		{"links to nowhere", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Links: true, Do: Do}}}`, `the action "a" has Links, and no code of the page looks at the Address`},
+		{"new address without Back", `func Push(s *S, b *web.Browser, e web.Event) { b.PushAddress("?x") }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", ID: "x", Do: Push}, {Name: "b", On: "hashchange", Do: Do}}}`, `page.go:10:62: after PushAddress, Back only changes the address. An action for "popstate"`},
 		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, false, Do}}}`, "written with the names of its fields"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, false, false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
@@ -483,7 +491,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"storing":   "localStorage.setItem(config.key",
 		"stored":    "localStorage.getItem(config.key",
 		"elements":  "document.createElement(e.Name)",
-		"focus":     ".focus()",
+		"focus":     ".focus(e.how)",
+		"staying":   "preventScroll",
 		"values":    "setSelectionRange",
 		"form":      "new FormData(form",
 		"clicks":    `t.closest?.("[value]")`,
@@ -523,6 +532,17 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"pulling":   "setPointerCapture",
 		"sizes":     "new ResizeObserver",
 		"scrolling": "const passive = ",
+		"changing":  "const change = ",
+		"settling":  "const settle = ",
+		"back":      "history.back()",
+		"jumping":   ".scrollIntoView(",
+		"links":     "if (is & 16) {",
+		"answers":   "const answers = ",
+		"path":      "const path = ",
+		"opened":    "Address: path(location), Site:",
+		"now":       "x.Address = path(location)",
+		"entries":   "e.state?.turbo",
+		"moved":     "shared.moved = ",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -536,8 +556,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"forget", `b.Forget()`, ``, `storing gone leaving`},
 		{"saved", `s.N = len(start.Saved)`, ``, `stored`},
 		{"blocked", `if start.Blocked { s.N++ }`, ``, `stored`},
-		{"passed on", `read(s, start)`, ``, `stored`},
-		{"copied", `x := start; s.N = len(x.Saved)`, ``, `stored`},
+		{"passed on", `read(s, start)`, ``, `stored path opened`},
+		{"copied", `x := start; s.N = len(x.Saved)`, ``, `stored path opened`},
 		{"fetch", `b.Fetch("a", "x", 1000)`, action(``), `requests addresses`},
 		{"refetch", `b.Refetch("a", "x", 1000)`, action(``), `requests addresses`},
 		{"put", `b.Put("a", "x", "", 1000)`, action(``), `requests addresses JSON gone leaving`},
@@ -548,8 +568,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying`},
 		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
 		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
 		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
@@ -558,6 +578,19 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"open a page", `b.OpenPage("x")`, ``, `addresses leading`},
 		{"open a website", `b.OpenWebsite("x")`, ``, `addresses leading`},
 		{"cookie", `b.SetCookie("a", "x", 1)`, ``, `cookies gone leaving`},
+		{"push", `b.PushAddress("?x")`, action(`, On: "popstate"`), `addresses changing settling sizes moved entries`},
+		{"replace", `b.ReplaceAddress("?x")`, ``, `addresses changing moved`},
+		{"back", `b.GoBack()`, ``, `back`},
+		{"to a place", `b.ScrollTo("x")`, ``, `jumping`},
+		{"reveal", `b.Reveal("x")`, ``, `jumping`},
+		{"focus and to a place", `b.Focus("x"); b.ScrollTo("y")`, ``, `focus staying jumping`},
+		{"opening address", `s.N = len(start.Address)`, ``, `path opened`},
+		{"website", `s.N = len(start.Site)`, ``, `path opened`},
+		{"address after Back", `var e web.Event; s.N = len(e.Address)`, action(`, On: "popstate"`), `path now entries`},
+		{"address of a place", `var e web.Event; s.N = len(e.Address)`, action(`, On: "hashchange"`), `path now`},
+		{"Back", ``, action(`, On: "popstate"`), `entries`},
+		{"answering links", `var e web.Event; s.N = len(e.Address)`, action(`, On: "click", Links: true`), `path links answers clicks itself`},
+		{"answering links in one of two", `var e web.Event; s.N = len(e.Address)`, action(`, On: "click", ID: "x", Links: true`, `, On: "scroll"`), `path links answers clicks itself`},
 		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
 		{"input", ``, action(`, On: "input", ID: "x"`), `filled written`},
 		{"ask", `b.AskBeforeLeaving(true)`, ``, `asking`},
@@ -573,7 +606,7 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"prevent one of two", ``, action(`, On: "contextmenu", Prevent: true`, `, On: "scroll"`), `prevent`},
 		{"all keys of an element", ``, action(`, On: "keydown", ID: "x", Prevent: true`), `keys prevent`},
 		{"some keys", ``, action(`, On: "keydown", Keys: "Tab", Prevent: true`), `keys prevent`},
-		{"link", ``, action(`, On: "click", ID: "x", Prevent: true`), `clicks prevent itself`},
+		{"link", ``, action(`, On: "click", ID: "x", Prevent: true`), `clicks prevent itself answers`},
 		{"together", ``, action(`, On: "keydown", Keys: "Enter Ctrl++"`), `keys together`},
 		{"together in one of two", ``, action(`, On: "keydown", Keys: "Ctrl+s"`, `, On: "keydown", Keys: "Escape"`), `keys together`},
 		{"plus", ``, action(`, On: "keydown", Keys: "a +"`), `keys`},
@@ -616,6 +649,30 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 				t.Errorf("got the parts %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// If the code for the Back button doesn't come, the browser loads the page again. Only pages whose code can come
+// later have what that needs.
+func TestLateBack(t *testing.T) {
+	for _, c := range []struct {
+		on   string
+		mode Mode
+		want bool
+	}{{"popstate", Divided, true}, {"popstate", Bundle, false}, {"storage", Divided, false}} {
+		prog, err := Load(module(t, "1.26",
+			"more/more.go", strings.Replace(start, "package site", "package more", 1),
+			"page.go", "package site\n\nimport (\n\t\"site/more\"\n\n\t\""+WebPath+"\"\n)\n\nvar Page = web.Page[more.S]{Open: more.Open, Actions: []web.Action[more.S]{{Name: \"a\", On: \""+c.on+"\", Do: more.Do}}}\n"), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := prog.Page("site", "Page", Options{Mode: c.mode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(out.Modules[0].Code, "const forms = new Map()"); got != c.want {
+			t.Errorf("%s, with mode %d: the part is there: %v, want %v", c.on, c.mode, got, c.want)
+		}
 	}
 }
 

@@ -9,8 +9,9 @@
 // one that waits for a form, "native" for one whose form or link the browser may
 // take itself, "prevent" for one with Prevent, "together" for one with keys that
 // are pressed together, "editable" for one that can hear of a text that somebody
-// writes into the page, "event:Files" for page code that looks at this field of a
-// web.Event, "saved" for an Open function that looks at what was stored before,
+// writes into the page, "links" for one with Links, "event:Files" for page code
+// that looks at this field of a web.Event, "start:Address" for an Open function
+// that looks at the address, "saved" for one that looks at what was stored before,
 // "late" for code that is downloaded after the opening, "loose" for texts with
 // bytes that are no character, and "throws" for a panic with a value that something
 // could recover: its text is only asked for when nothing did.
@@ -71,13 +72,15 @@ export default (p) => {
 	const end = new AbortController();
 	const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
 
-	//goweb:if late fetch put post postform send open
+	//goweb:if late fetch put post postform send open push replace
 	// An address is meant for the folder of this page. A script that puts the next
-	// page into the document can change the browser's own address before that.
-	const base = document.baseURI;
-	const full = (address) => {
+	// page into the document can change the browser's own address before that. Page
+	// code can do so, too, but its later modules stay where they are.
+	const home = document.baseURI;
+	let base = home;
+	const full = (address, from = base) => {
 		try {
-			return new URL(address, base).href;
+			return new URL(address, from).href;
 		} catch {
 			return address;
 		}
@@ -127,10 +130,20 @@ export default (p) => {
 		const list = p.take();
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		steps?.push([name, list]);
+		//goweb:if push
+		// What is carried out before the push can already make the page shorter.
+		if (list.some((e) => e.Op == "push")) tops[spot] = wanted ?? scrollY;
+		//goweb:end
 		for (const e of list) {
 			//goweb:if save forget cookie put post postform send
 			// The document belongs to the next page by then.
 			if (gone && !/^(save|forget|cookie|put|post|postform|send|fire)$/.test(e.Op)) continue;
+			//goweb:end
+			//goweb:if focus
+			//goweb:if scroll
+			// Firefox shows a text field once more, a moment after it has got the focus.
+			e.how = { preventScroll: list.slice(list.indexOf(e)).some((x) => x.Op == "scroll" && x.On) };
+			//goweb:end
 			//goweb:end
 			try {
 				//goweb:if loose
@@ -149,6 +162,9 @@ export default (p) => {
 				throw x;
 			}
 		}
+		//goweb:if push
+		settle();
+		//goweb:end
 	};
 
 	//goweb:if fetch put post postform send read after cancel fire match measure
@@ -203,7 +219,7 @@ export default (p) => {
 	// Nothing is repeated without an event.
 	const load = async (f) => {
 		const [address, integrity] = config.modules[f.name];
-		const url = new URL(full(address));
+		const url = new URL(full(address, home));
 		if (f.tries++) url.searchParams.set("retry", Date.now());
 		const script = document.createElement("script");
 		f.busy = true;
@@ -236,7 +252,7 @@ export default (p) => {
 			// route for GET alone, some say that a file is missing when they are asked with HEAD.
 			let status = 0;
 			clearTimeout(timer);
-			if (e != limit) await Promise.race([after(3000), fetch(full(address), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+			if (e != limit) await Promise.race([after(3000), fetch(full(address, home), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 			tell = () => {
 				const waiting = f.waiting.splice(0);
 				if (!waiting.length) return;
@@ -300,6 +316,97 @@ export default (p) => {
 	const near = (address) => (address.startsWith(location.origin + "/") ? address.slice(location.origin.length) : address);
 	//goweb:end
 
+	//goweb:if start:Address event:Address
+	//goweb:if start:Address on:popstate on:hashchange links
+	// A name and a password can stand in front of the name of the website.
+	const path = ({ pathname, search, hash }) => pathname + search + hash;
+	//goweb:end
+	//goweb:end
+
+	//goweb:if push replace
+	// wish is an address that the page should have, and whether Back leads to the one
+	// before. A browser refuses it when a page has changed its address some 100 times
+	// within seconds, and most of them do that silently. So this looks whether it is
+	// there, tries again after a second, and only keeps the newest one.
+	let wish;
+	// spot is the number of the entry in the browser's history. It stands in the state
+	// of that entry, behind the name of the page, see start.js. What Turbo and HTMX have
+	// there goes along, so that they know the entry for one of theirs.
+	let spot = history.state?.goweb?.[1] || Math.random();
+	const change = () => {
+		if (!wish || gone) return;
+		const [to, push] = wish;
+		const { pathname } = location;
+		const state = (n) => ({ ...history.state, goweb: [document.goweb.page, n, Math.random()] });
+		const next = state(push ? Math.random() : spot);
+		try {
+			if (push && !history.state?.goweb) history.replaceState(state(spot), "");
+			history[push ? "pushState" : "replaceState"](next, "", to);
+		} catch {
+			// Safari says it aloud.
+		}
+		if (history.state?.goweb?.[2] != next.goweb[2]) return setTimeout(change, 1000);
+		wish = undefined;
+		base = document.baseURI;
+		document.goweb.moved();
+		//goweb:if push
+		if (!push) return;
+		spot = next.goweb[1];
+		wanted = undefined;
+		if (location.pathname != pathname) scrollTo({ top: 0, behavior: "instant" });
+		//goweb:end
+	};
+	const move = (e) => {
+		let to;
+		try {
+			to = new URL(e.Name, /^([?#]|$)/.test(e.Name) ? location.href : base);
+		} catch {
+			// This isn't an address.
+			return;
+		}
+		if (to.origin != location.origin) return;
+		// Without anything behind them, the signs would stay.
+		if (!to.search) to.search = "";
+		if (!to.hash) to.hash = "";
+		const waits = wish;
+		wish = to.href != location.href && [to.href, e.Op == "push" || waits?.[1]];
+		if (!waits) change();
+	};
+	attach(window, "popstate", ({ state }) => {
+		wish = undefined;
+		if (state?.turbo || state?.htmx) return;
+		// Then nobody else shows what belongs to this address.
+		if (stopped && state?.goweb) return location.reload();
+		base = document.baseURI;
+		//goweb:if push
+		spot = state?.goweb?.[1] || Math.random();
+		wanted = tops[spot];
+		//goweb:end
+	}, true);
+	//goweb:end
+
+	//goweb:if push
+	// After Back, a browser scrolls to where somebody was, but not if the page only gets
+	// long enough later, such as with the answer to a request. tops has the places by the
+	// number of the entry, and wanted is the one to which this still has to scroll. asked
+	// counts the requests without an answer: what they bring can stand above that place,
+	// and then a browser moves along with what it shows.
+	const tops = {};
+	let wanted;
+	let asked = 0;
+	const settle = () => {
+		const { scrollHeight, clientHeight } = document.scrollingElement || document.documentElement;
+		if (!(wanted <= scrollHeight - clientHeight)) return;
+		scrollTo({ top: wanted, behavior: "instant" });
+		if (!asked) wanted = undefined;
+	};
+	attach(window, "scroll", () => wanted ?? (tops[spot] = scrollY));
+	for (const on of ["wheel", "touchstart", "mousedown", "keydown"]) attach(window, on, () => (wanted = undefined), true);
+	const longer = new ResizeObserver(settle);
+	longer.observe(document.documentElement);
+	end.signal.addEventListener("abort", () => longer.disconnect());
+	//goweb:end
+
 	//goweb:if fetch put post postform send
 	const request = (e, init, done, address = full(e.Name)) => {
 		const abort = new AbortController();
@@ -309,8 +416,14 @@ export default (p) => {
 			slow = true;
 			abort.abort();
 		}, e.Num);
+		//goweb:if push
+		asked++;
+		//goweb:end
 		const reply = (x) => {
 			stop();
+			//goweb:if push
+			asked--;
+			//goweb:end
 			done?.();
 			if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 		};
@@ -462,11 +575,11 @@ export default (p) => {
 		//goweb:if focus
 		focus: (e) => {
 			const x = find(e.ID);
-			x.focus();
+			x.focus(e.how);
 			// Text such as a heading has to be told that it can have the focus.
 			if (x == document.activeElement || x.tabIndex >= 0) return;
 			x.tabIndex = -1;
-			x.focus();
+			x.focus(e.how);
 		},
 		//goweb:end
 		//goweb:if add empty
@@ -571,6 +684,22 @@ export default (p) => {
 			}
 			// It can come from a visitor, so it must not hold code, nor lead to a file.
 			if (/^https?:$/.test(to.protocol) && (e.On || to.origin == location.origin)) location.assign(to);
+		},
+		//goweb:end
+		//goweb:if push replace
+		push: move,
+		replace: move,
+		//goweb:end
+		//goweb:if back
+		back: () => history.back(),
+		//goweb:end
+		//goweb:if scroll
+		scroll: (e) => {
+			//goweb:if push
+			wanted = undefined;
+			//goweb:end
+			if (e.ID) find(e.ID).scrollIntoView({ block: e.On ? "start" : "nearest" });
+			else scrollTo(0, 0);
 		},
 		//goweb:end
 		//goweb:if cookie
@@ -741,11 +870,18 @@ export default (p) => {
 	const takes = (e, t) => !dragged && (holdsFiles(e) ? t.type == "file" : t.isContentEditable || /^(text(area)?|search|url|tel|password|email|number)$/.test(t.type));
 	//goweb:end
 
+	//goweb:if on:click
+	//goweb:if links prevent
+	// answers says that page code can answer a link: nobody opens it in a new tab.
+	const answers = (e, link) => !(native || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) && /^(_self)?$/i.test(link.getAttribute("target") || "");
+	//goweb:end
+	//goweb:end
+
 	// places finds the elements again that actions listen on.
 	const places = [];
 	// listen turns a browser event into a web.Event. is has 1 for a form, 2 for one
-	// that the browser may send itself, 4 for an element that can be missing, and 8
-	// for an event that the browser must not react to.
+	// that the browser may send itself, 4 for an element that can be missing, 8 for an
+	// event that the browser must not react to, and 16 for links that page code answers.
 	const listen = ([name, , on, id, keys, is]) => {
 		if (!on) return;
 		const form = is & 1;
@@ -790,12 +926,38 @@ export default (p) => {
 			// A field inside of the place takes a text or a file itself.
 			if (on == "drop" && t != here && takes(e, t)) return;
 			//goweb:end
+			//goweb:if on:popstate
+			// Turbo and HTMX load the page again when they know the entry.
+			if (on == "popstate" && (e.state?.turbo || e.state?.htmx)) return;
+			//goweb:if late
+			// The same goes for the browser when the code of the action is gone.
+			if (on == "popstate") forms.set(name, [{ requestSubmit: () => location.reload() }]);
+			//goweb:end
+			//goweb:end
+			//goweb:if event:Address
+			//goweb:if on:popstate on:hashchange
+			if (/^(popstate|hashchange)$/.test(on)) x.Address = path(location);
+			//goweb:end
+			//goweb:end
+			//goweb:if links
+			if (is & 16) {
+				const link = t.closest?.("a[href],area[href]");
+				const page = (address) => address.split("#")[0];
+				// The browser has followed an early click. A link to a place in the page scrolls
+				// there, and links in pictures (SVG) have no origin.
+				if (e.at || e.defaultPrevented || !link || !answers(e, link) || link.origin != location.origin || link.protocol != location.protocol) return;
+				if (link.hasAttribute("download") || link.isContentEditable || (link.href.includes("#") && page(link.href) == page(location.href))) return;
+				x.Address = path(link);
+				forms.set(name, [{ requestSubmit: () => link.click() }]);
+				e.preventDefault();
+			}
+			//goweb:end
 			//goweb:if prevent
 			if (is & 8) {
+				//goweb:if on:click
 				const link = on == "click" && t.closest?.("a[href],area[href]");
 				if (link) {
-					// Somebody opens it in a new tab.
-					if (native || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !/^(_self)?$/i.test(link.getAttribute("target") || "")) return;
+					if (!answers(e, link)) return;
 					// Links in pictures (SVG) have no click.
 					if (link.click) {
 						// The browser has followed it before this code was here.
@@ -803,6 +965,7 @@ export default (p) => {
 						forms.set(name, [{ requestSubmit: () => link.click() }]);
 					}
 				}
+				//goweb:end
 				e.preventDefault();
 			}
 			//goweb:end
@@ -1030,7 +1193,7 @@ export default (p) => {
 		if (config.hints && /^(127\.[\d.]+|\[::1\])$|(^|\.)(localhost|test)$/.test(location.hostname)) {
 			steps = [];
 			// The page works without them.
-			import(config.hints).then((m) => m.default(p.actions, steps, !!p.list), () => (steps = null));
+			import(config.hints).then((m) => m.default(p, steps), () => (steps = null));
 		}
 		add(p.adapters);
 		p.start();
@@ -1072,7 +1235,13 @@ export default (p) => {
 		});
 		//goweb:end
 		const Visit = [...crypto.getRandomValues(new Uint8Array(9))].map((n) => (n % 36).toString(36)).join("");
-		step(p.open, "open", { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit, Time: Date.now() });
+		const start = { Data: document.getElementById("goweb-data").textContent, Saved, Blocked, Visit, Time: Date.now() };
+		//goweb:if start:Address
+		Object.assign(start, { Address: path(location), Site: location.origin });
+		// Only the hints ask for this.
+		p.opens = true;
+		//goweb:end
+		step(p.open, "open", start);
 		//goweb:if on:input on:change
 		// What Open wrote into a field is no news.
 		for (const [x, value] of written) if (value == now(x)) changed(x);

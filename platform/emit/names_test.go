@@ -118,3 +118,16 @@ func TestConditions(t *testing.T) {
 		}
 	}
 }
+
+func TestElsewhere(t *testing.T) {
+	for _, address := range []string{"https://shop.example/", "HTTP://shop.example", "//shop.example/", "mailto:ann@shop.example", "javascript:x", "a:b"} {
+		if !elsewhere(address) {
+			t.Errorf("%q counts as an address of this website", address)
+		}
+	}
+	for _, address := range []string{"", "/", "/shop", "shop", "../shop", "?at=12:30", "#12:30", "/at/12:30", "shop/12:30", "?next=//x"} {
+		if elsewhere(address) {
+			t.Errorf("%q counts as an address of another website", address)
+		}
+	}
+}

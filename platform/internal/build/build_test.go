@@ -431,7 +431,7 @@ func TestFilesSameName(t *testing.T) {
 // Whatever the smallest page downloads, all pages do. This grows a little with
 // many repairs, so somebody has to look at it and raise the limit.
 func TestSmallestPage(t *testing.T) {
-	const most = 5850 // Go 1.26 compresses to 13 bytes more than Go 1.27
+	const most = 5870 // Go 1.26 compresses to 13 bytes more than Go 1.27
 	const parts = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	prog, err := emit.Load(".", parts)
 	if err != nil {

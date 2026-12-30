@@ -24,7 +24,7 @@ var Usual = page{Open: usual, Actions: []action{
 }}
 
 func usual(s *State, b *web.Browser, start web.Start) {
-	off, seconds, form := "false", 5, "kind=milk"
+	off, seconds, form, shop := "false", 5, "kind=milk", "https://shop.example/"
 	b.SetText("thing", "tea")
 	b.SetText("bar", "half")
 	b.Empty("thing")
@@ -43,7 +43,7 @@ func usual(s *State, b *web.Browser, start web.Start) {
 	b.Send(web.Request{Action: "reply", Address: "reply.json", Body: form})
 	header := "cookie"
 	b.Send(web.Request{Action: "reply", Address: "reply.json", Header: web.Header{header: "a=b"}})
-	b.OpenPage("https://shop.example/")
+	b.OpenPage(shop)
 	b.OpenWebsite("mailto:shop.example")
 	b.OpenWebsite("https://[")
 	b.SetCookie("large", strings.Repeat("a", 5000), 1)
@@ -105,6 +105,42 @@ func missed(s *State, b *web.Browser, start web.Start) {
 	b.SetText("sheet", "Sheet")
 	b.SetAttr("sheet", "style", "color: red; left: "+strconv.Itoa(len(start.Data))+"; top: 5px")
 	b.SetAttr("within", "style", "--wide: 5; color: red !important; background: url(data:image/png;base64,AAAA); left: calc(1px + 2em);")
+}
+
+// Astray gives its page addresses that lead nobody back to it.
+var Astray = page{Open: astray, Actions: []action{
+	{Name: "typed", On: "input", ID: "words", Do: strays},
+	{Name: "chosen", On: "input", ID: "kind", Do: strays},
+	{Name: "now", On: "popstate", Do: strays},
+	{Name: "go", On: "click", ID: "menu", Links: true, Do: strays},
+	{Name: "also", On: "input", ID: "words", Do: right},
+	{Name: "still", On: "popstate", Do: right},
+	{Name: "reply", Do: quietly},
+}}
+
+func astray(s *State, b *web.Browser, start web.Start) {
+	b.ReplaceAddress("?" + web.Form{"q": {"red & blue"}}.Encode())
+}
+
+func strays(s *State, b *web.Browser, e web.Event) {
+	switch e.Name {
+	case "typed":
+		b.PushAddress("?q=" + e.Value)
+	case "chosen":
+		b.PushAddress(e.Value)
+		b.Reveal("menu")
+	case "now":
+		b.PushAddress("?q=<b>")
+		b.ScrollTo("gone")
+	case "go":
+		b.Fetch("reply", "reply.json?q=50%", 5000)
+		b.ReplaceAddress(e.Address)
+	}
+}
+
+// right gives its page another address in the place of the one it has.
+func right(s *State, b *web.Browser, e web.Event) {
+	b.ReplaceAddress("?" + e.Name)
 }
 
 // fill puts something into a list, and nobody can drag it.

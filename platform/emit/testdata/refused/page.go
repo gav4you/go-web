@@ -34,6 +34,7 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "mistakes", Do: mistakes},
 	{Name: "order", Do: order},
 	{Name: "requests", Do: requests},
+	{Name: "addresses", On: "popstate", Do: addresses},
 	{Name: "constants", Do: constants},
 	{Name: "jsons", Do: jsons},
 	{Name: "functions", Do: functions},
@@ -260,6 +261,18 @@ func mistakes(s *State, b *web.Browser, e web.Event) {
 	}
 	_ = json.SyntaxError{Offset: 5} // refused: the field Offset of json.SyntaxError
 	err = &json.MarshalerError{}    // refused: json.MarshalerError
+}
+
+func addresses(s *State, b *web.Browser, e web.Event) {
+	b.PushAddress("/shop?size=L")
+	b.PushAddress(e.Address)
+	b.PushAddress("https://shop.example/")      // refused: PushAddress only changes what stands behind the name of this website
+	b.PushAddress("//shop.example/")            // refused: PushAddress only changes what stands behind the name of this website
+	b.ReplaceAddress("mailto:ann@shop.example") // refused: ReplaceAddress only changes what stands behind the name of this website
+	b.ReplaceAddress("?at=12:30")
+	b.OpenPage("https://shop.example/") // refused: OpenPage only opens pages of this website, and OpenWebsite those of others
+	b.OpenPage("/cart")
+	b.OpenWebsite("https://shop.example/")
 }
 
 func requests(s *State, b *web.Browser, e web.Event) {

@@ -17,7 +17,7 @@ const corner = (page, id) =>
 /** Sends an event that a script has made to an element, and returns whether the
  * browser goes on with what it does itself. Texts and files are in data. The place
  * counts from the corner of the element, or of another one. */
-const send = (page, id, kind, type, init = {}, data, from = id) =>
+export const send = (page, id, kind, type, init = {}, data, from = id) =>
 	page.evaluate(
 		([id, kind, type, init, data, from]) => {
 			const e = id ? document.getElementById(id) : document.activeElement || document.body;

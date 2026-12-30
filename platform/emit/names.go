@@ -276,6 +276,13 @@ func wrongCondition(text string) string {
 	return ""
 }
 
+// elsewhere reports whether an address leads to another website, or to none at all, as
+// "mailto:" does.
+func elsewhere(address string) bool {
+	scheme, _, ok := strings.Cut(address, ":")
+	return strings.HasPrefix(address, "//") || ok && !strings.ContainsAny(scheme, "/?#")
+}
+
 // methods are those of requests, in small letters.
 var methods = strings.Fields("get head post put patch delete options query copy lock mkcol move propfind proppatch report search unlock")
 

@@ -1,4 +1,5 @@
-export default (actions, steps, files) => {
+export default (page, steps) => {
+	const { actions } = page;
 	const said = new Set();
 	const say = (text) => {
 		if (said.has(text)) return;
@@ -73,6 +74,11 @@ export default (actions, steps, files) => {
 				if (also) say(also);
 			}
 		}
+		for (const [name, , , id, , is] of globalThis.htmx ? actions : []) {
+			const x = is & 16 && (id ? find(id) : document);
+			const links = x ? [x, ...x.querySelectorAll("a[href]")] : [];
+			if (links.some((x) => x.closest?.("a[href]")?.closest("[hx-boost]")?.getAttribute("hx-boost") == "true")) say(`HTMX also follows the links that the action ${name} answers. Give them hx-boost="false"`);
+		}
 	};
 	const checks = {
 		text: (e, x) => {
@@ -109,6 +115,9 @@ export default (actions, steps, files) => {
 			if (e.On && display == "none") return `${asked} doesn't show it, because a style still says display: none`;
 			if (!e.On && display != "none") return `${asked} doesn't hide it, because a style says display: ${display}. This line in the style sheet helps: [hidden] { display: none !important }`;
 		},
+		scroll: (e, x) => {
+			if (!x.getClientRects().length) return `${e.On ? "ScrollTo" : "Reveal"}(${quote(e.ID)}) did nothing, because the page doesn't show this element`;
+		},
 		focus: (e, x) => {
 			if (document.activeElement != x && !x.contains(document.activeElement)) return `Focus(${quote(e.ID)}) did nothing, because the element was hidden or switched off`;
 		},
@@ -139,6 +148,62 @@ export default (actions, steps, files) => {
 		}
 		if (e.On ? !/^https?:$/.test(to.protocol) : to.origin != location.origin) return `${e.On ? "OpenWebsite" : "OpenPage"}(${quote(e.Name)}) opens nothing, because this isn't an address of ${e.On ? "a website" : "this website. OpenWebsite opens others"}`;
 	};
+	const told = new Set();
+	const only = (what, name, text) => {
+		if (!told.has(what + name)) say(text);
+		told.add(what + name);
+	};
+	const mixed = (e, name, asked) => {
+		if (/\?[^#]*([\s"<>]|%(?![\da-f]{2}))/i.test(e.Name)) only("text", name, `${asked}: signs such as & and % have another meaning in an address. web.Form{"q": {text}}.Encode() writes a text so that it comes back as it was. The action ${name} asked for this`);
+	};
+	const served = new Set([new URL(performance.getEntriesByType("navigation")[0].name).pathname]);
+	const serves = async (asked, name) => {
+		const { pathname, search } = location;
+		if (served.has(pathname)) return;
+		served.add(pathname);
+		const [, code] = /(.*-)[0-9a-f]{16}\.js/.exec(find("goweb").dataset.code);
+		try {
+			const r = await fetch(pathname + search, { headers: { accept: "text/html" } });
+			const text = await r.text();
+			const to = new URL(r.url).pathname;
+			let gives = r.ok ? "another page" : r.status;
+			if (to.replace(/\/$/, "") != pathname.replace(/\/$/, "")) gives = "a redirect to " + quote(to);
+			else if (text.includes(code)) return;
+			say(`${asked}: the server answers this address with ${gives}, and that's what everybody gets who loads this page again, or opens a link to it. It should answer with this page. The action ${name} asked for this`);
+		} catch {
+		}
+	};
+	const folder = () => new URL(".", document.baseURI).href;
+	let from = folder();
+	const strays = (asked, name) => {
+		const old = from;
+		from = folder();
+		if (old == from) return;
+		const relative = (x) => x && !/^([a-z][a-z\d+.-]*:|[/?#])/i.test(x);
+		for (const x of document.querySelectorAll("[href],[src],[action]")) {
+			const to = ["href", "src", "action"].map((what) => x.getAttribute(what)).find(relative);
+			if (to) return only("folder", "", `after ${asked}, the address ${quote(to)} in this page leads to ${new URL(to, from).pathname}, and no more to ${new URL(to, old).pathname}. With / at the beginning, it always leads to the same place. The action ${name} asked for this`);
+		}
+	};
+	const begun = location.pathname + location.search;
+	const moves = (e, name) => {
+		const push = e.Op == "push";
+		const asked = `${push ? "PushAddress" : "ReplaceAddress"}(${quote(e.Name)})`;
+		let to = {};
+		try {
+			to = new URL(e.Name, document.baseURI);
+		} catch {
+		}
+		if (to.origin != location.origin) return `${asked} changes nothing, because this isn't an address of this website`;
+		const [, , on, id] = actions.find((a) => a[0] == name) || [];
+		const steps = "adds a step for Back";
+		if (push && on == "popstate") only("back", name, `the action ${name} runs after Back, and PushAddress ${steps} then, so nobody gets any further back. ReplaceAddress adds none`);
+		if (push && on == "input" && /^(text|search|textarea)$/.test(find(id)?.type)) only("letter", name, `with each letter that somebody writes, the action ${name} ${steps}. ReplaceAddress adds none`);
+		if (!page.opens && location.pathname + location.search != begun) only("open", "", `after ${asked}, whoever loads this page again, or opens a link to it, sees the page as it began, because Open doesn't look at Address in its web.Start`);
+		mixed(e, name, asked);
+		strays(asked, name);
+		serves(asked, name);
+	};
 	const kept = (e) => {
 		if (e.Num < 0 || actions.some(([name]) => name == "saved") || document.cookie.split("; ").some((x) => x.startsWith(e.Name + "="))) return;
 		return `the browser refused the cookie ${quote(e.Name)}. Its name can have letters, digits and signs such as - and _, and all of it at most 4096 bytes. An action called "saved" hears of it`;
@@ -164,16 +229,22 @@ export default (actions, steps, files) => {
 	const requests = {
 		save: shared,
 		match: matches,
-		fetch: (e) => limit(e.On ? "Refetch" : "Fetch", e),
+		fetch: (e, name) => {
+			const what = e.On ? "Refetch" : "Fetch";
+			mixed(e, name, `${what}(${quote(e.ID)}, ${quote(e.Name)})`);
+			return limit(what, e);
+		},
 		put: (e) => limit("Put", e) || json("Put", e.Text),
 		post: (e) => limit("Post", e) || json("Post", e.Text),
 		postform: (e) => limit("PostForm", e),
 		send: (e) => limit("Send", e) || sends(e),
 		open: leads,
+		push: moves,
+		replace: moves,
 	};
 	const left = (name, effects) => {
 		const [, , , id, , is] = actions.find((a) => a[0] == name) || [];
-		const x = !files && id && find(id);
+		const x = !page.list && id && find(id);
 		if (!x) return;
 		if (x.type == "file") say(`${quote(id)} is a field for files, and the action ${name} doesn't look at Files in the web.Event. Value only has a name that the browser made up`);
 		if (!(is & 1) || !effects.some((e) => /^(put|post|postform|send)$/.test(e.Op))) return;
@@ -186,7 +257,7 @@ export default (actions, steps, files) => {
 		for (const [name, effects] of list) {
 			left(name, effects);
 			for (const e of effects) {
-				const wrong = requests[e.Op]?.(e);
+				const wrong = requests[e.Op]?.(e, name);
 				if (wrong) say(`${wrong}. The action ${name} asked for this`);
 				if (e.Op == "add") known.add(e.Text);
 				if (e.Op == "cookie") cookies.set(e.Name, [name, e]);

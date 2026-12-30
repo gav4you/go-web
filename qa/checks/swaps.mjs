@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { eventually, is, NotHere, ok, sleep, until } from "../lib.mjs";
+import { at, moves } from "./address.mjs";
 
 const { resolve } = createRequire(import.meta.url);
 
@@ -36,7 +37,7 @@ const website = async (t, { scripts = [], attributes = "", head = true, parts = 
 		site.extra[`/${i}.js`] = readFileSync(resolve(name), "utf8");
 		return `<script src="/${i}.js"></script>`;
 	});
-	const links = ["parts/Again/?one", "parts/Again/?two", "parts/Again/?three", "parts/Other/?other", "parts/Early/", "plain/"].map((to) => `<a id="to-${/(\w+)\/?$/.exec(to)[1]}" href="/${to}">${to}</a>`);
+	const links = ["parts/Again/?one", "parts/Again/?two", "parts/Again/?three", "parts/Other/?other", "parts/Early/", "parts/Moves/", "parts/Anchors/", "parts/Menu/", "plain/"].map((to) => `<a id="to-${/(\w+)\/?$/.exec(to)[1]}" href="/${to}">${to}</a>`);
 	const dress = (page, data) => {
 		// The lines before those from package pages, theirs, and the ones after them.
 		const [, before, ours = "", after] = /^([^]*<link rel="icon"[^\n]*\n)([^]*?<script type="module"[^\n]*\n)?([^]*)<\/html>/.exec(page);
@@ -508,6 +509,121 @@ export default [
 			await until(page, "the next page", () => location.pathname == "/parts/Again/");
 			await same();
 			is(asked.length, 2, "questions when all is saved");
+		},
+	})),
+	...both.map(([id, name, options]) => ({
+		id: "swap-address-" + id,
+		area: "Correctness",
+		name: `With ${name}, Back finds the right page after page code has changed the address, and page code hears of places in the page and answers its own links`,
+		run: async (t) => {
+			const site = await website(t, options);
+			// HTMX would take a page from the browser's cache, too.
+			site.maxAge = 0;
+			const { page, shows, follow, mark, same } = await visit(t, site, "/plain/");
+			const turbo = id == "turbo";
+			if (turbo && !(await page.evaluate(() => typeof Turbo == "object"))) throw new NotHere("this browser is too old for Turbo");
+			let runs; // the number of the page whose code runs
+			const number = () => page.evaluate(() => document.getElementById("goweb")?.dataset.run);
+			/** Waits until the code of another page than before runs at this address. */
+			const starts = async (address) => {
+				await at(page, address);
+				await until(page, "another page at " + address, (runs) => ![runs, undefined].includes(document.getElementById("goweb")?.dataset.run), runs);
+				await shows("");
+				runs = await number();
+			};
+			/** Tells page code to change the address, which leaves the page as it is. */
+			const goes = async (what, address) => {
+				await moves(page, what, address);
+				is(await number(), runs, "the page after a new address");
+			};
+			const back = (far = 1) => page.evaluate((far) => void history.go(-far), far);
+			/** Which actions the pages have run after Back. */
+			const answers = () => page.evaluate(() => globalThis.answers);
+			const listen = () => page.evaluate(() => {
+				globalThis.answers = [];
+				addEventListener("goweb", ({ detail: [name] }) => name == "now" && answers.push(location.search));
+			});
+			await shows("plain");
+			await mark();
+			await listen();
+			await follow("Moves");
+			await starts("/parts/Moves/");
+			// The server takes its time, and the page before stays where it is until then.
+			const go = site.hold(/^\/parts\/Moves\/$/);
+			await page.evaluate(() => scrollTo(0, 2000));
+			await until(page, "the place further down", () => scrollY == 2000);
+			await goes("push=?a", "/parts/Moves/?a");
+			await page.evaluate(() => (scrollTo(0, 0), void (room.style.height = "300px")));
+			await back();
+			await at(page, "/parts/Moves/");
+			await sleep(100);
+			// Without Turbo, the browser scrolls as far as it can.
+			const place = await page.evaluate(() => scrollY);
+			ok(place < 1500, "the page is still long enough");
+			await page.evaluate(() => {
+				room.style.height = "3000px";
+				field.value = "none";
+				field.dispatchEvent(new Event("change", { bubbles: true }));
+			});
+			await sleep(100);
+			is([await number(), await page.evaluate(() => scrollY)], [runs, place], "the page before, and its place");
+			go();
+			await starts("/parts/Moves/");
+			// Somebody goes on from an address that page code has made, and comes back.
+			await goes("push=?b", "/parts/Moves/?b");
+			await follow("plain");
+			await shows("plain");
+			await back();
+			await starts("/parts/Moves/?b");
+			is(await page.evaluate(() => field.value), "push=?b", "what was written at the address that page code has made");
+			await back();
+			await starts("/parts/Moves/");
+			is(await answers(), [], "actions after Back when another page comes");
+			await same();
+			await back();
+			await shows("plain");
+			if (turbo) await same();
+			// HTMX doesn't know the page with which a visit begins, so page code answers.
+			await page.goto(site.origin + "/parts/Moves/?1");
+			await starts("/parts/Moves/?1");
+			await mark();
+			await goes("push=?2", "/parts/Moves/?2");
+			await back();
+			if (turbo) await starts("/parts/Moves/?1");
+			else await shows("now /parts/Moves/?1 /parts/Moves/ 1= ");
+			await same();
+			// The same code at another address is another page, and two steps lead back from it.
+			await goes("push=?2", "/parts/Moves/?2");
+			await follow("Moves");
+			runs = undefined;
+			await starts("/parts/Moves/");
+			await back(2);
+			await starts("/parts/Moves/?1");
+			await goes("replace=?3", "/parts/Moves/?3");
+
+			await follow("Anchors");
+			await starts("/parts/Anchors/");
+			// Turbo would ask the server for the page once more.
+			await page.evaluate(() => place.setAttribute("data-turbo", "false"));
+			await page.click("#place");
+			await shows("place list");
+			await follow("Menu");
+			await starts("/parts/Menu/");
+			if (!turbo) {
+				// It follows each link in an element with hx-boost, whatever other scripts do.
+				await page.click("#shoes");
+				await eventually("HTMX following the link", () => site.log.some(({ path }) => path == "/shoes?size=L"));
+				await shows("");
+				await page.evaluate(() => {
+					links.setAttribute("hx-boost", "false");
+					links.outerHTML = links.outerHTML;
+				});
+			}
+			await page.click("#shoes");
+			await shows("go shoes /shoes?size=L#top");
+			await at(page, "/parts/Menu/");
+			await follow("plain");
+			await shows("plain");
 		},
 	})),
 	{

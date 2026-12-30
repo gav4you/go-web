@@ -129,8 +129,9 @@ than a page can use.
   milliseconds, text for `Post` and `Put` that isn't JSON, and a `web.Request` that no browser sends
   as it stands there, such as one with a `Body` for `GET` or with the header `Cookie`, as far as these
   are constants. Also `Keys` that a browser keeps for itself, such as `Ctrl+n`, `Prevent` where nothing
-  can be prevented, and a condition for `Match` without brackets. An event that another script sends
-  needs `Custom: true` in its action.
+  can be prevented, a condition for `Match` without brackets, `PushAddress` without an action for
+  `popstate`, and the address of another website for `PushAddress`, `ReplaceAddress` or `OpenPage`. An
+  event that another script sends needs `Custom: true` in its action.
 * **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
   version, all rounds of a loop share its variables. A loop there is refused if a function literal
   or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).

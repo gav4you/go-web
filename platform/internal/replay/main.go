@@ -51,7 +51,7 @@ const (
 // small lists the pages of package parts by the names of their variables.
 var small = map[string]web.Page[parts.State]{
 	"Elements": parts.Elements, "Value": parts.Value, "Focus": parts.Focus, "Add": parts.Add, "Empty": parts.Empty,
-	"Save": parts.Save, "Forget": parts.Forget, "Saved": parts.Saved, "PassedOn": parts.PassedOn,
+	"Save": parts.Save, "Torn": parts.Torn, "Forget": parts.Forget, "Saved": parts.Saved, "PassedOn": parts.PassedOn,
 	"Fetch": parts.Fetch, "Put": parts.Put, "Post": parts.Post, "PostForm": parts.PostForm, "PostNothing": parts.PostNothing,
 	"After": parts.After, "Cancel": parts.Cancel, "Fire": parts.Fire, "Asked": parts.Asked, "Handed": parts.Handed, "Unknown": parts.Unknown,
 	"Click": parts.Click, "Keys": parts.Keys, "AnyKey": parts.AnyKey, "Input": parts.Input, "Box": parts.Box,
@@ -59,14 +59,18 @@ var small = map[string]web.Page[parts.State]{
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing, "NoForm": parts.NoForm,
-	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual, "Missed": parts.Missed,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual, "Missed": parts.Missed, "Astray": parts.Astray,
 	"Sent": parts.Sent, "Replied": parts.Replied, "Upload": parts.Upload, "Chosen": parts.Chosen, "Cookies": parts.Cookies, "Opens": parts.Opens, "Elsewhere": parts.Elsewhere, "Last": parts.Last,
 	"Pulled": parts.Pulled, "Touched": parts.Touched, "Held": parts.Held, "Within": parts.Within, "Link": parts.Link, "Together": parts.Together, "Wheel": parts.Wheel, "Dropped": parts.Dropped,
 	"Pasted": parts.Pasted, "Opened": parts.Opened, "Rich": parts.Rich, "Scrolled": parts.Scrolled, "Sized": parts.Sized, "Resized": parts.Resized, "Matched": parts.Matched, "Measured": parts.Measured, "Placed": parts.Placed, "Asking": parts.Asking,
+	"Address": parts.Address, "Moves": parts.Moves, "Search": parts.Search, "Anchors": parts.Anchors, "Closes": parts.Closes, "Menu": parts.Menu, "Visits": parts.Visits, "Shelf": parts.Shelf, "Chat": parts.Chat,
 }
 
 // moving lists those of them that need things to pull, scroll and open.
 var moving = []string{"Pulled", "Touched", "Held", "Link", "Wheel", "Dropped", "Opened", "Rich", "Scrolled", "Sized", "Measured"}
+
+// linked lists those that need all kinds of links, and room to scroll.
+var linked = []string{"Moves", "Menu", "Visits", "Chat", "Anchors", "Links"}
 
 func main() {
 	err := errors.New("run replay build DIR, replay check FILE... or replay lines")
@@ -132,6 +136,10 @@ func checkOne(name string) error {
 		err = webtest.Replay(home.Page, trace.Steps)
 	case "Later":
 		err = webtest.Replay(later.Page, trace.Steps)
+	case "Links":
+		err = webtest.Replay(later.Links, trace.Steps)
+	case "Far":
+		err = webtest.Replay(later.Far, trace.Steps)
 	case "Printed":
 		err = webtest.Replay(printed.Page, trace.Steps)
 	default:
@@ -223,8 +231,12 @@ func write(dir string) error {
 			content = usual
 		} else if name == "Missed" {
 			content = missed
+		} else if name == "Astray" {
+			content = astray
 		} else if slices.Contains(moving, name) {
 			content = things + fields
+		} else if slices.Contains(linked, name) {
+			content = links + fields + room
 		}
 		return writePage(dir, "parts/"+to, out, "fetch", content, nonce)
 	}
@@ -237,6 +249,8 @@ func write(dir string) error {
 		part(brokenPage, "Page", "Broken", emit.Auto, ""),
 		part(laterPage, "Page", "Later", emit.Divided, ""),
 		part(laterPage, "Page", "Nonce", emit.Divided, "b25jZQ=="),
+		part(laterPage, "Links", "Links", emit.Divided, ""),
+		part(laterPage, "Far", "Far", emit.Divided, ""),
 	)
 }
 
@@ -266,7 +280,7 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
-	page.NoHints = name != "parts/Usual" && name != "parts/Missed" && os.Getenv("GOWEB_HINTS") == ""
+	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Search"}, name) && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -356,6 +370,25 @@ const things = `
 <div id="rich" contenteditable>text</div>
 `
 
+// links has those that page code can answer, and those that belong to the browser.
+const links = `
+<nav id="links">
+<a id="shoes" href="/shoes?size=L#top">Shoes</a> <a id="near" href="?size=M"><b id="word">Near</b></a> <a id="same" href="">Same</a>
+<a id="self" href="/self" target="_self">Self</a> <a id="odd%" href="/%?%#%">Odd</a>
+<a id="place" href="#list">Place</a> <a id="start" href="#">Start</a> <a id="tab" href="/shoes" target="_blank">Tab</a>
+<a id="file" href="reply.json" download>File</a> <a id="mail" href="mailto:shop@shop.example">Mail</a>
+<a id="away" href="https://other.example/shoes">Away</a> <a id="nowhere">Nowhere</a>
+<span contenteditable><a id="written" href="/shoes">Written</a></span>
+<map name="map"><area id="corner" href="/corner" shape="default"></map>
+<svg width="50" height="20" viewBox="0 0 50 20"><a id="drawn" href="/shoes"><text id="letters" y="15">Drawn</text></a></svg>
+</nav>
+<a id="outside" href="/outside">Outside</a>
+`
+
+// room lets a page scroll, and its list, too.
+const room = `<div id="room" style="height: 3000px"></div><p id="end">End</p>
+<style>#list { height: 60px; overflow: auto; }</style>`
+
 // usual is for the page that makes the usual mistakes.
 const usual = `
 <p><button id="double">A</button> <button id="double">B</button> <progress id="bar" max="7"></progress></p>
@@ -370,6 +403,18 @@ const usual = `
 <dialog id="dialog" hidden>Not open</dialog>
 <ul id="list"></ul>
 <style>#styled { display: none; } #flexible { display: flex; }</style>
+`
+
+// astray is for the page that gives itself addresses which lead nobody back to it.
+const astray = `
+<p id="others"><a href="#menu">Menu</a> <a href="?page=2">Page 2</a> <a href="/parts/Usual/">Another page</a> <a href="mailto:shop@shop.example">Mail</a></p>
+<p id="menu"><a id="next" hx-boost="true" href="next">Next</a> <a id="help" href="help.html">Help</a></p>
+<p><input id="words"> <select id="kind">
+<option value="">None</option> <option value="?kind=tea#50% off">Tea</option> <option value='?kind="tea"'>In quotation marks</option>
+<option value="https://shop.example/tea">Another website</option> <option value="/parts/Elements">Another page</option>
+<option value="/parts/nowhere/2?kind=tea">Nowhere</option> <option value="/parts/moved">Moved</option> <option value="/parts/newer">Newer</option> <option value="/parts/Astray">Here</option>
+</select></p>
+<p id="gone" hidden>Gone</p>
 `
 
 // missed is for the page that waits for events in the wrong places.

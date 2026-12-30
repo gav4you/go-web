@@ -20,6 +20,15 @@ const pages = {
 	Add: { check: async (page) => is(await page.evaluate(() => list.innerHTML), '<li id="old">old</li><li id="item">new</li>', "the list") },
 	Empty: { check: async (page) => is(await page.evaluate(() => list.childNodes.length), 0, "items of the list") },
 	Save: { check: async (page) => is(await page.evaluate((key) => localStorage[key], key), "kept", "what is stored") },
+	// Half a letter becomes U+FFFD wherever it leaves page code.
+	Torn: {
+		shows: "a\ufffd\ufffdb|reply reply.json#\ufffd  ok 200 hello",
+		sends: ["PUT", "application/json", '"\ufffd"'],
+		check: async (page) => {
+			is(await page.evaluate((key) => [out.title, list.lastChild.id, list.lastChild.textContent, localStorage[key], document.cookie], key), ["\ufffd\ufffd", "item\ufffd", "é\ufffd", "\ufffd", "torn=%EF%BF%BD"], "the texts in the page");
+			await page.evaluate(() => void (document.cookie = "torn=; path=/; max-age=0"));
+		},
+	},
 	Forget: { stored: "before", check: async (page) => is(await page.evaluate((key) => localStorage.getItem(key), key), null, "what is stored") },
 	Saved: { stored: "before", shows: "before" },
 	PassedOn: { stored: "before", shows: "before" },
@@ -126,20 +135,21 @@ const pages = {
 	},
 };
 
-/** Opens one of the small pages. */
-export const opens = async (context, site, name, how) => {
+/** Opens one of the small pages. at is what stands behind its address. */
+export const opens = async (context, site, name, at = "", how) => {
 	const page = await context.newPage();
 	page.problems = [];
 	page.on("pageerror", (e) => page.problems.push(e.message));
-	await page.goto(`${site.url}parts/${name}/`, how);
+	await page.goto(`${site.url}parts/${name}/${at}`, how);
 	return page;
 };
 
 /** Does something in each of these pages, and compares what happened with native
- * Go. */
+ * Go. Behind the name of a page can stand what happens there. */
 export const compare = async (t, pages) => {
 	const files = [];
-	const one = async (name, { serve, stored, scripts, how, act, shows = "", sends, check }) => {
+	const one = async (what, { serve, stored, scripts, at, how, act, shows = "", sends, check }) => {
+		const name = /^\w+/.exec(what)[0];
 		const site = await t.site("conform", { base: "/" });
 		serve?.(site);
 		// How old the time of each event is when its action runs.
@@ -148,25 +158,25 @@ export const compare = async (t, pages) => {
 			addEventListener("goweb", ({ detail: [name, { Time }] }) => name != "loading" && ages.push(Date.now() - Time));
 		};
 		const context = await t.profile({ record: true, scripts: [age, ...(scripts ?? [])] });
-		const open = async (name) => {
-			const page = await opens(context, site, name, how);
+		const open = async (name, at) => {
+			const page = await opens(context, site, name, at, how);
 			await until(page, "opening the page " + name, () => globalThis.gowebSteps.length > 0);
 			return page;
 		};
 		site.extra[`/parts/${name}/reply.json`] = "hello";
 		if (stored) await (await open("Elements")).evaluate(([key, stored]) => (localStorage[key] = stored) && undefined, [key, stored]);
-		const page = await open(name);
-		await act?.(page, open);
-		await until(page, `the page ${name} showing ${JSON.stringify(shows)}`, (shows) => document.getElementById("out").textContent == shows || !document.getElementById("goweb-stopped").hidden, shows);
-		is(await out(page), shows, "the page " + name);
-		is(page.problems, [], "problems in the page " + name);
+		const page = await open(name, at);
+		await act?.(page, open, site);
+		await until(page, `the page ${what} showing ${JSON.stringify(shows)}`, (shows) => document.getElementById("out").textContent == shows || !document.getElementById("goweb-stopped").hidden, shows);
+		is(await out(page), shows, "the page " + what);
+		is(page.problems, [], "problems in the page " + what);
 		if (sends) {
 			const { method, sentType, sent } = site.log.find((e) => e.path.endsWith("/reply.json"));
-			is([method, sentType, sent].filter((x) => x), sends, "the request of the page " + name);
+			is([method, sentType, sent].filter((x) => x), sends, "the request of the page " + what);
 		}
 		const ages = await page.evaluate(() => ages);
-		ok(ages.every((ms) => ms >= 0 && ms < 5000), `the times of the events in ${name}, in milliseconds before their actions ran: ${ages}`);
-		files.push(await t.record(page, "parts-" + name, name));
+		ok(ages.every((ms) => ms >= 0 && ms < 5000), `the times of the events in ${what}, in milliseconds before their actions ran: ${ages}`);
+		files.push(await t.record(page, "parts-" + what.replace(/\W+/g, "-"), name));
 		await check?.(page, open, site);
 		await context.close();
 	};
