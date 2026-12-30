@@ -89,6 +89,10 @@ type jsonField struct {
 
 // jsonFields lists the fields of a struct with their names in JSON.
 func (f *fn) jsonFields(n ast.Node, t types.Type) []jsonField {
+	if f.b.prog.shortened(f.b.prog.canon(t)) {
+		f.unsupported(n, "JSON for %s, because page code doesn't have its fields", typeName(t))
+		return nil
+	}
 	s := types.Unalias(t).Underlying().(*types.Struct)
 	var list []jsonField
 	names := map[string]bool{}

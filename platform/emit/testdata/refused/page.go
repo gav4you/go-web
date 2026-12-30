@@ -106,9 +106,10 @@ func types(s *State, b *web.Browser, e web.Event) {
 	s.Count = cap(s.List)       // refused: cap here
 	floats := map[float64]int{} // refused: map[float64]int
 	floats[1] = 1               // refused: map[float64]int
-	keys := map[Point]int{}     // refused: map[refused.Point]int
-	keys[s.Point] = 1           // refused: map[refused.Point]int
-	var l other.List[uint8]     // fine for these types, but not for the next ones
+	clear(floats)
+	keys := map[Point]int{} // refused: map[refused.Point]int
+	keys[s.Point] = 1       // refused: map[refused.Point]int
+	var l other.List[uint8] // fine for these types, but not for the next ones
 	_ = l.First()
 	var l2 other.List[uintptr] // refused: uintptr
 	_ = l2.Items
@@ -123,7 +124,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	v.set()
 }
 
-func generic[T any](x T) T { return x } // refused: *int (only pointers to structs work) (in refused.generic[*int], which testdata/refused/page.go:156 needs)
+func generic[T any](x T) T { return x } // refused: *int (only pointers to structs work) (in refused.generic[*int], which testdata/refused/page.go:<f := generic[*int]> needs)
 
 func address[T any](x T) *T { // refused: *int (only pointers to structs work) (in refused.address[int], which
 	return &x // refused: *int (only pointers to structs work) (in refused.address[int], which
@@ -291,6 +292,8 @@ type raw struct {
 	F float32
 }
 
+type broken struct{ Why json.SyntaxError }
+
 type own struct{ N int }
 
 func (o own) MarshalJSON() ([]byte, error) { return nil, nil }
@@ -314,6 +317,7 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	var r raw
 	_ = json.Unmarshal(data, &r)  // refused: JSON for []byte
 	_, _ = json.Marshal(own{})    // refused: its own JSON methods
+	_, _ = json.Marshal(broken{}) // refused: JSON for json.SyntaxError, because page code doesn't have its fields
 	_ = json.Unmarshal(data, nil) // refused: only pointers to structs work
 	_ = json.Valid(data)          // refused: json.Valid
 }
@@ -364,8 +368,12 @@ var pipe chan int // refused: chan int
 
 // Go runs this when the program starts, although nobody uses the variables.
 var (
-	_ = []*map[int]bool{{one(): true}} // refused: only pointers to structs work
-	_ = map[any]int{any([]int{1}): 1}  // refused: map keys have to be
+	_ = []*map[int]bool{{one(): true}}    // refused: only pointers to structs work
+	_ = map[any]int{any([]int{1}): 1}     // refused: map keys have to be
+	_ = map[any]int{[1]any{func() {}}: 1} // refused: map keys have to be
+	// These can't go wrong.
+	_ = map[any]int{1: 1, "a": 2, [1]int{1}: 3, nil: 4}
+	_ = map[error]string{nil: "none", &trouble{}: "one"}
 )
 
 func one() int { return 1 }

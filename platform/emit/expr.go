@@ -1389,7 +1389,8 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		}
 	case "clear":
 		t := f.typeOf(x.Args[0])
-		if classOf(t) == table {
+		// Some maps have keys that page code can't have, and then it is refused already.
+		if _, ok := types.Unalias(t).Underlying().(*types.Map); ok {
 			return call(arg(0).at(precCall) + "?.clear()")
 		}
 		more := ""

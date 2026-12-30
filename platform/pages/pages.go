@@ -180,7 +180,9 @@ func (p Page) Body(key string, data any) (template.HTML, error) {
 		attributes string
 		value      any
 	}{
-		{`data-code="` + html.EscapeString(p.address) + `"` + p.forms + ` id="goweb"`, config},
+		// HTMX keeps no copy of a page with this attribute. It would show that copy to
+		// whoever comes back, and then load the page again.
+		{`data-code="` + html.EscapeString(p.address) + `" data-hx-history="false"` + p.forms + ` id="goweb"`, config},
 		{`id="goweb-data"`, data},
 	} {
 		// Marshal writes < as \u003c, so that no text can end the element.

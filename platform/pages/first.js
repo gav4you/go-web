@@ -1,7 +1,7 @@
 // The small script that Head puts into a page. A document needs it once, also
 // when another script puts the next page into it, as Turbo and HTMX do.
 if (!document.goweb) {
-	document.goweb = { at: location.href, left: {} };
+	document.goweb = { at: location.href, left: {}, down: {} };
 	// Whoever goes back finds in the fields what was there before, see start.js.
 	addEventListener("popstate", () => (sort(), (document.goweb.back = location.href)), true);
 
@@ -79,6 +79,8 @@ if (!document.goweb) {
 			if (!(forms || "").split(" ").includes(e.target.getAttribute("id"))) return;
 			e.preventDefault();
 		}
+		// How far down this page is, for HTMX, see start.js, too.
+		document.goweb.down[location.href] = scrollY;
 		e.at = location.href.split("#")[0];
 		e.all = document.querySelectorAll("input,textarea,select option");
 		early.push(e);

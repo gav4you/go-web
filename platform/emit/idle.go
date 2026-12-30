@@ -29,10 +29,11 @@ func (p *pkg) idle(e ast.Expr) bool {
 		s := p.info.Selections[x]
 		return s == nil || s.Kind() == types.FieldVal && !s.Indirect() && p.idle(x.X)
 	case *ast.CompositeLit:
-		m, table := p.literal(x).(*types.Map)
+		_, table := p.literal(x).(*types.Map)
 		for _, el := range x.Elts {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
-				if table && (!canCompare(m.Key()) || !p.idle(kv.Key)) {
+				// The keys of the map can be interfaces, and the one that stands here a number.
+				if table && (!canCompare(p.info.TypeOf(kv.Key)) || !p.idle(kv.Key)) {
 					return false
 				}
 				el = kv.Value

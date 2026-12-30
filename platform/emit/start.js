@@ -56,18 +56,15 @@ export default (make) => {
 	const gone = (from, at) => {
 		const kept = { at };
 		for (const [key, x, what] of fields(from.filter((x) => x.querySelectorAll))) kept[key] = x[what.toLowerCase()];
+		delete shared.left?.[at];
 		return ((shared.fields = shared.fields || {})[at] = kept);
 	};
 	// last returns the fields of the page at this address, as somebody has left them.
 	const last = () => {
 		const at = here();
 		// That can have been before the page's code was there, see package pages.
-		const { [at]: left } = shared.left || {};
-		if (left) {
-			delete shared.left[at];
-			return gone([...left], at);
-		}
-		return shared.fields?.[at];
+		const left = shared.left?.[at];
+		return left ? gone([...left], at) : shared.fields?.[at];
 	};
 	const again = (kept = last()) => {
 		try {
@@ -91,11 +88,13 @@ export default (make) => {
 		}
 	};
 
-	// HTMX keeps no copy of a page whose code has started, see below, and asks the server when
-	// somebody goes back to one. Then it doesn't know how far down that page was, puts it in
-	// also when somebody has gone on by now, and does nothing when it doesn't get it.
-	if (!shared.down) {
-		const down = (shared.down = {});
+	// HTMX asks the server for a page that somebody goes back to. Then it doesn't know how far
+	// down that page was, puts it in also when somebody has gone on by now, and does nothing
+	// when it doesn't get it.
+	const down = (shared.down = shared.down || {});
+	const scroll = () => scrollTo({ top: down[location.href], behavior: "instant" });
+	if (!shared.htmx) {
+		shared.htmx = true;
 		let from = location.href;
 		// asked is the question that has no answer yet. Until then, the page before shows,
 		// and not the one at this address.
@@ -125,10 +124,10 @@ export default (make) => {
 		on("historyCacheMissLoadError", () => again());
 		on("historyRestore", ({ detail }) => {
 			asked = undefined;
-			// Versions of HTMX before 2.0.5 can still have an old copy, see below.
+			// This copy is from a time when the page at this address had no Go code.
 			if (!detail.cacheMiss) return shared.fields?.[here()] && again();
 			// The page's code can still make the page longer.
-			Promise.resolve().then(() => location.href in down && scrollTo({ top: down[location.href], behavior: "instant" }));
+			Promise.resolve().then(scroll);
 		});
 	}
 
@@ -171,16 +170,6 @@ export default (make) => {
 		shared.end?.(records);
 		shared.end = end;
 		run = next.dataset.run = Math.random();
-		// This tells HTMX to keep no copy. It still has one if somebody has left this page
-		// before its code was there.
-		next.dataset.hxHistory = "false";
-		try {
-			const copies = "htmx-history-cache";
-			const path = (location.pathname + location.search).replace(/(?!^)\/+$/, "");
-			sessionStorage.setItem(copies, JSON.stringify(JSON.parse(sessionStorage.getItem(copies)).filter(({ url }) => url != path)));
-		} catch {
-			// Mostly, there is none.
-		}
 		if (first || shared.back) fill();
 		at = here();
 		tell = make();
@@ -191,5 +180,8 @@ export default (make) => {
 	addEventListener("htmx:afterSettle", () => look());
 	// A link to a place in the page isn't the way back.
 	addEventListener("popstate", ({ state }) => !state && tell && here() == at && (shared.back = ""), true);
+	const back = shared.back == location.href;
 	look(true);
+	// This page had no code yet when HTMX put it in.
+	if (back && !scrollY) scroll();
 };

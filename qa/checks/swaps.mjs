@@ -268,6 +268,67 @@ const walk = async (t, site, name) => {
 	}
 };
 
+/** Both scripts, and what they need. */
+const both = [
+	["turbo", "Turbo", { scripts: ["@hotwired/turbo"] }],
+	["htmx", "HTMX", { scripts: ["htmx.org/dist/htmx.min.js"], attributes: 'hx-boost="true"', head: false }],
+];
+
+/** Fields with the same name, and a place far down. */
+const tall = `<form><input name="n"></form><form><input name="n"></form><input name="n"><a id="down" href="#low" data-turbo="false">down</a><div style="height:5000px"></div><p id="low">low</p>`;
+
+/** Somebody who opens the page without code first, and later goes back to others. */
+const returning = async (t, site) => {
+	const visitor = await visit(t, site, "/plain/");
+	const { page } = visitor;
+	if (await page.evaluate(() => typeof Turbo != "object" && typeof htmx != "object")) throw new NotHere("this browser is too old for Turbo");
+	/** Waits until the browser has drawn a page, as a person would. Before that,
+	 * these scripts don't know yet how far down it is. */
+	const drawn = async () => {
+		await until(page, "the end of the change", () => !document.querySelector(".htmx-settling"));
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50))));
+	};
+	/** Follows a link without scrolling to it. */
+	const leave = async (to) => {
+		await drawn();
+		await page.evaluate((to) => document.getElementById("to-" + to).click(), to);
+	};
+	const back = async () => {
+		await drawn();
+		await page.evaluate(() => void history.back());
+	};
+	const address = (data) => until(page, `the address of page ${data}`, (data) => location.search.startsWith("?" + data), data);
+	const fields = () => page.evaluate(() => [...document.getElementsByName("n")].map((x) => x.value));
+	/** Writes into the fields that have the same name, and scrolls down. */
+	const write = async (...texts) => {
+		await drawn(); // HTMX scrolls to the top a moment after it has put a page in
+		await page.evaluate((texts) => {
+			for (const [i, x] of document.getElementsByName("n").entries()) {
+				x.value = texts[i];
+				x.dispatchEvent(new Event("input", { bubbles: true }));
+			}
+		}, texts);
+		await page.click("#down");
+		await until(page, "the place further down", () => location.hash == "#low" && scrollY > 3000);
+		await page.evaluate(() => scrollTo(0, 2500));
+	};
+	const stands = async (...texts) => {
+		await until(page, "the place where the page was", () => location.hash == "#low" && scrollY == 2500);
+		is(await fields(), texts, "what was written before");
+	};
+	await visitor.shows("plain");
+	await visitor.mark();
+	/** Writes something into a page, and leaves it before its code is there. */
+	const passes = async (data, name, ...texts) => {
+		const come = await visitor.early(data, name);
+		await write(...texts);
+		await leave("plain");
+		await visitor.shows("plain");
+		return come;
+	};
+	return { ...visitor, drawn, leave, back, address, fields, write, stands, passes };
+};
+
 export default [
 	{
 		id: "swap-turbo",
@@ -310,67 +371,22 @@ export default [
 		name: `With HTMX, ${name}, each page starts anew: the same code again, other code, and after Back`,
 		run: async (t) => walk(t, await website(t, options), "htmx-" + id),
 	})),
-	...[
-		["turbo", "Turbo", { scripts: ["@hotwired/turbo"] }],
-		["htmx", "HTMX", { scripts: ["htmx.org/dist/htmx.min.js"], attributes: 'hx-boost="true"', head: false }],
-	].map(([id, script, options]) => ({
+	...both.map(([id, script, options]) => ({
 		id: "swap-back-" + id,
 		area: "Correctness",
 		name: `Whoever goes back with ${script} finds a page as it was: as far down, and with the same in its fields, also when its code hadn't come yet. Until the server has answered, the page before works, and people can go on from there${id == "htmx" ? ". When it can't answer, the browser loads the page itself" : ""}`,
 		run: async (t) => {
-			const tall = `<form><input name="n"></form><form><input name="n"></form><input name="n"><a id="down" href="#low" data-turbo="false">down</a><div style="height:5000px"></div><p id="low">low</p>`;
 			// HTMX asks for something else all the time, as a page does that always shows the newest.
 			const asks = `<p hx-get="/plain/" hx-trigger="every 50ms" hx-swap="none"></p>`;
 			const site = await website(t, { ...options, parts: { one: tall, two: asks, three: asks } });
 			site.maxAge = 0; // so the browser asks the server each time
-			const { page, shows, opens, counts, early, again, mark, same, end } = await visit(t, site, "/plain/");
-			if (id == "turbo" && !(await page.evaluate(() => typeof Turbo == "object"))) throw new NotHere("this browser is too old for Turbo");
-			const one = /^\/parts\/Again\/\?one/;
-			/** Waits until the browser has drawn a page, as a person would. Before that,
-			 * these scripts don't know yet how far down it is. */
-			const drawn = async () => {
-				await until(page, "the end of the change", () => !document.querySelector(".htmx-settling"));
-				await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50))));
-			};
-			/** Follows a link without scrolling to it. */
-			const leave = async (to) => {
-				await drawn();
-				await page.evaluate((to) => document.getElementById("to-" + to).click(), to);
-			};
-			const back = async () => {
-				await drawn();
-				await page.evaluate(() => void history.back());
-			};
-			const address = (data) => until(page, `the address of page ${data}`, (data) => location.search.startsWith("?" + data), data);
-			const fields = () => page.evaluate(() => [...document.getElementsByName("n")].map((x) => x.value));
-			/** Writes into the fields that have the same name, and scrolls down. */
-			const write = async (...texts) => {
-				await drawn(); // HTMX scrolls to the top a moment after it has put a page in
-				await page.evaluate((texts) => {
-					for (const [i, x] of document.getElementsByName("n").entries()) {
-						x.value = texts[i];
-						x.dispatchEvent(new Event("input", { bubbles: true }));
-					}
-				}, texts);
-				await page.click("#down");
-				await until(page, "the place further down", () => location.hash == "#low" && scrollY > 3000);
-				await page.evaluate(() => scrollTo(0, 2500));
-			};
-			const stands = async (...texts) => {
-				await until(page, "the place where the page was", () => location.hash == "#low" && scrollY == 2500);
-				is(await fields(), texts, "what was written before");
-			};
-			await shows("plain");
-			await mark();
+			const { shows, opens, counts, again, same, end, drawn, leave, back, address, fields, write, stands, passes } = await returning(t, site);
 
-			// Somebody writes, and leaves the page before its code is there.
-			const come = await early("one", "Again");
-			await write("", "2", "3");
-			await leave("plain");
-			await shows("plain");
-			await back();
-			await until(page, "the page", () => document.getElementById("button"));
+			// Somebody writes, and leaves the page before its code is there. That comes while
+			// another page shows.
+			const come = await passes("one", "Again", "", "2", "3");
 			await come();
+			await back();
 			await opens("one");
 			await stands("", "2", "3");
 			await write("1", "", "4");
@@ -381,6 +397,7 @@ export default [
 			await stands("1", "", "4");
 
 			// The page before hears what people do until the server has answered.
+			const one = /^\/parts\/Again\/\?one/;
 			await leave("two");
 			await opens("two");
 			let go = site.hold(one);
@@ -417,6 +434,37 @@ export default [
 				is(await fields(), ["1", "", "4"], "what was written before");
 			}
 			await end("back-" + id);
+		},
+	})),
+	...both.map(([id, script, options]) => ({
+		id: "swap-late-" + id,
+		area: "Correctness",
+		name: `The first page with code, left before that has come: whoever goes back with ${script} finds what was written there, as far down as it was. A new visit begins with empty fields`,
+		run: async (t) => {
+			const site = await website(t, { ...options, parts: { one: tall, other: tall } });
+			const { page, shows, opens, same, end, leave, back, fields, write, stands, passes } = await returning(t, site);
+			let come = await passes("one", "Again", "", "2", "3");
+			await back();
+			await until(page, "the page", () => document.getElementById("button"));
+			await come();
+			await opens("one");
+			await stands("", "2", "3");
+			await leave("plain");
+			await shows("plain");
+			// What somebody wrote there later counts, and a new visit has empty fields.
+			come = await passes("other", "Other", "8", "8", "8");
+			await come();
+			await leave("other");
+			await opens("other");
+			is(await fields(), ["", "", ""], "the fields of a new visit");
+			await write("", "5", "6");
+			await leave("plain");
+			await shows("plain");
+			await back();
+			await opens("other");
+			await stands("", "5", "6");
+			await same();
+			await end("late-" + id);
 		},
 	})),
 	{

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -20,16 +22,33 @@ func TestRefused(t *testing.T) {
 		t.Fatalf("got %v, want a list of refused lines", err)
 	}
 	want := map[string]string{}
+	lines := map[string]string{} // the numbers of the lines of page.go
 	for _, file := range []string{"testdata/refused/page.go", "testdata/refused/other/other.go"} {
 		src, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(src), "\n") {
+			if file == "testdata/refused/page.go" {
+				lines[strings.TrimSpace(line)] = strconv.Itoa(i + 1)
+			}
 			if _, text, ok := strings.Cut(line, "// refused: "); ok {
 				want[fmt.Sprintf("%s:%d", file, i+1)] = text
 			}
 		}
+	}
+	// A message can name another line. Here, that is the one that begins with the words
+	// between < and >.
+	begins := regexp.MustCompile("<(.+)>")
+	for at, text := range want {
+		want[at] = begins.ReplaceAllStringFunc(text, func(start string) string {
+			for line, number := range lines {
+				if strings.HasPrefix(line, start[1:len(start)-1]) {
+					return number
+				}
+			}
+			return start
+		})
 	}
 	got := map[string]bool{}
 	for _, e := range list {
