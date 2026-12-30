@@ -29,11 +29,13 @@ type decl struct {
 	index int
 	kind  declKind
 	name  string // readable and unique, such as player$Play
+	title string // the name for people, if it isn't the same with points
 	code  string // JavaScript in which other decls are written as references
 	refs  []*decl
 	pkg   *pkg
 	pos   token.Pos
 	src   *ast.FuncDecl // of a function
+	made  *instance     // of a function that is generic
 	sends bool          // it asks for a request that changes something on the server
 	fires []string      // the actions that it starts
 
@@ -65,6 +67,7 @@ type builder struct {
 	byKey    map[string]*decl
 	queue    []func()
 	now      token.Pos // the code that is being translated
+	in       *instance // the generic function that it is in, or nil
 	errs     Errors
 	seen     map[string]bool // messages already reported
 	names    map[string]bool
@@ -86,15 +89,13 @@ func (d *decl) silent() bool { return d.kind == madeDecl || d.kind == wishDecl }
 
 // label names d for people.
 func (d *decl) label() string {
-	switch d.kind {
-	case runtimeDecl:
+	switch {
+	case d.title != "":
+		return d.title
+	case d.kind == runtimeDecl:
 		return d.name
-	case classDecl, madeDecl:
-		return goName(d.t) + " in an interface"
-	case wishDecl:
+	case d.kind == wishDecl:
 		return strings.TrimPrefix(d.wish.name, "$") + " of an interface"
-	case grantDecl:
-		return goName(d.t) + "." + strings.TrimPrefix(d.both[1].wish.name, "$") + " in an interface"
 	}
 	return strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
 }
@@ -115,10 +116,15 @@ func (b *builder) typeKey(t types.Type) string {
 	return name + " " + strconv.Itoa(n)
 }
 
+// fail reports something that page code can't do, once for each place. In generic code,
+// it can depend on the types, and then the message has the first ones for which it is so.
 func (b *builder) fail(pos token.Pos, format string, args ...any) {
 	e := b.prog.errorf(pos, format, args...)
 	if msg := e.Error(); !b.seen[msg] {
 		b.seen[msg] = true
+		if b.in != nil {
+			e.Msg += " (in " + b.in.p.types.Name() + "." + b.in.name + ", which " + b.prog.where(b.in.at) + " needs)"
+		}
 		b.errs = append(b.errs, e)
 	}
 }
@@ -196,24 +202,30 @@ func (b *builder) function(fn *types.Func) *decl {
 	if src := p.funcs[fn]; b.prog.lib[p.path] == p && src.Body == nil {
 		return b.piece("$" + fn.Name())
 	}
-	name := p.types.Name() + "$"
-	if recv := fn.Signature().Recv(); recv != nil {
-		t := types.Unalias(recv.Type())
-		if ptr, ok := t.(*types.Pointer); ok {
-			t = types.Unalias(ptr.Elem())
-		}
-		if n, ok := t.(*types.Named); ok {
-			name += n.Obj().Name() + "$"
-		}
+	name := fn.Name()
+	if n := receiver(fn); n != nil {
+		name = n.Obj().Name() + "$" + name
 	}
-	d := b.add(funcDecl, name+fn.Name())
-	d.pkg, d.pos = p, fn.Pos()
+	made := b.prog.made[fn]
+	if made != nil {
+		name = strings.TrimRight(notName.ReplaceAllString(made.name, "$"), "$")
+	}
+	d := b.add(funcDecl, p.types.Name()+"$"+name)
+	d.pkg, d.pos, d.made = p, fn.Pos(), made
+	if made != nil {
+		d.title = p.types.Name() + "." + made.name
+	}
 	b.byObj[fn] = d
 	b.adapter(d)
 	src := p.funcs[fn]
 	d.src = src
 	b.queue = append(b.queue, func() {
-		if src == nil || src.Body == nil {
+		defer b.looksAt(d)()
+		switch {
+		case made != nil && made.err != nil:
+			b.fail(fn.Pos(), "page code can't use this: %v", made.err)
+			return
+		case src == nil || src.Body == nil:
 			b.fail(fn.Pos(), "%s has no body in Go", fn.Name())
 			return
 		}
@@ -221,6 +233,14 @@ func (b *builder) function(fn *types.Func) *decl {
 		d.code = f.declaration(src)
 	})
 	return d
+}
+
+// looksAt says that messages are about d now, until the function that it returns is
+// called.
+func (b *builder) looksAt(d *decl) func() {
+	before := b.in
+	b.in = d.made
+	return func() { b.in = before }
 }
 
 // adapter makes d need the JavaScript that comes with its package.
@@ -370,8 +390,8 @@ func reach(roots []*decl, there map[*decl]bool) map[*decl]bool {
 }
 
 // reachAny returns everything that the roots may need, whatever is in the interfaces
-// that they use.
-func reachAny(roots []*decl) map[*decl]bool {
+// that they use. more has what a decl leads to besides its refs.
+func reachAny(roots []*decl, more map[*decl][]*decl) map[*decl]bool {
 	seen := map[*decl]bool{}
 	todo := slices.Clone(roots)
 	for len(todo) > 0 {
@@ -381,7 +401,7 @@ func reachAny(roots []*decl) map[*decl]bool {
 			continue
 		}
 		seen[d] = true
-		todo = append(todo, d.refs...)
+		todo = append(append(todo, d.refs...), more[d]...)
 		if d.kind == wishDecl {
 			todo = append(todo, d.pairs...)
 		}

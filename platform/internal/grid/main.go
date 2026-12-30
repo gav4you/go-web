@@ -7,11 +7,13 @@
 // gave. When it is done, it leaves what it found in globalThis.grid. A second page,
 // in the directory interfaces, does the same for values in interfaces, and a third
 // one, in printing, for what package fmt prints. With GRID_FULL=1 in the environment
-// the third one says which lines of a long text differ.
+// the third one says which lines of a long text differ. The fourth one, in generic, has
+// the operations of the first one once more, in generic functions, and what else can
+// depend on the types that such a function is used with.
 //
 // Run it in the directory of this module. The functions of the pages are written
-// to out/_grid, out/_interfaces and out/_printing first, which are none of the module's
-// packages because of their names.
+// to out/_grid, out/_interfaces and so on first, which are none of the module's packages
+// because of their names.
 package main
 
 import (
@@ -35,12 +37,12 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces or printing")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing or generic")
 		os.Exit(2)
 	}
 	// All pages work at the same time.
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
@@ -130,9 +132,14 @@ func program() string {
 			sizes = append(sizes, size)
 			picks += fmt.Sprintf("%s := %s\nn /= %s\n", v, pick, size)
 		}
-		fmt.Fprintf(&cases, "%q: %s,\n", f.name, strings.Join(sizes, "*"))
+		body := f.body
+		if f.of != "" {
+			body = f.call("body_" + f.name)
+			fmt.Fprintf(&code, "\nfunc body_%s[T ~%s](s *State%s) {%s\n}\n", f.name, f.under, f.params(), f.body)
+		}
+		fmt.Fprintf(&cases, "%q: %s,\n", f.name, strings.Join(append(sizes, "1"), "*"))
 		fmt.Fprintf(&actions, "{Name: %q, Do: %s},\n", f.name, name)
-		fmt.Fprintf(&code, "\nfunc %s(s *State, _ *web.Browser, e web.Event) {\nn := e.Num\n%s%s\n}\n", name, picks, f.body)
+		fmt.Fprintf(&code, "\nfunc %s(s *State, _ *web.Browser, e web.Event) {\nn := e.Num\n%s%s\n}\n", name, picks, body)
 	}
 	var imports strings.Builder
 	for _, p := range []string{"encoding/json", "errors", "io", "math", "strconv", "strings", "unicode/utf8"} {

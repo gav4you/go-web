@@ -241,8 +241,18 @@ func (f *fn) fresh(e ast.Expr) bool {
 			return f.fresh(x.Args[0])
 		}
 		return true
+	case *ast.StarExpr:
+		return f.nothing(x) != nil
 	}
 	return false
+}
+
+// nothing returns T if x is *new(T), as generic code writes the zero value of a type.
+func (f *fn) nothing(x *ast.StarExpr) types.Type {
+	if c, ok := ast.Unparen(x.X).(*ast.CallExpr); ok && f.p.info.Types[c.Fun].IsBuiltin() && f.p.info.Types[c.Args[0]].IsType() {
+		return f.typeOf(x) // no other one gives a pointer to a type
+	}
+	return nil
 }
 
 // expr translates e. The result may still belong to another variable.
@@ -277,6 +287,9 @@ func (f *fn) operation(e ast.Expr) js {
 	case *ast.SliceExpr:
 		return f.slicing(x)
 	case *ast.StarExpr:
+		if t := f.nothing(x); t != nil {
+			return call(f.b.zero(f.d, t))
+		}
 		return f.expr(x.X)
 	case *ast.UnaryExpr:
 		return f.unary(x)
@@ -286,8 +299,6 @@ func (f *fn) operation(e ast.Expr) js {
 		return f.call(x)
 	case *ast.TypeAssertExpr:
 		return f.assertion(x)
-	case *ast.IndexListExpr:
-		return f.unsupported(e, "generic functions")
 	}
 	return f.unsupported(e, "this expression (%T)", e)
 }
@@ -295,6 +306,9 @@ func (f *fn) operation(e ast.Expr) js {
 func (f *fn) ident(x *ast.Ident, o types.Object) js {
 	switch o := o.(type) {
 	case *types.Var:
+		if v := f.b.prog.values[o]; v != nil {
+			return f.constant(x, v, o.Type())
+		}
 		if o.Pkg() != nil && o.Parent() == o.Pkg().Scope() {
 			if own, ok := f.b.prog.ours(o).(*types.Var); ok {
 				o = own
@@ -313,15 +327,11 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 
 // funcValue translates the name of a function that is not called on the spot.
 func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
-	if own := f.b.prog.function(o); own != nil {
-		o = own
-	} else {
+	own := f.b.prog.callee(f.p, x)
+	if own == nil {
 		return f.standardValue(x, o)
 	}
-	if o.Signature().TypeParams().Len() > 0 {
-		return f.unsupported(x, "the generic function %s", o.Name())
-	}
-	return call(f.ref(f.b.function(o)))
+	return call(f.ref(f.b.function(own)))
 }
 
 func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
@@ -340,6 +350,9 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 			var field *types.Var
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
 				field = f.p.info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
+				if fieldIndex(u, field.Name()) < 0 {
+					return f.inside(x, t)
+				}
 				el = kv.Value
 			} else {
 				field = u.Field(i)
@@ -412,6 +425,67 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		return call("new Map([" + strings.Join(parts, ",") + "])")
 	}
 	return f.unsupported(x, "a literal of type %s", typeName(t))
+}
+
+// inside translates the literal of a struct that gives values to fields of structs that
+// are embedded in it, as Go 1.27 allows: Line{name: "a"} for Line{Object: Object{name: "a"}}.
+func (f *fn) inside(x *ast.CompositeLit, t types.Type) js {
+	type place struct {
+		t      types.Type
+		value  string
+		fields map[string]*place
+	}
+	top := &place{t: t}
+	var names, values []string // unless they are constants, for the order of the source
+	for _, el := range x.Elts {
+		kv := el.(*ast.KeyValueExpr)
+		_, path, _ := types.LookupFieldOrMethod(t, false, f.p.types, kv.Key.(*ast.Ident).Name)
+		at := top
+		for _, i := range path {
+			field := types.Unalias(at.t).Underlying().(*types.Struct).Field(i)
+			if own, ok := types.Unalias(f.b.prog.canon(at.t)).Underlying().(*types.Struct); !ok || fieldIndex(own, field.Name()) < 0 {
+				return f.unsupported(el, "the field %s of %s", field.Name(), typeName(at.t))
+			}
+			if at.fields == nil {
+				at.fields = map[string]*place{}
+			}
+			if at.fields[field.Name()] == nil {
+				at.fields[field.Name()] = &place{t: field.Type()}
+			}
+			at = at.fields[field.Name()]
+		}
+		if bad := f.b.prog.badType(at.t); bad != "" {
+			return f.unsupported(el, "%s", bad)
+		}
+		at.value = f.value(kv.Value, at.t)
+		if !f.fixed(kv.Value) {
+			name := "$" + strconv.Itoa(len(names))
+			names, values = append(names, name), append(values, at.value)
+			at.value = name
+		}
+	}
+	var write func(p *place) string
+	write = func(p *place) string {
+		if p.fields == nil {
+			return p.value
+		}
+		u := types.Unalias(f.b.prog.canon(p.t)).Underlying().(*types.Struct)
+		var parts []string
+		for i := range u.NumFields() {
+			if v := p.fields[u.Field(i).Name()]; v != nil {
+				parts = append(parts, u.Field(i).Name()+":"+write(v))
+			}
+		}
+		if len(parts) < u.NumFields() {
+			parts = append([]string{"..." + f.b.zero(f.d, p.t)}, parts...)
+		}
+		return "{" + strings.Join(parts, ",") + "}"
+	}
+	code := write(top)
+	if len(names) == 0 {
+		return call(code)
+	}
+	return call("((" + strings.Join(names, ",") + ")=>(" + code + "))(" + strings.Join(values, ",") + ")")
 }
 
 // fixed reports whether an expression is made of constants, as a struct or an
@@ -539,32 +613,26 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		if through(f.p, x) != nil {
 			return f.dynamicValue(x, s)
 		}
-		m := f.b.prog.function(s.Obj().(*types.Func))
+		m := f.b.prog.callee(f.p, x)
 		if m == nil {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
-		if m.Origin() != m {
-			return f.unsupported(x, "%s, a method of a generic type", m.Name())
-		}
 		f.asks(m, nil)
-		r := f.b.copying(f.d, m.Signature().Recv().Type(), "r")
+		r := f.b.copying(f.d, s.Obj().(*types.Func).Signature().Recv().Type(), "r")
 		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+r+",...a)") + ")(" + f.receiver(x, s) + ")")
 	}
 	if through(f.p, x) != nil {
 		return f.dynamicValue(x, s)
 	}
-	m := f.b.prog.function(s.Obj().(*types.Func))
+	m := f.b.prog.callee(f.p, x)
 	if m == nil {
 		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
-	}
-	if m.Origin() != m {
-		return f.unsupported(x, "%s, a method of a generic type", m.Name())
 	}
 	f.asks(m, nil)
 	// T.m gets the receiver as its first argument. The method may belong to a struct
 	// that is embedded in it, and one with a value receiver needs a copy of what a
 	// pointer points to.
-	want := m.Signature().Recv().Type()
+	want := s.Obj().(*types.Func).Signature().Recv().Type()
 	if len(s.Index()) == 1 && (classOf(s.Recv()) != pointer || classOf(want) == pointer) {
 		return call(f.ref(f.b.function(m)))
 	}
@@ -645,9 +713,6 @@ func (f *fn) index(x *ast.IndexExpr) js {
 	case table:
 		m := types.Unalias(t).Underlying().(*types.Map)
 		return call(f.use("$get") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")")
-	}
-	if _, ok := t.(*types.Signature); ok {
-		return f.unsupported(x, "generic functions")
 	}
 	return f.unsupported(x, "an index into %s", typeName(t))
 }
@@ -772,14 +837,14 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 		return f.compare(x)
 	case token.SHL, token.SHR:
-		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.expr(x.Y), f.p.info.Types[x.Y].Value)
+		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.expr(x.Y), f.known(x.Y))
 	}
 	t := f.typeOf(x)
-	return f.arith(x, x.Op, t, f.valueJS(x.X, t), f.valueJS(x.Y, t), f.p.info.Types[x.Y].Value)
+	return f.arith(x, x.Op, t, f.valueJS(x.X, t), f.valueJS(x.Y, t), f.known(x.Y))
 }
 
 // arith translates an arithmetic operation on operands of type t. konst is the
-// value of the right operand if it is a constant.
+// value of the right operand if it is known.
 func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst constant.Value) js {
 	switch classOf(t) {
 	case text:
@@ -867,12 +932,14 @@ func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst cons
 	return f.unsupported(n, "the operator %s", op)
 }
 
-// small returns the value of a constant number of bits.
+// small returns the value of a known number of bits. In generic code, it can be negative,
+// and then the page has to stop there.
 func small(v constant.Value) (int64, bool) {
 	if v == nil {
 		return 0, false
 	}
-	return constant.Int64Val(constant.ToInt(v))
+	n, ok := constant.Int64Val(constant.ToInt(v))
+	return n, ok && n >= 0
 }
 
 var one = constant.MakeInt64(1)
@@ -1050,7 +1117,7 @@ func (f *fn) call(x *ast.CallExpr) js {
 		return f.builtin(x)
 	}
 	fun := ast.Unparen(x.Fun)
-	sig, _ := f.typeOf(fun).Underlying().(*types.Signature)
+	sig, _ := f.typeOf(x.Fun).Underlying().(*types.Signature)
 	var callee *types.Func
 	recv := ""
 	switch y := fun.(type) {
@@ -1066,32 +1133,19 @@ func (f *fn) call(x *ast.CallExpr) js {
 				}
 				return call(v.at(precCall) + "." + f.b.method(f.d, m) + "(" + f.args(x, sig) + ")")
 			}
-			if own := f.b.prog.function(callee); own != nil {
-				callee = own
-			} else {
+			if f.b.prog.callee(f.p, y) == nil {
 				return f.refuse(y.X, x, "%s", callee.FullName()) // as in time.Now().String()
-			}
-			if callee.Origin() != callee {
-				return f.unsupported(x, "%s, a method of a generic type", callee.Name())
 			}
 			recv = f.receiver(y, s)
 		} else if s != nil && s.Kind() == types.MethodExpr {
 			callee = nil
 		}
-	case *ast.IndexExpr, *ast.IndexListExpr:
-		if fn := named(f.p, fun); fn != nil && fn.FullName() == "errors.AsType" {
-			return f.asType(x, sig.Results().At(0).Type())
-		} else if fn != nil {
-			return f.unsupported(x, "generic functions")
-		}
 	}
 	if callee != nil {
-		if f.b.prog.standard(callee.Pkg()) {
+		if recv == "" && f.b.prog.standard(callee.Pkg()) {
 			return f.standard(x, callee)
 		}
-		if callee.Signature().TypeParams().Len() > 0 {
-			return f.unsupported(x, "the generic function %s", callee.Name())
-		}
+		callee = f.b.prog.callee(f.p, fun)
 		f.asks(callee, x.Args)
 		args := f.args(x, sig)
 		if recv != "" && args != "" {
@@ -1395,7 +1449,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 
 // standard translates a call to a function of the standard library.
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
-	sig := callee.Signature()
+	sig := f.typeOf(x.Fun).Underlying().(*types.Signature)
 	switch callee.Pkg().Path() {
 	case "fmt":
 		if code, ok := f.printing(x, callee); ok {
@@ -1406,7 +1460,7 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 			return code
 		}
 	}
-	if own := f.b.prog.function(callee); own != nil {
+	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
 		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
 	}
 	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
@@ -1419,6 +1473,8 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return f.marshal(x)
 	case "errors.As":
 		return f.as(x)
+	case "errors.AsType":
+		return f.asType(x, sig.Results().At(0).Type())
 	case "sync.OnceFunc", "sync.OnceValue", "sync.OnceValues":
 		return f.once(x)
 	}

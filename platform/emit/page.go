@@ -291,17 +291,11 @@ func (prog *Program) named(p *pkg, near ast.Node, e ast.Expr) (*types.Func, erro
 	if e == nil || p.info.Types[e].IsNil() {
 		return nil, nil
 	}
-	var o types.Object
-	switch x := ast.Unparen(e).(type) {
-	case *ast.Ident:
-		o = p.info.Uses[x]
-	case *ast.SelectorExpr:
-		if p.info.Selections[x] == nil {
-			o = p.info.Uses[x.Sel]
-		}
+	var fn *types.Func
+	if x, ok := ast.Unparen(e).(*ast.SelectorExpr); !ok || p.info.Selections[x] == nil {
+		fn = prog.callee(p, e)
 	}
-	fn, ok := o.(*types.Func)
-	if !ok || prog.standard(fn.Pkg()) || fn.Signature().TypeParams().Len() > 0 {
+	if fn == nil || prog.standard(fn.Pkg()) {
 		return nil, prog.errorf(e.Pos(), "name a function here, so that it is clear which package it belongs to")
 	}
 	return fn, nil

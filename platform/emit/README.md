@@ -12,6 +12,7 @@ around it. When anything is refused, no file is written.
 | Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, type switches, `break` and `continue`, with labels where needed, `return` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
+| Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
@@ -32,6 +33,11 @@ and an assertion that fails stops the page with Go's message, or gives `false`. 
 methods of a type for this only if it puts such a value into an interface and also calls the method,
 or asks for it, somewhere.
 
+Generic code is translated once for each set of types that a page uses it with, and the page gets
+only these. So `Sum[int8]` wraps around like an `int8`, and `Sum[float32]` rounds like a `float32`.
+Something in it can work for one type and not for another. The message then says for which one, and
+which line of your code needs it.
+
 `fmt` prints what it prints in Go, with every verb, flag, width and precision, also when a verb
 doesn't fit the value. A page downloads only what its calls need. That is little for strings and
 integers in a format that stands in the call, such as `fmt.Sprintf("%d of %s", n, name)`. Values
@@ -51,11 +57,11 @@ than a page can use.
 
 * **Waiting:** `go`, channels, `select`, `defer`, `recover`. Ask the `Browser` for something and
   handle the event that follows.
-* **Types:** generic types and functions, complex numbers, `uintptr`, `unsafe.Pointer`, pointers to
-  anything but structs, maps with other keys, and types from the standard library, except interfaces,
-  plain numbers such as `time.Duration`, and those in the table. A pointer also can't be converted to
-  one for another struct type, because then one struct would have two types. Converting the struct
-  itself makes a copy, and that works.
+* **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps with
+  other keys, and types from the standard library, except interfaces, plain numbers such as
+  `time.Duration`, and those in the table. A pointer also can't be converted to one for another struct
+  type, because then one struct would have two types. Converting the struct itself makes a copy, and
+  that works.
 * **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
   `time.Duration` in an interface, if something calls `String` on such an interface. `errors.As` needs
   the address of a variable or a field, and an error type can't have an `As` method of its own.

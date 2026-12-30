@@ -502,7 +502,7 @@ func (f *fn) verb(o printed, d directive) piece {
 		return known("<nil>")
 	case d.verb == 'T' && d.plain():
 		if id, ok := ast.Unparen(o.e).(*ast.Ident); c != dynamic && (ok && id != nil || o.v != nil) {
-			return known(goName(o.t))
+			return known(f.b.prog.goName(o.t))
 		}
 		return word(f.printer("nameOf") + "(" + f.into(value, o.t, anyType) + ")")
 	case !o.none && !f.speaks(o.t, d) && strings.ContainsRune(verbs[c], d.verb):

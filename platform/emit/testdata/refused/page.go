@@ -90,7 +90,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	_ = a.(complex128)       // refused: complex128
 	_, _ = a.(*int)          // refused: *int (only pointers to structs work)
 	a = time.Second          // refused: (time.Duration).String, and an interface with this value
-	a = other.List[int]{}    // refused: List[int]
+	a = other.List[*int]{}   // refused: *int
 	seen := map[any]int{}    // refused: map[any]int
 	seen[1]++                // refused: map[any]int
 	marks := map[shape]int{} // refused: map[refused.shape]int
@@ -108,13 +108,12 @@ func types(s *State, b *web.Browser, e web.Event) {
 	floats[1] = 1               // refused: map[float64]int
 	keys := map[Point]int{}     // refused: map[refused.Point]int
 	keys[s.Point] = 1           // refused: map[refused.Point]int
-	var l other.List[int]       // refused: List[int]
-	_ = l.Items
-	_ = l.First()                     // refused: First, a method of a generic type
-	first := (*other.List[int]).First // refused: First, a method of a generic type
+	var l other.List[uint8]     // fine for these types, but not for the next ones
+	_ = l.First()
+	var l2 other.List[uintptr] // refused: uintptr
+	_ = l2.Items
+	first := (*other.List[uintptr]).Last
 	_ = first
-	last := l.First // refused: First, a method of a generic type
-	_ = last
 	var u uintptr // refused: uintptr
 	_ = u
 	wait := 5 * time.Second
@@ -124,13 +123,37 @@ func types(s *State, b *web.Browser, e web.Event) {
 	v.set()
 }
 
-func generic[T any](x T) T { return x }
+func generic[T any](x T) T { return x } // refused: *int (only pointers to structs work) (in refused.generic[*int], which testdata/refused/page.go:156 needs)
+
+func address[T any](x T) *T { // refused: *int (only pointers to structs work) (in refused.address[int], which
+	return &x // refused: *int (only pointers to structs work) (in refused.address[int], which
+}
+
+func behind[T any](x T) T {
+	go generic(x) // refused: go: ask the Browser for something and handle the event instead (in refused.behind[string], which
+	return x
+}
+
+func unused[T any](x T) chan T { return make(chan T) } // nobody uses it
+
+type couple[A, B any] struct {
+	a A
+	b B
+}
+
+func (p couple[A, B]) both() bool { return any(p.a) == any(p.b) }
+
+func (p couple[A, B]) sum() (n complex128) { return n } // refused: complex128 (in refused.couple[int, string].sum, which
 
 func functions(s *State, b *web.Browser, e web.Event) {
-	s.Count = generic(1)      // refused: generic function
-	s.Count = generic[int](1) // refused: generic functions
+	s.Count = generic(1)
+	_ = address(1)
+	_ = address(s.Point).X
+	_ = behind("text")
+	_ = couple[int, string]{}.both()
+	_ = couple[int, string].sum
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
-	f := generic[int]         // refused: generic
+	f := generic[*int]
 	_ = f
 	print("x")          // refused: print here: println and fmt.Print write
 	println(1, s.List)  // refused: println for []int: fmt.Println shows everything
@@ -308,7 +331,16 @@ func order(s *State, b *web.Browser, e web.Event) {
 		return
 	}
 	s.List[0], s.Count = s.Count, next(s) // refused: next to the call on line
+	watch := []func(*State) int{next}
+	s.List = append(s.List, s.Count, watch[0](s)) // refused: next to the call on line
+	count := func() { s.Count++ }
+	twice := func(n int) int { count(); return 2 * n }
+	s.List = []int{s.Count, twice(1)}                            // refused: next to the call on line
+	s.List = []int{s.Count, apply(1, twice)}                     // refused: next to the call on line
+	s.List = []int{s.Count, apply("a", (*State).add(s, "text"))} // refused: next to the call on line
 	// These are fine.
+	names := []func(string) string{strings.ToUpper}
+	s.List = []int{s.Count, len(names[0]("a")), apply(1.5, func(x float64) int { return int(x) })}
 	n := next(s)
 	s.Count = s.Count + n
 	s.Count = next(s) + s.Count
@@ -321,6 +353,12 @@ func order(s *State, b *web.Browser, e web.Event) {
 }
 
 func replace(s *State) int { s.Next = &State{}; return 1 }
+
+func apply[T any](x T, f func(T) int) int { return f(x) }
+
+func (s *State) add(string) func(string) int {
+	return func(t string) int { s.Count += len(t); return s.Count }
+}
 
 var pipe chan int // refused: chan int
 
@@ -350,8 +388,8 @@ func word() string         { return "a" }
 func wrapped() complex128  { return 0 } // refused: complex128
 
 func values(s *State, b *web.Browser, e web.Event) {
-	_ = io.Discard    // refused: the variable io.Discard
-	f := generic[int] // refused: generic
+	_ = io.Discard // refused: the variable io.Discard
+	f := generic[int]
 	_ = f
 	_ = []int{1 << 17: 1}       // refused: elements left out
 	_ = []*[2]int{}             // refused: only pointers to structs work

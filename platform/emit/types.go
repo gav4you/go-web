@@ -120,9 +120,6 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 		return ""
 	}
 	seen[t] = true
-	if n, ok := t.(*types.Named); ok && n.TypeArgs().Len() > 0 {
-		return "the generic type " + typeName(t)
-	}
 	switch classOf(t) {
 	case noClass:
 		switch u := t.Underlying().(type) {
@@ -173,6 +170,7 @@ func (prog *Program) findShared(p *pkg) {
 	var fill func(t types.Type)
 	fill = func(t types.Type) {
 		if n, ok := types.Unalias(t).(*types.Named); ok {
+			n = prog.unique(n)
 			if prog.filled[n] {
 				return
 			}
@@ -200,7 +198,7 @@ func (prog *Program) findShared(p *pkg) {
 	embedded := func(s *types.Selection) {
 		for _, f := range between(s) {
 			if n, ok := types.Unalias(f.Type()).(*types.Named); ok && classOf(n) == object {
-				prog.shared[n] = true
+				prog.shared[prog.unique(n)] = true
 			}
 		}
 	}
@@ -208,7 +206,7 @@ func (prog *Program) findShared(p *pkg) {
 		for {
 			e = ast.Unparen(e)
 			if n, ok := types.Unalias(p.info.TypeOf(e)).(*types.Named); ok && classOf(n) == object {
-				prog.shared[n] = true
+				prog.shared[prog.unique(n)] = true
 			}
 			switch x := e.(type) {
 			case *ast.SelectorExpr:
@@ -251,8 +249,8 @@ func (prog *Program) findShared(p *pkg) {
 			}
 		}
 	}
-	for _, f := range p.files {
-		ast.Inspect(f, func(n ast.Node) bool {
+	for _, n := range p.code() {
+		ast.Inspect(n, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.UnaryExpr:
 				if x.Op == token.AND {
@@ -293,7 +291,7 @@ func (prog *Program) findShared(p *pkg) {
 // in place.
 func (b *builder) sharedStruct(t types.Type) bool {
 	n, ok := types.Unalias(t).(*types.Named)
-	if !ok || b.prog.shared[n] {
+	if !ok || b.prog.shared[b.prog.unique(n)] {
 		return true
 	}
 	p := b.prog.of[n.Obj().Pkg()]

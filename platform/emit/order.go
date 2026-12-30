@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -63,14 +64,15 @@ func (o *order) firsts(set places) places {
 type order struct {
 	b      *builder
 	direct map[*decl]places    // what a function changes itself
-	all    map[*decl]places    // and what the functions it uses change
+	more   map[*decl][]*decl   // what else it leads to: functions that are used as values
+	all    map[*decl]places    // and what all of these change
 	open   map[*types.Var]bool // variables that can be changed through a pointer, or nil for all
 
 	// Functions that are used as values.
 	literals []body              // those without a name
 	outer    map[*types.Var]bool // variables that they use, but don't declare
 	named    []*decl             // the others, and the functions that literals call
-	values   places              // what all of them change
+	kinds    map[string]*decl    // all with one signature, see kind
 	methods  places              // what all methods change that are called through interfaces
 	printers map[[2]bool]*decl   // see printer
 }
@@ -84,13 +86,11 @@ type body struct {
 }
 
 func (b *builder) checkOrder(parts []*decl) {
-	o := &order{b: b, direct: map[*decl]places{}, all: map[*decl]places{}, values: places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}}
-	var all []body
+	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{}}
 	for _, d := range b.decls {
-		all = append(all, d.bodies()...)
-	}
-	for _, x := range all {
-		o.pointers(x)
+		for _, x := range d.bodies() {
+			o.pointers(x)
+		}
 	}
 	for _, d := range b.decls {
 		o.direct[d] = places{}
@@ -98,26 +98,20 @@ func (b *builder) checkOrder(parts []*decl) {
 			o.direct[d].add(o.changes(x.p, x.node, func(v *types.Var) bool { return v.Parent() != v.Pkg().Scope() }))
 		}
 	}
-	for _, x := range all {
-		o.functions(x)
-	}
-	// A function that calls one it was given changes what any of those can change.
-	clear(o.all)
 	for _, d := range b.decls {
 		for _, x := range d.bodies() {
-			ast.Inspect(x.node, func(n ast.Node) bool {
-				if call, ok := n.(*ast.CallExpr); ok && o.value(x.p, call) {
-					o.direct[d].add(o.values)
-				}
-				return true
-			})
+			o.functions(d, x)
 		}
 	}
 	for _, w := range b.wishes {
 		o.methods.add(o.reach(w))
 	}
-	for _, x := range all {
-		o.check(x.p, x.node)
+	for _, d := range b.decls {
+		done := b.looksAt(d)
+		for _, x := range d.bodies() {
+			o.check(x.p, x.node)
+		}
+		done()
 	}
 	o.starts(parts)
 }
@@ -202,26 +196,52 @@ func root(p *pkg, e ast.Expr) *types.Var {
 	return nil
 }
 
-// functions finds the functions that are stored or handed on, and what they
-// change.
-func (o *order) functions(x body) {
-	calls := map[ast.Expr]bool{}
-	used := func(d *decl) {
-		o.named = append(o.named, d)
-		o.values.add(o.reach(d))
+// kind stands for all functions with the signature of t that are used as values. A
+// call of a value can only go to one of them.
+func (o *order) kind(t types.Type) *decl {
+	sig := types.Unalias(t).Underlying().(*types.Signature)
+	key := fmt.Sprint(sig.Variadic())
+	for _, l := range []*types.Tuple{sig.Params(), sig.Results()} {
+		key += ";"
+		for v := range l.Variables() {
+			if t := o.b.prog.canon(v.Type()); o.b.prog.doubled(t) {
+				key += "library," // the type checker takes some of these for others that are the same here
+			} else {
+				key += o.b.typeKey(t) + ","
+			}
+		}
 	}
+	if o.kinds[key] == nil {
+		o.kinds[key] = &decl{}
+	}
+	return o.kinds[key]
+}
+
+// functions finds the functions that the code of d stores or hands on, and those that
+// it calls without knowing which.
+func (o *order) functions(d *decl, x body) {
+	calls := map[ast.Expr]bool{}
 	ast.Inspect(x.node, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			calls[ast.Unparen(n.Fun)] = true
+			if o.value(x.p, n) {
+				o.more[d] = append(o.more[d], o.kind(x.p.info.TypeOf(n.Fun)))
+			}
 		case *ast.FuncLit:
 			o.literals = append(o.literals, body{x.p, n.Body})
-			o.values.add(o.changes(x.p, n, func(*types.Var) bool { return true }))
+			lit := &decl{}
+			o.direct[lit] = o.changes(x.p, n, func(*types.Var) bool { return true })
+			k := o.kind(x.p.info.TypeOf(n))
+			o.more[k] = append(o.more[k], lit)
 			ast.Inspect(n.Body, func(m ast.Node) bool {
 				switch m := m.(type) {
 				case *ast.CallExpr:
 					if d := o.callee(x.p, m.Fun); d != nil {
-						used(d)
+						o.named = append(o.named, d)
+						o.more[lit] = append(o.more[lit], d)
+					} else if o.value(x.p, m) {
+						o.more[lit] = append(o.more[lit], o.kind(x.p.info.TypeOf(m.Fun)))
 					}
 				case *ast.Ident:
 					if v, ok := x.p.info.Uses[m].(*types.Var); ok && (v.Pos() < n.Pos() || v.Pos() > n.End()) {
@@ -233,7 +253,9 @@ func (o *order) functions(x body) {
 		case *ast.Ident, *ast.SelectorExpr:
 			e := n.(ast.Expr)
 			if d := o.callee(x.p, e); d != nil && !calls[e] {
-				used(d)
+				o.named = append(o.named, d)
+				k := o.kind(x.p.info.TypeOf(e))
+				o.more[k] = append(o.more[k], d)
 			}
 			if s, ok := n.(*ast.SelectorExpr); ok {
 				calls[s.Sel] = true // it was looked at as a part of s
@@ -245,18 +267,7 @@ func (o *order) functions(x body) {
 
 // named returns the function or method that e names, or nil.
 func named(p *pkg, e ast.Expr) *types.Func {
-	var id *ast.Ident
-	switch x := ast.Unparen(e).(type) {
-	case *ast.Ident:
-		id = x
-	case *ast.SelectorExpr:
-		id = x.Sel
-	case *ast.IndexExpr:
-		return named(p, x.X) // a generic function with its types
-	case *ast.IndexListExpr:
-		return named(p, x.X)
-	}
-	fn, _ := p.info.Uses[id].(*types.Func)
+	fn, _ := p.info.Uses[nameIn(e)].(*types.Func)
 	return fn
 }
 
@@ -276,7 +287,7 @@ func (o *order) callee(p *pkg, e ast.Expr) *decl {
 	}
 	if name := fn.FullName(); name == "errors.As" || name == "errors.AsType" {
 		fn = o.b.prog.libraryFunction("errors.find")
-	} else if own := o.b.prog.function(fn); own != nil {
+	} else if own := o.b.prog.callee(p, e); own != nil {
 		if fn.Pkg().Path() == "fmt" && fn.Signature().Variadic() {
 			return o.printer(strings.HasPrefix(fn.Name(), "F"), o.b.quiet[ast.Unparen(e)])
 		}
@@ -318,7 +329,7 @@ func (o *order) reach(d *decl) places {
 		return set
 	}
 	set := places{}
-	for x := range reachAny([]*decl{d}) {
+	for x := range reachAny([]*decl{d}, o.more) {
 		set.add(o.direct[x])
 	}
 	o.all[d] = set
@@ -507,7 +518,7 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 			if d := o.callee(p, x.Fun); d != nil {
 				set.add(o.reach(d))
 			} else if o.value(p, x) {
-				set.add(o.values)
+				set.add(o.reach(o.kind(p.info.TypeOf(x.Fun))))
 			}
 		}
 		return true
@@ -865,7 +876,7 @@ func (o *order) starts(parts []*decl) {
 	uses = func(d *decl) map[*decl]bool {
 		if used[d] == nil {
 			used[d] = map[*decl]bool{}
-			for v := range reachAny([]*decl{d}) {
+			for v := range reachAny([]*decl{d}, nil) {
 				if v.kind != varDecl {
 					continue
 				}
@@ -892,12 +903,16 @@ func (o *order) starts(parts []*decl) {
 		return held[v]
 	}
 
+	values := places{} // what all functions change that are used as values
+	for _, k := range o.kinds {
+		values.add(o.reach(k))
+	}
 	changed := map[*decl]places{}
 	for _, d := range parts {
 		changed[d] = maps.Clone(o.reach(d))
 		for v := range uses(d) {
 			if holds(v)[anyFunction] {
-				changed[d].add(o.values)
+				changed[d].add(values)
 			}
 			if holds(v)[anyMethod] {
 				changed[d].add(o.methods)
@@ -946,7 +961,7 @@ func (o *order) starts(parts []*decl) {
 // interfaces call.
 func (o *order) functionsUse(set places) {
 	list := slices.Clone(o.literals)
-	for d := range reachAny(append(slices.Clip(o.named), o.b.wishes...)) {
+	for d := range reachAny(append(slices.Clip(o.named), o.b.wishes...), nil) {
 		list = append(list, d.bodies()...)
 	}
 	seen := map[types.Type]bool{}

@@ -3,6 +3,7 @@ package emit
 import (
 	"go/ast"
 	"go/token"
+	"go/types"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -102,17 +103,20 @@ func (b *builder) origin(d *decl) srcLine {
 	var name string
 	switch d.kind {
 	case funcDecl:
-		name = d.src.Name.Name
-		if d.src.Recv != nil {
-			// As Go writes it: form.Entry.Price or form.(*Entry).Add.
-			switch t := ast.Unparen(d.src.Recv.List[0].Type).(type) {
-			case *ast.Ident:
-				name = t.Name + "." + name
-			case *ast.StarExpr:
-				if id, ok := ast.Unparen(t.X).(*ast.Ident); ok {
-					name = "(*" + id.Name + ")." + name
-				}
-			}
+		// As Go writes it: form.Entry.Price or form.(*Entry).Add, and with [...] for the
+		// types in generic code.
+		fn := d.pkg.info.Defs[d.src.Name].(*types.Func)
+		some := ""
+		if made := b.prog.made[fn]; made != nil {
+			fn, some = made.of, "[...]"
+		}
+		name = fn.Name()
+		if n := receiver(fn); n == nil {
+			name += some
+		} else if _, ok := types.Unalias(fn.Signature().Recv().Type()).(*types.Pointer); ok {
+			name = "(*" + n.Obj().Name() + some + ")." + name
+		} else {
+			name = n.Obj().Name() + some + "." + name
 		}
 	case varDecl:
 		name = d.v.Name()

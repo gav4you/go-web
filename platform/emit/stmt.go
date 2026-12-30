@@ -20,10 +20,6 @@ func (f *fn) line(s string) { f.out.WriteString(f.margin() + f.here() + s) }
 // declaration translates a function or method.
 func (f *fn) declaration(src *ast.FuncDecl) string {
 	sig := f.p.info.Defs[src.Name].(*types.Func).Signature()
-	if sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0 {
-		f.b.fail(src.Pos(), "page code can't use generic functions")
-		return ""
-	}
 	ast.Inspect(src.Body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {
 			f.closures = true
@@ -597,7 +593,7 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 	if c := classOf(t); (c == text && op == token.ADD || c == floating && !isFloat32(t)) && f.plainTarget(l) {
 		return append(code, left.s+op.String()+"="+right.at(precAssign))
 	}
-	return append(code, f.store(l, f.arith(n, op, t, left, right, f.p.info.Types[r].Value).at(precAssign)))
+	return append(code, f.store(l, f.arith(n, op, t, left, right, f.known(r)).at(precAssign)))
 }
 
 // plainTarget reports whether l is written as a JavaScript name or property.

@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -57,8 +58,9 @@ func (b *builder) class(t types.Type) *decl {
 			return c
 		}
 	}
-	c := b.add(classDecl, "in$"+notName.ReplaceAllString(goName(t), "$"))
-	c.t, c.pos = t, b.now
+	name := b.prog.goName(t)
+	c := b.add(classDecl, "in$"+notName.ReplaceAllString(name, "$"))
+	c.t, c.pos, c.title = t, b.now, name+" in an interface"
 	c.code = "const " + b.ref(c, c) + "=" + b.use(c, "$type") + "()"
 	b.classes = append(b.classes, c)
 	for _, w := range b.wishes {
@@ -76,7 +78,7 @@ func (b *builder) make(user *decl, t types.Type) string {
 	i := slices.IndexFunc(b.made, func(m *decl) bool { return m.class == c })
 	if i < 0 {
 		m := b.add(madeDecl, c.name+"$made")
-		m.t, m.pos, m.class = c.t, b.now, c
+		m.t, m.pos, m.class, m.title = c.t, b.now, c, c.title
 		b.ref(m, c)
 		i = len(b.made)
 		b.made = append(b.made, m)
@@ -125,6 +127,7 @@ func (b *builder) pair(d, w *decl) {
 	}
 	g := b.add(grantDecl, c.name+"$"+w.wish.name)
 	g.t, g.both, g.pos = d.t, [2]*decl{d, w}, d.pos
+	g.title = b.prog.goName(d.t) + "." + strings.TrimPrefix(w.wish.name, "$") + " in an interface"
 	d.pairs = append(d.pairs, g)
 	w.pairs = append(w.pairs, g)
 	defer func(at token.Pos) { b.now = at }(b.now)
@@ -171,7 +174,7 @@ func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) st
 	if types.IsInterface(want) {
 		return x.at(precCall) + "." + b.method(user, m) + "(" + args + ")"
 	}
-	own := b.prog.function(m)
+	own := b.prog.function(m, nil)
 	if own == nil {
 		b.fail(b.now, "page code can't use %s, and an interface with this value gives it to code that calls it", m.FullName())
 		return "null"
@@ -205,7 +208,7 @@ func (b *builder) sameSignature(m, n *types.Func) bool {
 		}
 		return true
 	}
-	return s.Variadic() == t.Variadic() && same(s.Params(), t.Params()) && same(s.Results(), t.Results())
+	return s.TypeParams().Len() == t.TypeParams().Len() && s.Variadic() == t.Variadic() && same(s.Params(), t.Params()) && same(s.Results(), t.Results())
 }
 
 // missing returns the first method of i that values of type t don't have, or "". The
@@ -278,7 +281,7 @@ func init() {
 		"$name": func(b *builder) *wish {
 			return &wish{every: true,
 				fits:  func(t types.Type) bool { return true },
-				grant: func(t types.Type, g *decl) string { return quote(goName(t)) },
+				grant: func(t types.Type, g *decl) string { return quote(b.prog.goName(t)) },
 			}
 		},
 		// How to compare with another value of the type, if === can't do it.
@@ -287,7 +290,7 @@ func init() {
 				fits: func(t types.Type) bool { return !types.Comparable(t) || owned(t) },
 				grant: func(t types.Type, g *decl) string {
 					if !types.Comparable(t) {
-						return "()=>" + b.use(g, "$fault") + "(" + quote("comparing uncomparable type "+goName(t)) + ")"
+						return "()=>" + b.use(g, "$fault") + "(" + quote("comparing uncomparable type "+b.prog.goName(t)) + ")"
 					}
 					return "function(x){return " + b.comparing(g, t, "this.$", "x") + "}"
 				},
@@ -309,12 +312,12 @@ func init() {
 					set := types.NewMethodSet(t)
 					for _, name := range []string{"Error", "String"} {
 						if s := set.Lookup(nil, name); s != nil {
-							if sig := s.Obj().(*types.Func).Signature(); sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String]) {
+							if sig := s.Obj().(*types.Func).Signature(); sig.TypeParams().Len() == 0 && sig.Params().Len() == 0 && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Typ[types.String]) {
 								return "function(){return " + b.promoted(g, s, call("this.$"), "") + "}"
 							}
 						}
 					}
-					name := goName(t)
+					name := b.prog.goName(t)
 					value := "this.$"
 					switch classOf(t) {
 					case floating:
@@ -347,7 +350,7 @@ func init() {
 						return false
 					}
 					sig := s.Obj().(*types.Func).Signature()
-					return sig.Params().Len() == 1 && sig.Results().Len() == 1 && !sig.Variadic() &&
+					return sig.TypeParams().Len() == 0 && sig.Params().Len() == 1 && sig.Results().Len() == 1 && !sig.Variadic() &&
 						types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("any").Type()) && types.Identical(sig.Results().At(0).Type(), types.Typ[types.Bool])
 				},
 				grant: func(t types.Type, g *decl) string {
@@ -381,7 +384,7 @@ func init() {
 			},
 			grant: func(t types.Type, g *decl) string {
 				if b.prog.shortened(t) {
-					return "()=>" + b.use(g, "$limit") + "(" + quote("page code can't print the fields of "+goName(t)) + ")"
+					return "()=>" + b.use(g, "$limit") + "(" + quote("page code can't print the fields of "+b.prog.goName(t)) + ")"
 				}
 				part := func(t types.Type, v string) string {
 					if classOf(t) == dynamic {
@@ -452,7 +455,7 @@ func init() {
 					list = append(list, "0")
 					return
 				}
-				list, some = append(list, quote(goName(t))), true
+				list, some = append(list, quote(b.prog.goName(t))), true
 			}
 			switch u := types.Unalias(t).Underlying().(type) {
 			case *types.Struct:
@@ -545,11 +548,42 @@ func (b *builder) special(user *decl, name string) string {
 }
 
 // goName gives the name of a type as Go writes it when a program runs.
-func goName(t types.Type) string {
+func (prog *Program) goName(t types.Type) string { return prog.nameOf(t, false) }
+
+// inBrackets gives the names of type arguments as Go writes them behind the name of a
+// type. Only there, it says where each type is from, so that no two are the same. For a
+// type inside a generic function, those of the function come first.
+func (prog *Program) inBrackets(of *instance, args []types.Type) string {
+	list := func(args []types.Type) string {
+		var names []string
+		for _, t := range args {
+			names = append(names, prog.nameOf(t, true))
+		}
+		return strings.Join(names, ",")
+	}
+	switch {
+	case of == nil:
+		return "[" + list(args) + "]"
+	case len(args) == 0:
+		return "[" + list(of.args) + "]"
+	}
+	return "[" + list(of.args) + ";" + list(args) + "]"
+}
+
+func (prog *Program) nameOf(t types.Type, whole bool) string {
+	from := func(p *types.Package) string {
+		switch {
+		case !whole:
+			return p.Name() + "."
+		case p.Name() == "main":
+			return "main."
+		}
+		return escaped(p.Path()) + "."
+	}
 	list := func(x *types.Tuple, variadic bool) string {
 		var names []string
 		for v := range x.Variables() {
-			names = append(names, goName(v.Type()))
+			names = append(names, prog.nameOf(v.Type(), whole))
 		}
 		if n := len(names); variadic {
 			names[n-1] = "..." + strings.TrimPrefix(names[n-1], "[]")
@@ -559,7 +593,7 @@ func goName(t types.Type) string {
 	signature := func(s *types.Signature) string {
 		text := "(" + list(s.Params(), s.Variadic()) + ")"
 		if n := s.Results().Len(); n == 1 {
-			text += " " + goName(s.Results().At(0).Type())
+			text += " " + prog.nameOf(s.Results().At(0).Type(), whole)
 		} else if n > 1 {
 			text += " (" + list(s.Results(), false) + ")"
 		}
@@ -567,25 +601,32 @@ func goName(t types.Type) string {
 	}
 	switch t := types.Unalias(t).(type) {
 	case *types.Named:
-		if p := t.Obj().Pkg(); p != nil {
-			return p.Name() + "." + t.Obj().Name()
+		p, name := t.Obj().Pkg(), t.Obj().Name()
+		if p == nil {
+			return name
 		}
-		return t.Obj().Name()
+		if of, args := prog.inside[t.Obj()], typeArgs(t.TypeArgs()); of != nil || len(args) > 0 {
+			name += prog.inBrackets(of, args)
+		}
+		if n := prog.local(t.Obj()); whole && n > 0 {
+			name += "·" + strconv.Itoa(n)
+		}
+		return from(p) + name
 	case *types.Basic:
 		if t.Kind() == types.UnsafePointer {
 			return "unsafe.Pointer"
 		}
 		return types.Typ[t.Kind()].Name() // uint8, also for byte
 	case *types.Pointer:
-		return "*" + goName(t.Elem())
+		return "*" + prog.nameOf(t.Elem(), whole)
 	case *types.Slice:
-		return "[]" + goName(t.Elem())
+		return "[]" + prog.nameOf(t.Elem(), whole)
 	case *types.Array:
-		return "[" + strconv.FormatInt(t.Len(), 10) + "]" + goName(t.Elem())
+		return "[" + strconv.FormatInt(t.Len(), 10) + "]" + prog.nameOf(t.Elem(), whole)
 	case *types.Map:
-		return "map[" + goName(t.Key()) + "]" + goName(t.Elem())
+		return "map[" + prog.nameOf(t.Key(), whole) + "]" + prog.nameOf(t.Elem(), whole)
 	case *types.Chan:
-		elem := goName(t.Elem())
+		elem := prog.nameOf(t.Elem(), whole)
 		switch t.Dir() {
 		case types.SendOnly:
 			return "chan<- " + elem
@@ -602,9 +643,12 @@ func goName(t types.Type) string {
 		var parts []string
 		for i := range t.NumFields() {
 			f := t.Field(i)
-			part := goName(f.Type())
+			part := prog.nameOf(f.Type(), whole)
 			if !f.Embedded() {
 				part = f.Name() + " " + part
+				if whole && !f.Exported() {
+					part = from(f.Pkg()) + part
+				}
 			}
 			if tag := t.Tag(i); tag != "" {
 				part += " " + strconv.Quote(tag)
@@ -617,13 +661,55 @@ func goName(t types.Type) string {
 		for _, m := range inOrder(t) {
 			name := m.Name()
 			if !m.Exported() {
-				name = m.Pkg().Name() + "." + name
+				name = from(m.Pkg()) + name
 			}
 			parts = append(parts, name+signature(m.Signature()))
 		}
 		return within("interface {", parts)
 	}
 	return typeName(t)
+}
+
+// local returns the number that Go gives to a type inside a function: it counts those of
+// the package. It is 0 for others.
+func (prog *Program) local(o *types.TypeName) int {
+	p := prog.of[o.Pkg()]
+	if p == nil || o.Parent() == o.Pkg().Scope() {
+		return 0
+	}
+	list := prog.locals[p]
+	if list == nil {
+		list = map[token.Pos]int{}
+		prog.locals[p] = list
+		for _, f := range p.files {
+			for _, d := range f.Decls {
+				if d, ok := d.(*ast.GenDecl); ok && d.Tok == token.TYPE {
+					continue
+				}
+				ast.Inspect(d, func(n ast.Node) bool {
+					if s, ok := n.(*ast.TypeSpec); ok && !s.Assign.IsValid() {
+						list[s.Name.Pos()] = len(list) + 1
+					}
+					return true
+				})
+			}
+		}
+	}
+	return list[o.Pos()]
+}
+
+// escaped writes the path of a package as Go's linker does.
+func escaped(path string) string {
+	var b strings.Builder
+	last := strings.LastIndexByte(path, '/')
+	for i := range len(path) {
+		if c := path[i]; c <= ' ' || c == '.' && i > last || c == '%' || c == '"' || c >= 0x7f {
+			fmt.Fprintf(&b, "%%%02x", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 func within(open string, parts []string) string {
@@ -738,12 +824,12 @@ func (f *fn) assertion(x *ast.TypeAssertExpr) js {
 	f.b.now = x.Pos()
 	i, ok := types.Unalias(t).Underlying().(*types.Interface)
 	if !ok {
-		return call(f.use("$to") + "(" + v + "," + f.ref(f.b.class(t)) + "," + quote(goName(f.typeOf(x.X))) + ")")
+		return call(f.use("$to") + "(" + v + "," + f.ref(f.b.class(t)) + "," + quote(f.b.prog.goName(f.typeOf(x.X))) + ")")
 	}
 	if i.Empty() {
-		return call(f.use("$some") + "(" + v + "," + quote(goName(t)) + ")")
+		return call(f.use("$some") + "(" + v + "," + quote(f.b.prog.goName(t)) + ")")
 	}
-	return call(f.use("$into") + "(" + v + "," + quote(f.b.implements(f.d, i, true)) + "," + quote(goName(t)) + ")")
+	return call(f.use("$into") + "(" + v + "," + quote(f.b.implements(f.d, i, true)) + "," + quote(f.b.prog.goName(t)) + ")")
 }
 
 // assertion2 translates x.(T) with ok.

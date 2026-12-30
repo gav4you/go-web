@@ -77,7 +77,7 @@ func (prog *Program) loadLibrary(name string, std types.Importer) error {
 		if s == nil || t == nil {
 			continue
 		}
-		prog.other[a] = goName(s) != goName(t)
+		prog.other[a] = prog.goName(s) != prog.goName(t)
 		for f := range t.Fields() {
 			if i := fieldIndex(s, f.Name()); i >= 0 {
 				prog.first[f] = s.Field(i)
@@ -150,6 +150,19 @@ func (prog *Program) canon(t types.Type) types.Type {
 	return t
 }
 
+// doubled reports whether t has a type inside that is in the directory library and in the
+// standard library, too.
+func (prog *Program) doubled(t types.Type) bool {
+	return contains(t, func(t types.Type) bool {
+		n, ok := t.(*types.Named)
+		if !ok || n.Obj().Pkg() == nil {
+			return false
+		}
+		p := prog.lib[n.Obj().Pkg().Path()]
+		return p != nil && (p.types == n.Obj().Pkg() || prog.ours(n.Obj()) != nil)
+	})
+}
+
 // libraryFunction returns the function called name in the directory library, such as
 // strconv.syntaxError, for code in runtime.go that calls it.
 func (prog *Program) libraryFunction(name string) *types.Func {
@@ -162,17 +175,6 @@ func (prog *Program) libraryFunction(name string) *types.Func {
 	panic("emit: the library has no function " + name)
 }
 
-// function returns the function that is translated where code names fn: fn itself, or
-// that of the directory library for one of the standard library. It is nil if page
-// code can't have it.
-func (prog *Program) function(fn *types.Func) *types.Func {
-	if !prog.standard(fn.Pkg()) {
-		return fn
-	}
-	own, _ := prog.ours(fn).(*types.Func)
-	return own
-}
-
 // callsBack reports whether a function of the standard library may call functions of
 // the page: methods of the values that it gets.
 func (prog *Program) callsBack(fn *types.Func) bool {
@@ -182,7 +184,7 @@ func (prog *Program) callsBack(fn *types.Func) bool {
 	case "errors.New":
 		return false
 	}
-	return fn.Signature().Recv() != nil || prog.function(fn) != nil
+	return fn.Signature().Recv() != nil || prog.ours(fn) != nil
 }
 
 // find returns a package of page code or of the directory library, or nil.

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -46,12 +47,21 @@ type Program struct {
 	// the fields of the same type at another place in the source to its fields.
 	nameless []*types.Struct
 	first    map[*types.Var]*types.Var
-	module   string // the path of the module that the asked packages are in
-	sources  map[string][]byte
-	of       map[*types.Package]*pkg  // the packages with Go code, those of library.go too
-	lib      map[string]*pkg          // those of library.go, by the import path that they stand for
-	libs     []*pkg                   // the same in the order in which they import each other
-	other    map[*types.TypeName]bool // types there that have other fields than those of Go
+	// For generic code, see generic.go.
+	context   *types.Context                  // makes one type of most that are the same
+	generic   map[*types.Named][]*types.Named // the instances of a generic type
+	instances map[*types.Func][]*instance     // those of a generic function or method
+	made      map[*types.Func]*instance       // the same, by the functions that they became
+	inside    map[types.Object]*instance      // and by the types that are declared in them
+	copies    int                             // how many there are
+	values    map[types.Object]constant.Value // what is no constant in generic code, but known
+	locals    map[*pkg]map[token.Pos]int      // see local
+	module    string                          // the path of the module that the asked packages are in
+	sources   map[string][]byte
+	of        map[*types.Package]*pkg  // the packages with Go code, those of library.go too
+	lib       map[string]*pkg          // those of library.go, by the import path that they stand for
+	libs      []*pkg                   // the same in the order in which they import each other
+	other     map[*types.TypeName]bool // types there that have other fields than those of Go
 }
 
 // Package names a package.
@@ -83,17 +93,19 @@ func (prog *Program) source(l *listed, name string, data []byte) {
 
 // pkg is one package that is not part of the standard library.
 type pkg struct {
-	path    string
-	dir     string
-	imports []string
-	files   []*ast.File
-	types   *types.Package
-	info    *types.Info
-	funcs   map[*types.Func]*ast.FuncDecl
-	inits   []*ast.FuncDecl
-	adapter string            // JavaScript that goes with the package, or ""
-	script  string            // its file, as srcLine has it
-	unset   map[string]string // variables that get their value outside of the source, and how
+	path      string
+	dir       string
+	imports   []string
+	files     []*ast.File
+	types     *types.Package
+	info      *types.Info
+	conf      types.Config // of Go's type checker
+	funcs     map[*types.Func]*ast.FuncDecl
+	inits     []*ast.FuncDecl
+	instances []*ast.FuncDecl   // copies of generic functions for certain types, see generic.go
+	adapter   string            // JavaScript that goes with the package, or ""
+	script    string            // its file, as srcLine has it
+	unset     map[string]string // variables that get their value outside of the source, and how
 	// old holds the files for Go 1.21 or older, where all rounds of a loop share
 	// its variables.
 	old map[*token.File]bool
@@ -223,6 +235,8 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
 		sources: map[string][]byte{},
+		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
+		inside: map[types.Object]*instance{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
 	}
 	export := map[string]string{}
 	for _, p := range list {
@@ -254,38 +268,11 @@ func Load(dir string, patterns ...string) (*Program, error) {
 			prog.asked = append(prog.asked, Package{p.ImportPath, p.Name})
 		}
 	}
-	for _, p := range prog.pkgs {
+	prog.expand()
+	for _, p := range prog.all() {
 		prog.findShared(p)
 	}
 	return prog, nil
-}
-
-// findNameless looks for struct types without a name. To Go, two of them with the
-// same fields are one type, but the type checker gives each its own fields.
-func (prog *Program) findNameless(p *pkg) {
-	named := map[ast.Expr]bool{}
-	for _, f := range p.files {
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.TypeSpec:
-				named[ast.Unparen(n.Type)] = !n.Assign.IsValid()
-			case *ast.StructType:
-				t, ok := p.info.TypeOf(n).(*types.Struct)
-				if !ok || named[n] {
-					break
-				}
-				i := slices.IndexFunc(prog.nameless, func(u *types.Struct) bool { return types.Identical(t, u) })
-				if i < 0 {
-					prog.nameless = append(prog.nameless, t)
-					break
-				}
-				for j := range t.NumFields() {
-					prog.first[t.Field(j)] = prog.nameless[i].Field(j)
-				}
-			}
-			return true
-		})
-	}
 }
 
 type importFunc func(path string) (*types.Package, error)
@@ -377,13 +364,12 @@ func (prog *Program) checkTypes(p *pkg, lang string, from types.Importer) error 
 		// The version of a file is that of its module, or of its //go:build line.
 		FileVersions: map[*ast.File]string{},
 	}
-	conf := types.Config{GoVersion: lang, Sizes: prog.sizes, Importer: from}
-	tp, err := conf.Check(p.path, prog.fset, p.files, p.info)
+	p.conf = types.Config{GoVersion: lang, Sizes: prog.sizes, Importer: from, Context: prog.context}
+	tp, err := p.conf.Check(p.path, prog.fset, p.files, p.info)
 	if err != nil {
 		return err
 	}
 	p.types = tp
-	prog.findNameless(p)
 	for _, f := range p.files {
 		if v := p.info.FileVersions[f]; v != "" && version.Compare(v, "go1.22") < 0 {
 			p.old[prog.fset.File(f.FileStart)] = true

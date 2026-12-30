@@ -11,3 +11,6 @@ type List[T any] struct{ Items []T }
 
 // First returns the first item.
 func (l *List[T]) First() T { return l.Items[0] }
+
+// Last returns the last item.
+func (l *List[T]) Last() T { return l.Items[len(l.Items)-1] } // refused: uintptr (in other.List[uintptr].Last, which testdata/refused/page.go:113 needs)

@@ -14,10 +14,10 @@ import (
 
 // Panics counts the cases in which Go panics, too. They come first. In the last
 // two of them, Go 1.26 goes on.
-const Panics = 48
+const Panics = 52
 
 // Cases counts all cases.
-const Cases = 58
+const Cases = 62
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -159,34 +159,42 @@ func run(s *conform.State, n int) {
 		area := frame{}.Area
 		s.Int(area())
 	case 47:
+		s.Int(first(list[:zero]))
+	case 48:
+		(&pile[*conform.Point]{}).pop(func(p *conform.Point) { s.Int(p.X) })
+	case 49:
+		s.Int(asked[int](held(three)))
+	case 50:
+		s.Int(int(share[int8]{5, int8(zero)}.each()))
+	case 51:
 		// An element makes the list shorter that it belongs to.
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[{}]},{}]}`), &kids[0]) == nil)
-	case 48:
+	case 52:
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
-	case 49:
-		s.Text("é"[:1])
-	case 50:
-		s.Text(string([]byte{0xff}))
-	case 51:
-		s.Int(list[:1][:3]...)
-	case 52:
-		s.Int(int(1e300 * float64(three)))
 	case 53:
-		s.Int(int(int8(127.5 + float64(three))))
+		s.Text("é"[:1])
 	case 54:
-		s.Int(int(uint32(float64(zero) - 1)))
+		s.Text(string([]byte{0xff}))
 	case 55:
-		s.Int(int(int16(float64(zero) / float64(zero))))
+		s.Int(list[:1][:3]...)
 	case 56:
-		s.Int(int(uint64(float64(zero) - 1)))
+		s.Int(int(1e300 * float64(three)))
 	case 57:
-		s.Int(int(-3.1e18 * float64(three)))
+		s.Int(int(int8(127.5 + float64(three))))
 	case 58:
+		s.Int(int(uint32(float64(zero) - 1)))
+	case 59:
+		s.Int(int(int16(float64(zero) / float64(zero))))
+	case 60:
+		s.Int(int(uint64(float64(zero) - 1)))
+	case 61:
+		s.Int(int(-3.1e18 * float64(three)))
+	case 62:
 		s.Int(depth(1_000_000))
 	}
 }
@@ -223,6 +231,24 @@ func each(list []int, f func(int)) {
 		f(x)
 	}
 }
+
+// Go's messages leave out the types of generic code.
+
+func first[T any](list []T) T { return list[0] }
+
+type pile[T any] struct{ items [2]T }
+
+func (p *pile[T]) pop(f func(T)) {
+	for _, x := range p.items {
+		func() { f(x) }()
+	}
+}
+
+func asked[T any](x any) T { return x.(T) }
+
+type share[T ~int | ~int8] struct{ all, by T }
+
+func (s share[T]) each() T { return s.all / s.by }
 
 func depth(n int) int {
 	if n == 0 {

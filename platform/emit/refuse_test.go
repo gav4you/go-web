@@ -2,6 +2,7 @@ package emit
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -18,32 +19,35 @@ func TestRefused(t *testing.T) {
 	if !errors.As(err, &list) {
 		t.Fatalf("got %v, want a list of refused lines", err)
 	}
-	src, err := os.ReadFile("testdata/refused/page.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[int]string{}
-	for i, line := range strings.Split(string(src), "\n") {
-		if _, text, ok := strings.Cut(line, "// refused: "); ok {
-			want[i+1] = text
+	want := map[string]string{}
+	for _, file := range []string{"testdata/refused/page.go", "testdata/refused/other/other.go"} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if _, text, ok := strings.Cut(line, "// refused: "); ok {
+				want[fmt.Sprintf("%s:%d", file, i+1)] = text
+			}
 		}
 	}
-	got := map[int]bool{}
+	got := map[string]bool{}
 	for _, e := range list {
-		text, ok := want[e.Pos.Line]
-		if !ok || e.Pos.Filename != "testdata/refused/page.go" {
+		at := fmt.Sprintf("%s:%d", e.Pos.Filename, e.Pos.Line)
+		text, ok := want[at]
+		if !ok {
 			t.Errorf("refused without need: %v", e)
 			continue
 		}
 		if strings.Contains(e.Msg, text) {
-			got[e.Pos.Line] = true
-		} else if !got[e.Pos.Line] {
-			t.Logf("line %d: %s", e.Pos.Line, e.Msg)
+			got[at] = true
+		} else if !got[at] {
+			t.Logf("%s: %s", at, e.Msg)
 		}
 	}
-	for line, text := range want {
-		if !got[line] {
-			t.Errorf("line %d was not refused with %q", line, text)
+	for at, text := range want {
+		if !got[at] {
+			t.Errorf("%s was not refused with %q", at, text)
 		}
 	}
 }

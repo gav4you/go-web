@@ -15,6 +15,8 @@ type fn struct {
 	name string
 	over []string // the names of variables, each followed by a list in package values or a number
 	body string
+	// of is the type that T stands for in a generic function, and under what is behind it.
+	of, under string
 }
 
 var fns []fn
@@ -25,7 +27,7 @@ func add(name string, over []string, body string, with ...string) {
 	for i, word := range with {
 		body = strings.ReplaceAll(body, []string{"TYPE", "OP", "CONST"}[i], word)
 	}
-	fns = append(fns, fn{name, over, body})
+	fns = append(fns, fn{name: name, over: over, body: body})
 }
 
 // addEach adds a function that has one more case for each body.
@@ -213,7 +215,7 @@ func listInteger(t integer) {
 		}`, name)
 	add("marshal_"+name, one(name), marshal, name)
 	body := strings.NewReplacer("NOTE", "s.I(int", "END", ")").Replace(unmarshal)
-	if name == "uint8" {
+	if t.bits == 8 && !t.signed {
 		body = strings.Replace(body, "B []TYPE", "B []int", 1) // page code can't use []byte in JSON
 	}
 	add("unmarshal_"+name, []string{"x", "Large"}, body, name)

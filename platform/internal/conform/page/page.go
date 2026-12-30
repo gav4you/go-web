@@ -7,6 +7,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/echo"
 	"github.com/gav4you/go-web/platform/internal/conform/faces"
 	"github.com/gav4you/go-web/platform/internal/conform/formats"
+	"github.com/gav4you/go-web/platform/internal/conform/generics"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	"github.com/gav4you/go-web/platform/web"
@@ -77,6 +78,14 @@ var Page = web.Page[conform.State]{
 		{Name: "console", On: "console", Custom: true, Do: formats.Console},
 		{Name: "orders", On: "orders", Custom: true, Do: formats.Orders},
 		{Name: "writers", On: "writers", Custom: true, Do: formats.Writers},
+		{Name: "generic", On: "generic", Custom: true, Do: generics.Lists},
+		{Name: "stores", On: "stores", Custom: true, Do: generics.Stores},
+		{Name: "rules", On: "rules", Custom: true, Do: generics.Rules},
+		{Name: "typenames", On: "typenames", Custom: true, Do: generics.Names},
+		{Name: "chosen", On: "chosen", Custom: true, Do: generics.Chosen[int]},
+		{Name: "another", On: "another", Custom: true, Do: (generics.Chosen[*conform.Point])},
+		{Name: "newer", On: "newer", Custom: true, Do: generics.Newer},
+		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},
 		{Name: "again", On: "again", Custom: true, Do: late.Again},
