@@ -100,7 +100,11 @@ than a page can use.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
   places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the
-  start that the other can get to. Go doesn't say which of them starts first. An import does.
+  start that the other can get to. Go doesn't say which of them starts first. An import does. Also a
+  package variable that a method can come to when Go has only a part of its first value ready, such as
+  the length of a list whose elements are computed. Go orders these variables by the names in their
+  values, and doesn't see a method that is called through an interface, as `fmt.Sprint(x)` does with
+  `String`. Declaring the variable first helps.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, also as the keys

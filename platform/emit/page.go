@@ -181,8 +181,11 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 		return nil, err
 	}
 	p := prog.pkgs[path]
-	lit, ok := ast.Unparen(p.initializer(v)).(*ast.CompositeLit)
-	if !ok {
+	var lit *ast.CompositeLit
+	if i := p.initializer(v); i != nil {
+		lit, _ = ast.Unparen(i.Rhs).(*ast.CompositeLit)
+	}
+	if lit == nil {
 		return nil, prog.errorf(v.Pos(), "%s has to be written as a web.Page literal", name)
 	}
 	t := &pageTable{pkg: p, pos: v.Pos(), state: n.TypeArgs().At(0)}
@@ -596,7 +599,8 @@ func (l *layout) startup() {
 	visit(l.t.pkg)
 
 	starts := map[*pkg]*fn{}
-	code := map[any]string{} // of a value, or of the init functions of a package
+	code := map[any]string{}   // of a value, or of the init functions of a package
+	needs := map[any][]*decl{} // what it refers to
 	collect := func(p *pkg, key any, translate func(f *fn)) {
 		f := starts[p]
 		if f == nil {
@@ -606,9 +610,17 @@ func (l *layout) startup() {
 			f.indent = 1
 			starts[p] = f
 		}
+		refs, where := f.d.refs, f.d.where
+		f.d.refs, f.d.where = nil, map[*decl]token.Pos{}
 		translate(f)
-		code[key] = f.out.String()
+		code[key], needs[key] = f.out.String(), f.d.refs
 		f.out.Reset()
+		for _, d := range needs[key] {
+			if _, known := where[d]; !known {
+				refs, where[d] = append(refs, d), f.d.where[d]
+			}
+		}
+		f.d.refs, f.d.where = refs, where
 	}
 	for _, p := range order {
 		if len(p.inits) > 0 {
@@ -626,7 +638,10 @@ func (l *layout) startup() {
 		again = false
 		b.drain()
 		for _, p := range order {
-			for _, i := range p.computed() {
+			for _, i := range p.info.InitOrder {
+				if !b.computed(p, i) {
+					continue
+				}
 				var user *decl
 				for _, v := range i.Lhs {
 					user = cmp.Or(user, b.byObj[v])
@@ -649,13 +664,18 @@ func (l *layout) startup() {
 			}
 		}
 	}
+	l.early(order, needs, func(p *pkg, i *types.Initializer) {
+		if delete(code, i); b.computed(p, i) {
+			collect(p, i, func(f *fn) { f.startValue(i) })
+		}
+	})
 	for _, p := range order {
 		f := starts[p]
 		if f == nil {
 			continue
 		}
 		d, all := f.d, ""
-		for _, i := range p.computed() {
+		for _, i := range p.info.InitOrder {
 			if part, ok := code[i]; ok {
 				d.values = append(d.values, i.Rhs)
 				all += part
@@ -681,7 +701,7 @@ func (f *fn) startValue(i *types.Initializer) {
 			f.line(f.start(f.expr(i.Rhs).s) + ";")
 			return
 		}
-		f.line(f.setVariable(v, f.value(i.Rhs, v.Type())) + ";")
+		f.line(f.setFirst(v, f.value(i.Rhs, v.Type())) + ";")
 		return
 	}
 	code, first := f.several(i.Rhs)
@@ -697,13 +717,21 @@ func (f *fn) startValue(i *types.Initializer) {
 			if k == 0 && first != nil {
 				t = b.copying(f.d, first, t)
 			}
-			stores = append(stores, f.setVariable(v, f.into(t, have.At(k).Type(), v.Type())))
+			stores = append(stores, f.setFirst(v, f.into(t, have.At(k).Type(), v.Type())))
 		}
 	}
 	f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")
 	for _, s := range stores {
 		f.line(s + ";")
 	}
+}
+
+// setFirst returns the expression that gives the package variable v its first value.
+func (f *fn) setFirst(v *types.Var, value string) string {
+	if f.b.placed[v] && owned(v.Type()) {
+		return f.b.setting(f.d, v.Type()) + "(" + f.ref(f.b.variable(v)) + "," + value + ")"
+	}
+	return f.setVariable(v, value)
 }
 
 // startInit translates an init function.

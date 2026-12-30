@@ -795,3 +795,21 @@ var (
 	sorted  = sort.SearchInts([]int{1}, 1)
 	started = sync.OnceFunc(func() { fmt.Println(noon) })
 )
+
+// Go doesn't see that fmt calls String for hello, and String needs levels. All that levels has
+// at that time is its length, and twins has its first word. In empty, nothing is there.
+type level int
+
+func (l level) String() string { return levels[l] + twins[l] + empty[l] }
+
+var (
+	hello  = fmt.Sprint(level(1))
+	levels = []string{"low", strings.ToUpper("high")}                      // refused: page code can't use levels before it has its first value
+	twins  = [2]string{"a", strings.ToUpper("b")}                          // refused: for hello: Go already has a part of it then. Declare twins before hello
+	empty  = [2]string{strings.ToUpper("a"), title[1:]}                    // fine
+	alone  = [2]string{strings.ToUpper("a"), fmt.Sprint(lonely(0), title)} // refused: page code can't use alone while it computes its first value
+)
+
+type lonely int
+
+func (l lonely) String() string { return alone[l] }

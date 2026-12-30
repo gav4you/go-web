@@ -73,17 +73,19 @@ type builder struct {
 	errs     Errors
 	seen     map[string]bool // messages already reported
 	names    map[string]bool
-	types    map[string][]types.Type // see typeKey
-	looks    int                     // see look
-	lines    []srcLine               // what the marks in the code stand for, see lines.go
-	marks    map[srcLine]int         // the number of each
-	ops      map[string]bool         // what page code can ask the browser for, "" if that only shows when it runs
-	actions  map[string]bool         // the names of the page's actions
-	classes  []*decl                 // see class
-	made     []*decl                 // see make
-	wishes   []*decl                 // see ask
-	quiet    map[ast.Expr]bool       // the functions of calls that print without a method of the page, see printing
-	found    map[string]bool         // see finds
+	types    map[string][]types.Type       // see typeKey
+	looks    int                           // see look
+	lines    []srcLine                     // what the marks in the code stand for, see lines.go
+	marks    map[srcLine]int               // the number of each
+	ops      map[string]bool               // what page code can ask the browser for, "" if that only shows when it runs
+	actions  map[string]bool               // the names of the page's actions
+	classes  []*decl                       // see class
+	made     []*decl                       // see make
+	wishes   []*decl                       // see ask
+	quiet    map[ast.Expr]bool             // the functions of calls that print without a method of the page, see printing
+	moments  map[*types.Initializer]moment // see early
+	placed   map[*types.Var]bool           // the variables that something can point to before their turn
+	found    map[string]bool               // see finds
 }
 
 // silent reports whether d has no code: it only leads to others.
@@ -103,7 +105,7 @@ func (d *decl) label() string {
 }
 
 func newBuilder(prog *Program, path string) *builder {
-	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, found: map[string]bool{}}
+	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}}
 }
 
 // typeKey returns a text for t that no other type has. The name alone is not
@@ -346,28 +348,34 @@ func (b *builder) variable(v *types.Var) *decl {
 		b.fail(v.Pos(), "page code can't use the variable %s: %s", v.Name(), how)
 		return d
 	}
-	b.queue = append(b.queue, func() {
-		defer b.looksAt(d)()
-		init := p.initializer(v)
-		switch {
-		case init == nil:
-			d.value = b.zero(d, v.Type())
-		case p.plain(init):
-			d.init = init
-			if d.value = b.table(d, p, init); d.value == "" {
-				d.value = newFn(b, p, d).value(init, v.Type())
-			}
-		default:
-			// Start-up code sets it. Until then it is the zero value, which other
-			// start-up code can see.
-			d.value = b.zero(d, v.Type())
-			d.assigned = !b.prog.boxed(v)
-		}
-		if b.prog.boxed(v) {
-			d.value = put(d.value, v.Type()).s
-		}
-	})
+	b.queue = append(b.queue, func() { b.value(d) })
 	return d
+}
+
+// value translates the value that the package variable of d has before start-up code runs.
+func (b *builder) value(d *decl) {
+	defer b.looksAt(d)()
+	d.refs, d.where = nil, map[*decl]token.Pos{} // it can have had another one, see early
+	p, v := d.pkg, d.v
+	i := p.initializer(v)
+	switch {
+	case i == nil:
+		d.value = b.zero(d, v.Type())
+	case !b.computed(p, i):
+		d.init = i.Rhs
+		if d.value = b.table(d, p, i.Rhs); d.value == "" {
+			d.value = newFn(b, p, d).value(i.Rhs, v.Type())
+		}
+	default:
+		// Start-up code sets it. Until then it is the zero value, which other
+		// start-up code can see.
+		d.init = nil
+		d.value = b.zero(d, v.Type())
+		d.assigned = !b.prog.boxed(v)
+	}
+	if b.prog.boxed(v) {
+		d.value = put(d.value, v.Type()).s
+	}
 }
 
 func (b *builder) drain() {
@@ -378,22 +386,22 @@ func (b *builder) drain() {
 	}
 }
 
-// initializer returns the expression that gives v its first value, or nil.
-func (p *pkg) initializer(v *types.Var) ast.Expr {
+// initializer returns what gives v its first value, or nil.
+func (p *pkg) initializer(v *types.Var) *types.Initializer {
 	for _, i := range p.info.InitOrder {
-		for _, l := range i.Lhs {
-			if l == v {
-				return i.Rhs
-			}
+		if slices.Contains(i.Lhs, v) {
+			return i
 		}
 	}
 	return nil
 }
 
-// computed returns the values of package variables that start-up code computes,
-// in Go's order.
-func (p *pkg) computed() []*types.Initializer {
-	return slices.DeleteFunc(slices.Clone(p.info.InitOrder), func(i *types.Initializer) bool { return p.plain(i.Rhs) })
+// computed reports whether start-up code computes i, a value of package variables.
+func (b *builder) computed(p *pkg, i *types.Initializer) bool {
+	if m := b.moments[i]; m != 0 {
+		return m == whileStart
+	}
+	return !p.plain(i.Rhs)
 }
 
 // plain reports whether evaluating e at any time gives the same value and does

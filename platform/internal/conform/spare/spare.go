@@ -36,6 +36,10 @@ var (
 	second = add(4) + first
 )
 
+// Sums has its values only after the start-up code of this package. Pointers to it can be
+// there before that.
+var Sums = struct{ First, Second int }{first, second}
+
 // Second needs a value that nothing else needs.
 func Second() int { return second }
 
