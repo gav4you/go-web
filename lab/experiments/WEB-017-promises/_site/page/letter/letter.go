@@ -38,6 +38,9 @@ func Send(s *State, b *web.Browser, e web.Event) {
 	say(s, b, "the page has the letter of "+name+", "+e.Form().Get("how"))
 }
 
+// Note gets a form that the browser may not send.
+func Note(s *State, b *web.Browser, e web.Event) { say(s, b, "the note "+e.Form().Get("words")) }
+
 // Read counts the words of a text.
 func Read(s *State, b *web.Browser, e web.Event) {
 	if s.Words == nil {

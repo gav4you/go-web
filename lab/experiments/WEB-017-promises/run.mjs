@@ -18,12 +18,13 @@ if (!sitesFile) {
 	process.exit();
 }
 const sites = JSON.parse(readFileSync(sitesFile, "utf8"));
+const film = readFileSync(new URL("_site/film.webm", import.meta.url));
 
 // Each check has addresses of its own, so nothing comes from the browser's cache or from the one before.
 let site, origin, last = 0;
 const visits = new Map();
 const visit = () => {
-	const s = { html: (html) => html, half: 0, stay: false, rules: [], log: [], open: [], ended: [], taken: [], letters: [], bells: [], heard: [] };
+	const s = { html: (html) => html, half: 0, stay: false, lost: false, rules: [], log: [], open: [], ended: [], taken: [], letters: [], bells: [], heard: [] };
 	const of = (pattern) => s.log.filter(({ name }) => pattern.test(name));
 	// answer says what comes instead of a file: how many times the browser has asked for it, and how, is up to f.
 	s.answer = (pattern, f) => s.rules.push([pattern, f]);
@@ -48,7 +49,7 @@ const server = createServer(async (request, response) => {
 		return; // the browser has given up
 	}
 	switch (name) {
-		case "": case "report": {
+		case "": case "film": case "report": {
 			const html = s.html(site["/" + name].replaceAll('"/static/', `"${s.folder}static/`).replaceAll('"/mistakes"', `"${s.folder}mistakes"`));
 			if (!s.half) return answer(200, html);
 			const middle = html.indexOf('<script type="application/json"');
@@ -56,8 +57,16 @@ const server = createServer(async (request, response) => {
 			await sleep(s.half);
 			return response.end(html.slice(middle));
 		}
+		case "film.webm": {
+			if (s.lost) return answer(404);
+			// Browsers ask for a part of it when somebody skips.
+			const [part, from = 0, to] = (request.headers.range || "").match(/^bytes=(\d+)-(\d*)$/) || [], end = to ? Math.min(+to + 1, film.length) : film.length;
+			const range = part && { "Content-Range": `bytes ${from}-${end - 1}/${film.length}` };
+			return response.writeHead(part ? 206 : 200, { "Content-Type": "video/webm", "Accept-Ranges": "bytes", "Content-Length": end - from, "Cache-Control": "no-store", ...range }).end(film.subarray(+from, end));
+		}
+		case "en.vtt": case "fr.vtt": return answer(200, "WEBVTT\n\n00:00.000 --> 00:06.000\n" + name + "\n", "text/vtt");
 		case "empty": return answer(200, small("Empty", ""));
-		case "next": return answer(200, small("Next", '<p id="next">The next page</p>'));
+		case "next": return answer(200, small("Next", '<p id="next">The next page</p><form id="order" method="post" action="letter"><button id="send">Order</button></form>'));
 		case "forever": return response.on("close", () => s.ended.push(name)), s.open.push(name);
 		case "lose": return request.socket.destroy();
 		case "take": return s.taken.push(body.length), answer(200, String(body.length), "text/plain");

@@ -1,4 +1,4 @@
-// Command site builds a website the way the guide says, and writes its page and its files as JSON.
+// Command site builds a website the way the guide says, and writes its pages and its files as JSON.
 package main
 
 import (
@@ -13,7 +13,7 @@ import (
 	"PLATFORM/pages"
 )
 
-//go:generate go run PLATFORM/cmd/goweb build --out static ./page
+//go:generate go run PLATFORM/cmd/goweb build --out static ./page ./film
 
 func main() {
 	if err := write(); err != nil {
@@ -27,26 +27,26 @@ func write() error {
 	if err != nil {
 		return err
 	}
-	page, err := code.Page("page")
-	if err != nil {
-		return err
-	}
-	body, err := page.Body("promises", nil)
-	if err != nil {
-		return err
-	}
-	t, err := template.ParseFiles("page.html")
-	if err != nil {
-		return err
-	}
 	site := map[string]string{}
-	for address, report := range map[string]string{"/": "", "/report": "/mistakes"} {
-		page.Report = report
+	for _, p := range []struct{ address, name, report string }{{"/", "page", ""}, {"/report", "page", "/mistakes"}, {"/film", "film", "/mistakes"}} {
+		page, err := code.Page(p.name)
+		if err != nil {
+			return err
+		}
+		page.Report = p.report
+		body, err := page.Body("promises", nil)
+		if err != nil {
+			return err
+		}
+		t, err := template.ParseFiles(p.name + ".html")
+		if err != nil {
+			return err
+		}
 		var b strings.Builder
 		if err := t.Execute(&b, map[string]any{"Head": page.Head(), "Body": body}); err != nil {
 			return err
 		}
-		site[address] = b.String()
+		site[p.address] = b.String()
 	}
 	files, err := filepath.Glob("static/*.js")
 	if err != nil {

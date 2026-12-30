@@ -72,7 +72,9 @@ func two(s *letter.State, b *web.Browser, e web.Event) {
 	b.Post("answer", "take", strings.Repeat("a", 40000), 5000)
 }
 
-func one(s *letter.State, b *web.Browser) { b.Post("answer", "take", strings.Repeat("a", 40000), 5000) }
+func one(s *letter.State, b *web.Browser, e web.Event) {
+	b.Post("answer", "take", strings.Repeat("a", 40000), 5000)
+}
 
 func order(s *letter.State, b *web.Browser, e web.Event) {
 	say(s, b, "order of "+e.Form().Get("thing"))
@@ -85,6 +87,8 @@ func key(s *letter.State, b *web.Browser, e web.Event) { say(s, b, e.Value) }
 func seen(s *letter.State, b *web.Browser, e web.Event) { s.Seen = e.Value }
 
 func line(s *letter.State, b *web.Browser, e web.Event) { say(s, b, "line "+e.Value) }
+
+func many(s *letter.State, b *web.Browser, e web.Event) { say(s, b, "now "+e.Value) }
 
 func later(s *letter.State, b *web.Browser, e web.Event) { b.After("write", 300) }
 
@@ -114,7 +118,7 @@ func leave(s *letter.State, b *web.Browser, e web.Event) {
 	case "wrong":
 		wrong(s, b, e)
 	case "long":
-		one(s, b)
+		one(s, b, e)
 	}
 }
 
@@ -127,13 +131,16 @@ var Page = web.Page[letter.State]{Open: open, Loading: loading, Actions: []web.A
 	{Name: "fire", On: "click", ID: "fire", Do: fire},
 	{Name: "long", On: "click", ID: "long", Do: long},
 	{Name: "two", On: "click", ID: "two", Do: two},
+	{Name: "one", Do: one},
 	{Name: "letter", On: "submit", Form: "letter", Native: true, Do: letter.Send},
+	{Name: "note", On: "submit", Form: "note", Do: letter.Note},
 	{Name: "read", On: "click", ID: "read", Do: letter.Read},
 	{Name: "order", On: "submit", Form: "order", Do: order},
 	{Name: "clear", On: "reset", Form: "order", Do: cleared},
 	{Name: "key", On: "keydown", Keys: "k ArrowLeft", Do: key},
 	{Name: "seen", On: "visibilitychange", Do: seen},
 	{Name: "line", On: "change", ID: "line", Do: line},
+	{Name: "many", On: "change", ID: "many", Do: many},
 	{Name: "later", On: "click", ID: "later", Do: later},
 	{Name: "write", Do: write},
 	{Name: "again", On: "click", ID: "again", Do: again},

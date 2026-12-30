@@ -2,7 +2,7 @@
 // mistakes in the platform that have to make a difference, as [file, text, what stands there with the mistake].
 import { sleep } from "../WEB-002-ordinary-pages/chrome.mjs";
 
-const web = "web/web.js", first = "pages/first.js", start = "emit/start.js";
+const web = "web/web.js", first = "pages/first.js", start = "emit/start.js", media = "web/media/media.js";
 const opening = /^static\/page-[0-9a-f]+\.js$/, later = /^static\/page-letter-/, hints = /^static\/hints-/;
 
 const out = (t) => t.text("out");
@@ -32,7 +32,34 @@ const swap = (t, address) =>
 		document.body.replaceWith(next.body);
 	})()`);
 
-const asks = "What a page asks the server for", forms = "Forms", code = "Code that comes later";
+// The page with the film shows the place that it has heard of. stands says whether the film really stands there.
+const go = async (t, ms) => (await t.fill("at", String(ms)), await t.click("seek"));
+const now = (t) => t.run(`document.getElementById("film").currentTime * 1000`);
+const stands = async (t) => {
+	const told = Number(await t.text("place")), at = await now(t);
+	return at > 200 && Math.abs(told - at) < 50 ? "there" : told ? "somewhere else" : "at the beginning";
+};
+const starts = async (t, fits = /playing/) => ((await until(t, fits)).includes("playing") ? (await sleep(300), `at ${Math.floor((await now(t)) / 1000)}`) : `not, because: ${await out(t)}`);
+
+const attempts = async (t) => {
+	for (let i = 1; i < 4; i++) {
+		await t.click("again");
+		await until(t, RegExp(`(broken.*){${i}}`));
+		await sleep(500);
+	}
+	return (await out(t)).match(/broken: /g).length + " times in 3 attempts";
+};
+
+// closes sends a long text while the page closes. A quick server can get it before the browser gives it up, so this
+// looks at what the page asks for, too.
+const closes = async (t, s, before) => {
+	await write(t, "long");
+	await t.run(`(() => { const send = fetch; window.fetch = (address, init) => ((sessionStorage.goes = init.keepalive), send(address, init)); })()`);
+	await t.leave(s.address + "empty");
+	return `${(await arrives(s.taken, before + 1)).join(" ")}, and the last ${(await t.run("sessionStorage.goes")) == "true" ? "may go on" : "ends"} without the page`;
+};
+
+const asks = "What a page asks the server for", forms = "Forms", code = "Code that comes later", films = "A film";
 const opens = "While a page opens", does = "What a page does", leaves = "When another script takes the page away", hears = "What the server hears";
 
 export const promises = [
@@ -73,14 +100,13 @@ export const promises = [
 	},
 	{
 		area: asks, name: "a long text that a page sends while it closes, after two others", want: "40000 40000 40000, and the last may go on without the page",
-		check: async (t, s) => {
-			await page(t, s); await t.click("two"); await until(t, /,/); await write(t, "long");
-			// A quick server can get a request before the browser gives it up. So this looks at what the page asks for, too.
-			await t.run(`(() => { const send = fetch; window.fetch = (address, init) => ((sessionStorage.goes = init.keepalive), send(address, init)); })()`);
-			await t.leave(s.address + "empty");
-			return `${(await arrives(s.taken, 3)).join(" ")}, and the last ${(await t.run("sessionStorage.goes")) == "true" ? "may go on" : "ends"} without the page`;
-		},
+		check: async (t, s) => { await page(t, s); await t.click("two"); await until(t, /,/); return closes(t, s, 2); },
 		mistakes: [[web, "() => keepalive && (kept -= size)", "() => {}"]],
+	},
+	{
+		area: asks, name: "the same after one", want: "40000 40000, and the last may go on without the page",
+		check: async (t, s) => { await page(t, s); await write(t, "one"); await t.click("fire"); await until(t, /yes/); return closes(t, s, 1); },
+		mistakes: [[web, "() => keepalive && (kept -= size)", "() => keepalive || (kept -= size)"]],
 	},
 	{
 		area: forms, name: "with Native, and its code is there: the page gets it", want: "starts, the page has the letter of Dana, slow",
@@ -114,6 +140,15 @@ export const promises = [
 			return said + ((await t.run(`document.getElementById("name")?.value`)) == "Dana" ? ", and it's still there" : ", and the letter is gone");
 		},
 		mistakes: [[web, "let status = 0;", "let status = 1;"]],
+	},
+	{
+		area: forms, name: "without Native, and its code is gone: the browser doesn't send it", want: "starts, gone, and it's still there",
+		check: async (t, s) => {
+			await page(t, s); s.answer(later, () => ({ status: 404 })); await t.fill("words", "honey"); await t.click("keep");
+			const said = await until(t, /gone|failed/); await sleep(300);
+			return said + ((await t.run(`document.getElementById("words")?.value`)) == "honey" ? ", and it's still there" : ", and it's gone");
+		},
+		mistakes: [[web, "if (plain) forms.set(name, [here, e.submitter]);", "forms.set(name, [here, e.submitter]);"]],
 	},
 	{
 		area: forms, name: "with Native, after the page has stopped: the browser sends it", want: "name=Dana&how=fast",
@@ -152,6 +187,14 @@ export const promises = [
 		area: code, name: "Loading asks for it once more by itself, as soon as it failed", want: "starts, failed, starts, read 3",
 		check: async (t, s) => { s.answer(later, (n) => (n == 1 ? { status: 500 } : {})); await page(t, s); await write(t, "once more"); await t.click("read"); return until(t, /read|failed.*failed/); },
 		mistakes: [],
+	},
+	{
+		area: code, name: "Cancel while it is on its way, and then it doesn't come: the page hears no more", want: "starts",
+		check: async (t, s) => {
+			await page(t, s); s.answer(later, () => ({ wait: 500, status: 500 })); await write(t, "read"); await t.click("read"); await until(t, /starts/);
+			await t.click("cancel"); await sleep(2500); return out(t);
+		},
+		mistakes: [[web, "if (!waiting.length) return;\n", "\n"]],
 	},
 	{
 		area: code, name: "a server that says 410 doesn't have the file any more", want: "starts, gone",
@@ -204,6 +247,11 @@ export const promises = [
 		mistakes: [[first, `document.readyState != "loading" && !page`, `document.readyState == "loading" && !page`]],
 	},
 	{
+		area: opens, name: "a form that somebody sends while the page is still on its way", want: "order of milk",
+		check: async (t, s) => { s.half = 1500; await t.start(s.address); await t.until(`document.readyState == "loading" && !!document.getElementById("clear")`); await t.click("send"); return until(t, /./); },
+		mistakes: [[first, `page || document.getElementById("goweb-code") || e.target`, `page && document.getElementById("goweb-code") || e.target`], [first, `page || document.getElementById("goweb-code") || e.target`, `page || document.getElementById("goweb-code") && e.target`]],
+	},
+	{
 		area: opens, name: "a press that another script keeps to itself", want: "pressed",
 		check: async (t, s) => {
 			s.html = (html) => html.replace("</body>", `<script>box.addEventListener("click", (e) => e.stopPropagation());</script></body>`);
@@ -215,6 +263,11 @@ export const promises = [
 		area: opens, name: "the first line of a list that shows two", want: "line one",
 		check: async (t, s) => { s.answer(opening, () => ({ wait: 1500 })); await t.start(s.address); await t.until(`document.readyState == "interactive"`); await t.click("line", { x: 10, y: 8 }); return until(t, /./); },
 		mistakes: [[web, "x.size < 2 ? 0 : -1", "x.size <= 2 ? 0 : -1"]],
+	},
+	{
+		area: opens, name: "a list with several choices, and somebody has changed every one", want: "now salt",
+		check: async (t, s) => { s.answer(opening, () => ({ wait: 1500 })); await t.start(s.address); await t.until(`document.readyState == "interactive"`); await t.click("many", { x: 10, y: 8 }); return until(t, /./); },
+		mistakes: [[web, "every((o) => o.selected == o.defaultSelected)", "every((o) => o.selected != o.defaultSelected)"]],
 	},
 	{
 		area: opens, name: "the browser's storage is full", want: "nothing can be stored",
@@ -304,6 +357,28 @@ export const promises = [
 		mistakes: [[web, "leaving.forEach((f) => f());\n\t\t//goweb:if on:pagehide", "//goweb:if on:pagehide"]],
 	},
 	{
+		area: leaves, name: "but both are there for a moment: the next page works", want: "pressed",
+		check: async (t, s) => {
+			await page(t, s);
+			await t.run(`(async () => {
+				const next = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html"), old = [...document.body.childNodes];
+				document.body.append(...next.body.childNodes);
+				setTimeout(() => old.forEach((x) => x.remove()), 500);
+			})()`);
+			await sleep(3000); await t.click("press"); return goes(t, (await out(t)) || "nothing");
+		},
+		mistakes: [[start, "timer = clearTimeout(timer);\n", "\n"]],
+	},
+	{
+		area: leaves, name: "before its code is there, and the next page has none: the browser sends its form", want: "sent",
+		check: async (t, s) => {
+			s.answer(opening, () => ({ wait: 2500 })); await t.start(s.address); await t.until(`document.readyState == "interactive"`);
+			await swap(t, s.address + "next"); await t.click("send");
+			return (await arrives(s.letters, 1, 1500)).length ? "sent" : "nothing";
+		},
+		mistakes: [[first, `if (document.readyState != "loading" && !page) return;`, ""]],
+	},
+	{
 		area: hears, name: "nothing of a page that works, also after 20 seconds", want: "nothing",
 		check: async (t, s) => { await page(t, s, "report"); await sleep(21000); return s.heard.join() || "nothing"; },
 		mistakes: [[first, "!page.dataset.run && location.href == at", "!page.dataset.run || location.href == at"]],
@@ -326,5 +401,60 @@ export const promises = [
 		area: hears, name: "nothing of code that comes at the third attempt", want: "nothing",
 		check: async (t, s) => { s.answer(opening, (n) => (n < 3 ? { status: 500 } : {})); await t.start(s.address + "report"); const ran = await works(t); await sleep(300); return s.heard.join() || (ran ? "nothing" : "the page doesn't work"); },
 		mistakes: [[first, `t.tries > 1) tell`, `t.tries >= 1) tell`]],
+	},
+	{
+		area: films, name: "Pause, and the page hears where the film stands", want: "playing, paused, and there",
+		check: async (t, s) => { await page(t, s, "film"); await t.click("play"); await until(t, /playing/); await sleep(700); await t.click("pause"); return (await until(t, /paused/)) + ", and " + (await stands(t)); },
+		mistakes: [[media, "Num: Math.round(at * 1000)", "Num: Math.round(at)"]],
+	},
+	{
+		area: films, name: "Play when the browser wants another press first: the page hears where the film stands", want: "refused: Press first, and there",
+		check: async (t, s) => {
+			s.html = (html) => html.replace("</body>", `<script>const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { return this.title ? Promise.reject(new DOMException(this.title, "NotAllowedError")) : play.call(this); };</script></body>`);
+			await page(t, s, "film"); await t.click("play"); await until(t, /playing/); await sleep(700); await t.click("pause"); const before = await until(t, /paused/);
+			await t.run(`(() => { document.getElementById("film").title = "Press first"; })()`); await t.click("play");
+			return (await until(t, /refused/)).slice(before.length + 2) + ", and " + (await stands(t));
+		},
+		mistakes: [[media, `x.name == "NotAllowedError" ? "refused" : "broken"`, `x.name != "NotAllowedError" ? "refused" : "broken"`]],
+	},
+	{
+		area: films, name: "Seek before the browser knows anything of the film", want: "at 3",
+		check: async (t, s) => { await page(t, s, "film"); await go(t, 3000); await t.click("play"); return starts(t); },
+		mistakes: [[media, `else v.addEventListener("loadedmetadata", () => seek(0.3), { once: true });`, ""]],
+	},
+	{
+		area: films, name: "the same, and then Load, which starts over", want: "at 0",
+		check: async (t, s) => { await page(t, s, "film"); await go(t, 3000); await t.click("again"); return starts(t); },
+		mistakes: [],
+	},
+	{
+		area: films, name: "it is over, and Play starts it from the beginning", want: "at 0",
+		check: async (t, s) => { await page(t, s, "film"); await go(t, 5000); await t.click("play"); await until(t, /ended/); await t.click("play"); return starts(t, /ended.*playing/); },
+		mistakes: [[media, "return begin(v, v.ended ? 0 : v.currentTime);", "return begin(v, v.ended ? 2 : v.currentTime);"]],
+	},
+	{
+		area: films, name: "the file isn't there: the page hears it once at each attempt", want: "3 times in 3 attempts",
+		check: async (t, s) => { s.lost = true; await page(t, s, "film"); return attempts(t); },
+		mistakes: [],
+	},
+	{
+		area: films, name: "the same, with the file's address in the element <video>", want: "3 times in 3 attempts",
+		check: async (t, s) => { s.lost = true; s.html = (html) => html.replace(/<source[^>]*>/, "").replace('<video id="film"', '<video id="film" src="film.webm"'); await page(t, s, "film"); return attempts(t); },
+		mistakes: [],
+	},
+	{
+		area: films, name: "the same, and nobody has called Load: the page hears why", want: "broken: no file can be played",
+		check: async (t, s) => { s.lost = true; await page(t, s, "film"); await t.click("play"); return until(t, /broken/, 20000); },
+		mistakes: [],
+	},
+	{
+		area: films, name: "somebody switches the captions off", want: "playing, no captions",
+		check: async (t, s) => { await page(t, s, "film"); await t.click("english"); await t.click("play"); await until(t, /playing/); await t.run(`(() => { document.getElementById("film").textTracks[0].mode = "disabled"; })()`); return until(t, /captions/, 2000); },
+		mistakes: [[media, "Value != place.lang", "Value == place.lang"]],
+	},
+	{
+		area: films, name: "the same after Load", want: "playing, no captions",
+		check: async (t, s) => { await page(t, s, "film"); await t.click("english"); await t.click("again"); await until(t, /playing/); await t.run(`(() => { document.getElementById("film").textTracks[0].mode = "disabled"; })()`); return until(t, /captions/, 2000); },
+		mistakes: [],
 	},
 ];

@@ -20,11 +20,13 @@
 <p><button id="later">Later</button> <input id="amount" type="number" aria-label="Amount"></p>
 <p id="box"><button id="press">Press</button></p>
 <p><select id="line" size="2" aria-label="Line"><option>one<option>two<option>three</select></p>
+<p><select id="many" size="2" multiple aria-label="Many"><option>salt<option selected>sugar</select></p>
 <p id="clip"></p>
 <form id="letter" method="post" action="letter"><input id="name" name="name" value="Dana" aria-label="Name">
 <button id="fast" name="how" value="fast">Fast</button> <button id="slow" name="how" value="slow">Slow</button></form>
 <form id="order"><input id="thing" name="thing" value="milk" aria-label="Thing">
 <button id="send">Order</button> <button id="clear" type="reset">Clear</button></form>
+<form id="note"><input id="words" name="words" value="bread" aria-label="Words"> <button id="keep">Keep</button></form>
 {{.Body}}
 </body>
 </html>
