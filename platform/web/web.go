@@ -171,6 +171,8 @@ type Event struct {
 	Header   Header // the headers of a reply
 	Address  string // where a reply came from. It differs from ID when the server sent the browser on to another address. For "popstate" and "hashchange", the page's address now, and with Links, where the link leads
 	Body     string // the body of a reply, or why it failed
+	HTML     bool   // Body is HTML from your own server, so SetHTML can show it. Only the browser can say that
+	Part     bool   // this reply goes on, see Browser.Stream. Body has what has come so far
 	Time     int    // when it happened, in milliseconds since the start of 1970, in UTC
 }
 
@@ -520,6 +522,39 @@ func (b *Browser) Add(parent, tag, id string) {
 // Empty removes everything inside an element.
 func (b *Browser) Empty(id string) { b.Do(Effect{Op: "empty", ID: id}) }
 
+// Remove takes an element out of the page, such as one row of a list.
+func (b *Browser) Remove(id string) { b.Do(Effect{Op: "remove", ID: id}) }
+
+// MoveBefore puts an element in front of another one, in the same list or elsewhere
+// in the page. With "", it goes to the end of the element in which it stands. The
+// focus stays where it is.
+func (b *Browser) MoveBefore(id, other string) { b.Do(Effect{Op: "move", ID: id, Name: other}) }
+
+// SetHTML shows HTML from your server in an element, in place of what stands there.
+// It takes the event with the reply to a request. If the server says "text/html" in
+// the header Content-Type, that is HTML. Any other reply shows as a text, with all of
+// its signs, and so does one from another website. So nothing that a visitor wrote
+// can run code here, as long as your server uses html/template or something like it.
+//
+// Browsers run no <script> in there. An action with the ID of an element that only
+// comes this way has to be Optional. One for the whole list finds the row in
+// Event.Target. The focus stays in a field if the new HTML has one with the same id.
+func (b *Browser) SetHTML(id string, reply Event) {
+	b.Do(Effect{Op: "html", ID: id, Text: reply.Body, On: reply.HTML})
+}
+
+// AddHTML is SetHTML for the end of an element, such as the next rows of a list. What
+// stands there already stays.
+func (b *Browser) AddHTML(id string, reply Event) {
+	b.Do(Effect{Op: "html", ID: id, Text: reply.Body, On: reply.HTML, Num: 1})
+}
+
+// AddHTMLFirst is AddHTML for the beginning of an element, such as a new comment above
+// the others.
+func (b *Browser) AddHTMLFirst(id string, reply Event) {
+	b.Do(Effect{Op: "html", ID: id, Text: reply.Body, On: reply.HTML, Num: 2})
+}
+
 // Save stores text for this page in the browser. If the browser refuses, the
 // action called "saved" gets an event with OK false.
 func (b *Browser) Save(text string) { b.Do(Effect{Op: "save", Text: text}) }
@@ -585,6 +620,54 @@ func (b *Browser) Send(r Request) {
 		panic(err)
 	}
 	b.Do(Effect{Op: "send", ID: r.Action, Name: r.Address, Text: string(text), Num: r.Timeout})
+}
+
+// Stream is Send for a reply that comes in parts, such as an answer that a server
+// writes while people read it. The action gets an event for each part, with Part true
+// and all of the text so far in Body, and one at the end as with Send. So it can show
+// Body each time that OK is true.
+//
+// On the server, http.NewResponseController(w).Flush() sends what has been written.
+// Timeout counts anew with each part. When somebody leaves the page, or with Cancel,
+// the server's r.Context() ends, or writing gives an error.
+func (b *Browser) Stream(r Request) {
+	if r.Timeout == 0 {
+		r.Timeout = 30000
+	}
+	text, err := json.Marshal(r)
+	if err != nil {
+		panic(err)
+	}
+	b.Do(Effect{Op: "stream", ID: r.Action, Name: r.Address, Text: string(text), Num: r.Timeout})
+}
+
+// Listen hears what your server sends by itself, such as a new price or a message in a
+// chat. The named action gets an event for each, with its data in Body and its name in
+// Value. If a name ends with "html", as in "comment.html", the data is HTML for SetHTML.
+// On the server, pages.Tell answers this, or anything else that writes server-sent
+// events ("text/event-stream").
+//
+// When the connection breaks, Listen opens it again. As long as that doesn't work, it
+// tries again after a while, and the action hears once that OK is false, with the
+// answer of the server in Status and the reason in Body. The page never gets what the
+// server sent in between. So let the server begin each connection with what the page
+// should show now.
+//
+// While nobody sees the page, because another tab is in front of it, Listen closes the
+// connection. Browsers only open six of them to one website at a time if that has no
+// HTTP/2, so with one for each tab, no page would load any more.
+//
+// Cancel ends it, and so does a server that answers with the status 204. As long as
+// neither happened, Listen changes nothing when it's called once more for the same
+// action and address.
+func (b *Browser) Listen(action, address string) {
+	b.Do(Effect{Op: "listen", ID: action, Name: address})
+}
+
+// ListenAlways is Listen that goes on while nobody sees the page, for example to count
+// new messages in its title.
+func (b *Browser) ListenAlways(action, address string) {
+	b.Do(Effect{Op: "listen", ID: action, Name: address, On: true})
 }
 
 // ReadText reads a file as text (UTF-8). The text goes to the named action, as
@@ -676,6 +759,29 @@ func (b *Browser) Match(action, condition string) {
 // that in X, Y, Width and Height, counted from the upper left corner of the window,
 // with the element in Event.ID. OK is false if the page doesn't show it.
 func (b *Browser) Measure(action, id string) { b.Do(Effect{Op: "measure", ID: action, Name: id}) }
+
+// WhenVisible runs the named action once, as soon as a part of the element can be seen:
+// at once, or when somebody has scrolled there. The element is in Event.ID. The action
+// can ask again. So a list gets its next rows when its end comes into view, and more of
+// them as long as there is room. Ask again when the rows are there, because the end can be
+// seen until then. As long as an action waits for an element, asking once more changes
+// nothing.
+func (b *Browser) WhenVisible(action, id string) {
+	b.Do(Effect{Op: "visible", ID: action, Name: id, On: true})
+}
+
+// WhenHidden runs the named action once, as soon as nothing of the element can be seen,
+// for example to stop a film. It can be scrolled away, hidden, or gone from the page.
+func (b *Browser) WhenHidden(action, id string) {
+	b.Do(Effect{Op: "visible", ID: action, Name: id})
+}
+
+// Copy puts a text on the clipboard. The named action hears whether that worked.
+// Browsers only allow it when somebody has just clicked or pressed a key. So have the
+// text ready by then: after a request, it can be too late.
+func (b *Browser) Copy(action, text string) {
+	b.Do(Effect{Op: "copy", ID: action, Text: text})
+}
 
 // Cancel drops requests, timers and events that wait for the named action. What
 // has not run yet will not run.

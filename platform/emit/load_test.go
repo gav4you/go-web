@@ -483,7 +483,7 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		return `, Actions: []web.Action[S]{` + list + `}`
 	}
 	marks := map[string]string{
-		"requests":  "fetch(",
+		"requests":  "const request = ",
 		"JSON":      "application/json",
 		"fields":    "URLSearchParams",
 		"timers":    "after: (e)",
@@ -492,8 +492,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"stored":    "localStorage.getItem(config.key",
 		"elements":  "document.createElement(e.Name)",
 		"focus":     ".focus(e.how)",
-		"staying":   "preventScroll",
-		"values":    "setSelectionRange",
+		"staying":   "e.how = { preventScroll",
+		"values":    "value: (e)",
 		"form":      "new FormData(form",
 		"clicks":    `t.closest?.("[value]")`,
 		"keys":      "keyCode == 229",
@@ -506,7 +506,7 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"files":     "URL.createObjectURL",
 		"reading":   "read: (e)",
 		"headers":   "new Map(r.headers)",
-		"address":   "near(r.url)",
+		"address":   "x.Address = near(r.url)",
 		"leading":   "open: (e)",
 		"cookies":   "cookie: (e)",
 		"gone":      "if (gone && ",
@@ -543,6 +543,19 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"now":       "x.Address = path(location)",
 		"entries":   "e.state?.turbo",
 		"moved":     "shared.moved = ",
+		"policy":    "createHTML",
+		"HTML":      "insertAdjacentHTML",
+		"trust":     "x.HTML = near(r.url)",
+		"removing":  "remove: (e)",
+		"ordering":  "to.moveBefore",
+		"keeping":   "const keeping = ",
+		"seeing":    "new IntersectionObserver",
+		"copying":   "clipboardData.setData(",
+		"streaming": "stream: (e)",
+		"pieces":    "const parts = ",
+		"hearing":   `"text/event-stream"`,
+		"news":      "const news = ",
+		"same":      "const same = ",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -568,8 +581,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same`},
 		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
 		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
 		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
@@ -591,6 +604,16 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"Back", ``, action(`, On: "popstate"`), `entries`},
 		{"answering links", `var e web.Event; s.N = len(e.Address)`, action(`, On: "click", Links: true`), `path links answers clicks itself`},
 		{"answering links in one of two", `var e web.Event; s.N = len(e.Address)`, action(`, On: "click", ID: "x", Links: true`, `, On: "scroll"`), `path links answers clicks itself`},
+		{"HTML", `var e web.Event; b.SetHTML("x", e)`, ``, `HTML policy keeping`},
+		{"HTML of a reply", `var e web.Event; b.AddHTML("x", e); b.Fetch("a", "x", 1000)`, action(``), `HTML policy keeping trust requests addresses`},
+		{"remove", `b.Remove("x")`, ``, `removing`},
+		{"move before", `b.MoveBefore("x", "y")`, ``, `ordering keeping`},
+		{"visible", `b.WhenVisible("a", "x")`, action(``), `seeing same`},
+		{"hidden", `b.WhenHidden("a", "x")`, action(``), `seeing same`},
+		{"copy", `b.Copy("a", "x")`, action(``), `copying keeping`},
+		{"stream", `b.Stream(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending streaming pieces`},
+		{"listen", `b.Listen("a", "x")`, action(``), `addresses hearing news pieces same`},
+		{"listen always", `b.ListenAlways("a", "x")`, action(``), `addresses hearing news pieces same`},
 		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
 		{"input", ``, action(`, On: "input", ID: "x"`), `filled written`},
 		{"ask", `b.AskBeforeLeaving(true)`, ``, `asking`},
@@ -715,7 +738,7 @@ func Open(s *S, b *web.Browser, start web.Start) {}
 var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
 
 func Do(s *S, b *web.Browser, e web.Event) { `
-	const all = "Name ID Target Value Num OK Restored X Y Width Height Buttons Ctrl Shift Alt Files Status Header Address Body Time"
+	const all = "Name ID Target Value Num OK Restored X Y Width Height Buttons Ctrl Shift Alt Files Status Header Address Body HTML Part Time"
 	for _, c := range []struct{ name, do, want string }{
 		{"nothing", `s.N++`, ""},
 		{"one", `s.N += e.Num`, "Num"},

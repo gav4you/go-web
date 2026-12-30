@@ -481,24 +481,30 @@ func (l *layout) look(event types.Type) {
 			return true
 		})
 	}
-	for _, d := range b.decls {
-		if d.pkg == nil {
-			continue
-		}
-		if d.src != nil {
-			named(d.pkg, d.src)
-		}
-		if d.init != nil {
-			named(d.pkg, d.init)
-		}
-		for _, e := range d.values {
-			named(d.pkg, e)
-		}
-		if d.kind == startDecl {
-			for _, src := range d.pkg.inits {
-				named(d.pkg, src)
+	each := func(f func(p *pkg, n ast.Node)) {
+		for _, d := range b.decls {
+			if d.pkg == nil {
+				continue
+			}
+			if d.src != nil {
+				f(d.pkg, d.src)
+			}
+			if d.init != nil {
+				f(d.pkg, d.init)
+			}
+			for _, e := range d.values {
+				f(d.pkg, e)
+			}
+			if d.kind == startDecl {
+				for _, src := range d.pkg.inits {
+					f(d.pkg, src)
+				}
 			}
 		}
+	}
+	each(named)
+	if l.looks["HTML"] {
+		each(func(p *pkg, n ast.Node) { l.trusts(p, fields, n) })
 	}
 	var parts []string
 	for f := range fields.Fields() {
@@ -510,6 +516,61 @@ func (l *layout) look(event types.Type) {
 	if l.looks["Files"] {
 		b.use(l.entry, "$list")
 	}
+}
+
+// trusts refuses page code that says itself that a text is HTML from its own server, or
+// changes what came from there.
+func (l *layout) trusts(p *pkg, event *types.Struct, n ast.Node) {
+	wrong := func(at ast.Node, field string) {
+		switch field {
+		case "HTML":
+			l.b.fail(at.Pos(), "only the browser can say that a reply is HTML from your server. SetText shows a text that page code makes")
+		case "Body":
+			l.b.fail(at.Pos(), "SetHTML trusts what your server has sent, so page code can't change Body. Give the new text a variable of its own")
+		}
+	}
+	set := func(e ast.Expr) {
+		x, ok := ast.Unparen(e).(*ast.SelectorExpr)
+		if !ok || p.info.Selections[x] == nil || p.info.Selections[x].Kind() != types.FieldVal {
+			return
+		}
+		at, path := p.info.Selections[x].Recv(), p.info.Selections[x].Index()
+		for _, i := range path[:len(path)-1] {
+			at = structOf(at).Field(i).Type()
+		}
+		if s := structOf(at); s != nil && types.Identical(s, event) {
+			wrong(x.Sel, x.Sel.Name)
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, e := range x.Lhs {
+				set(e)
+			}
+		case *ast.RangeStmt:
+			set(x.Key)
+			set(x.Value)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				set(x.X)
+			}
+		case *ast.CompositeLit:
+			if s := structOf(p.info.TypeOf(x)); s == nil || !types.Identical(s, event) {
+				return true
+			}
+			for i, e := range x.Elts {
+				name, value := event.Field(i).Name(), e
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					name, value = kv.Key.(*ast.Ident).Name, kv.Value
+				}
+				if v := p.info.Types[value].Value; name == "HTML" && (v == nil || constant.BoolVal(v)) {
+					wrong(e, name)
+				}
+			}
+		}
+		return true
+	})
 }
 
 // structOf returns the struct that t is, or that it points to.

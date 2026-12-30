@@ -1333,7 +1333,7 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 	ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser).")
 	if args == nil {
 		switch ask {
-		case "Put", "Post", "PostForm", "Send":
+		case "Put", "Post", "PostForm", "Send", "Stream":
 			f.d.sends = true
 		case "Do":
 			f.b.ops[""] = true
@@ -1341,12 +1341,12 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		return
 	}
 	switch ask {
-	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "Match", "Measure":
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "Match", "Measure", "Listen", "ListenAlways", "WhenVisible", "WhenHidden", "Copy":
 		name := f.p.info.Types[args[0]].Value
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
 		}
-		if name != nil && slices.Contains([]string{"Fire", "After", "Match", "Measure"}, ask) {
+		if name != nil && slices.Contains([]string{"Fire", "After", "Match", "Measure", "WhenVisible", "WhenHidden", "Copy"}, ask) {
 			f.d.fires = append(f.d.fires, constant.StringVal(name))
 		}
 		sends := ask == "Put" || strings.HasPrefix(ask, "Post")
@@ -1363,12 +1363,24 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 				f.b.fail(args[1].Pos(), "%s", wrong)
 			}
 		}
+		if strings.HasPrefix(ask, "Listen") {
+			if address := f.p.info.Types[args[1]].Value; address != nil {
+				if scheme, _, _ := strings.Cut(strings.ToLower(constant.StringVal(address)), ":"); scheme == "ws" || scheme == "wss" {
+					f.b.fail(args[1].Pos(), "%s hears server-sent events, which come with http or https. It opens no WebSocket", ask)
+				}
+			}
+		}
 		if last := args[len(args)-1]; sends || strings.HasSuffix(strings.ToLower(ask), "fetch") {
 			f.waits(last)
 		}
 		return
-	case "Send":
+	case "Send", "Stream":
 		f.request(args[0])
+		return
+	case "SetHTML", "AddHTML", "AddHTMLFirst":
+		if _, ok := ast.Unparen(args[1]).(*ast.CompositeLit); ok {
+			f.b.fail(args[1].Pos(), "%s takes the event with a reply, because only the browser knows that this is HTML from your server. SetText shows a text that page code makes", ask)
+		}
 		return
 	case "PushAddress", "ReplaceAddress", "OpenPage":
 		if ask == "PushAddress" && !f.b.hears["popstate"] {

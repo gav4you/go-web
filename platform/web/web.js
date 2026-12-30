@@ -50,15 +50,23 @@ export default (p) => {
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
 	//goweb:if late
 	const features = new Map();
-	// A page can demand that addresses of scripts come from a policy with a name.
+	//goweb:end
+	//goweb:if late html
+	// A page can demand that addresses of scripts, and HTML, come from a policy with a
+	// name.
 	let policy;
 	try {
-		policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
+		policy = trustedTypes.createPolicy("goweb", {
+			createScriptURL: (x) => x,
+			//goweb:if html
+			createHTML: (x) => x,
+			//goweb:end
+		});
 	} catch {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform send read after cancel match
+	//goweb:if fetch put post postform send stream listen read after cancel match visible copy
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -72,7 +80,7 @@ export default (p) => {
 	const end = new AbortController();
 	const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
 
-	//goweb:if late fetch put post postform send open push replace
+	//goweb:if late fetch put post postform send stream listen open push replace
 	// An address is meant for the folder of this page. A script that puts the next
 	// page into the document can change the browser's own address before that. Page
 	// code can do so, too, but its later modules stay where they are.
@@ -171,7 +179,7 @@ export default (p) => {
 		//goweb:end
 	};
 
-	//goweb:if fetch put post postform send read after cancel fire match measure
+	//goweb:if fetch put post postform send stream listen read after cancel fire match measure visible copy
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -276,7 +284,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send after
+	//goweb:if fetch put post postform send stream after
 	// later runs f after some milliseconds, and returns how to stop that. A browser
 	// counts up to 2^31-1 of them, about 25 days, and runs anything later at once.
 	const later = (f, ms) => {
@@ -291,7 +299,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send read after cancel match
+	//goweb:if fetch put post postform send stream listen read after cancel match visible copy
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -300,6 +308,10 @@ export default (p) => {
 		set.add(stop);
 		return () => set.delete(stop);
 	};
+	//goweb:if listen visible
+	// same finds what waits already for this action and the same place.
+	const same = (name, from) => [...(pending.get(name) || [])].find((x) => x.from == from);
+	//goweb:end
 
 	const drop = (name) => {
 		const set = pending.get(name) || [];
@@ -315,7 +327,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if event:Address
+	//goweb:if event:Address event:HTML listen
 	// near takes the name of this website out of an address.
 	const near = (address) => (address.startsWith(location.origin + "/") ? address.slice(location.origin.length) : address);
 	//goweb:end
@@ -411,15 +423,20 @@ export default (p) => {
 	end.signal.addEventListener("abort", () => longer.disconnect());
 	//goweb:end
 
-	//goweb:if fetch put post postform send
+	//goweb:if fetch put post postform send stream
 	const request = (e, init, done, address = full(e.Name)) => {
 		const abort = new AbortController();
 		const wanted = hold(e.ID, () => abort.abort());
 		let slow = false;
-		const stop = later(() => {
+		const expire = () => {
 			slow = true;
 			abort.abort();
-		}, e.Num);
+		};
+		let stop = later(expire, e.Num);
+		//goweb:if stream
+		// Nobody reads on when the next page is in this document.
+		if (e.Op == "stream") end.signal.addEventListener("abort", () => abort.abort());
+		//goweb:end
 		//goweb:if push
 		asked++;
 		//goweb:end
@@ -435,7 +452,7 @@ export default (p) => {
 			.then(async (r) => {
 				// When the connection breaks, Firefox 79 can make up a number, such as 0 or 58560.
 				if (r.status < 200 || r.status > 999) throw Error("no reply");
-				const x = { OK: r.ok, Status: r.status, Body: text(await r.text()) };
+				const x = { OK: r.ok, Status: r.status };
 				//goweb:if event:Header
 				// A map of Go is a Map here.
 				x.Header = new Map(r.headers);
@@ -443,17 +460,82 @@ export default (p) => {
 				//goweb:if event:Address
 				x.Address = near(r.url);
 				//goweb:end
+				//goweb:if event:HTML
+				// The address of a file that somebody chose begins with blob:.
+				x.HTML = near(r.url) != r.url && /^text\/html\b/i.test(r.headers.get("content-type"));
+				//goweb:end
+				//goweb:if stream
+				if (e.Op == "stream" && r.ok) {
+					let Body = "";
+					await parts(e, r, (s) => {
+						stop();
+						stop = later(expire, e.Num);
+						Body += s;
+						if (s && !abort.signal.aborted) fire(e.ID, { ID: e.Name, ...x, Body, Part: true });
+					});
+					x.Body = Body;
+				} else
+				//goweb:end
+				x.Body = text(await r.text());
 				reply(x);
 			})
 			.catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
 	};
 	//goweb:end
 
-	//goweb:if put post postform send
+	//goweb:if stream listen
+	// parts reads a reply while it comes. It takes the letters that are complete, and ends
+	// when the reply does. The file that names usual mistakes looks at what comes.
+	const parts = async (e, r, take) => {
+		const tell = (Text, On) => steps?.push([e.ID, [{ Op: e.Op + " part", ID: e.ID, Name: e.Name, Text, On }]]);
+		const decoder = new TextDecoder();
+		const reader = r.body?.getReader();
+		tell("");
+		for (let part; reader && !(part = await reader.read()).done; ) {
+			const s = decoder.decode(part.value, { stream: true });
+			tell(s);
+			take(s);
+		}
+		tell("", true);
+		take(decoder.decode());
+	};
+	//goweb:end
+
+	//goweb:if listen
+	// news reads the events of a server out of a text that comes in pieces, as in
+	// https://html.spec.whatwg.org/multipage/server-sent-events.html. found gets the lines
+	// of each one, by the name in front of the colon.
+	const news = (found) => {
+		let rest = "";
+		let cut = false;
+		let block = {};
+		return (s) => {
+			// The two signs at the end of a line can come one after the other.
+			if (cut && s[0] == "\n") s = s.slice(1);
+			cut = s.endsWith("\r");
+			const lines = s.split(/\r\n?|\n/);
+			lines[0] = rest + lines[0];
+			rest = lines.pop();
+			for (const line of lines) {
+				const [, name, value] = /^([^:]*):? ?([^]*)$/.exec(line);
+				if (!line) {
+					found(block);
+					block = {};
+				} else block[name] = name == "data" && "data" in block ? block.data + "\n" + value : value;
+			}
+		};
+	};
+	//goweb:end
+
+	//goweb:if put post postform send stream
 	// A request with keepalive goes on when the page is closed. Browsers allow that
-	// for 64 KB at a time, all requests together, and refuse what is more.
+	// for 64 KB at a time, all requests together, and refuse what is more. A reply that
+	// comes in parts is for somebody who reads it, so its server hears when they leave.
 	let kept = 0;
 	const send = (e, init, size = new Blob([String(init.body)]).size + 1000) => {
+		//goweb:if stream
+		if (e.Op == "stream") return request(e, init);
+		//goweb:end
 		const keepalive = kept + size < 65000;
 		if (keepalive) kept += size;
 		request(e, { ...init, keepalive }, () => keepalive && (kept -= size));
@@ -464,7 +546,7 @@ export default (p) => {
 	const json = (e, method) => send(e, { method, body: e.Text, headers: { "Content-Type": "application/json" } });
 	//goweb:end
 
-	//goweb:if postform send
+	//goweb:if postform send stream
 	// encoded writes the fields of a web.Form as the browser would.
 	const encoded = (form) => new URLSearchParams(Object.entries(form || {}).flatMap(([name, list]) => (list || []).map((x) => [name, x])));
 	//goweb:end
@@ -519,6 +601,22 @@ export default (p) => {
 		}
 		const list = (name) => JSON.stringify(name) + ":[" + Fields[name].map((x) => JSON.stringify(x)) + "]";
 		return `{"Fields":{${Object.keys(Fields).map(list)}}}`;
+	};
+	//goweb:end
+
+	//goweb:if html move copy
+	// keeping changes a part of the page. The focus stays in its field, or goes to the new
+	// one with the same id.
+	const keeping = (change) => {
+		const had = document.activeElement;
+		const { selectionStart: from, selectionEnd: to } = had || {};
+		change();
+		const now = had?.isConnected ? had : document.getElementById(had?.getAttribute("id"));
+		if (!now) return;
+		if (now != document.activeElement) now.focus({ preventScroll: true });
+		// If nothing has moved the cursor, a letter that takes several keys stays unfinished.
+		if (from == null || now.selectionStart == null || (now.selectionStart == from && now.selectionEnd == to)) return;
+		now.setSelectionRange(from, to);
 	};
 	//goweb:end
 
@@ -602,6 +700,29 @@ export default (p) => {
 		},
 		empty: (e) => (find(e.ID).textContent = ""),
 		//goweb:end
+		//goweb:if remove
+		remove: (e) => find(e.ID).remove(),
+		//goweb:end
+		//goweb:if move
+		move: (e) => {
+			const x = find(e.ID);
+			const before = e.Name ? find(e.Name) : null;
+			const to = (before || x).parentNode;
+			keeping(() => (to.moveBefore || to.insertBefore).call(to, x, before));
+		},
+		//goweb:end
+		//goweb:if html
+		// Nobody knows who wrote a text that this website doesn't call HTML.
+		html: (e) => {
+			const x = find(e.ID);
+			const place = [, "beforeend", "afterbegin"][e.Num];
+			const what = e.On && policy ? policy.createHTML(e.Text) : e.Text;
+			keeping(() => {
+				if (place) x[e.On ? "insertAdjacentHTML" : "insertAdjacentText"](place, what);
+				else x[e.On ? "innerHTML" : "textContent"] = what;
+			});
+		},
+		//goweb:end
 		//goweb:if save forget
 		save: (e) => {
 			try {
@@ -628,7 +749,7 @@ export default (p) => {
 		//goweb:if postform
 		postform: (e) => send(e, { method: "POST", body: encoded(JSON.parse(e.Text)), headers: {} }),
 		//goweb:end
-		//goweb:if send
+		//goweb:if send stream
 		// Nothing that a visitor wrote may stop the page here, so what the browser
 		// refuses is a request without a reply.
 		send: (e) => {
@@ -665,6 +786,121 @@ export default (p) => {
 			} catch (x) {
 				fire(e.ID, { ID: e.Name, OK: false, Body: x.message });
 			}
+		},
+		//goweb:end
+		//goweb:if stream
+		stream: (e) => effects.send(e),
+		//goweb:end
+		//goweb:if listen
+		// Browsers have an EventSource for this. It gives up as soon as a server says 503,
+		// can't say why, and may not notice for minutes that nobody is there any more.
+		listen: (e) => {
+			const address = full(e.Name);
+			if (same(e.ID, address)) return;
+			// open is there as long as there is a connection, or one is on its way.
+			let open;
+			let timer;
+			// retry is how long the server wants it to wait before it asks again, and fails counts
+			// the times that this didn't work. told is the status that page code knows of then.
+			let retry = 1000;
+			let fails = 0;
+			let told;
+			let last = "";
+			// Some servers send a line now and then only to say that they are still there. beat is
+			// the longest time between two of them.
+			let beat;
+			let heard;
+			let tick = Date.now();
+			const close = () => {
+				clearTimeout(timer);
+				open?.abort();
+				open = undefined;
+			};
+			const connect = async () => {
+				if (stopped) return stop();
+				close();
+				tick = Date.now();
+				beat = 0;
+				const { signal } = (open = new AbortController());
+				let failed = { Status: 0 };
+				let beats = 0;
+				let said;
+				try {
+					const headers = { Accept: "text/event-stream" };
+					// Another website would have to allow this header first.
+					if (last && near(address) != address) headers["Last-Event-ID"] = unescape(encodeURIComponent(last));
+					const r = await fetch(address, { headers, cache: "no-store", signal });
+					if (r.status == 204) {
+						steps?.push([e.ID, []]);
+						return stop();
+					}
+					const x = { Status: r.status };
+					//goweb:if event:Header
+					x.Header = new Map(r.headers);
+					//goweb:end
+					//goweb:if event:Address
+					x.Address = near(r.url);
+					//goweb:end
+					failed = x;
+					if (!r.ok) throw Error(text(await r.text()));
+					const type = r.headers.get("content-type");
+					if (!/^text\/event-stream\b/i.test(type)) throw Error("these are no events, because Content-Type is " + type);
+					failed = told = undefined;
+					fails = 0;
+					const take = news((block) => {
+						const { data, event = "", id } = block;
+						if (id != null && !id.includes("\0")) last = id;
+						if (/^\d+$/.test(block.retry)) retry = Math.min(block.retry, 1e9);
+						if (data == null) {
+							if (!("" in block)) return;
+							if (++beats > 2) beat = Math.max(beat, heard - said);
+							said = heard;
+							return;
+						}
+						//goweb:if event:HTML
+						x.HTML = near(r.url) != r.url && /html$/.test(event);
+						//goweb:end
+						if (!signal.aborted) fire(e.ID, { ID: e.Name, ...x, Value: event, Body: data });
+					});
+					await parts(e, r, (s) => {
+						heard = Date.now();
+						if (stopped) return stop();
+						take(s);
+					});
+				} catch (why) {
+					if (failed) failed.Body = why.message;
+				}
+				if (signal.aborted) return;
+				open = undefined;
+				// All pages lose their connections at once when a server starts anew.
+				timer = setTimeout(connect, Math.max(retry, fails && Math.min(1000 * 2 ** fails, 30000)) * (0.5 + Math.random()));
+				if (!failed) return;
+				fails++;
+				if (told === failed.Status) return;
+				told = failed.Status;
+				fire(e.ID, { ID: e.Name, OK: false, ...failed });
+			};
+			const seen = () => e.On || !document.hidden;
+			const look = () => (seen() ? open || connect() : close());
+			const anew = () => seen() && connect();
+			const hears = Object.entries({ visibilitychange: look, pagehide: close, pageshow: look, online: anew });
+			const stop = () => {
+				wanted();
+				close();
+				clearInterval(check);
+				for (const [on, f] of hears) removeEventListener(on, f);
+			};
+			stop.from = address;
+			const wanted = hold(e.ID, stop);
+			for (const [on, f] of hears) addEventListener(on, f);
+			const check = setInterval(() => {
+				const now = Date.now();
+				// The computer has slept, or the server is silent for too long.
+				if (now - tick > 120000 || (beat && open && now - heard > 3 * beat + 5000)) anew();
+				tick = now;
+			}, 5000);
+			end.signal.addEventListener("abort", stop);
+			look();
 		},
 		//goweb:end
 		//goweb:if read
@@ -719,6 +955,60 @@ export default (p) => {
 			} catch (x) {
 				fire("saved", { OK: false, Body: x.message });
 			}
+		},
+		//goweb:end
+		//goweb:if visible
+		visible: (e) => {
+			const from = e.On + e.Name;
+			// The element can be another one with the same id by now.
+			same(e.ID, from)?.();
+			const watch = new IntersectionObserver((list) => {
+				if (list.pop().isIntersecting != e.On || !wanted()) return;
+				watch.disconnect();
+				fire(e.ID, { ID: e.Name });
+			});
+			const stop = () => {
+				wanted();
+				watch.disconnect();
+			};
+			stop.from = from;
+			const wanted = hold(e.ID, stop);
+			watch.observe(find(e.Name));
+		},
+		//goweb:end
+		//goweb:if copy
+		copy: (e) => {
+			const wanted = hold(e.ID, () => {});
+			const reply = (x) => wanted() && fire(e.ID, x);
+			let done;
+			const put = (c) => {
+				c.preventDefault();
+				c.stopImmediatePropagation();
+				c.clipboardData.setData("text/plain", e.Text);
+				done = true;
+			};
+			// Without HTTPS, and in some apps that show websites, only the old way works.
+			const old = () => {
+				addEventListener("copy", put, true);
+				document.execCommand("copy");
+				// WebKit does nothing as long as nothing is selected.
+				if (!done) keeping(() => {
+					const all = getSelection();
+					const before = all.rangeCount && all.getRangeAt(0);
+					const x = document.createElement("span");
+					x.textContent = "x";
+					x.style.cssText = "-webkit-user-select: text; user-select: text";
+					(document.querySelector("dialog[open]") || document.body).append(x);
+					all.selectAllChildren(x);
+					document.execCommand("copy");
+					x.remove();
+					all.removeAllRanges();
+					if (before) all.addRange(before);
+				});
+				removeEventListener("copy", put, true);
+				if (!done) throw Error("the browser refused to copy");
+			};
+			new Promise((yes) => yes(navigator.clipboard.writeText(e.Text))).catch(old).then(() => reply({}), (x) => reply({ OK: false, Body: x.message }));
 		},
 		//goweb:end
 		//goweb:if cancel

@@ -115,6 +115,13 @@ export default (page, steps) => {
 			if (e.On && display == "none") return `${asked} doesn't show it, because a style still says display: none`;
 			if (!e.On && display != "none") return `${asked} doesn't hide it, because a style says display: ${display}. This line in the style sheet helps: [hidden] { display: none !important }`;
 		},
+		html: (e, x) => {
+			const ids = [...x.querySelectorAll("[id]")].map((y) => y.getAttribute("id"));
+			const seen = new Set();
+			const twice = ids.find((id) => seen.size == seen.add(id).size);
+			if (twice) return `${shows(e)}: two elements in there have the id ${quote(twice)} now, and page code only finds the first one. Perhaps the same rows have come twice`;
+			if (x.querySelector('script:not([type*="json"])')) return `${shows(e)}: browsers don't run a <script> that comes into a page this way`;
+		},
 		scroll: (e, x) => {
 			if (!x.getClientRects().length) return `${e.On ? "ScrollTo" : "Reveal"}(${quote(e.ID)}) did nothing, because the page doesn't show this element`;
 		},
@@ -133,12 +140,12 @@ export default (page, steps) => {
 		}
 	};
 	const theirs = /^(accept-(charset|encoding)|access-control-request-.*|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|(proxy|sec)-.*)$/i;
-	const sends = (e) => {
+	const sends = (e, what = "Send") => {
 		const { Header, Body, Form } = JSON.parse(e.Text);
 		const names = Object.keys(Header || {});
 		const wrong = names.find((name) => theirs.test(name));
 		if (wrong) return `browsers don't let a page set the header ${quote(wrong)}, so this request goes without it`;
-		if (!Form && !names.some((name) => /^content-type$/i.test(name))) return json("Send", Body, 'For another text, say in its Header what it is, such as "Content-Type": "text/plain"');
+		if (!Form && !names.some((name) => /^content-type$/i.test(name))) return json(what, Body, 'For another text, say in its Header what it is, such as "Content-Type": "text/plain"');
 	};
 	const leads = (e) => {
 		let to = {};
@@ -226,8 +233,85 @@ export default (page, steps) => {
 	const matches = (e) => {
 		if (!e.Name.split(",").every(understood)) return `Match(${quote(e.ID)}, ${quote(e.Name)}) is never true, because the browser doesn't understand this condition. A length needs a unit, such as 600px`;
 	};
+	const states = new Map();
+	const state = (e) => {
+		const key = [e.Op.split(" ")[0], e.ID, e.Name].join(" ");
+		if (!states.has(key)) states.set(key, { times: 0, short: 0, text: "", asks: [] });
+		return states.get(key);
+	};
+	const soon = (ms, f) => setTimeout(() => here() && !document.hidden && f(), ms);
+	const runs = new Map();
+	const ran = (name) => {
+		runs.set(name, (runs.get(name) || 0) + 1);
+	};
+	const silent = (name, ms, f) => {
+		const before = runs.get(name);
+		soon(ms, () => before == runs.get(name) && f());
+	};
+	const news = (e) => {
+		const it = state(e);
+		const { asked } = it;
+		const now = performance.now();
+		const lost = (ms) => silent(e.ID, ms, () => !it.ids && only("back", asked, `${asked}: the page was away for a moment, and the server has sent nothing since. What it sent in between is lost, so let it begin each connection with what the page should show now`));
+		if (!e.Text && !e.On) {
+			it.at = now;
+			it.rest = "";
+			if (it.times++) lost(3000);
+		}
+		const blocks = (it.rest + e.Text).split(/\r\n\r\n|\n\n|\r\r/);
+		it.rest = blocks.pop();
+		for (const block of blocks) {
+			const lines = block.split(/\r\n?|\n/).filter((x) => x);
+			const has = (what) => lines.find((x) => what.test(x));
+			const strange = lines.find((x) => !/^(:|(data|event|id|retry)(:|$))/.test(x));
+			if (has(/^id/)) it.ids = true;
+			if (has(/^retry/)) it.retry = true;
+			if (strange) only("line", asked, `${asked}: nobody gets the line ${quote(strange)}, because it begins with neither data: nor event:. Each line of a text needs data: in front of it`);
+			else if (has(/^event/) && !has(/^data/)) only("empty", asked, `${asked}: nobody hears of the event that begins with ${quote(lines[0])}, because it has no line with data:. That line can be empty`);
+		}
+		clearTimeout(it.timer);
+		const waits = () => only("end", asked, `${asked}: the server has sent ${quote(it.rest)} without an empty line behind it, so the page still waits for the rest of this event. Each one ends with two line breaks: \\n\\n`);
+		if (it.rest.trim()) e.On ? waits() : (it.timer = soon(2000, waits));
+		if (!e.On || it.retry) return;
+		lost(4500);
+		it.short = now - it.at < 500 ? it.short + 1 : 0;
+		if (it.short > 2) only("short", asked, `${asked}: the server ends each connection at once, so this page asks again every second. Its handler has to go on until r.Context() is done`);
+	};
+	const flush = "http.NewResponseController(w).Flush()";
+	const writes = (e, name) => {
+		const it = state(e);
+		it.text += e.Text;
+		if (e.Text) it.first ??= performance.now();
+		if (e.On && it.first - it.at > 1000 && performance.now() - it.first < 100 && it.text.length > 200) only("whole", name, `Stream(${quote(e.ID)}): all of the reply came at once after ${Math.round((it.first - it.at) / 1000)} seconds. The handler has to call ${flush} after each part, and a service in front of the server may hold it back`);
+	};
+	const shows = (e) => `${["SetHTML", "AddHTML", "AddHTMLFirst"][e.Num]}(${quote(e.ID)})`;
 	const requests = {
 		save: shared,
+		html: (e) => {
+			const listens = [...states.keys()].some((x) => x.startsWith("listen")) ? ', and the name of an event for Listen has to end with "html"' : "";
+			if (!e.On && /^\s*<[a-z!]/i.test(e.Text)) return `${shows(e)} shows ${quote(e.Text.trim())} as a text, because the reply isn't HTML from this website. Its handler has to say so: w.Header().Set("Content-Type", "text/html; charset=utf-8")${listens}`;
+			if (e.On && /^\s*<(!doctype|html|head|body)\b/i.test(e.Text)) return `${shows(e)} got a whole page, and not a part of one. If the server has sent the browser on to another page, such as a login, Address in the web.Event says so`;
+		},
+		listen: (e, name) => {
+			const asked = `Listen${e.On ? "Always" : ""}(${quote(e.ID)}, ${quote(e.Name)})`;
+			mixed(e, name, asked);
+			const it = Object.assign(state(e), { asked });
+			const { times } = it;
+			silent(e.ID, 5000, () => times == it.times && say(`${asked}: nothing has come from the server for 5 seconds. Its handler has to call ${flush} after what it writes, as pages.Tell does. If it does, something in front of the server keeps answers back. If there was nothing to write yet, all is well`));
+		},
+		"listen part": news,
+		cancel: (e) => ran(e.ID),
+		stream: (e, name) => {
+			states.delete(["stream", e.ID, e.Name].join(" "));
+			state(e).at = performance.now();
+			return limit("Stream", e) || sends(e, "Stream");
+		},
+		"stream part": writes,
+		visible: (e, name) => {
+			const { asks } = state(e);
+			asks.push(performance.now());
+			if (e.On && asks.length > 9 && asks[asks.length - 1] - asks[asks.length - 10] < 1000) only("visible", name, `the action ${name} asks WhenVisible(${quote(e.ID)}, ${quote(e.Name)}) again and again, because the element can still be seen. Ask when the new rows are there`);
+		},
 		match: matches,
 		fetch: (e, name) => {
 			const what = e.On ? "Refetch" : "Fetch";
@@ -247,7 +331,7 @@ export default (page, steps) => {
 		const x = !page.list && id && find(id);
 		if (!x) return;
 		if (x.type == "file") say(`${quote(id)} is a field for files, and the action ${name} doesn't look at Files in the web.Event. Value only has a name that the browser made up`);
-		if (!(is & 1) || !effects.some((e) => /^(put|post|postform|send)$/.test(e.Op))) return;
+		if (!(is & 1) || !effects.some((e) => /^(put|post|postform|send|stream)$/.test(e.Op))) return;
 		if ([...document.querySelectorAll("input[type=file]")].some((y) => y.form == x && y.files.length)) say(`someone chose a file in the form ${quote(id)}, and it isn't sent, because page code never looks at Files in the web.Event. This sends it: b.Send(web.Request{Action: "...", Address: "...", Form: e.Form(), Files: e.Files}). The action ${name} sent the rest`);
 	};
 	const look = (list) => {
@@ -256,6 +340,7 @@ export default (page, steps) => {
 		const cookies = new Map();
 		for (const [name, effects] of list) {
 			left(name, effects);
+			if (!/ part$/.test(effects[0]?.Op)) ran(name);
 			for (const e of effects) {
 				const wrong = requests[e.Op]?.(e, name);
 				if (wrong) say(`${wrong}. The action ${name} asked for this`);

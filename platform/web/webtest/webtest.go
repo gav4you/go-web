@@ -103,7 +103,7 @@ func (s *Session[S]) run(name string, input any) []web.Effect {
 	list := s.browser.Take()
 	for _, e := range list {
 		switch e.Op {
-		case "fetch", "put", "post", "postform", "send", "read", "after", "cancel", "fire", "match", "measure":
+		case "fetch", "put", "post", "postform", "send", "stream", "listen", "read", "after", "cancel", "fire", "match", "measure", "visible", "copy":
 			s.action(e.ID) // a name that the page doesn't have stops it in a browser, too
 		}
 	}
@@ -130,11 +130,11 @@ func Find(list []web.Effect, op, id string) (web.Effect, bool) {
 	return web.Effect{}, false
 }
 
-// Request returns what Browser.Send was asked to send. e is a request with the
-// operation "send", see Find.
+// Request returns what Browser.Send or Browser.Stream was asked to send. e is a request
+// with the operation "send" or "stream", see Find.
 func Request(e web.Effect) web.Request {
 	var r web.Request
-	if err := json.Unmarshal([]byte(e.Text), &r); e.Op != "send" || err != nil {
+	if err := json.Unmarshal([]byte(e.Text), &r); e.Op != "send" && e.Op != "stream" || err != nil {
 		panic(fmt.Sprintf("this isn't what Browser.Send asks for: %+v", e))
 	}
 	return r

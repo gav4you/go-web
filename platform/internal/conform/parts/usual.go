@@ -138,6 +138,49 @@ func strays(s *State, b *web.Browser, e web.Event) {
 	}
 }
 
+// Unheard shows HTML and news from a server that makes the usual mistakes.
+var Unheard = page{Open: quiet, Actions: []action{
+	{Name: "ask", On: "change", ID: "words", Do: unheard},
+	{Name: "set", Do: puts},
+	{Name: "more", Do: puts},
+	{Name: "whole", Do: quietly},
+	{Name: "news", Do: quietly},
+	{Name: "end", Do: ends},
+}}
+
+func unheard(s *State, b *web.Browser, e web.Event) {
+	action, address, _ := strings.Cut(e.Value, " ")
+	switch action {
+	case "news":
+		b.Listen("news", address)
+	case "always":
+		b.ListenAlways("news", address)
+	case "whole":
+		b.Stream(web.Request{Action: "whole", Address: address})
+	case "end":
+		s.Count = len(address)
+		b.WhenVisible("end", "words")
+	case "stop":
+		b.Cancel("news")
+	default:
+		b.Fetch(action, address, 5000)
+	}
+}
+
+func puts(s *State, b *web.Browser, e web.Event) {
+	if e.Name == "set" {
+		b.SetHTML("list", e)
+	} else {
+		b.AddHTML("list", e)
+	}
+}
+
+func ends(s *State, b *web.Browser, e web.Event) {
+	if s.Count--; s.Count > 0 {
+		b.WhenVisible("end", "words")
+	}
+}
+
 // right gives its page another address in the place of the one it has.
 func right(s *State, b *web.Browser, e web.Event) {
 	b.ReplaceAddress("?" + e.Name)

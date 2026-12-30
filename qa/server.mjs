@@ -27,12 +27,13 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /**
  * Starts a server on a free port.
  *
- * fault(entry) may return {wait, status, lose, change, headers, page, stop, cut, hold} for
+ * fault(entry) may return {wait, status, lose, change, headers, page, stop, cut, hold, live} for
  * a request: wait is a promise or a number of milliseconds, status replaces the
  * answer by an error, lose is "request" or "answer" and closes the connection
  * before or after the request is handled, change is a function that alters the
  * body, headers go with the answer, and page is the HTML of a page that comes instead. Bytes of the file from number stop on are sent when the promise hold
  * is kept. At byte number cut the connection closes then.
+ * live is a function that gets the response, and answers when and how it likes.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages and other files by
@@ -186,6 +187,7 @@ export async function serve({ dir, base = "/", to }) {
 			if (typeof fault.wait == "number") await sleep(fault.wait);
 			else await fault.wait;
 			if (fault.lose == "request") return response.destroy();
+			if (fault.live) return await fault.live(response, request);
 			const scripts = /application\/xml/.test(request.headers.accept) && site.inject;
 			let answer = to ? await forward(request, body, scripts) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]), scripts);
 			if (fault.lose == "answer") return response.destroy();

@@ -301,6 +301,91 @@ func show(b *web.Browser, address string) {
 * `ScrollTo` takes people to an element, and `Reveal` only as far as it takes to see it, such as the
   newest message in a chat.
 
+### HTML and news from your server
+
+Your server can make a part of a page as it makes the whole one, for example with `html/template` or
+templ. `SetHTML` shows it, and `AddHTML` puts it behind what stands there already. With `WhenVisible`,
+a list gets its next rows when somebody comes to its end:
+
+```go
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "end", Do: End},
+	{Name: "rows", Do: Rows},
+}}
+
+func Open(s *State, b *web.Browser, start web.Start) { b.WhenVisible("end", "more") }
+
+func End(s *State, b *web.Browser, e web.Event) {
+	s.Page++
+	b.Fetch("rows", "/notes/rows?page="+strconv.Itoa(s.Page), 5000)
+}
+
+func Rows(s *State, b *web.Browser, e web.Event) {
+	if e.OK && e.Body != "" { // the last page of rows is empty
+		b.AddHTML("notes", e)
+		b.WhenVisible("end", "more") // an element behind the list
+	}
+}
+```
+
+* The handler has to say that this is HTML: `w.Header().Set("Content-Type", "text/html; charset=utf-8")`.
+  Everything else shows as a text, with all its signs, and so does what comes from another website. So
+  it's safe to show what visitors have written if your templates escape it, as `html/template` does.
+* An action for an element that comes this way needs `Optional: true`. One for the whole list finds the
+  row in `Target`.
+* When somebody's login has ended, your server may send the browser on to the page for that. `Address`
+  in the event says where a reply came from. Better, let the handler answer 401.
+* `Remove` and `MoveBefore` take a row out or put it elsewhere, for example after somebody has dragged it.
+* `Copy` puts a text on the clipboard when somebody clicks. Have the text ready by then.
+
+`Listen` hears what your server sends by itself, such as a new price or a message in a chat.
+`pages.Tell` is the other side of it:
+
+```go
+b.Listen("price", "/prices") // the action "price" gets each event, with its Data in Body
+
+func prices(w http.ResponseWriter, r *http.Request) {
+	news := shop.Subscribe() // a channel, first with the price of now
+	defer shop.Unsubscribe(news)
+	err := pages.Tell(w, r, news, func(price string) pages.Event {
+		return pages.Event{Data: price}
+	})
+	if err != nil {
+		log.Print(err)
+	}
+}
+```
+
+[`example_test.go`](platform/pages/example_test.go) has the shop as well.
+
+* Let each connection begin with what the page should show now. It can break at any time, and while
+  nobody sees the page, `Listen` closes it: browsers open only six to one website without HTTP/2, so
+  the seventh tab would never load. `ListenAlways` goes on, for example to count messages in the title.
+* The `Name` of an event comes as `Value`. If it ends with `html`, such as `comment.html`, `SetHTML`
+  shows its `Data` as HTML.
+* `Tell` also sends a line every 15 seconds. When it stays away, the page opens another connection,
+  and services in front of a server close one on which nothing happens.
+* Some middleware keeps an answer back until it's complete. `Tell` says so if it can see that. With
+  Fiber 2, leave these addresses out of the ETag middleware.
+* Other packages that write server-sent events work as well.
+
+`Stream` is `Send` for an answer that your server writes while people read it, such as one of a
+language model. The action gets an event for each part, with all of the text so far in `Body`:
+
+```go
+func answer(w http.ResponseWriter, r *http.Request) {
+	for part := range model.Answer(r.Context(), r.FormValue("question")) {
+		_, err := fmt.Fprint(w, part)
+		if errors.Join(err, http.NewResponseController(w).Flush()) != nil {
+			return // nobody reads it any more
+		}
+	}
+}
+```
+
+When somebody leaves the page or presses a button for `Cancel`, `r.Context()` ends on the server. With
+Fiber it never does, and writing gives an error after a while.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.

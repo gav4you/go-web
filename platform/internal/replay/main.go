@@ -61,12 +61,13 @@ var small = map[string]web.Page[parts.State]{
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing, "NoForm": parts.NoForm,
-	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual, "Missed": parts.Missed, "Astray": parts.Astray,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual, "Missed": parts.Missed, "Astray": parts.Astray, "Unheard": parts.Unheard,
 	"Sent": parts.Sent, "Replied": parts.Replied, "Upload": parts.Upload, "Chosen": parts.Chosen, "Cookies": parts.Cookies, "Opens": parts.Opens, "Elsewhere": parts.Elsewhere, "Last": parts.Last,
 	"Pulled": parts.Pulled, "Touched": parts.Touched, "Held": parts.Held, "Within": parts.Within, "Link": parts.Link, "Together": parts.Together, "Wheel": parts.Wheel, "Dropped": parts.Dropped,
 	"Pasted": parts.Pasted, "Opened": parts.Opened, "Rich": parts.Rich, "Scrolled": parts.Scrolled, "Sized": parts.Sized, "Resized": parts.Resized, "Matched": parts.Matched, "Measured": parts.Measured, "Placed": parts.Placed, "Asking": parts.Asking,
 	"Address": parts.Address, "Moves": parts.Moves, "Search": parts.Search, "Anchors": parts.Anchors, "Closes": parts.Closes, "Menu": parts.Menu, "Visits": parts.Visits, "Shelf": parts.Shelf, "Chat": parts.Chat,
-	"Zoned": parts.Zoned,
+	"Filled": parts.Filled, "Removed": parts.Removed, "Ordered": parts.Ordered, "Seen": parts.Seen, "Either": parts.Either, "Both": parts.Both, "Endless": parts.Endless, "Copied": parts.Copied,
+	"Streamed": parts.Streamed, "Patient": parts.Patient, "News": parts.News, "Always": parts.Always, "Zoned": parts.Zoned,
 }
 
 // moving lists those of them that need things to pull, scroll and open.
@@ -240,6 +241,8 @@ func write(dir string) error {
 			content = missed
 		} else if name == "Astray" {
 			content = astray
+		} else if name == "Unheard" {
+			content = unheard
 		} else if slices.Contains(moving, name) {
 			content = things + fields
 		} else if slices.Contains(linked, name) {
@@ -287,7 +290,7 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
-	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Search"}, name) && os.Getenv("GOWEB_HINTS") == ""
+	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Unheard", "parts/Search"}, name) && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -422,6 +425,12 @@ const astray = `
 <option value="/parts/nowhere/2?kind=tea">Nowhere</option> <option value="/parts/moved">Moved</option> <option value="/parts/newer">Newer</option> <option value="/parts/Astray">Here</option>
 </select></p>
 <p id="gone" hidden>Gone</p>
+`
+
+// unheard is for the page whose server makes mistakes.
+const unheard = `
+<p><input id="words"></p>
+<ul id="list"></ul>
 `
 
 // missed is for the page that waits for events in the wrong places.

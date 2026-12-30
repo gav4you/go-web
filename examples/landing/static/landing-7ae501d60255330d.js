@@ -145,7 +145,9 @@ const actions = new Map(p.actions.map((a) => [a[0], a]));
 const features = new Map();
 let policy;
 try {
-policy = trustedTypes.createPolicy("goweb", { createScriptURL: (x) => x });
+policy = trustedTypes.createPolicy("goweb", {
+createScriptURL: (x) => x,
+});
 } catch {
 }
 const pending = new Map();
@@ -315,10 +317,11 @@ const request = (e, init, done, address = full(e.Name)) => {
 const abort = new AbortController();
 const wanted = hold(e.ID, () => abort.abort());
 let slow = false;
-const stop = later(() => {
+const expire = () => {
 slow = true;
 abort.abort();
-}, e.Num);
+};
+let stop = later(expire, e.Num);
 const reply = (x) => {
 stop();
 done?.();
@@ -327,7 +330,8 @@ if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 fetch(address, { ...init, signal: abort.signal })
 .then(async (r) => {
 if (r.status < 200 || r.status > 999) throw Error("no reply");
-const x = { OK: r.ok, Status: r.status, Body: text(await r.text()) };
+const x = { OK: r.ok, Status: r.status };
+x.Body = text(await r.text());
 reply(x);
 })
 .catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
@@ -529,4 +533,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>({Value:"",OK:false,Status:0,Body:""}),take:()=>G($o(browser)),start(){},open:$j,loading:$l,actions:[["example",$k,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:G,$list:H,$read:V,$rmap:X,$robj:Y,$room:J,$rtext:Z,$str:D,$type:E,web$Effect$zero:F,web$Event$copy:$f,web$Event$Form:$m,web$Form$Get:$n,web$Browser$Do:C,web$Browser$SetText:$p,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$q,web$Browser$Show:$r,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-f314dc9b87504d09.js.map
+//# sourceMappingURL=landing-7ae501d60255330d.js.map

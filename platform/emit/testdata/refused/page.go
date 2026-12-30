@@ -35,6 +35,7 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "mistakes", Do: mistakes},
 	{Name: "order", Do: order},
 	{Name: "requests", Do: requests},
+	{Name: "trusted", Do: trusted},
 	{Name: "addresses", On: "popstate", Do: addresses},
 	{Name: "constants", Do: constants},
 	{Name: "jsons", Do: jsons},
@@ -290,7 +291,17 @@ func requests(s *State, b *web.Browser, e web.Event) {
 	b.Match("nothing", "print")       // refused: the page has no action "nothing"
 	b.Match("requests", "width: 9px") // refused: a condition stands in brackets
 	b.Match("requests", "(hover)")
-	b.Measure("nothing", "x") // refused: the page has no action "nothing"
+	b.Measure("nothing", "x")         // refused: the page has no action "nothing"
+	b.WhenVisible("nothing", "x")     // refused: the page has no action "nothing"
+	b.WhenHidden("nothing", "x")      // refused: the page has no action "nothing"
+	b.Copy("nothing", "x")            // refused: the page has no action "nothing"
+	b.Listen("nothing", "/news")      // refused: the page has no action "nothing"
+	b.ListenAlways("nothing", "ws:/") // refused: the page has no action "nothing"
+	b.Listen("requests", "/ws://")
+	b.Listen("requests", "wss://shop.example/news")       // refused: Listen hears server-sent events, which come with http or https
+	b.ListenAlways("requests", "WS://127.0.0.1/news")     // refused: ListenAlways hears server-sent events, which come with http or https
+	b.Stream(web.Request{Action: "nothing"})              // refused: the page has no action "nothing"
+	b.Stream(web.Request{Action: "requests", Timeout: 5}) // refused: no answer comes from a server within 5. 5 seconds are 5000
 
 	b.Send(web.Request{Action: "requests", Address: "/x", Timeout: 0})
 	b.Send(web.Request{Address: "/x"})                                                // refused: this request needs an Action
@@ -319,6 +330,38 @@ func requests(s *State, b *web.Browser, e web.Event) {
 }
 
 var kinds = web.Header{"Content-Type": "text/plain"}
+
+type mine web.Event
+
+type noted struct {
+	web.Event
+	Count int
+}
+
+func trusted(s *State, b *web.Browser, e web.Event) {
+	b.SetHTML("x", e)
+	b.AddHTML("x", web.Event{Body: "<b>x</b>"})        // refused: AddHTML takes the event with a reply
+	b.AddHTMLFirst("x", (web.Event{Body: "<b>x</b>"})) // refused: AddHTMLFirst takes the event with a reply
+	b.SetHTML("x", noted{e, 1}.Event)
+	e.HTML = true         // refused: only the browser can say that a reply is HTML from your server
+	e.Body = "<b>x</b>"   // refused: SetHTML trusts what your server has sent, so page code can't change Body
+	e.Body += "<b>x</b>"  // refused: SetHTML trusts what your server has sent, so page code can't change Body
+	_, e.HTML = kinds[""] // refused: only the browser can say that a reply is HTML from your server
+	p := &e.HTML          // refused: only the browser can say that a reply is HTML from your server
+	_ = p
+	k := noted{Event: web.Event{HTML: false, Body: e.Body}}
+	k.Body = "x" // refused: SetHTML trusts what your server has sent, so page code can't change Body
+	k.Count = 2
+	k.ID = "x"
+	_ = mine{HTML: true}         // refused: only the browser can say that a reply is HTML from your server
+	_ = &web.Event{HTML: e.HTML} // refused: only the browser can say that a reply is HTML from your server
+	for e.HTML = range either {  // refused: only the browser can say that a reply is HTML from your server
+	}
+	for _, e.Body = range []string{"x"} { // refused: SetHTML trusts what your server has sent, so page code can't change Body
+	}
+}
+
+func either(yield func(bool) bool) { yield(true) }
 
 func constants(s *State, b *web.Browser, e web.Event) {
 	x := float32(1)
