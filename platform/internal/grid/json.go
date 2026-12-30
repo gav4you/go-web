@@ -54,7 +54,9 @@ func listJSON() {
 	add("Spoiled", []string{"at", strconv.Itoa(len(marshal.Whole) + 1), "how", "3", "x", "marshal.Spoils"}, "marshal.Spoiled(s, marshal.Whole, at, how, x)")
 	add("Deep", []string{"levels", "[]int{9998, 9999, 10000, 10001}", "kind", "3"}, "marshal.Deep(s, levels, kind)")
 	add("Strange", []string{"get", "marshal.Unusual"}, "marshal.Strange(s, get)")
-	for i, name := range []string{"Random", "Stream", "Lines"} {
+	add("Within", []string{"x", "marshal.Selves", "room", "4"}, "marshal.Within(s, x, room)")
+	add("Nowhere", []string{"kind", "8", "times", "5"}, "marshal.Nowhere(s, kind, times)")
+	for i, name := range []string{"Random", "Stream", "Lines", "Paths"} {
 		add(name, []string{"seed", "10000"}, fmt.Sprintf("marshal.%s(s, Dice(%d+seed))", name, i*10000))
 	}
 }

@@ -443,6 +443,10 @@ var Unusual = []func() any{
 	func() any { return []func(){nil} },
 	func() any { return map[string]func(){} },
 	func() any { return map[bool]int{true: 1} },
+	func() any { return []any{0, 1, 2, 3, map[bool]int{true: 1}} },
+	func() any {
+		return []any{0, map[string]any{"a~b": []int{1, 2}, "a~c/": []any{"x", 1, map[bool]int{false: 1}}}}
+	},
 	func() any { return map[bool]int{} },
 	func() any { return map[bool]int(nil) },
 	func() any { return (*int)(nil) },
@@ -560,3 +564,103 @@ func Deep(s *values.State, levels, kind int) {
 		write(b, "raw", []any{json.RawMessage(text[:len(text)-1])})
 	})
 }
+
+// Paths writes a value that JSON doesn't have, in lists and maps with names of any length. The
+// error says where it is, and shortens a long path.
+func Paths(s *values.State, roll func(int) int) {
+	noted(s, func(b *strings.Builder) {
+		var v any = map[bool]int{true: 1}
+		if roll(4) == 0 {
+			v = math.Inf(1)
+		}
+		for range 1 + roll(6) {
+			if roll(3) == 0 {
+				list := make([]any, 1+roll(12))
+				list[len(list)-1] = v
+				v = list
+				continue
+			}
+			var name strings.Builder
+			for range roll([]int{3, 12, 60, 130}[roll(4)]) {
+				name.WriteString([]string{"a", "b", "/", "~", "é", "€", "😀"}[min(roll(20), 6)])
+			}
+			v = map[string]any{name.String(): v}
+		}
+		write(b, "written", v)
+	})
+}
+
+// Within reads a text into lists and maps that lead to themselves, so they change while they are
+// read.
+func Within(s *values.State, text string, room int) {
+	noted(s, func(b *strings.Builder) {
+		kinds := func(name string, list []any) {
+			fmt.Fprintf(b, "%s has %d:", name, len(list))
+			for _, v := range list {
+				fmt.Fprintf(b, " %T", v)
+			}
+			b.WriteString("\n")
+		}
+		list := make([]any, 2, 2+room)
+		list[1] = &list
+		read(b, "a list", text, &list)
+		kinds("it", list)
+		first := make([]any, 1, 1+room)
+		first[0] = &first
+		read(b, "a list that begins with itself", text, &first)
+		kinds("it", first)
+		table := map[string]any{}
+		table["a"] = &table
+		read(b, "a map", `{"a":`+text+`,"b":`+text+`,"a":{"a":`+text+`}}`, &table)
+		fmt.Fprintf(b, "it has %d: %T %T\n", len(table), table["a"], table["b"])
+		nest := make(Nest, 1, 1+room)
+		nest[0] = nest
+		read(b, "a list with its own elements", text, &nest)
+		fmt.Fprintf(b, "it has %d\n", len(nest))
+	})
+}
+
+// Nowhere gives a Decoder places that are none, and asks it to go on.
+func Nowhere(s *values.State, kind, times int) {
+	noted(s, func(b *strings.Builder) {
+		dec := json.NewDecoder(strings.NewReader(`{"X":1} [2] 3 "4" `))
+		for range times {
+			var t json.Token
+			dec.Decode(&t)
+		}
+		func() {
+			defer caught(b, "Decode")
+			var to *Inner
+			var row *[2]int
+			var no any
+			switch kind {
+			case 0:
+				b.WriteString(Fault(dec.Decode(&to.X)))
+			case 1:
+				b.WriteString(Fault(dec.Decode(&row[1])))
+			case 2:
+				b.WriteString(Fault(dec.Decode(to)))
+			case 3:
+				b.WriteString(Fault(dec.Decode(no)))
+			case 4:
+				no = Inner{}
+				b.WriteString(Fault(dec.Decode(no)))
+			case 5:
+				b.WriteString(Fault(dec.Decode(&no)))
+			case 6:
+				no = to
+				b.WriteString(Fault(dec.Decode(&no)))
+			case 7:
+				no = &to
+				b.WriteString(Fault(dec.Decode(no)))
+			}
+		}()
+		fmt.Fprintf(b, "\nat %d, more %t\n", dec.InputOffset(), dec.More())
+		var v any
+		err := dec.Decode(&v)
+		fmt.Fprintf(b, "then %s, %s at %d\n", Shown(v), Fault(err), dec.InputOffset())
+	})
+}
+
+// Selves are texts for Within.
+var Selves = []string{"[]", "[1]", "[1,2]", "[1,2,3,4,5]", "[[]]", "[1,[]]", "[1,[],3]", "[1,[2],3]", "[1,[2,3,4,5,6,7],8,9]", "[[1],2]", "[[1,2,3],4,5]", "[[[1,2]],3]", "[[],1,2]", "[null,1]", "[1,null,2]", "[1,{},2]", "{}", "[1,[null],2]", "[1,[2,[3,4,5]],6]", "[1,[2,[]],6,7]", "7", "null", `{"a":[1]}`}
