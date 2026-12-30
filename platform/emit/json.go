@@ -41,7 +41,7 @@ func init() {
 		// A json.Number is the text of a number, as it stands in the JSON.
 		"$rnumber":  `const $rnumber=(v,h,k,f)=>{if(v===null)return;const x=typeof v=="string"?v:v===0&&1/v<0?"-0":""+$rnum(v,f);$isNumber(x)?h[k]=x:f("json.Number",v)}`,
 		"$isNumber": `const $isNumber=s=>/^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s)`,
-		"$rfloat":   `const $rfloat=(v,h,k,f)=>{if(v===null)return;const x=$rnum(v,f);x!==""&&Number.isFinite(Number(x))?h[k]=Number(x):f("float64",v)}`,
+		"$rfloat":   `const $rfloat=(v,h,k,f)=>{if(v===null)return;const x=$rnum(v,f),n=$number(x);x!==""&&Number.isFinite(n)?h[k]=n:f("float64",v)}`,
 		// To Go, -0 is no unsigned integer.
 		"$rint": `const $rint=(a,b)=>(v,h,k,f)=>{if(v===null)return;const x=$rnum(v,f);typeof x=="string"||x<a||x>b||!a&&x===0&&1/x<0?f("an integer",v):h[k]=typeof x=="bigint"?$wrap(x,!a):x+0}`,
 		// Like Go, $rlist reads into the elements that are there, up to the

@@ -1,6 +1,7 @@
 package values
 
 import (
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -158,7 +159,20 @@ func Halfway(s *State, roll func(int) int) {
 		s.T(text)
 		ReadFloat(s, text)
 		ReadFloat(s, "-"+text)
+		ReadJSON(s, text)
 	}
+}
+
+// ReadJSON reads a number as JSON, which wants a digit before and behind the point.
+func ReadJSON(s *State, text string) {
+	if text[0] == '.' {
+		text = "0" + text
+	}
+	var f float64
+	if !strings.Contains(text+"e", ".e") {
+		s.B(json.Unmarshal([]byte(text), &f) == nil)
+	}
+	s.F(f)
 }
 
 func times(digits []byte, n int) []byte {

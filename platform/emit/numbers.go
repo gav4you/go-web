@@ -8,11 +8,15 @@ func init() {
 		"$prefixed":    `const $prefixed=s=>{const m=/^0(?:([box])(?=.)|)/is.exec(s);return m?[{b:2,o:8,x:16}[(m[1]??"o").toLowerCase()],s.slice(m[0].length)]:[10,s]}`,
 		"$underscored": `const $underscored=s=>!s.includes("_")||!(/^[+-]?0x/i.test(s)?/(^|[^\da-fx])_|_([^\da-f]|$)/i:/^[+-]?0[bo]/i.test(s)?/(^|[^\dbo])_|_(\D|$)/i:/(^|\D)_|_(\D|$)/).test(s)`,
 
-		// A browser reads the digits of a decimal number exactly as Go does. The rest is written
-		// here: numbers with the base 16, and rounding only once for a float32. The second
-		// result is 1 for a number that is too large, and 2 for a text that is no number. Go
-		// takes five digits of an exponent, and leaves out the others.
-		"$readFloat": `const $readFloat=(s,f)=>{let t=s.replace(/_/g,""),m;const n=s[0]=="-"?-1:1;if(/^nan$/i.test(s))return[NaN,0];if(/^[+-]?inf(inity)?$/i.test(s))return[n/0,0];if(!$underscored(s))return[0,2];if(m=/^[+-]?0x([\da-f]*)\.?([\da-f]*)p([+-]?0*\d{1,5})\d*$/i.exec(t)){const d=m[1]+m[2];if(!d)return[0,2];t=n*$nearest(BigInt("0x"+d),m[3]-4*m[2].length,f)}else{if(!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t))return[0,2];t=t.replace(/(e[+-]?0*[1-9]\d{4})\d+/i,"$1");const v=+t;t=f&&v&&Math.abs(v)<2**129?n*$float32(t):f?Math.fround(v):v}return[t,+!isFinite(t)]}`,
+		// A browser reads the digits of a decimal number as Go does, see $number. The rest is
+		// written here: numbers with the base 16, and rounding only once for a float32. The
+		// second result is 1 for a number that is too large, and 2 for a text that is no number.
+		// Go takes five digits of an exponent, and leaves out the others.
+		"$readFloat": `const $readFloat=(s,f)=>{let t=s.replace(/_/g,""),m;const n=s[0]=="-"?-1:1;if(/^nan$/i.test(s))return[NaN,0];if(/^[+-]?inf(inity)?$/i.test(s))return[n/0,0];if(!$underscored(s))return[0,2];if(m=/^[+-]?0x([\da-f]*)\.?([\da-f]*)p([+-]?0*\d{1,5})\d*$/i.exec(t)){const d=m[1]+m[2];if(!d)return[0,2];t=n*$nearest(BigInt("0x"+d),m[3]-4*m[2].length,f)}else{if(!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t))return[0,2];t=t.replace(/(e[+-]?0*[1-9]\d{4})\d+/i,"$1");const v=$number(t);t=f&&v&&Math.abs(v)<2**129?n*$float32(t):f?Math.fround(v):v}return[t,+!isFinite(t)]}`,
+		// $number reads a decimal number as a float64. Firefox 79 rounds down when a number lies
+		// exactly between two of the smallest floats, where Go takes the even one. Such a number
+		// has more than 750 digits, and a slightly larger one shows whether this is one.
+		"$number": `const $number=t=>{const v=Number(t);return t.length>750&&Math.abs(v)<2**-1022&&v/5e-324%2?+t.replace(/^[^e]*/i,m=>m+(m.includes(".")?"":".")+"0".repeat(1075)+1):v}`,
 		// $float32 reads a decimal number as a float32: the digits are the number d, divided by
 		// 10 to the power of k. The last bit tells $nearest whether something is left behind
 		// all others.
