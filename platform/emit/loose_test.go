@@ -113,7 +113,29 @@ var (
 	// Nobody can miss what these are, unless something uses them.
 	odd  = append([]string{"a\xff"}, "b")
 	line = strings.Repeat("\xc3", 5)
+
+	last []byte
 )
+
+func parameter(data []byte) string {
+	t := string(data)
+	data, _ = json.Marshal(1)
+	return t + string(data)
+}
+
+type list []byte
+
+func (data list) receiver() string {
+	t := string(data)
+	data, _ = json.Marshal(1)
+	return t + string(data)
+}
+
+func result(l []byte) (data []byte, t string) {
+	defer func() { t = string(data) }()
+	data, _ = json.Marshal(1)
+	return l, ""
+}
 
 var Page = web.Page[S]{Open: Open}
 
@@ -140,6 +162,11 @@ func Open(s *S, b *web.Browser, start web.Start) {
 		{"JSON in a list that is somebody else's", `data, _ := json.Marshal(s.L); s.B = data; s.B[0] = 0xff; s.T = string(data)`, true},
 		{"JSON or something else", `data, _ := json.Marshal(s.L); if s.N > 0 { data = s.B }; s.T = string(data)`, true},
 		{"JSON in a list for all", `s.B, _ = json.Marshal(s.L); s.T = string(s.B)`, true},
+		{"JSON in a parameter", `s.T = parameter(s.B)`, true},
+		{"JSON in a receiver", `s.T = list(s.B).receiver()`, true},
+		{"JSON in a result", `_, s.T = result(s.B)`, true},
+		{"JSON in a variable of the package", `s.T = string(last); last, _ = json.Marshal(s.L)`, true},
+		{"JSON in the variable of a type switch", `switch data := any(s.B).(type) { case []byte: s.T = string(data); data, _ = json.Marshal(s.L); s.T += string(data) }`, true},
 		{"a text from bytes", `s.T = string(s.B)`, true},
 		{"a constant", `s.T = "\xff"`, true},
 		{"a constant in a longer one", `s.T += "é\xc3"`, true},

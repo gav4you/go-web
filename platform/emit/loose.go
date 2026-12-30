@@ -280,7 +280,8 @@ func (f *fn) textOf(e ast.Expr) js {
 }
 
 // isJSON reports whether the list of bytes e has what json.Marshal gave, which has no loose
-// bytes. It is a variable then that gets nothing else, and nobody else gets the list:
+// bytes. It is a variable of the function then that gets nothing else, and nobody else gets
+// the list. Parameters, results and variables of the package get values elsewhere, too.
 //
 //	data, err := json.Marshal(all)
 //	b.Save("all", string(data))
@@ -289,7 +290,7 @@ func (f *fn) isJSON(e ast.Expr) bool {
 	if !ok || f.d.src == nil || f.d.src.Body == nil {
 		return false
 	}
-	info, given, others := f.p.info, false, false
+	info, inside, given, others := f.p.info, false, false, false
 	v := info.ObjectOf(id)
 	is := func(e ast.Expr) *ast.Ident {
 		if id, ok := ast.Unparen(e).(*ast.Ident); ok && info.ObjectOf(id) == v {
@@ -316,9 +317,10 @@ func (f *fn) isJSON(e ast.Expr) bool {
 				known[is(n.Args[0])] = true
 			}
 		case *ast.Ident:
+			inside = inside || info.Defs[n] == v
 			others = others || info.ObjectOf(n) == v && !known[n]
 		}
 		return true
 	})
-	return given && !others
+	return inside && given && !others
 }
