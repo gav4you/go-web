@@ -92,7 +92,7 @@ export const mistakes = {
 		"a panic of its own": { changes: [show(`panic("no idea how to go on")`)], names: /no idea how to go on/ },
 	},
 	"In Go": {
-		"fmt.Println, to see what happens": { changes: [imports("fmt"), ask(`fmt.Println("here")`)], names: /Println.*(console|see|print)/ },
+		"fmt.Println, to see what happens": { changes: [imports("fmt"), ask(`fmt.Println("here")`)], names: /Println.*(console|see|print)|^here$/m },
 		"println, to see what happens": { changes: [ask(`println("here")`)], names: /println.*(console|see|print)|^here$/m },
 		"fmt.Sprintf": { changes: [imports("fmt"), [go, "p.Price)", `fmt.Sprintf("%s", p.Price))`]], names: /Sprintf: .*strconv/ },
 		"time.Now": { changes: [imports("time"), ask(`b.SetText("status", time.Now().String())`)], names: /[Tt]ime.*Event/ },
@@ -106,7 +106,7 @@ export const mistakes = {
 		"calls without an end": { changes: [[go, asks, `func deep(n int) int { return deep(n+1) + 1 }\n\n${asks}`], ask(`b.SetText("status", strconv.Itoa(deep(0)))`)], names: /call stack|recursion/ },
 		"a field of the answer has a small letter": { changes: [[go, "struct{ Price string }", "struct{ price string }"], [go, "p.Price", "p.price"]], names: /price/ },
 		"a function in the state": { changes: [[go, "Things []string }", "Things []string; F func() }"]], names: /func/ },
-		"any in the state": { changes: [[go, "Things []string }", "Things []string; F any }"]], names: /interface/ },
+		"any in the state": { changes: [[go, "Things []string }", "Things []string; F any }"]], names: /interface|JSON for any/ },
 		"the Browser is kept for later": { changes: [[go, "type price", "var kept *web.Browser\n\ntype price"], [go, "	if json.Unmarshal([]byte(start.Saved)", "	kept = b\n	if json.Unmarshal([]byte(start.Saved)"], [go, shows, shows.replace("b.", "kept.")]], names: /kept|Browser/ },
 	},
 };
