@@ -267,11 +267,14 @@ type letters []letter
 type own struct{ b []byte }
 
 func (o *own) Read(p []byte) (int, error) { return 0, io.EOF }
+func (o *own) Write(p []byte) (int, error) { return 1, nil }
 func (o *own) MarshalJSON() ([]byte, error) { return o.b, nil }
 func (o *own) MarshalText() ([]byte, error) { return o.b, nil }
 func (o *own) Name() []byte { return o.b }
 
 func put[T any](l []T, x T) { l[0] = x }
+
+var raw struct{ R json.RawMessage }
 
 type reader interface{ Next(n int) []byte }
 type namer interface{ Name() []byte }
@@ -288,7 +291,7 @@ func Open(s *S, b *web.Browser, start web.Start) {
 		// What goes into a list as a whole.
 		{"nothing", text, false},
 		{"a text", `s.B = append([]byte(s.T), s.T...); ` + text, false},
-		{"parts that are all", `s.B = append(s.B[:0], s.B[0:]...); s.B = append(s.B, s.T[:]...); ` + text, false},
+		{"parts that are all", `s.B = append(s.B, s.B[0:]...); s.B = append(s.B, s.T[:]...); ` + text, false},
 		{"known letters", `s.B = append(s.B, ',', 0x7f); s.B = []byte{'a', '\n', 3: 'b'}; ` + text, false},
 		{"room", `s.B = make([]byte, 0, len(s.T)); ` + text, false},
 		{"a letter that somebody reads", `for i, c := range s.B { s.N += i + int(c) + int(s.B[0]) }; ` + text, false},
@@ -300,8 +303,57 @@ func Open(s *S, b *web.Browser, start web.Start) {
 		{"a builder", `var w strings.Builder; w.Write(s.B); w.WriteByte(','); fmt.Fprint(&w, s.N); s.T = w.String()`, false},
 		{"a reader", `s.B, _ = io.ReadAll(strings.NewReader(s.T)); ` + text, false},
 		{"base64", `s.T = base64.StdEncoding.EncodeToString(s.B); s.T += rand.Text() + url.PathEscape(s.T)`, false},
+		{"base64 with other signs", `s.T = base64.StdEncoding.WithPadding(base64.NoPadding).WithPadding('*').EncodeToString(s.B)`, false},
 		{"a float", `s.T = strconv.FormatFloat(1.5, 'f', 2, 64); s.B = strconv.AppendFloat(s.B, 1.5, 'x', 2, 64); ` + text, false},
 		{"a method of one's own", `s.B = namer(&own{}).Name(); ` + text, false},
+
+		// A list that gets longer, and no other one in its place does.
+		{"a variable that gets longer", `l := []byte(s.T); for range 3 { l = append(l, s.T...); l = strconv.AppendInt(l, 5, 10) }; s.B = l; ` + text, false},
+		{"a variable that begins with room", `l := make([]byte, 0, 9); l = append(append(l, s.T...), ','); s.T = string(l)`, false},
+		{"a variable that begins with nothing", `var l []byte; f := func() { l = append(l, s.T...) }; f(); s.T = string(l)`, false},
+		{"a variable that gets another new list", `l, err := json.Marshal(s.L); l = append(l, ','); l = bytes.ToUpper(l); if err != nil { l = nil }; s.T = string(l)`, false},
+		{"text of a longer list", `l := []byte(s.T); s.T = string(append(l, ',')); s.T += string(append(l, '.'))`, false},
+		{"a result that gets longer", `f := func() []byte { l := []byte{'a'}; return append(l, s.T...) }; s.T = string(f())`, false},
+		{"a result with a name", `f := func() (l []byte) { l = append(l, s.T...); return }; s.T = string(f())`, false},
+		{"a new copy", `s.B = append([]byte(nil), s.B...); s.B = append(s.B[:0:0], s.B...); s.B = append(fmt.Append(nil, s.T), s.B...); ` + text, false},
+		{"a field of one's own", `o := &own{b: []byte(s.T)}; o.b = append(o.b, s.T...); o.b = slices.Grow(o.b, 9); s.T = string(o.b)`, false},
+		{"JSON as it is, read once", `var r json.RawMessage; json.Unmarshal([]byte(s.T), &r); s.T = string(r)`, false},
+		{"a buffer that begins again", `var w bytes.Buffer; w.WriteString(s.T); s.T = w.String(); w.Reset(); w.WriteString(s.T); s.T = w.String()`, false},
+
+		// A list that overwrites a part of another one.
+		{"a list that begins again", `s.B = append(s.B[:0], s.T...); ` + text, true},
+		{"a list that begins again later", `s.B = s.B[:0]; ` + text, true},
+		{"an array that begins again", `var a [9]byte; l := append(a[:0], s.T...); s.T = string(l)`, true},
+		{"two longer lists", `l := make([]byte, 0, 9); m := append(l, s.T...); l = append(l, 'a'); s.T = string(m)`, true},
+		{"two longer lists of numbers", `l := make([]byte, 0, 9); m := append(l, s.T...); strconv.AppendInt(l, 5, 10); s.T = string(m)`, true},
+		{"two variables", `l := make([]byte, 0, 9); m := l; l = append(l, s.T...); m = append(m, 'a'); s.T = string(l)`, true},
+		{"two variables in one line", `l := make([]byte, 0, 9); m := l; l, m = append(m, s.T...), append(l, 'a'); s.T = string(l)`, true},
+		{"a pointer to a list", `l := make([]byte, 0, 9); p := &l; m := *p; *p = append(*p, s.T...); m = append(m, 'a'); ` + text, true},
+		{"a list of lists", `l := [][]byte{make([]byte, 0, 9)}; l[0] = append(l[0], s.T...); ` + text, true},
+		{"a copy of a struct", `o := own{}; o.b = append(o.b, s.T...); p := o; p.b = append(p.b, 'a'); s.T = string(o.b)`, true},
+		{"copies of a list of structs", `for _, o := range []own{{}} { o.b = append(o.b, s.T...); s.T = string(o.b) }`, true},
+		{"a copy of a list of structs", `l := []own{{}}; m := slices.Clone(l); l[0].b = append(l[0].b, s.T...); m[0].b = append(m[0].b, 'a'); s.T = string(l[0].b)`, true},
+		{"structs behind others", `l := []own{{}}; m := append([]own{}, l...); l[0].b = append(l[0].b, s.T...); m[0].b = append(m[0].b, 'a'); s.T = string(l[0].b)`, true},
+		{"a list of pointers with the list of somebody else", `l := []*own{{b: s.B}}; l[0].b = append(l[0].b, s.T...); ` + text, true},
+		{"a list of pointers", `l := []*own{{b: []byte(s.T)}, {}}; l[0].b = append(l[0].b, s.T...); s.T = string(l[0].b)`, false},
+		{"JSON as it is, read with a function", `var r json.RawMessage; read := json.Unmarshal; read([]byte(s.T), &r); s.T = string(r)`, true},
+		{"a struct with a list of somebody else", `o := &own{b: s.B}; o.b = append(o.b, s.T...); ` + text, true},
+		{"what a function gets", `f := func(l []byte) []byte { return append(l, s.T...) }; s.T = string(f(s.B))`, true},
+		{"a function that others call again", `l := make([]byte, 0, 9); f := func() []byte { return append(l, s.T...) }; s.T = string(f())`, true},
+		{"a loop with a list", `for l := []byte(s.T); len(l) < 9; l = append(l, 'a') { s.T = string(l) }`, true},
+		{"a part with room behind it", `l := append(bytes.TrimSpace(s.B), 'a'); s.T = string(l)`, true},
+		{"a function that makes lists longer", `f := strconv.AppendInt; f(s.B, 5, 10); ` + text, true},
+		{"a buffer in the place of a list", `w := bytes.NewBuffer(s.B); w.WriteString(s.T); ` + text, true},
+		{"a buffer that begins again, with its list", `var w bytes.Buffer; w.WriteString(s.T); s.B = w.Bytes(); w.Reset(); w.WriteString("a"); ` + text, true},
+		{"a copy of a buffer", `var w bytes.Buffer; w.WriteString(s.T); v := w; v.WriteString("a"); s.T = w.String()`, true},
+		{"the room of a buffer", `var w bytes.Buffer; l := append(w.AvailableBuffer(), s.T...); s.T = string(l)`, true},
+		{"JSON as it is, read twice", `var r json.RawMessage; json.Unmarshal([]byte(s.T), &r); q := r; json.Unmarshal([]byte("1"), &r); s.T = string(q)`, true},
+		{"JSON as it is, read in a loop", `var r json.RawMessage; for range 3 { json.Unmarshal([]byte(s.T), &r); s.L = append(s.L, string(r)) }`, true},
+		{"JSON as it is, read over another one", `r := json.RawMessage(s.B); json.Unmarshal([]byte(s.T), &r); ` + text, true},
+		{"JSON as it is, read over a field", `var o struct{ R json.RawMessage }; o.R = s.B; json.Unmarshal([]byte(s.T), &o); ` + text, true},
+		{"JSON as it is in a field, read once", `var o struct{ R json.RawMessage }; json.Unmarshal([]byte(s.T), &o); s.T = string(o.R)`, false},
+		{"JSON as it is in a field of the page", `json.Unmarshal([]byte(s.T), &raw); s.T = string(raw.R)`, true},
+		{"JSON as it is, read by itself", `r := json.RawMessage(s.B); r.UnmarshalJSON([]byte(s.T)); ` + text, true},
 
 		// What can cut a letter.
 		{"an element", `s.B[s.N] = 'a'; ` + text, true},
@@ -341,7 +393,13 @@ func Open(s *S, b *web.Browser, start web.Start) {
 		{"a byte into a buffer", `var w bytes.Buffer; w.WriteByte(s.T[0]); s.T = w.String()`, true},
 		{"a byte into an interface", `var w strings.Builder; io.ByteWriter(&w).WriteByte(s.T[0]); s.T = w.String()`, true},
 		{"a byte with a function", `var w strings.Builder; f := w.WriteByte; f(s.T[0]); s.T = w.String()`, true},
+		{"a buffer for somebody who takes only a part", `w := bytes.NewBufferString(s.T); w.WriteTo(&own{}); s.T = w.String()`, true},
+		{"a reader for somebody who takes only a part", `r := bytes.NewReader(s.B); r.WriteTo(&own{}); s.B, _ = io.ReadAll(r); ` + text, true},
+		{"an interface for somebody who takes only a part", `var r io.WriterTo = bytes.NewReader(s.B); r.WriteTo(&own{}); ` + text, true},
 		{"base64 to bytes", `s.B, _ = base64.StdEncoding.DecodeString(s.T); ` + text, true},
+		{"base64 with a sign that is no letter", `s.T = base64.StdEncoding.WithPadding('é').EncodeToString(s.B)`, true},
+		{"base64 with a sign that nobody knows", `s.T = base64.StdEncoding.WithPadding(rune(s.N)).EncodeToString(s.B)`, true},
+		{"base64 with other letters", `s.T = base64.NewEncoding(s.T).EncodeToString(s.B)`, true},
 		{"JSON to bytes", `json.Unmarshal([]byte(s.T), &s.B); ` + text, true},
 		{"JSON to an array", `json.Unmarshal([]byte(s.T), &s.A); s.T = string(s.A[:])`, true},
 		{"chance", `rand.Read(s.B); ` + text, true},

@@ -39,9 +39,9 @@ func init() {
 		// $decode makes a text out of bytes. It takes a letter where there is one in UTF-8: the
 		// first byte says how many there are, and there is no longer way to write it than
 		// needed, no half of a pair, and nothing beyond U+10FFFF. The others become loose bytes if
-		// it gets $stray, and U+FFFD if it doesn't.
+		// it gets $stray, and U+FFFD if it gets 1. Without either there should be none, see cuts.
 		"$stray":  `const $stray=56320`,
-		"$decode": `const $decode=(a,o)=>{let t="";for(let i=0;i<a.length;){const c=a[i],n=c<192||c>247?0:c<224?1:c<240?2:3;let k=1,p=c&63>>n;while(k<=n&&a[i+k]>>6==2)p=p<<6|a[i+k++]&63;if(!n||k<=n||p<[,128,2048,65536][n]||p>1114111||p>>11==27){k=1;p=c<128?c:o?o+c:65533}i+=k;t+=String.fromCodePoint(p)}return t}`,
+		"$decode": `const $decode=(a,o)=>{let t="";for(let i=0;i<a.length;){const c=a[i],n=c<192||c>247?0:c<224?1:c<240?2:3;let k=1,p=c&63>>n;while(k<=n&&a[i+k]>>6==2)p=p<<6|a[i+k++]&63;if(!n||k<=n||p<[,128,2048,65536][n]||p>1114111||p>>11==27){k=1;p=c<128?c:o?o>1?o+c:65533:$limit("page code cut a letter in a list of bytes, where Go Web didn't expect it. Please report this")}i+=k;t+=String.fromCodePoint(p)}return t}`,
 		"$loose":  `const $loose=a=>$decode(a,$stray)`,
 		// For short texts, this is faster than a TextDecoder.
 		"$text": `const $text=(a,o)=>{if(a.length>99)try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{}return $decode(a,o)}`,
@@ -88,7 +88,8 @@ var hopeful = map[string]bool{"$readList": true, "$unmarshalBytes": true, "$wraw
 // cuts reports whether the page's code can have a list of bytes in which a letter isn't whole.
 // The lists come from texts, which have whole letters as long as nothing else makes loose
 // bytes, and from functions of the library. So this looks for code that changes a single byte or
-// takes a part of a list, and for functions that do so or give any bytes.
+// takes a part of a list, and for functions that do so or give any bytes. And shares looks for lists
+// that overwrite a part of each other.
 func (b *builder) cuts() bool {
 	if b.numbers {
 		return true
@@ -100,7 +101,7 @@ func (b *builder) cuts() bool {
 			}
 		}
 	}
-	return false
+	return b.shares()
 }
 
 // hasBytes reports whether t is a list or an array of bytes, or a pointer to such an array.
@@ -157,8 +158,9 @@ func (b *builder) cutsIn(in body) (yes bool) {
 			}
 		case *ast.SliceExpr:
 			// A part of a text can go into a list without being a text in between, see bytesOf.
+			// A list that begins again leaves a part of what was there before.
 			if t := info.TypeOf(x.X); hasBytes(t) || classOf(t) == text {
-				yes = yes || x.Low != nil && number(x.Low) != 0 || x.High != nil && number(x.High) != 0
+				yes = yes || x.Low != nil && number(x.Low) != 0 || x.High != nil && (number(x.High) != 0 || classOf(t) != text && (x.Max == nil || number(x.Max) != 0))
 			}
 		case *ast.CallExpr:
 			switch tv := info.Types[x.Fun]; {
@@ -186,6 +188,10 @@ func (b *builder) cutsIn(in body) (yes bool) {
 					fine[nameIn(x.Fun)] = letter(x.Args[0])
 				case "sort.Slice", "sort.SliceStable":
 					fine[nameIn(x.Fun)] = len(x.Args) == 2 && classOf(t) != dynamic && !hasBytes(t)
+				case "encoding/base64.NewEncoding", "(encoding/base64.Encoding).WithPadding":
+					// Their signs are bytes, and can be some that are no letters.
+					v := info.Types[x.Args[0]].Value
+					fine[nameIn(x.Fun)] = v != nil && !strings.ContainsFunc(signs(v), func(r rune) bool { return r >= utf8.RuneSelf })
 				}
 			}
 		case *ast.Ident:
@@ -200,6 +206,17 @@ func (b *builder) cutsIn(in body) (yes bool) {
 		return !yes
 	})
 	return yes
+}
+
+// signs returns the text or the letter that the constant v is.
+func signs(v constant.Value) string {
+	if v.Kind() == constant.String {
+		return constant.StringVal(v)
+	}
+	if n, ok := constant.Int64Val(constant.ToInt(v)); ok && n < utf8.RuneSelf {
+		return "" // or no sign at all, which is -1
+	}
+	return string(utf8.RuneError)
 }
 
 // cutter reports whether a function can give or fill a list of bytes in which a letter isn't
@@ -233,18 +250,18 @@ func (b *builder) cutter(fn *types.Func, sig *types.Signature) bool {
 }
 
 // cutters are the names of methods in the library that do.
-var cutters = regexp.MustCompile(`^(Read|Next|Peek|WriteByte$|Encode|Decode|AppendDecode|MarshalBinary$|AppendBinary|GobEncode|AsSlice|Sum)`)
+var cutters = regexp.MustCompile(`^(Read|Next|Peek|WriteByte$|Encode|Decode|AppendDecode|MarshalBinary$|AppendBinary|GobEncode|AsSlice|Sum|WriteTo$)`)
 
 // wholeBytes are the functions of the library that have to do with lists of bytes and only take
 // letters as a whole.
 var wholeBytes = regexp.MustCompile(`^(` + strings.Join([]string{
 	`\(?\*?encoding/json[./].*`, `\(encoding\.Text\w+\)\.\w+`, `\(?\*?fmt\..*`, `strconv\.\w+`, `strings\.\w+`, `bytes\.\w+`, `maps\.\w+`,
-	`\(\*bytes\.Buffer\)\.(Available|AvailableBuffer|Bytes|Cap|Grow|Len|ReadFrom|Reset|String|Write|WriteRune|WriteString|WriteTo)`,
-	`\(\*strings\.Builder\)\.\w+`, `\(\*(bytes|strings)\.Reader\)\.(Len|Reset|Size|WriteTo)`,
-	`io\.(MultiReader|MultiWriter|NopCloser|ReadAll|WriteString)`, `\(io\.\w+\)\.(Close|ReadFrom|Write|WriteString|WriteTo)`,
+	`\(\*bytes\.Buffer\)\.(Available|AvailableBuffer|Bytes|Cap|Grow|Len|ReadFrom|Reset|String|Write|WriteRune|WriteString)`,
+	`\(\*strings\.Builder\)\.\w+`, `\(\*(bytes|strings)\.Reader\)\.(Len|Reset|Size)`, // but WriteTo can stop inside of a letter, if the writer takes no more
+	`io\.(MultiReader|MultiWriter|NopCloser|ReadAll|WriteString)`, `\(io\.\w+\)\.(Close|ReadFrom|Write|WriteString)`,
 	`slices\.(All|Clip|Clone|Compare|Concat|Contains|ContainsFunc|Equal|EqualFunc|Grow|Index|IndexFunc|Values)`,
 	`unicode/utf8\.(AppendRune|DecodeLastRune|DecodeRune|FullRune|RuneCount|Valid)`,
-	`\(\*?encoding/base64\.Encoding\)\.(AppendEncode|DecodedLen|EncodeToString|EncodedLen|Strict|WithPadding)`, `encoding/base64\.NewEncoding`,
+	`\(\*?encoding/base64\.Encoding\)\.(AppendEncode|DecodedLen|EncodeToString|EncodedLen|Strict)`,
 	`\(\*?(time\.Time|net/netip\.\w+)\)\.(AppendFormat|AppendText|AppendTo|MarshalJSON|MarshalText|UnmarshalJSON|UnmarshalText)`,
 }, "|") + `)$`)
 

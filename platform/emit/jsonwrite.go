@@ -35,7 +35,7 @@ func init() {
 		// What gives no text can't be a name. Go says where the object is, in parts of a path.
 		"$wnameless": `const $wnameless=f=>{const o=[],s=f.s;let t;for(let i=0;i<s.length;i++){const c=s[i],n=o.length-1;if(c=='"'){const j=$close(s,i);t=s.slice(i,j);i=j-1}else if(c==":")o[n]=JSON.parse(t);else if(c==",")o[n]===+o[n]&&o[n]++;else if(c=="{"||c=="[")o.push(c=="["?0:"");else if(c=="}"||c=="]")o.pop()}o.pop();f.e=$go{encoding/json.namelessError}($wpath(o.map(x=>"/"+(""+x).replace(/~/g,"~0").replace(/\//g,"~1")).join("")),$byteLen(s)+1)}`,
 		// $wpath leaves out the middle of a path that has more than 100 bytes.
-		"$wpath": `const $wpath=p=>{const b=$bytes(p),n=b.length;if(n<=100)return p;let i=b.lastIndexOf(47,49),j=b.indexOf(47,n-50);if(i<1)i=50;j=j<0?n-50:j+1;while(b[i]>>6==2)i--;while(b[j]>>6==2)j++;const x=b.slice(i,j).filter(c=>c==47).length;return $text(b.slice(0,i))+(x&&b[i]==47?"":"\u2026")+(x>1?"/\u2026/":x?"/":"")+(!x||b[j-1]==47?"":"\u2026")+$text(b.slice(j))}`,
+		"$wpath": `const $wpath=p=>{const b=$bytes(p),n=b.length;if(n<=100)return p;let i=b.lastIndexOf(47,49),j=b.indexOf(47,n-50);if(i<1)i=50;j=j<0?n-50:j+1;while(b[i]>>6==2)i--;while(b[j]>>6==2)j++;const x=b.slice(i,j).filter(c=>c==47).length;return $text(b.slice(0,i),1)+(x&&b[i]==47?"":"\u2026")+(x>1?"/\u2026/":x?"/":"")+(!x||b[j-1]==47?"":"\u2026")+$text(b.slice(j),1)}`,
 		"$wptr":  `const $wptr=w=>(f,v)=>{v?w(f,v):f.s+="null"}`,
 		"$wbox":  `const $wbox=w=>(f,v)=>{v?w(f,v.$,v,"$"):f.s+="null"}`,
 		// g returns the fields: for each its name, the property, its writer, what says that it
@@ -51,7 +51,7 @@ func init() {
 		"$compact": `const $compact=s=>{let t="",i=0,j;while((j=s.indexOf('"',i))>=0){const e=$close(s,j);t+=s.slice(i,j).replace(/\s+/g,"")+s.slice(j,e);i=e}return t+s.slice(i).replace(/\s+/g,"")}`,
 		// The methods MarshalText and AppendText give a text. Go lets AppendText add to all that
 		// is there already.
-		"$wsaid":    `const $wsaid=(f,[b,e],t,m)=>{if(!e)return $text($items(b));f.e=$go{encoding/json.marshalError}(e,t,m);return""}`,
+		"$wsaid":    `const $wsaid=(f,[b,e],t,m)=>{if(!e)return $text($items(b),1);f.e=$go{encoding/json.marshalError}(e,t,m);return""}`,
 		"$wmore":    `const $wmore=(f,g,t)=>{const a=$bytes(f.s+'"'),n=a.length,[b,e]=g($wide([...a],1)),l=$items(b);if(!e&&l.length<n)$fault("slice bounds out of range ["+n+":"+l.length+"]");if(!e&&a.some((c,i)=>l[i]!=c))$limit("page code can't let a method AppendText change what is in front of its text");return $wsaid(f,[$list(l.slice(n)),e],t,"AppendText")}`,
 		"$wtime":    `const $wtime=(f,v)=>$wtext(f,$wkeytime(f,v))`,
 		"$wkeytime": `const $wkeytime=(f,v)=>$wsaid(f,$go{time.strict}(v),"*time.Time","MarshalJSON")`,
