@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -336,6 +337,14 @@ func TestSameForEverybody(t *testing.T) {
 	}
 }
 
+// within puts the files into a directory, as go:embed does.
+func within(dir string, files fstest.MapFS) {
+	for name, file := range maps.Clone(files) {
+		delete(files, name)
+		files[dir+"/"+name] = file
+	}
+}
+
 func TestReadRefuses(t *testing.T) {
 	cart := name("shop-cart", strings.Repeat("later;", 100))
 	for _, x := range []struct {
@@ -345,6 +354,8 @@ func TestReadRefuses(t *testing.T) {
 		want   string
 	}{
 		{"no list", "/s/", func(f fstest.MapFS) { delete(f, asset.ListName) }, "goweb build writes this file"},
+		{"another directory", "/s/", func(f fstest.MapFS) { within("static", f) }, `it is in the directory "static" there, and fs.Sub(files, "static") gives`},
+		{"a directory in another one", "/s/", func(f fstest.MapFS) { within("web/static", f) }, `fs.Sub(files, "web/static") gives`},
 		{"a broken list", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte("{") }, "goweb.json: "},
 		{"another version", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte(`{"pages":{}}`) }, "run goweb build again"},
 		{"a changed file", "/s/", func(f fstest.MapFS) { f[cart].Data = []byte("other") }, "page shop: " + cart + " was changed"},

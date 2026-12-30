@@ -77,7 +77,13 @@ page with a form that the browser and the server check with the same Go code.
    before the style sheets, and `.Body` at the end of the body.
 
    ```go
-   code, err := pages.Read(static, "/static/") // static holds the directory, for example embedded
+   //go:embed static
+   var files embed.FS
+   ```
+
+   ```go
+   static, err := fs.Sub(files, "static") // what is in the directory, without its name in front
+   code, err := pages.Read(static, "/static/")
    mux.Handle("GET /static/", code)
 
    page, err := code.Page("landing")

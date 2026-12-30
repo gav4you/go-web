@@ -221,6 +221,12 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 	}
 	text, err := fs.ReadFile(files, asset.ListName)
 	if err != nil {
+		// With go:embed, the names of the directories stay in front.
+		for _, above := range []string{"*/", "*/*/", "*/*/*/"} {
+			if found, _ := fs.Glob(files, above+asset.ListName); len(found) > 0 {
+				return nil, fmt.Errorf("%w: it is in the directory %[2]q there, and fs.Sub(files, %[2]q) gives what pages.Read needs", err, path.Dir(found[0]))
+			}
+		}
 		return nil, fmt.Errorf("%w (goweb build writes this file)", err)
 	}
 	var list asset.List
