@@ -34,7 +34,6 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "statements", Do: statements},
 	{Name: "library", Do: library},
 	{Name: "mistakes", Do: mistakes},
-	{Name: "order", Do: order},
 	{Name: "requests", Do: requests},
 	{Name: "drawings", Do: drawings},
 	{Name: "trusted", Do: trusted},
@@ -43,9 +42,7 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "jsons", Do: jsons},
 	{Name: "functions", Do: functions},
 	{Name: "values", Do: values},
-	{Name: "ways", Do: ways},
 	{Name: "crashes", Do: crashes},
-	{Name: "recursion", Do: recursion},
 }}
 
 type State struct {
@@ -57,11 +54,6 @@ type State struct {
 }
 
 type Point struct{ X, Y int }
-
-func (p *Point) Move() int { p.X++; return p.X }
-func (p Point) Sum() int   { return p.X + p.Y }
-
-func (p Point) Plus(n int) int { return p.X + n }
 
 type shape interface{ Area() int }
 
@@ -224,8 +216,8 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	for range pipe { // refused: range over chan int
 	}
 	var w wrap
-	w.Point, w.X = &s.Point, 1 // refused: a left side that depends on another one
-	switch s.List {            // refused: a switch on []int
+	w.Point, w.X = &s.Point, 1
+	switch s.List { // refused: a switch on []int
 	case nil:
 	}
 }
@@ -500,83 +492,7 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	_ = json.Unmarshal(data, &stored{}) // refused: chan int
 }
 
-func order(s *State, b *web.Browser, e web.Event) {
-	s.Count = s.Count + next(s)                     // refused: next to the call on line
-	s.Count += next(s)                              // refused: next to the call on line
-	s.List = []int{s.Count, next(s)}                // refused: next to the call on line
-	b.Do(web.Effect{Num: s.Count, On: next(s) > 0}) // refused: next to the call on line
-	x, y := s.Point, s.Point.Move()                 // refused: next to the call on line
-	_, _ = x, y
-	s.Next.Count = replace(s) // refused: next to the call on line
-	add := func() int { x.X++; return 1 }
-	if x.X == add() { // refused: next to the call on line
-		return
-	}
-	s.List[0], s.Count = s.Count, next(s) // refused: next to the call on line
-	watch := []func(*State) int{next}
-	s.List = append(s.List, s.Count, watch[0](s)) // refused: next to the call on line
-	count := func() { s.Count++ }
-	twice := func(n int) int { count(); return 2 * n }
-	s.List = []int{s.Count, twice(1)}                            // refused: next to the call on line
-	s.List = []int{s.Count, apply(1, twice)}                     // refused: next to the call on line
-	s.List = []int{s.Count, apply("a", (*State).add(s, "text"))} // refused: next to the call on line
-	for s.List[s.Count], s.List[next(s)] = range s.List {        // refused: next to the call on line
-	}
-	each := func(yield func(int, int) bool) { s.Count++; yield(1, 2) }
-	s.List = []int{s.Count, total(each)} // refused: next to the call on line
-	sum := 0
-	for i := range func(yield func(int) bool) {
-		s.List = append(s.List, sum, text(yield(1))) // refused: next to the call on line
-	} {
-		sum += i
-	}
-	var again func(int) int
-	again = func(n int) int {
-		for i := range func(yield func(int) bool) { yield(n - 1) } {
-			sum += again(i) // refused: next to the call on line
-			own := 0
-			for j := range none {
-				own += again(j)
-			}
-		}
-		return 1
-	}
-	// These are fine.
-	names := []func(string) string{strings.ToUpper}
-	s.List = []int{s.Count, len(names[0]("a")), apply(1.5, func(x float64) int { return int(x) })}
-	n := next(s)
-	s.Count = s.Count + n
-	s.Count = next(s) + s.Count
-	z := s.Point.Sum() + next(s)
-	local := Point{X: z}
-	s.List = append(s.List, local.X, next(s), local.Sum(), len(s.List))
-	if s.Count > 0 && next(s) > 0 {
-		s.Map["x"] = next(s)
-	}
-	for s.List[s.Count], s.List[next(s)] = range each {
-	}
-}
-
-func total(f func(func(int, int) bool)) (sum int) {
-	for x, y := range f {
-		sum += x + y
-	}
-	return sum
-}
-
-func none(yield func(int) bool) {}
-
-func text(ok bool) int { return 1 }
-
-func replace(s *State) int { s.Next = &State{}; return 1 }
-
-func apply[T any](x T, f func(T) int) int { return f(x) }
-
 func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: complex128 (in refused.lookUp[complex128, bool], which testdata/refused/page.go:<_ = lookUp(map[complex128]> needs)
-
-func (s *State) add(string) func(string) int {
-	return func(t string) int { s.Count += len(t); return s.Count }
-}
 
 var pipe chan int // refused: chan int
 
@@ -601,14 +517,12 @@ func (t trouble) Error() string { return "trouble" }
 
 type hole struct{ A, _ int }
 
-type inner struct{ X int }
-
-func (i *inner) Set(n int) int { i.X = n; return n }
-func (i inner) Get() int       { return i.X }
+type twin Point
 
 func halves() (float64, float64)      { return 0.5, 0.5 }
 func bytesAndState() ([]byte, *State) { return nil, nil }
 func word() string                    { return "a" }
+func none(yield func(int) bool)       {}
 func wrapped() complex128             { return 0 } // refused: complex128
 
 func values(s *State, b *web.Browser, e web.Event) {
@@ -639,213 +553,12 @@ func values(s *State, b *web.Browser, e web.Event) {
 	c := make(chan int)               // refused: chan int
 	_ = c == nil                      // refused: chan int
 	func(x complex64) {}(0)           // refused: complex64
-}
-
-// What a call can change next to it, in every way to read it.
-func ways(s *State, b *web.Browser, e web.Event) {
-	take := func(list ...int) {}
-	var i inner
-	take((s.Count), next(s))                  // refused: next to the call on line
-	take(-s.Count, next(s))                   // refused: next to the call on line
-	take(int(float64(s.Count)), next(s))      // refused: next to the call on line
-	take(min(s.Count, 1), next(s))            // refused: next to the call on line
-	take(len(s.List), more(s))                // refused: next to the call on line
-	take(len(s.Map), more(s))                 // refused: next to the call on line
-	take(s.List[s.Count:][0], next(s))        // refused: next to the call on line
-	take(s.List[:s.Count][0], next(s))        // refused: next to the call on line
-	take(i.X, i.Set(5))                       // refused: next to the call on line
-	give(i.Get, i.Set(5))                     // refused: next to the call on line
-	hold(&Point{X: s.Count}, next(s))         // refused: next to the call on line
-	hold(&s.Next.Point, replace(s))           // refused: next to the call on line
-	hold(&Point{Y: s.Count}, next(s))         // refused: next to the call on line
-	copied(Point{s.Count, 1}, next(s))        // refused: next to the call on line
-	copied((*s.Next).Point, replace(s))       // refused: next to the call on line
-	copied([]Point{{X: s.Count}}[0], next(s)) // refused: next to the call on line
-	take(s.List[s.Count], next(s))            // refused: next to the call on line
-	take([2]int{s.Count}[0], next(s))         // refused: next to the call on line
-	set := func(n int) int { i.X = n; return n }
-	take(i.X, set(1)) // refused: next to the call on line
-	w := &wrap{&s.Point}
-	take(w.X, rewrap(w)) // refused: next to the call on line
-	// A function that is handed on.
-	first := 1
-	take(first, call(func() int { first = 5; return 0 }))                                    // refused: next to the call on line
-	take(first, len(strings.FieldsFunc("a", func(r rune) bool { first = 5; return false }))) // refused: next to the call on line
-	take(first, words(func(r rune) bool { first = 5; return false }))                        // refused: next to the call on line
-	// What functions change that have no Go code here.
-	var raw [4]byte
-	take(int(raw[0]), len(fmt.Append(raw[:0], 5)))        // refused: next to the call on line
-	take(int(raw[0]), len(fmt.Appendf(raw[:0], "%d", 5))) // refused: next to the call on line
-	take(int(raw[0]), len(fmt.Appendln(raw[:0], 5)))      // refused: next to the call on line
-	take(int(raw[0]), random(raw[:]))                     // refused: next to the call on line
-	take(int(raw[0]), len(fmt.Append(nil, 5)))            // nil has nothing that could change
-	// The keys of a map, and the last index of a slice.
-	take(map[int]int{s.Count: 1}[5], next(s))        // refused: next to the call on line
-	take(len([]*map[int]int{{s.Count: 1}}), next(s)) // refused: next to the call on line
-	take(s.List[:1:s.Count][0], next(s))             // refused: next to the call on line
-	_ = s.List[s.Count:2:next(s)]                    // refused: next to the call on line
-	_ = s.List[:s.Count:next(s)]                     // refused: next to the call on line
-	_ = s.List[:1:more(s)]                           // refused: next to the call on line
-	_ = []*map[int]int{{s.Count: next(s)}}           // refused: next to the call on line
-	take(bumps, call(bump))                          // refused: next to the call on line
-	take(bumps, handed(bump))                        // refused: next to the call on line
-	take(at(s).X, s.Point.Move())                    // refused: next to the call on line
-	take(all(s)[0], more(s))                         // refused: next to the call on line
-	// All bytes, all that a pointer leads to, and what is in a map.
-	letters := []byte("ab")
-	take(len(string(letters)+"c"), poke(letters)) // refused: next to the call on line
-	q := &s.Point
-	give(q.Sum, q.Move())  // refused: next to the call on line
-	take(q.Plus(q.Move())) // refused: next to the call on line
-	table := map[string]Point{"a": {}}
-	take(table["a"].X, remove(table)) // refused: next to the call on line
-	take(table["a"].X, wipe(table))   // refused: next to the call on line
-	// The pointer that is embedded in v is replaced.
-	v := wrap{&s.Point}
-	swap := func() int { v.Point = &Point{}; return 1 }
-	take(v.X, swap())    // refused: next to the call on line
-	take(v.Plus(swap())) // refused: next to the call on line
-	// Two struct types with the same fields and no name are one.
-	var box struct{ In struct{ X int } }
-	take(box.In.X, reset(&box.In)) // refused: next to the call on line
-	twins := (*twin)(q)            // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
+	twins := (*twin)(&s.Point)        // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
 	twins.X = 1
-	take(twin(*q).X, q.Move()) // refused: next to the call on line
-	// What pointers to other things lead to, and slices of arrays.
-	count := &s.Count
-	take(*count, next(s))      // refused: next to the call on line
-	take(s.Count, set5(count)) // refused: next to the call on line
-	half := 0.5
-	_ = [][]any{{next(s), half}, {next(s), &half}} // no call gets this address
-	take(s.List[0], set5(count))                   // refused: next to the call on line
-	take(all(s)[0], set5(&s.List[0]))              // refused: next to the call on line
-	var steps number
-	take(int(steps), steps.set()) // refused: next to the call on line
-	// Only an interface calls the methods of these embedded fields.
-	var watch clock
-	tick := ticker(&watch)
-	take(int(watch.ticks), tick.tick())          // refused: next to the call on line
-	take(watch.dial[0]+turner(&watch).turn(), 1) // refused: next to the call on line
-	take(watch.X, any(&watch).(mover).Move())    // refused: next to the call on line
-	s.List[watch.ticks] = tick.tick()            // refused: next to the call on line
-	take(watch.still, tick.tick())
-	var row [3]int
-	rows, part := &row, row[:]
-	take(row[0], set5(&row[1]))  // refused: next to the call on line
-	take(rows[0], set5(&row[1])) // refused: next to the call on line
-	take(row[0], poke2(part))    // refused: next to the call on line
-	take(part[0], poke3(rows))   // refused: next to the call on line
-	sheet := &[2][2]int{}
-	cell := &sheet[1][1]
-	take(*cell, wipe2(sheet)) // refused: next to the call on line
-	name, names := "a", new([]string)
-	pn := &name
-	take(len(*pn), rename(pn))        // refused: next to the call on line
-	take(len(*names), addName(names)) // refused: next to the call on line
-	pq := &q
-	take((*pq).X, repoint(pq)) // refused: next to the call on line
-	// Which function a variable stands for is known if it never gets another one.
-	quiet := func() int { return len(s.List) }
-	loud := func() int { s.Count++; return 1 }
-	take(s.Count, loud()) // refused: next to the call on line
-	either := quiet
-	take(s.Count, either()) // refused: next to the call on line
-	var other1 func() int
-	other1 = func() int { return 2 }
-	other1 = loud
-	take(s.Count, other1()) // refused: next to the call on line
-	other2 := func() int { return 2 }
-	hidden := &other2
-	*hidden = loud
-	take(s.Count, other2()) // refused: next to the call on line
-	func(given func() int, n int) {
-		if given == nil {
-			given = func() int { return 1 }
-		}
-		take(s.Count, given()) // refused: next to the call on line
-	}(loud, 1)
-	var over func() int
-	for _, over = range []func() int{loud} {
-	}
-	take(s.Count, over()) // refused: next to the call on line
-	both := func() int { return quiet() + loud() }
-	take(s.Count, both()) // refused: next to the call on line
-	// These are fine.
-	take(s.Count, quiet())
-	var known func() int
-	known = func() int { return quiet() }
-	take(s.Count, known(), s.Count)
-	take(s.Count, func() int { return 1 }())
-	pf := &set
-	take((*pf)(1), refunc(pf))
-	take(loose, set5(count))
-	take(len(row), set5(&row[1]), len(rows))
-	take(*count, addName(names))
-	take(s.Map["a"], set5(count))
-	take(twin(*q).X, next(s))
-	take(made(s).X, next(s), pairs(s)[1], next(s))
-	take(i.Set(5), i.X)
-	take(cap1(s), next(s), i.X)
-	take(len("abc"), next(s))
-	hold(&s.Point, next(s))
-	give(i.Get, next(s))
-	give(q.Sum, next(s))
-	take(q.Plus(next(s)))
-	mine := Point{X: 1}
-	take(mine.Plus(q.Move()), mine.X, q.Move())
-	take(len(table), next(s))
+	take := func(list ...int) {}
+	take(twin(s.Point).X, next(s), len(s.List), next(s)) // a value has a copy of its own
 	s.List = append(s.List)
 }
-
-var bumps, loose int
-
-func set5(p *int) int             { *p = 5; return 1 }
-func poke2(l []int) int           { l[0]++; return 1 }
-func poke3(l *[3]int) int         { l[0]++; return 1 }
-func wipe2(p *[2][2]int) int      { *p = [2][2]int{}; return 1 }
-func rename(p *string) int        { *p += "b"; return 1 }
-func addName(p *[]string) int     { *p = append(*p, "x"); return 1 }
-func repoint(p **Point) int       { *p = &Point{}; return 1 }
-func refunc(p *func(int) int) int { *p = nil; return 1 }
-
-func at(s *State) *Point            { return &s.Point }
-func all(s *State) []int            { return s.List }
-func made(s *State) Point           { return s.Point }
-func pairs(s *State) [2]int         { return [2]int{s.Count, s.Point.X} }
-func bump() int                     { bumps++; return bumps }
-func call(f func() int) int         { return f() }
-func handed(f func() int) int       { return call(func() int { return call(f) }) }
-func rewrap(w *wrap) int            { w.Point = &Point{}; return 1 }
-func cap1(s *State) int             { return len(s.List) }
-func more(s *State) int             { s.List = append(s.List, 1); s.Map["a"]++; return 1 }
-func poke(b []byte) int             { b[0]++; return 1 }
-func random(b []byte) int           { n, _ := rand.Read(b); return n }
-func words(f func(rune) bool) int   { return len(strings.FieldsFunc("a b", f)) }
-func remove(m map[string]Point) int { delete(m, "a"); return 1 }
-func wipe(m map[string]Point) int   { clear(m); return 1 }
-func give(f func() int, n int)      {}
-func hold(p *Point, n int)          {}
-func copied(p Point, n int)         {}
-func reset(p *struct{ X int }) int  { p.X = 7; return 1 }
-
-type twin Point
-
-type (
-	clock struct {
-		ticks
-		dial
-		Point
-		still int
-	}
-	ticks  int
-	dial   [2]int
-	ticker interface{ tick() int }
-	turner interface{ turn() int }
-	mover  interface{ Move() int }
-)
-
-func (t *ticks) tick() int { *t++; return 1 }
-func (d *dial) turn() int  { d[0]++; return 1 }
 
 type endless *endless
 
@@ -866,39 +579,6 @@ func crashes(s *State, b *web.Browser, e web.Event) {
 	p = &p
 	_, _ = json.Marshal(nested{})
 }
-
-var kept func()
-
-// Another call of the function gets to the variables of this one.
-func caught(n int) int {
-	total := n
-	if n > 2 {
-		kept = func() { total += 10 }
-	}
-	if n == 0 {
-		kept()
-		return 0
-	}
-	total += caught(n - 1) // refused: next to the call on line
-	return total
-}
-
-var held *Point
-
-func through(n int) int {
-	p := Point{X: n}
-	if n == 3 {
-		held = &p
-	}
-	if n == 0 {
-		held.X = 50
-		return 0
-	}
-	p.Y = p.X + through(n-1) // refused: next to the call on line
-	return p.Y
-}
-
-func recursion(s *State, b *web.Browser, e web.Event) { s.Count = caught(4) + through(4) }
 
 // Go computes these when the program starts, although nothing uses them. Page code
 // leaves out what nobody can miss, and refuses the others.

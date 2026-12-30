@@ -296,6 +296,7 @@ func (b *builder) function(fn *types.Func) *decl {
 		}
 		f := newFn(b, p, d)
 		d.code = f.declaration(src)
+		f.complete()
 	})
 	return d
 }

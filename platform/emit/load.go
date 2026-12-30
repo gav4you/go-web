@@ -74,15 +74,19 @@ type Program struct {
 	module    string                          // the path of the module that the asked packages are in
 	sources   map[string][]byte
 	others    map[string]asset.Module
-	mod       []byte                   // the text of its go.mod
-	letters   string                   // what is wrong with the letters that goweb knows, see tooNew
-	of        map[*types.Package]*pkg  // the packages with Go code, those of library.go too
-	lib       map[string]*pkg          // those of library.go, by the import path that they stand for
-	zones     string                   // the file in which the installed Go has the data of time zones
-	libs      []*pkg                   // the same in the order in which they import each other
-	other     map[*types.TypeName]bool // types there that have other fields than those of Go
-	short     map[*types.TypeName]bool // types there that lack a field which JSON has
-	begins    map[string]int           // the order in which Go starts the packages, see begins
+	mod       []byte                       // the text of its go.mod
+	letters   string                       // what is wrong with the letters that goweb knows, see tooNew
+	of        map[*types.Package]*pkg      // the packages with Go code, those of library.go too
+	lib       map[string]*pkg              // those of library.go, by the import path that they stand for
+	zones     string                       // the file in which the installed Go has the data of time zones
+	libs      []*pkg                       // the same in the order in which they import each other
+	other     map[*types.TypeName]bool     // types there that have other fields than those of Go
+	short     map[*types.TypeName]bool     // types there that lack a field which JSON has
+	begins    map[string]int               // the order in which Go starts the packages, see begins
+	varied    map[*types.Var]bool          // the package variables that something sets again, see varies
+	sure      map[*ast.TypeAssertExpr]bool // x.(T) that isn't in the source, see settle
+	leads     map[*ast.SelectorExpr]bool   // x.m with a pointer in x, see settle
+	vague     map[ast.Expr]bool            // what depends on a type parameter, see vary
 }
 
 // Package names a package.
@@ -321,6 +325,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		sources: map[string][]byte{}, others: map[string]asset.Module{}, letters: letters,
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
 		inside: map[types.Object]*instance{}, late: map[*ast.SelectorExpr]bool{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
+		sure: map[*ast.TypeAssertExpr]bool{}, leads: map[*ast.SelectorExpr]bool{}, vague: map[ast.Expr]bool{},
 	}
 	export := map[string]string{}
 	for _, p := range list {
@@ -383,6 +388,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		}
 	}
 	prog.expand()
+	prog.settle()
 	prog.asks = slices.ContainsFunc(prog.all(), (*pkg).asks)
 	for _, p := range prog.all() {
 		prog.findShared(p)

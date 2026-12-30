@@ -185,6 +185,9 @@ func (f *fn) address(e ast.Expr) js {
 	t := f.typeOf(e)
 	switch x := e.(type) {
 	case *ast.CompositeLit:
+		if name := f.keptName(x); name != "" {
+			return put(name, t)
+		}
 		return put(f.composite(x, t).at(precAssign), t)
 	case *ast.StarExpr:
 		return f.nonNil(x.X)

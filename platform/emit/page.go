@@ -376,7 +376,7 @@ type layout struct {
 	take     *decl
 	starts   []*decl
 	begun    map[*pkg]bool // all packages that it starts
-	order    *order
+	changing *tracker
 	zeros    [3]string       // the state, the Browser and an Event
 	looks    map[string]bool // the fields of a web.Event that page code looks at
 	entry    *decl           // stands for the last line of the opening module
@@ -452,7 +452,7 @@ func (l *layout) collect() {
 	b.drain()
 	l.look(named("Event"))
 	b.drain()
-	l.order = b.checkOrder()
+	l.changing = b.track()
 	for _, a := range t.actions {
 		if a.links && !l.looks["Address"] {
 			b.fail(a.pos, "the action %q has Links, and no code of the page looks at the Address in the web.Event, which says where a link leads", a.name)
@@ -815,7 +815,11 @@ func (f *fn) startValue(i *types.Initializer) {
 	b := f.b
 	b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
 	f.code, f.shared = []body{{f.p, i.Rhs}}, nil
-	f.lines(f.before(i.Rhs))
+	// It can be the second time, see early. Then the names of the first time are gone.
+	f.kept, f.copied, f.entries, f.heads = map[ast.Expr]string{}, map[ast.Expr]bool{}, map[ast.Expr]string{}, nil
+	f.asked, f.did = map[ast.Expr]bool{}, map[ast.Expr]bool{}
+	defer f.complete()
+	f.lines(f.beforeFirst(i.Rhs))
 	if len(i.Lhs) == 1 {
 		v := i.Lhs[0]
 		if v.Name() == "_" {
@@ -857,6 +861,7 @@ func (f *fn) setFirst(v *types.Var, value string) string {
 
 // startInit translates an init function.
 func (f *fn) startInit(src *ast.FuncDecl) {
+	defer f.complete()
 	f.code, f.shared = []body{{f.p, src.Body}}, nil
 	if defers, _ := f.p.ends(src.Body); !defers && !returns(src.Body) {
 		f.block(src.Body.List)

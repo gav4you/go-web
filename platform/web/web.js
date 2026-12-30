@@ -43,8 +43,9 @@
 // is for the time before this code is here, and goes away when it starts.
 //
 // Old libraries on the same page change some of the browser's own functions. So
-// Array.from, reduce, Event, remove for an element without a place, and
-// JSON.stringify for lists don't stand here or in the runtime of package emit.
+// Array.from, reduce, the entries of a list, startsWith with a second argument,
+// Date.parse, Event, remove for an element without a place, and JSON.stringify
+// for lists don't stand here or in the runtime of package emit.
 export default (p) => {
 	let config;
 	const actions = new Map(p.actions.map((a) => [a[0], a]));
@@ -902,7 +903,7 @@ export default (p) => {
 						const first = !again;
 						again = (address.includes("?") ? "&" : "?") + "retry=" + Date.now();
 						// This one is from an earlier visit.
-						if (first && Math.abs(Date.now() - Date.parse(r.headers.get("date"))) > 60000) return connect();
+						if (first && Math.abs(Date.now() - new Date(r.headers.get("date") || NaN)) > 60000) return connect();
 					}
 					failed = told = undefined;
 					fails = 0;

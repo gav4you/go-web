@@ -61,6 +61,11 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 		return points[0]
 	}() == conform.Point{X: say("", 5), Y: 2 * at})
 	s.Int(points[0].X, points[0].Y)
+	s.Bool(len(func() string { // only whether there is a letter
+		points[0].X = 3*points[0].X + 5
+		return strings.Repeat("a", points[0].X%2)
+	}()) == 0)
+	s.Int(points[0].X)
 	_ = gaps{A: 1}
 	_ = [3]int{}
 	_, _ = 5, say("j", 1)

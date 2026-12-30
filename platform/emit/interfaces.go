@@ -917,12 +917,16 @@ func (f *fn) dynamicValue(x *ast.SelectorExpr, s *types.Selection) js {
 	if s.Kind() == types.MethodExpr {
 		return js{"(r,...a)=>" + f.own(f.b.bearer(f.d, call("r"), s).at(precCall)+"."+f.b.method(f.d, m)+"(...a)"), precAssign}
 	}
-	return call(f.use("$bind") + "(" + f.speaker(x, s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
+	bind := "$bind"
+	if f.b.prog.leads[x] {
+		bind = "$lead"
+	}
+	return call(f.use(bind) + "(" + f.speaker(x, s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
 }
 
 // speaker translates the interface with the method that the selector x finds.
 func (f *fn) speaker(x *ast.SelectorExpr, s *types.Selection) js {
-	if name := f.kept[x]; name != "" {
+	if name := f.keptName(x); name != "" {
 		return call(name)
 	}
 	return f.b.bearer(f.d, f.expr(x.X), s)
@@ -930,6 +934,9 @@ func (f *fn) speaker(x *ast.SelectorExpr, s *types.Selection) js {
 
 // assertion translates x.(T).
 func (f *fn) assertion(x *ast.TypeAssertExpr) js {
+	if f.b.prog.sure[x] {
+		return f.content(x.X)
+	}
 	v, t := f.expr(x.X).at(precAssign), f.typeOf(x)
 	if tuple, ok := t.(*types.Tuple); ok {
 		t = tuple.At(0).Type()
@@ -950,6 +957,20 @@ func (f *fn) assertion(x *ast.TypeAssertExpr) js {
 		return call(f.use("$some") + "(" + v + "," + quote(f.b.prog.goName(t)) + ")")
 	}
 	return call(f.use("$into") + "(" + v + "," + quote(f.b.implements(f.d, i, true)) + "," + quote(f.b.prog.goName(t)) + ")")
+}
+
+// content returns what is in the interface e, if somebody knows its type.
+func (f *fn) content(e ast.Expr) js {
+	of := e
+	for {
+		x, ok := f.inner(of).(*ast.CallExpr)
+		if !ok || !f.p.info.Types[x.Fun].IsType() {
+			return call(f.expr(e).at(precCall) + ".$")
+		}
+		if of = x.Args[0]; !types.IsInterface(f.typeOf(of)) {
+			return f.expr(of) // it doesn't have to go into an interface first
+		}
+	}
 }
 
 // assertion2 translates x.(T) with ok.

@@ -113,6 +113,7 @@ var Page = web.Page[conform.State]{
 		{Name: "halfway", On: "halfway", Custom: true, Do: careful.Halfway},
 		{Name: "promoted", On: "promoted", Custom: true, Do: careful.Embedded},
 		{Name: "tooearly", On: "tooearly", Custom: true, Do: careful.Early},
+		{Name: "hooks", On: "hooks", Custom: true, Do: careful.Hooks},
 		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},

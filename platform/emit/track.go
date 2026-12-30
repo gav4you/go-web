@@ -5,24 +5,15 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
 )
 
-// Go leaves some orders open. In
-//
-//	s.Count + next(s)
-//
-// a compiler may read s.Count before or after the call. JavaScript always reads
-// from left to right, and Go's own compiler usually reads variables after the
-// calls. If next changes s.Count, both are right and they differ. checkOrder
-// refuses such code, so that page code can't behave in two ways.
-//
-// The check knows what every function may change, but not which value it is
-// changed in. It can refuse code that would be fine. A variable solves it.
-//
-// Go also leaves open which of two packages starts first when neither imports
-// the other. starts refuses start-up code for which that would matter.
+// What can a call change? That is asked in a few places: a job of its own can't use what page code
+// changes, and x.f = next() has to look for x.f again if next can put another struct into x. A
+// tracker knows what each function may change, also through others that it calls, but not in which
+// value. So it can only say no for sure.
 
 // A place is something that can be read and changed: a variable, a field of a
 // struct type, the elements of a type of slice, array or map, or all values of a type
@@ -50,7 +41,7 @@ func (p places) meets(q places) bool {
 
 // firsts returns the same places with only one of those that are the same field of
 // the same struct type, see Program.nameless.
-func (o *order) firsts(set places) places {
+func (o *tracker) firsts(set places) places {
 	list := places{}
 	for k := range set {
 		if v, ok := k.(*types.Var); ok && o.b.prog.first[v] != nil {
@@ -61,17 +52,8 @@ func (o *order) firsts(set places) places {
 	return list
 }
 
-// fresh is a variable of the function f that the body of a loop over a function in f
-// changes. A call from f doesn't change it: while such a body runs, Go doesn't let it run
-// again, and after its loop neither. If the call leads to f, that has variables of its own.
-type fresh struct {
-	v *types.Var
-	f ast.Node
-}
-
-type order struct {
+type tracker struct {
 	b      *builder
-	now    body                // what check looks at
 	direct map[*decl]places    // what a function changes itself
 	more   map[*decl][]*decl   // what else it leads to: functions that are used as values
 	all    map[*decl]places    // and what all of these change
@@ -86,16 +68,17 @@ type order struct {
 	printers map[[2]bool]*decl             // see printer
 }
 
-func (o *order) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
+func (o *tracker) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
 
-// body is code that is checked: a function, or the value of a variable.
+// body is code that is looked at: a function, or the value of a variable.
 type body struct {
 	p    *pkg
 	node ast.Node
 }
 
-func (b *builder) checkOrder() *order {
-	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
+// track finds out what the functions of a page can change.
+func (b *builder) track() *tracker {
+	o := &tracker{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
 		local: map[*types.Var][]*ast.FuncLit{}, given: map[*types.Var]bool{}, lits: map[*ast.FuncLit]*decl{}}
 	for _, d := range b.decls {
 		for _, x := range d.bodies() {
@@ -113,14 +96,6 @@ func (b *builder) checkOrder() *order {
 		for _, x := range d.bodies() {
 			o.functions(d, x)
 		}
-	}
-	for _, d := range b.decls {
-		done := b.looksAt(d)
-		for _, x := range d.bodies() {
-			o.now = x
-			o.check(x.p, x.node)
-		}
-		done()
 	}
 	return o
 }
@@ -147,7 +122,7 @@ func (d *decl) bodies() []body {
 }
 
 // pointers finds the variables that something points to.
-func (o *order) pointers(x body) {
+func (o *tracker) pointers(x body) {
 	mark := func(e ast.Expr) {
 		if v := root(x.p, e); v != nil {
 			o.open[v] = true
@@ -174,7 +149,7 @@ func (o *order) pointers(x body) {
 
 // locals finds the functions that variables are set to, and the variables of which only
 // calls make use.
-func (o *order) locals(x body) {
+func (o *tracker) locals(x body) {
 	calls := map[*ast.Ident]bool{}
 	set := func(e, value ast.Expr) {
 		if id, ok := e.(*ast.Ident); ok {
@@ -265,7 +240,7 @@ func root(p *pkg, e ast.Expr) *types.Var {
 
 // leads stands for the functions that a call of the value e can go to. Of a variable that
 // has only one, that is this one.
-func (o *order) leads(p *pkg, e ast.Expr) *decl {
+func (o *tracker) leads(p *pkg, e ast.Expr) *decl {
 	switch x := ast.Unparen(e).(type) {
 	case *ast.FuncLit:
 		return o.literal(x)
@@ -278,7 +253,7 @@ func (o *order) leads(p *pkg, e ast.Expr) *decl {
 }
 
 // literal stands for a function without a name.
-func (o *order) literal(n *ast.FuncLit) *decl {
+func (o *tracker) literal(n *ast.FuncLit) *decl {
 	if o.lits[n] == nil {
 		o.lits[n] = &decl{}
 	}
@@ -287,7 +262,7 @@ func (o *order) literal(n *ast.FuncLit) *decl {
 
 // only returns the function of the variable that e names if it has no other one, and nil for
 // everything else.
-func (o *order) only(p *pkg, e ast.Expr) *ast.FuncLit {
+func (o *tracker) only(p *pkg, e ast.Expr) *ast.FuncLit {
 	if id, ok := ast.Unparen(e).(*ast.Ident); ok {
 		if v, ok := p.info.ObjectOf(id).(*types.Var); ok && !o.pointed(v) {
 			if list := o.local[v]; len(list) == 1 {
@@ -300,7 +275,7 @@ func (o *order) only(p *pkg, e ast.Expr) *ast.FuncLit {
 
 // kind stands for all functions with the signature of t that are used as values. A
 // call of a value can only go to one of them.
-func (o *order) kind(t types.Type) *decl {
+func (o *tracker) kind(t types.Type) *decl {
 	sig := types.Unalias(t).Underlying().(*types.Signature)
 	key := fmt.Sprint(sig.Variadic())
 	for _, l := range []*types.Tuple{sig.Params(), sig.Results()} {
@@ -321,7 +296,7 @@ func (o *order) kind(t types.Type) *decl {
 
 // functions finds the functions that the code of d stores or hands on, and those that
 // it calls without knowing which.
-func (o *order) functions(d *decl, x body) {
+func (o *tracker) functions(d *decl, x body) {
 	calls := map[ast.Expr]bool{}
 	// here says that a function is called where it stands, or by the name of a variable that
 	// is used for nothing else. Nobody else can call it.
@@ -340,13 +315,13 @@ func (o *order) functions(d *decl, x body) {
 		inside := func(v *types.Var) bool { return n.Pos() <= v.Pos() && v.Pos() < n.End() }
 		set := o.changes(x.p, n, inside)
 		if _, loop := n.(*ast.RangeStmt); loop {
+			// It can change variables of the function f around it, and nobody else sees that: Go
+			// doesn't let it run after the loop.
 			f := x.around(n.Pos())
-			for k := range set {
-				if v, ok := k.(*types.Var); ok && !v.IsField() && v.Parent() != v.Pkg().Scope() && x.around(v.Pos()) == f {
-					delete(set, v)
-					set[fresh{v, f}] = true
-				}
-			}
+			maps.DeleteFunc(set, func(k place, _ bool) bool {
+				v, ok := k.(*types.Var)
+				return ok && !v.IsField() && v.Parent() != v.Pkg().Scope() && x.around(v.Pos()) == f
+			})
 		}
 		o.direct[lit] = set
 		if n, ok := n.(*ast.FuncLit); !ok || !here[n] {
@@ -446,7 +421,7 @@ func named(p *pkg, e ast.Expr) *types.Func {
 // callee returns the function that e names, or nil if it is none that the page has.
 // For a method of an interface that is the wish, which stands for the methods of all
 // types.
-func (o *order) callee(p *pkg, e ast.Expr) *decl {
+func (o *tracker) callee(p *pkg, e ast.Expr) *decl {
 	fn := named(p, e)
 	if fn == nil {
 		return nil
@@ -471,7 +446,7 @@ func (o *order) callee(p *pkg, e ast.Expr) *decl {
 
 // printer stands for the methods that a call of fmt.Println and its relatives may call:
 // those that print a value, unless it is quiet, and that of a writer.
-func (o *order) printer(writer, quiet bool) *decl {
+func (o *tracker) printer(writer, quiet bool) *decl {
 	key := [2]bool{writer, quiet}
 	if d := o.printers[key]; d != nil {
 		return d
@@ -497,7 +472,7 @@ func (o *order) printer(writer, quiet bool) *decl {
 }
 
 // reach returns what a function changes, directly or through others.
-func (o *order) reach(d *decl) places {
+func (o *tracker) reach(d *decl) places {
 	if set := o.all[d]; set != nil {
 		return set
 	}
@@ -510,7 +485,7 @@ func (o *order) reach(d *decl) places {
 }
 
 // parts adds the fields of a struct type, and those inside them.
-func (o *order) parts(set places, t types.Type) {
+func (o *tracker) parts(set places, t types.Type) {
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Struct:
 		for f := range u.Fields() {
@@ -525,7 +500,7 @@ func (o *order) parts(set places, t types.Type) {
 
 // value adds what belongs to a value of type t: the parts of a struct or an array, and all
 // values of other types that pointers lead to, if one of them may lead to this value.
-func (o *order) value(set places, t types.Type, pointed bool) {
+func (o *tracker) value(set places, t types.Type, pointed bool) {
 	if owned(t) {
 		o.parts(set, t)
 	} else if pointed {
@@ -552,7 +527,7 @@ func (prog *Program) elements(t types.Type) place {
 // it does to them. If own is not nil, it tells which those are for the code
 // outside of function literals, and they are left out. Those of a literal are
 // the ones inside it.
-func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
+func (o *tracker) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 	set := places{}
 	target := func(e ast.Expr) { o.target(p, e, set, own) }
 	heads := map[ast.Node]bool{} // v := x.(type)
@@ -590,7 +565,7 @@ func (o *order) changes(p *pkg, n ast.Node, own func(*types.Var) bool) places {
 }
 
 // target adds what changes when something is assigned to e.
-func (o *order) target(p *pkg, e ast.Expr, set places, own func(*types.Var) bool) {
+func (o *tracker) target(p *pkg, e ast.Expr, set places, own func(*types.Var) bool) {
 	if e == nil || blank(e) {
 		return
 	}
@@ -618,7 +593,7 @@ func (o *order) target(p *pkg, e ast.Expr, set places, own func(*types.Var) bool
 // builtin returns what a call to a built-in or library function without Go code changes. Of
 // the latter, only the ones below change something that the page has. For those that call
 // methods of the page, see callee.
-func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
+func (o *tracker) builtin(p *pkg, x *ast.CallExpr) places {
 	set := places{}
 	if p.info.Types[x.Fun].IsBuiltin() {
 		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
@@ -677,7 +652,7 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 
 // inside adds everything that can be found in a value of type t, also behind
 // its pointers.
-func (o *order) inside(set places, t types.Type, seen map[types.Type]bool) {
+func (o *tracker) inside(set places, t types.Type, seen map[types.Type]bool) {
 	if seen[t] {
 		return
 	}
@@ -719,70 +694,16 @@ func (o *order) inside(set places, t types.Type, seen map[types.Type]bool) {
 // anyFunction is a place in which there can be any function that is used as a value.
 const anyFunction = "a function"
 
-// called returns what the calls inside e change, and the first of them.
-func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
-	set := places{}
-	var first *ast.CallExpr
-	var args []ast.Expr
-	ast.Inspect(e, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.FuncLit:
-			return false // it runs later
-		case *ast.CallExpr:
-			if p.info.Types[x.Fun].IsType() {
-				return true
-			}
-			args = append(args, x.Args...)
-			if first == nil {
-				first = x
-			}
-			set.add(o.builtin(p, x))
-			if d := o.b.forCall[x]; d != nil {
-				set.add(o.reach(d))
-			}
-			if d := o.callee(p, x.Fun); d != nil {
-				set.add(o.reach(d))
-			} else if o.unknown(p, x) {
-				set.add(o.reach(o.leads(p, x.Fun)))
-			} else {
-				for _, d := range o.handed(p, x) {
-					set.add(o.reach(d))
-				}
-			}
-		}
-		return true
-	})
-	for k := range set {
-		if v, ok := k.(fresh); ok && o.now.around(e.Pos()) != v.f {
-			set[v.v] = true
-		}
-	}
-	// A call can change a variable through its address.
-	if len(set) > 0 {
-		for _, a := range args {
-			ast.Inspect(a, func(n ast.Node) bool {
-				if x, ok := n.(*ast.UnaryExpr); ok && x.Op == token.AND {
-					if v := root(p, x.X); v != nil {
-						set[v] = true
-					}
-				}
-				return true
-			})
-		}
-	}
-	return set, first
-}
-
 // unknown reports whether a call goes to a function that is only known when the
 // page runs.
-func (o *order) unknown(p *pkg, x *ast.CallExpr) bool {
+func (o *tracker) unknown(p *pkg, x *ast.CallExpr) bool {
 	tv := p.info.Types[x.Fun]
 	return !tv.IsBuiltin() && !tv.IsType() && named(p, x.Fun) == nil
 }
 
 // handed returns the functions that x hands to a function without Go code, such as
 // strings.FieldsFunc. That calls them.
-func (o *order) handed(p *pkg, x *ast.CallExpr) []*decl {
+func (o *tracker) handed(p *pkg, x *ast.CallExpr) []*decl {
 	if named(p, x.Fun) == nil || o.callee(p, x.Fun) != nil {
 		return nil
 	}
@@ -793,298 +714,6 @@ func (o *order) handed(p *pkg, x *ast.CallExpr) []*decl {
 		}
 	}
 	return list
-}
-
-// check looks for reads to the left of a call that changes what is read.
-func (o *order) check(p *pkg, n ast.Node) {
-	ast.Inspect(n, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.AssignStmt:
-			var list []operand
-			if x.Tok != token.DEFINE {
-				for _, l := range x.Lhs {
-					list = append(list, targets(p, l, x.Tok != token.ASSIGN)...)
-				}
-			}
-			o.sequence(p, append(list, whole(x.Rhs)...))
-		case *ast.ValueSpec:
-			o.sequence(p, whole(x.Values))
-		case *ast.ReturnStmt:
-			o.sequence(p, whole(x.Results))
-		case *ast.RangeStmt:
-			if x.Tok == token.ASSIGN {
-				var list []operand
-				for _, l := range []ast.Expr{x.Key, x.Value} {
-					if l == nil {
-						continue
-					}
-					if classOf(p.info.TypeOf(x.X)) == function { // one after the other
-						o.sequence(p, targets(p, l, false))
-						continue
-					}
-					list = append(list, targets(p, l, false)...)
-				}
-				o.sequence(p, list)
-			}
-		case *ast.BinaryExpr:
-			if x.Op != token.LAND && x.Op != token.LOR {
-				o.sequence(p, whole([]ast.Expr{x.X, x.Y}))
-			}
-		case *ast.CallExpr:
-			var list []operand
-			if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && p.info.Selections[s] != nil && !o.unknown(p, x) {
-				list = append(list, operand{s, onPointer(p, s)})
-			} else if o.unknown(p, x) {
-				list = append(list, operand{x.Fun, false})
-			}
-			o.sequence(p, append(list, whole(x.Args)...))
-		case *ast.IndexExpr:
-			o.sequence(p, whole([]ast.Expr{x.X, x.Index}))
-		case *ast.SliceExpr:
-			o.sequence(p, whole([]ast.Expr{x.X, x.Low, x.High, x.Max}))
-		case *ast.CompositeLit:
-			var list []ast.Expr
-			_, keys := p.literal(x).(*types.Map)
-			for _, e := range x.Elts {
-				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					if keys {
-						list = append(list, kv.Key)
-					}
-					e = kv.Value
-				}
-				list = append(list, e)
-			}
-			o.sequence(p, whole(list))
-		}
-		return true
-	})
-}
-
-// operand is an expression whose value is read, or only the way to it.
-type operand struct {
-	e    ast.Expr
-	only bool // only its address
-}
-
-func whole(list []ast.Expr) []operand {
-	var out []operand
-	for _, e := range list {
-		if e != nil {
-			out = append(out, operand{e, false})
-		}
-	}
-	return out
-}
-
-// targets returns what is read to find the place that l names. An operation
-// such as += reads the place itself, too.
-func targets(p *pkg, l ast.Expr, itself bool) []operand {
-	if itself {
-		return []operand{{l, false}}
-	}
-	switch x := ast.Unparen(l).(type) {
-	case *ast.SelectorExpr:
-		if p.info.Selections[x] != nil {
-			return []operand{{x.X, !p.info.Selections[x].Indirect()}}
-		}
-	case *ast.StarExpr:
-		return []operand{{x.X, false}}
-	case *ast.IndexExpr:
-		_, array := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Array)
-		return []operand{{x.X, array}, {x.Index, false}}
-	}
-	return nil
-}
-
-// sequence looks at operands of which Go doesn't say when their values are read.
-func (o *order) sequence(p *pkg, list []operand) {
-	later := map[place]*ast.CallExpr{} // what is changed further right, and the next call that does it
-	for _, x := range slices.Backward(list) {
-		if len(later) > 0 {
-			reads := places{}
-			if x.only {
-				o.way(p, x.e, reads)
-			} else {
-				o.reads(p, x.e, reads)
-			}
-			var next *ast.CallExpr
-			for r := range o.firsts(reads) {
-				if call := later[r]; call != nil && (next == nil || call.Pos() < next.Pos()) {
-					next = call
-				}
-			}
-			if next != nil {
-				o.b.fail(x.e.Pos(), "page code can't use this value next to the call on line %d, which can change it: Go doesn't say which comes first, so put one of them in a variable", o.b.prog.position(next.Pos()).Line)
-			}
-		}
-		changed, call := o.called(p, x.e)
-		for c := range o.firsts(changed) {
-			later[c] = call
-		}
-	}
-}
-
-// reads adds what is read by e, except for what is finished before its value is
-// known: the arguments of a call and the sides of && and ||.
-func (o *order) reads(p *pkg, e ast.Expr, set places) {
-	if tv := p.info.Types[e]; tv.Value != nil || tv.IsType() || tv.IsNil() {
-		return
-	}
-	switch x := e.(type) {
-	case *ast.ParenExpr:
-		o.reads(p, x.X, set)
-	case *ast.TypeAssertExpr:
-		o.reads(p, x.X, set) // nobody can change what is in an interface
-	case *ast.Ident, *ast.SelectorExpr, *ast.StarExpr, *ast.IndexExpr:
-		o.way(p, e, set)
-		if v := root(p, e); v != nil {
-			set[v] = true
-			if !o.pointed(v) {
-				return
-			}
-		} else if given(p, e) {
-			return
-		}
-		if s, ok := e.(*ast.SelectorExpr); ok && p.info.Selections[s] != nil {
-			if sel := p.info.Selections[s]; sel.Kind() != types.FieldVal {
-				if !onPointer(p, s) {
-					o.reads(p, s.X, set)
-				}
-				// A method of a value gets a copy of all that a pointer leads to.
-				recv := sel.Obj().(*types.Func).Signature().Recv().Type()
-				_, wants := types.Unalias(recv).(*types.Pointer)
-				_, has := types.Unalias(sel.Recv()).Underlying().(*types.Pointer)
-				if !wants && (has || len(embedded(sel)) > 0) {
-					for _, f := range between(sel) {
-						set[f] = true
-					}
-					o.value(set, recv, true)
-				}
-				return
-			}
-			set[p.info.Selections[s].Obj()] = true
-		}
-		if i, ok := e.(*ast.IndexExpr); ok {
-			set[o.b.prog.elements(p.info.TypeOf(i.X))] = true
-		}
-		// The value of a struct or array is all of its parts.
-		if t := p.info.TypeOf(e); t != nil {
-			o.value(set, t, o.b.prog.pointedTo(p, e))
-		}
-	case *ast.SliceExpr:
-		if classOf(p.info.TypeOf(x.X)) == array { // only its address
-			o.way(p, x.X, set)
-		} else {
-			o.reads(p, x.X, set)
-		}
-		for _, i := range []ast.Expr{x.Low, x.High, x.Max} {
-			if i != nil {
-				o.reads(p, i, set)
-			}
-		}
-	case *ast.UnaryExpr:
-		if x.Op != token.AND {
-			o.reads(p, x.X, set)
-		} else if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok {
-			o.reads(p, lit, set)
-		} else {
-			o.way(p, x.X, set)
-		}
-	case *ast.BinaryExpr:
-		if x.Op != token.LAND && x.Op != token.LOR {
-			o.reads(p, x.X, set)
-			o.reads(p, x.Y, set)
-		}
-	case *ast.CompositeLit:
-		_, keys := p.literal(x).(*types.Map)
-		for _, e := range x.Elts {
-			if kv, ok := e.(*ast.KeyValueExpr); ok {
-				if keys {
-					o.reads(p, kv.Key, set)
-				}
-				e = kv.Value
-			}
-			o.reads(p, e, set)
-		}
-	case *ast.CallExpr:
-		if p.info.Types[x.Fun].IsType() {
-			o.reads(p, x.Args[0], set)
-			if t := p.info.TypeOf(x.Args[0]); classOf(t) == slice {
-				set[o.b.prog.elements(t)] = true // a text gets all of them, and an array
-				o.value(set, elemIn(t), o.b.prog.aimed[anElement(elemIn(t))])
-			}
-		} else if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && p.info.Types[x.Fun].IsBuiltin() && (id.Name == "len" || id.Name == "min" || id.Name == "max") {
-			for _, a := range x.Args {
-				o.reads(p, a, set)
-			}
-			if _, ok := types.Unalias(p.info.TypeOf(x.Args[0])).Underlying().(*types.Map); ok {
-				set[o.b.prog.elements(p.info.TypeOf(x.Args[0]))] = true
-			}
-		}
-	}
-}
-
-// given reports whether e belongs to a struct or array that a call has just
-// given back. Nobody else can change it then.
-func given(p *pkg, e ast.Expr) bool {
-	switch x := ast.Unparen(e).(type) {
-	case *ast.CallExpr:
-		return !p.info.Types[x.Fun].IsType()
-	case *ast.TypeAssertExpr:
-		return true
-	case *ast.SelectorExpr:
-		s := p.info.Selections[x]
-		return s != nil && s.Kind() == types.FieldVal && !s.Indirect() && given(p, x.X)
-	case *ast.IndexExpr:
-		_, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Array)
-		return ok && given(p, x.X)
-	}
-	return false
-}
-
-// way adds what is read to find the place of e: pointers, slices, maps and
-// indexes on the way, but not e itself.
-func (o *order) way(p *pkg, e ast.Expr, set places) {
-	switch x := ast.Unparen(e).(type) {
-	case *ast.StarExpr:
-		o.reads(p, x.X, set)
-	case *ast.SelectorExpr:
-		s := p.info.Selections[x]
-		if s == nil {
-			return
-		}
-		if ptrs := embedded(s); len(ptrs) > 0 {
-			set.add(ptrs)
-			if v := root(p, x.X); v != nil {
-				set[v] = true // they are parts of it
-			}
-		}
-		if _, ok := types.Unalias(s.Recv()).Underlying().(*types.Pointer); ok {
-			o.reads(p, x.X, set)
-		} else {
-			o.way(p, x.X, set)
-		}
-	case *ast.IndexExpr:
-		if _, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Array); ok {
-			o.way(p, x.X, set)
-		} else {
-			o.reads(p, x.X, set)
-		}
-		o.reads(p, x.Index, set)
-	case *ast.CallExpr, *ast.CompositeLit, *ast.TypeAssertExpr:
-		o.reads(p, x, set)
-	}
-}
-
-// embedded returns the embedded pointers that a selection goes through.
-func embedded(s *types.Selection) places {
-	set := places{}
-	for _, f := range between(s) {
-		if _, ok := types.Unalias(f.Type()).Underlying().(*types.Pointer); ok {
-			set[f] = true
-		}
-	}
-	return set
 }
 
 // between returns the embedded fields that a selection goes through.
@@ -1105,7 +734,7 @@ func between(s *types.Selection) []*types.Var {
 // around returns the structs and arrays that the place e is a part of. In Go,
 // nothing is read to find it there. But JavaScript has to read them, and a value
 // that replaces one of them is another object.
-func (o *order) around(p *pkg, e ast.Expr) places {
+func (o *tracker) around(p *pkg, e ast.Expr) places {
 	set := places{}
 	for {
 		var in ast.Expr

@@ -68,6 +68,20 @@ func Keys(s *conform.State, b *web.Browser, e web.Event) {
 	clear(reals)
 	s.Int(len(reals), len(s.Keyed.Reals))
 
+	// Go makes an entry before it looks into the list, and that is one entry, also with NaN.
+	list := []int{7, 8}
+	reals[nan], s.Count = list[0], 1
+	reals[nan], reals[0.5] = reals[0.5], list[1]
+	reals[nan], reals[nan] = list[0], list[1]
+	s.Int(len(reals))
+	// The place on the left is the one that p leads to before p changes.
+	p, points[p] = conform.Point{X: 9}, "left"
+	p.Y, points[p] = 8, "nine"
+	q := &p
+	*q, points[*q] = conform.Point{}, "eight"
+	s.Text(points[conform.Point{X: 3, Y: 4}], points[conform.Point{X: 9}], points[conform.Point{X: 9, Y: 8}], points[p])
+	p = conform.Point{X: 3, Y: 4}
+
 	degrees := map[celsius]string{0.1: "a"}
 	small := map[float32]string{0.1: "b"}
 	tenth := 0.1
@@ -101,6 +115,19 @@ func Keys(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(all[1], all[int8(1)], all[1.0], all["1"], all[label("1")], all[nil], all[conform.Point{X: 3, Y: 4}], all[[1]int{1}], all['a'], all[int32(97)], all[false])
 	s.Keyed.Any = all
 
+	// The same key twice, once as a constant. Go puts that one in first, unless something in the entry becomes an interface.
+	five := len("12345")
+	s.Int(map[any]int{five: 1, 5: 2}[five], map[int]int{five: 1, 5: 2}[five], map[int]any{five: 1, 5: 2}[five].(int))
+	s.Int(map[corner]int{{of: five}: 1, {of: 5}: 2}[corner{of: 5}], map[[1]int]int{{five}: 1, {5}: 2}[[1]int{5}])
+
+	// The map comes from a function that changes what it reads.
+	place := []conform.Point{{X: 1}}
+	name, there := func() map[any]string {
+		place[0].X = 3*place[0].X + len(all)
+		return all
+	}()[any(1)]
+	s.Text(name, fmt.Sprint(there, place))
+
 	words := map[named]int{failed: 1, errors.New("failed"): 2, nil: 3}
 	words[failed] += 5
 	s.Int(len(words), words[failed], words[nil])
@@ -113,21 +140,21 @@ func Keys(s *conform.State, b *web.Browser, e web.Event) {
 	s.Keyed.Shapes = shapes
 
 	// A key that can't be compared stops all that is done with it.
-	list := any([]int{1})
+	wrong := any([]int{1})
 	for i, do := range []func(){
-		func() { all[list] = "x" },
-		func() { _ = all[list] },
-		func() { delete(all, list) },
-		func() { _ = map[any]int{}[list] },
+		func() { all[wrong] = "x" },
+		func() { _ = all[wrong] },
+		func() { delete(all, wrong) },
+		func() { _ = map[any]int{}[wrong] },
 		func() {
 			var none map[any]int
-			_, _ = none[list]
+			_, _ = none[wrong]
 		},
 		func() {
 			var none map[any]int
-			none[list]++
+			none[wrong]++
 		},
-		func() { _ = corners[corner{of: list}] },
+		func() { _ = corners[corner{of: wrong}] },
 		func() { corners[corner{of: map[string]int{}}]++ },
 	} {
 		func() {

@@ -21,12 +21,14 @@ type (
 	toCorner  struct{}
 	toGrid    struct{}
 	toShelf   struct{}
+	toShift   struct{}
 	fromShelf struct{}
 )
 
 var tooEarly = []string{
 	fmt.Sprint(toTable{}), fmt.Sprint(toPointer{}), fmt.Sprint(toMethod{}), fmt.Sprint(toList{}),
 	fmt.Sprint(toText{}), fmt.Sprint(toCorner{}), fmt.Sprint(toGrid{}), fmt.Sprint(toShelf{}),
+	fmt.Sprint(toShift{}),
 }
 
 func (toTable) String() string { return fmt.Sprint(table == nil, table["a"]) }
@@ -52,6 +54,14 @@ func (toCorner) String() string {
 }
 
 func (toGrid) String() string { return fmt.Sprint(grid, keptGrid) }
+
+// Go calls doubled before it looks for the number that it adds to this, so the value of shift
+// needs a statement before its own.
+func (toShift) String() string {
+	keptShift = &shift
+	shift.y += 3
+	return fmt.Sprint(shift)
+}
 
 // shelved is ready, and what it reads isn't.
 func (toShelf) String() string { return fmt.Sprint(shelved(spot{})) }
@@ -81,6 +91,8 @@ var (
 	shelf      = map[string]interface{ size() int }{"a": spot{1, 2}}
 	afterShelf = fmt.Sprint(fromShelf{})
 	sizes      = map[string]int{"big": 5}
+	shift      = spot{numbers[len(numbers)-1] + doubled(corner).x, doubled(corner).y}
+	keptShift  *spot
 )
 
 func doubled(s spot) spot {
@@ -99,4 +111,5 @@ func Early(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(method(pointer), bound(), keptCorner.x, pointer.y, keptGrid[0], keptGrid[1])
 	s.Text(fmt.Sprint(keptCorner == &corner, pointer == &corner, corner, spare.Sums))
 	s.Text(afterShelf, fmt.Sprint(shelved(corner), shelf["a"].size()))
+	s.Text(fmt.Sprint(shift, *keptShift, keptShift == &shift))
 }

@@ -620,6 +620,32 @@ func Within(s *values.State, text string, room int) {
 	})
 }
 
+// Elements are for Cut.
+var Elements = []string{`1234567.25e-3`, `-0`, `"a\u00e9\n\ud83d\ude00é😀"`, `true`, `null`, `[[],{}]`, `{"a":-1.5,"b":[false]}`, `{"a" : 12 , "b" : x}`}
+
+// Cut gives a Decoder a list that is longer than what it reads at once. With more or fewer blanks
+// in front of it, the parts end in every place of an element.
+func Cut(s *values.State, element string, blanks, more int, tokens bool) {
+	noted(s, func(b *strings.Builder) {
+		text := strings.Repeat(" ", blanks) + "[" + strings.Repeat(element+",", more) + element + "]" + element
+		dec := json.NewDecoder(strings.NewReader(text))
+		for range 3 {
+			if tokens {
+				n := 0
+				for t, err := dec.Token(); err == nil; t, err = dec.Token() {
+					n++
+					fmt.Fprint(b, Shown(t), dec.InputOffset(), " ")
+				}
+				fmt.Fprintln(b, n, "tokens")
+				break
+			}
+			var v any
+			err := dec.Decode(&v)
+			fmt.Fprintf(b, "%s, %s at %d\n", Shown(v), Fault(err), dec.InputOffset())
+		}
+	})
+}
+
 // Nowhere gives a Decoder places that are none, and asks it to go on.
 func Nowhere(s *values.State, kind, times int) {
 	noted(s, func(b *strings.Builder) {

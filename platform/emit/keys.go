@@ -49,8 +49,10 @@ func init() {
 		// Go has other words for a key that can't be one if a program looks for it in a map
 		// without entries.
 		"$wary": `const $wary=f=>(k,m)=>{try{return f(k)}catch(e){if(m&&!m.size&&e.$===0)$fault(e.message.replace("type","type:"),1);throw e}}`,
+		// $entry finds the entry for a key, or makes one.
+		"$entry": `const $entry=(m,k,z)=>m?m.at(k,z):$fault("assignment to entry in nil map",1)`,
 		// Assignments such as m[k] += x look for the key only once.
-		"$upon": `const $upon=(m,k,z,f,x)=>{const e=m?m.at(k,z):$fault("assignment to entry in nil map",1);e[1]=f(e[1],x)}`,
+		"$upon": `const $upon=(m,k,z,f,x)=>{const e=$entry(m,k,z);e[1]=f(e[1],x)}`,
 		// The order in which package fmt prints keys, which are in interfaces here. Go leaves
 		// open what comes first of two types.
 		"$rank":   `const $rank=(a,b)=>a===b||a!==a&&b!==b?0:a!==a||a<b?-1:1`,
@@ -183,16 +185,26 @@ func partsOf(t types.Type) (of []types.Type, ways []string) {
 	return of, ways
 }
 
+// exact reports whether two values of type t that are equal are always the same. NaN isn't even
+// equal to itself, and 0 is equal to -0.
+func exact(t types.Type) bool {
+	if classOf(t) == object || classOf(t) == array {
+		of, _ := partsOf(t)
+		return !slices.ContainsFunc(of, func(t types.Type) bool { return !exact(t) })
+	}
+	return simpleKey(t)
+}
+
 // risky reports whether the key e can be one that Go refuses, such as a slice in an interface.
 func (f *fn) risky(e ast.Expr) bool { return !canCompare(f.typeOf(e)) }
 
 // sought returns the map and the key of x as two arguments, for a function that only looks for
 // the key.
 func (f *fn) sought(m, key ast.Expr) string {
-	t := f.typeOf(m)
-	code := f.expr(m).at(precAssign)
+	t, from := f.typeOf(m), f.expr(m)
+	code := from.at(precAssign)
 	if f.risky(key) { // Go looks at the key, too, if there is no map
-		code = f.expr(m).at(precOr+1) + "??" + f.b.newMap(f.d, t, "")
+		code = from.at(precOr+1) + "??" + f.b.newMap(f.d, t, "")
 	}
 	switch k := keyOf(t); classOf(k) {
 	case object, array:
@@ -205,7 +217,8 @@ func (f *fn) sought(m, key ast.Expr) string {
 }
 
 // singly reports whether l is an entry of a map in which it takes longer to look for a key, and
-// can fail. So an assignment such as l += x does it only once, as in Go.
+// can fail. So an assignment such as l += x does it only once, as in Go. With NaN in the key, each
+// time would make one more entry.
 func (f *fn) singly(l ast.Expr) bool {
 	return f.entry(l) && !simpleKey(keyOf(f.typeOf(ast.Unparen(l).(*ast.IndexExpr).X)))
 }
@@ -213,14 +226,19 @@ func (f *fn) singly(l ast.Expr) bool {
 // upon returns the statement that gives the entry l of a map the value that change makes of its old
 // one and of x, which is there before that. x can be "".
 func (f *fn) upon(l ast.Expr, x string, change func(old, x js) string) string {
-	at := ast.Unparen(l).(*ast.IndexExpr)
-	m := types.Unalias(f.typeOf(at.X)).Underlying().(*types.Map)
 	names := []string{f.temp()}
 	var by js
 	if x != "" {
 		names = append(names, f.temp())
 		by, x = call(names[1]), ","+x
 	}
-	code := f.use("$upon") + "(" + f.expr(at.X).at(precAssign) + "," + f.value(at.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ","
-	return code + f.own("("+strings.Join(names, ",")+")=>") + change(call(names[0]), by) + x + ")"
+	return f.use("$upon") + "(" + f.spotted(l) + "," + f.own("("+strings.Join(names, ",")+")=>") + change(call(names[0]), by) + x + ")"
+}
+
+// spotted returns the map, the key and the zero value of the entry l as three arguments, for a
+// function that finds it or makes it.
+func (f *fn) spotted(l ast.Expr) string {
+	at := ast.Unparen(l).(*ast.IndexExpr)
+	m := types.Unalias(f.typeOf(at.X)).Underlying().(*types.Map)
+	return f.expr(at.X).at(precAssign) + "," + f.value(at.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem())
 }

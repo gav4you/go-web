@@ -70,6 +70,7 @@ func listJSON() {
 	add("Deep", []string{"levels", "[]int{9998, 9999, 10000, 10001}", "kind", "3"}, "marshal.Deep(s, levels, kind)")
 	add("Strange", []string{"get", "marshal.Unusual"}, "marshal.Strange(s, get)")
 	add("Within", []string{"x", "marshal.Selves", "room", "4"}, "marshal.Within(s, x, room)")
+	add("Cut", []string{"element", "marshal.Elements", "blanks", "24", "more", "[]int{9, 70, 700}", "tokens", "[]bool{false, true}"}, "marshal.Cut(s, element, blanks, more, tokens)")
 	add("Nowhere", []string{"kind", "8", "times", "5"}, "marshal.Nowhere(s, kind, times)")
 	for i, name := range []string{"Random", "Stream", "Lines", "Paths", "Mixed"} {
 		add(name, []string{"seed", "10000"}, fmt.Sprintf("marshal.%s(s, Dice(%d+seed))", name, i*10000))

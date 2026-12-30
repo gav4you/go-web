@@ -308,7 +308,7 @@ var withLoose = map[string]string{
 	"$ToValidUTF8": `const $ToValidUTF8=(s,r)=>$knit(s.replace(/[\udc80-\udcff]+/gu,()=>r))`,
 	"$print":       `const $print=v=>'"'+v.split(/[\udc80-\udcff]/u).map(v=>JSON.stringify(v).slice(1,-1).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"))).join(` + looseJSON + `)+'"'`,
 	// An empty string is found between all bytes, also inside of a letter.
-	"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;if(k.every(x=>x&&!$edge(x))){const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>$knit(s.replace(r,x=>m.get(x)))}const q=k.map(x=>[$burst(x),m.get(x)]);return s=>{let t="",e;s=$burst(s);for(let i=0;i<=s.length;){const x=q.find(([x])=>(x||e!=i)&&s.startsWith(x,i));if(x){t+=x[1];x[0]?i+=x[0].length:e=i}else t+=s.charAt(i++)}return $knit(t)}}`,
+	"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;if(k.every(x=>x&&!$edge(x))){const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>$knit(s.replace(r,x=>m.get(x)))}const q=k.map(x=>[$burst(x),m.get(x)]);return s=>{let t="",e;s=$burst(s);for(let i=0;i<=s.length;){const x=q.find(([x])=>(x||e!=i)&&s.substr(i,x.length)==x);if(x){t+=x[1];x[0]?i+=x[0].length:e=i}else t+=s.charAt(i++)}return $knit(t)}}`,
 }
 
 // looseJSON is what package encoding/json writes for a loose byte: the letter U+FFFD since

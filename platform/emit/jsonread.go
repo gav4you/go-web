@@ -90,7 +90,7 @@ func init() {
 		"$rnull": `const $rnull=r=>(f,h,k)=>{$next(f);const i=f.i,e=f.e;f.e=null;r(f,h,k);f.e||f.s.slice(i,f.i)!='"null"'||(h[k]=null);f.e=e||f.e}`,
 		// g returns the fields: for each name the property, its reader, and 1 if the case of the
 		// name counts. If no field has a name, the first one counts whose name is the same for q.
-		"$robj": `const $robj=(t,g,q=$fold)=>{let m,l;return(f,h,k)=>{if($next(f)==123){f.i++;const o=h[k];m||=g();f.o.push({go(){const n=this.k=$string(f),e=m[n]||(l||=Object.entries(m).reduce((a,[n,e])=>{e[2]||(a[q(n)]??=e);return a},{__proto__:null}))[q(n)];if(e)e[1](f,o,e[0]);else{f.u&&(f.e||=f.u(n));$skip(f)}}})}else $miss(f,t)}}`,
+		"$robj": `const $robj=(t,g,q=$fold)=>{let m,l;const y=(m,a={__proto__:null})=>{for(const n in m)m[n][2]||(a[q(n)]??=m[n]);return a};return(f,h,k)=>{if($next(f)==123){f.i++;const o=h[k];m||=g();f.o.push({go(){const n=this.k=$string(f),e=m[n]||(l||=y(m))[q(n)];if(e)e[1](f,o,e[0]);else{f.u&&(f.e||=f.u(n));$skip(f)}}})}else $miss(f,t)}}`,
 		"$fold": `const $fold=s=>s.replace(/\u0131/g,"\ud800").toUpperCase().toLowerCase()+s.length`,
 		// $rvia is for the field of an embedded struct. w goes there, and makes what a pointer
 		// leads to on the way. Go can't do that if the name of its type isn't exported, and for

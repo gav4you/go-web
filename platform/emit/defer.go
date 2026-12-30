@@ -252,7 +252,7 @@ func (f *fn) partly(list []ast.Expr, results *types.Tuple) []string {
 			code = append(code, f.rest(o)...)
 			name := f.temp()
 			code = append(code, "let "+name+"="+f.value(r, o.to))
-			f.kept[r] = name
+			f.keepAs(r, name)
 		}
 	}
 	place := f.end().result
@@ -262,7 +262,7 @@ func (f *fn) partly(list []ast.Expr, results *types.Tuple) []string {
 		place += "[" + strconv.Itoa(first) + "]"
 	}
 	code = append(code, f.fill(place, x)...)
-	f.kept[x] = place
+	f.keepAs(x, place)
 	return code
 }
 
@@ -341,7 +341,7 @@ func (f *fn) keep(e ast.Expr) {
 	}
 	name := f.temp()
 	f.line("const " + name + "=" + code + ";")
-	f.kept[e] = name
+	f.keepAs(e, name)
 }
 
 // waits reports whether something can come between a panic and the end of the page: a

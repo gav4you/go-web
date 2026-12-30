@@ -97,7 +97,7 @@ func (l *layout) work(j job) {
 	l.root(j.fn, "the job "+j.name)
 	l.startup()
 	b.drain()
-	l.order = b.checkOrder()
+	l.changing = b.track()
 }
 
 // program writes it.
@@ -126,7 +126,7 @@ func (l *layout) after() map[*decl]bool {
 	for _, f := range l.features {
 		roots = append(roots, f.roots...)
 	}
-	return reachAny(roots, l.order.more)
+	return reachAny(roots, l.changing.more)
 }
 
 // alone refuses the job of l if it uses a package variable that can have another value in
@@ -137,17 +137,17 @@ func (l *layout) alone(j job, page *layout) {
 	late := map[*layout]map[*decl]bool{page: page.after(), l: l.after()}
 	for x, list := range late {
 		for d := range list {
-			changed.add(x.order.direct[d])
+			changed.add(x.changing.direct[d])
 		}
 	}
 	// The program of the job has nothing of the packages that its own one doesn't import.
 	missed := places{}
 	for _, s := range page.starts {
 		if !l.begun[s.pkg] {
-			missed.add(page.order.reach(s))
+			missed.add(page.changing.reach(s))
 		}
 	}
-	changed, missed = l.order.firsts(changed), l.order.firsts(missed)
+	changed, missed = l.changing.firsts(changed), l.changing.firsts(missed)
 	begun, chance := l.begins()
 	keeps := func(changed places, always bool) func(*types.Var) bool {
 		return (&keeper{l: l, late: late, changed: changed, always: always, known: map[*types.Var]bool{}, same: map[types.Type]bool{}}).keeps
@@ -177,7 +177,7 @@ func (l *layout) alone(j job, page *layout) {
 			inside  = "what it holds can change while the page runs"
 		)
 		holds, hidden := places{}, places{}
-		if own := func(x *layout) bool { return x.order.pointed(d.v) }; own(l) || own(page) {
+		if own := func(x *layout) bool { return x.changing.pointed(d.v) }; own(l) || own(page) {
 			if !owned(d.v.Type()) {
 				holds[values(d.v.Type())] = true
 			}
@@ -187,11 +187,11 @@ func (l *layout) alone(j job, page *layout) {
 		}
 		if holds[anyFunction] && (begun[d.v] || begun.meets(holds)) {
 			// A function that a call has made can have variables that nobody else sees.
-			for v := range l.order.outer {
+			for v := range l.changing.outer {
 				hidden[v] = true
 			}
 		}
-		holds = l.order.firsts(holds)
+		holds = l.changing.firsts(holds)
 		switch {
 		case changed[d.v]:
 			refuse(changes, input+", or use a variable inside of the function")
@@ -208,7 +208,7 @@ func (l *layout) alone(j job, page *layout) {
 // begins returns what start-up code sets, and which part of that can be something else each
 // time, because it comes from the clock or from chance.
 func (l *layout) begins() (all, chance places) {
-	o := l.order
+	o := l.changing
 	type piece struct {
 		reads, sets places
 		chance      bool
@@ -285,7 +285,7 @@ func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
 		return
 	}
 	seen[t] = true
-	o := l.order
+	o := l.changing
 	in := func(t types.Type, pointed bool) {
 		if pointed && !owned(t) {
 			set[values(t)] = true
@@ -374,7 +374,7 @@ func (k *keeper) keeps(v *types.Var) bool {
 				continue
 			}
 			for _, x := range d.bodies() {
-				if k.known[v] && !k.looks(l.order, x, v, !k.always && (!late[d] || d.v != nil)) {
+				if k.known[v] && !k.looks(l.changing, x, v, !k.always && (!late[d] || d.v != nil)) {
 					k.known[v] = false
 				}
 			}
@@ -390,7 +390,7 @@ func (k *keeper) keeps(v *types.Var) bool {
 
 // looks reports whether the code in x only looks at what v holds, or runs before
 // everything else and changes it.
-func (k *keeper) looks(o *order, x body, v *types.Var, start bool) bool {
+func (k *keeper) looks(o *tracker, x body, v *types.Var, start bool) bool {
 	fine := true
 	var way []ast.Node
 	ast.Inspect(x.node, func(n ast.Node) bool {
@@ -409,7 +409,7 @@ func (k *keeper) looks(o *order, x body, v *types.Var, start bool) bool {
 
 // look says so for one place, where the name e of the variable stands. way has what is
 // around it.
-func (k *keeper) look(o *order, p *pkg, e ast.Expr, way []ast.Node, start bool) bool {
+func (k *keeper) look(o *tracker, p *pkg, e ast.Expr, way []ast.Node, start bool) bool {
 	own := e
 	for _, n := range slices.Backward(way) {
 		t := p.info.TypeOf(e)
@@ -496,7 +496,7 @@ func (k *keeper) look(o *order, p *pkg, e ast.Expr, way []ast.Node, start bool) 
 }
 
 // named reports whether nobody changes a value of type t that gets the name e.
-func (k *keeper) named(o *order, p *pkg, e ast.Expr, t types.Type) bool {
+func (k *keeper) named(o *tracker, p *pkg, e ast.Expr, t types.Type) bool {
 	if e == nil || t == nil || blank(e) || !k.shares(t) {
 		return true
 	}
@@ -509,7 +509,7 @@ func (k *keeper) named(o *order, p *pkg, e ast.Expr, t types.Type) bool {
 }
 
 // given reports whether the function of a call only looks at what the argument i holds.
-func (k *keeper) given(o *order, p *pkg, x *ast.CallExpr, i int) bool {
+func (k *keeper) given(o *tracker, p *pkg, x *ast.CallExpr, i int) bool {
 	elem := inner(p.info.TypeOf(x.Args[i]))
 	if p.info.Types[x.Fun].IsBuiltin() {
 		switch ast.Unparen(x.Fun).(*ast.Ident).Name {
@@ -536,7 +536,7 @@ var lookers = []string{
 
 // handed reports whether the function or method that e names only looks at what its
 // parameter i holds, or its receiver for -1.
-func (k *keeper) handed(o *order, p *pkg, e ast.Expr, i int) bool {
+func (k *keeper) handed(o *tracker, p *pkg, e ast.Expr, i int) bool {
 	d := o.callee(p, e)
 	if d == nil || d.src == nil || d.src.Body == nil {
 		return false
@@ -571,7 +571,7 @@ func (k *keeper) shares(t types.Type) bool {
 	if !known {
 		set := places{}
 		k.l.behind(set, t, map[types.Type]bool{})
-		is = k.changed.meets(k.l.order.firsts(set))
+		is = k.changed.meets(k.l.changing.firsts(set))
 		k.same[t] = is
 	}
 	return is

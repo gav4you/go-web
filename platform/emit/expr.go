@@ -73,6 +73,8 @@ type fn struct {
 	closures bool                // there is a function literal
 	lent     map[*types.Var]bool // variables whose struct still belongs to a list or map
 	kept     map[ast.Expr]string // expressions that were evaluated before their turn
+	copied   map[ast.Expr]bool   // those of them whose struct or array is a copy
+	entries  map[ast.Expr]string // entries of maps that are there before their value, see insert
 	looks    map[string]string   // numbers for the texts that are looked into, see look
 	at       token.Pos           // the code that is being translated, see from
 	unused   ast.Expr            // a call whose results nobody needs
@@ -81,10 +83,13 @@ type fn struct {
 	shared   map[*types.Var]bool // variables that something else than their name can lead to, see exposed
 	code     []body              // the start-up code that is being translated, or nil for all of d
 	heads    []ast.Expr          // the keys of kept that ahead added, see inTurn
+	waiting  []ast.Expr          // the keys of kept in their order, see complete
+	asked    map[ast.Expr]bool   // those of them that someone has asked for
+	did      map[ast.Expr]bool   // the calls and function literals that are translated, see once
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
-	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}, looks: map[string]string{}}
+	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}, copied: map[ast.Expr]bool{}, entries: map[ast.Expr]string{}, asked: map[ast.Expr]bool{}, did: map[ast.Expr]bool{}, looks: map[string]string{}}
 }
 
 func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
@@ -245,7 +250,12 @@ func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 
 // fresh reports whether the struct or array that e gives belongs to nobody yet.
 func (f *fn) fresh(e ast.Expr) bool {
-	switch x := ast.Unparen(e).(type) {
+	if f.copied[e] {
+		return true
+	}
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return f.fresh(x.X)
 	case *ast.CompositeLit:
 		return true
 	case *ast.CallExpr:
@@ -288,7 +298,7 @@ func (f *fn) expr(e ast.Expr) js {
 	if tv := f.p.info.Types[e]; tv.Value != nil {
 		return f.constant(e, tv.Value, tv.Type)
 	}
-	if name := f.kept[e]; name != "" {
+	if name := f.keptName(e); name != "" {
 		return call(name)
 	}
 	f.b.now = e.Pos()
@@ -377,15 +387,18 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Struct:
 		own := types.Unalias(f.b.prog.canon(t)).Underlying().(*types.Struct)
+		if slices.ContainsFunc(x.Elts, func(el ast.Expr) bool {
+			kv, ok := el.(*ast.KeyValueExpr)
+			return ok && fieldIndex(u, kv.Key.(*ast.Ident).Name) < 0
+		}) {
+			return f.inside(x, t)
+		}
 		set := map[string]string{}
 		var order []string
 		for i, el := range x.Elts {
 			var field *types.Var
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
 				field = f.p.info.Uses[kv.Key.(*ast.Ident)].(*types.Var)
-				if fieldIndex(u, field.Name()) < 0 {
-					return f.inside(x, t)
-				}
 				el = kv.Value
 			} else {
 				field = u.Field(i)
@@ -440,7 +453,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		return call(f.elements(x, u.Elem(), int(u.Len())))
 	case *types.Map:
 		// A key that is not constant may be there twice. Go leaves open which one
-		// wins, and its compiler lets the later one, but starts with the constants.
+		// wins, and its compiler lets the later one, but starts with the constants, see static.
 		var parts, later []string
 		begin, end := "[", "]"
 		if slices.ContainsFunc(x.Elts, func(el ast.Expr) bool { return f.risky(el.(*ast.KeyValueExpr).Key) }) {
@@ -449,7 +462,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		for _, el := range x.Elts {
 			kv := el.(*ast.KeyValueExpr)
 			part := begin + f.element(kv.Key, u.Key()) + "," + f.element(kv.Value, u.Elem()) + end
-			if f.fixed(kv.Key) && f.fixed(kv.Value) {
+			if f.static(kv.Key, u.Key()) && f.static(kv.Value, u.Elem()) {
 				parts = append(parts, part)
 			} else {
 				later = append(later, part)
@@ -557,6 +570,42 @@ func (f *fn) fixed(e ast.Expr) bool {
 	return false
 }
 
+// static reports whether a part of an entry in the literal of a map, which goes to a place of type t,
+// is a constant for Go's compiler, too: what becomes an interface isn't, except for nil.
+func (f *fn) static(e ast.Expr, t types.Type) bool {
+	if f.p.info.Types[e].IsNil() {
+		return true
+	}
+	if !f.fixed(e) || classOf(t) == dynamic {
+		return false
+	}
+	x, ok := ast.Unparen(e).(*ast.CompositeLit)
+	if !ok {
+		return true
+	}
+	for i, el := range x.Elts {
+		var part types.Type
+		kv, named := el.(*ast.KeyValueExpr)
+		if named {
+			el = kv.Value
+		}
+		switch u := types.Unalias(t).Underlying().(type) {
+		case *types.Array:
+			part = u.Elem()
+		case *types.Struct:
+			if named {
+				part = f.typeOf(kv.Key) // of a field, perhaps of one in something embedded
+			} else {
+				part = u.Field(i).Type()
+			}
+		}
+		if !f.static(el, part) {
+			return false
+		}
+	}
+	return true
+}
+
 func fieldIndex(s *types.Struct, name string) int {
 	for i := range s.NumFields() {
 		if s.Field(i).Name() == name {
@@ -568,7 +617,7 @@ func fieldIndex(s *types.Struct, name string) int {
 
 // element translates an element of a literal, whose type may be left out.
 func (f *fn) element(e ast.Expr, t types.Type) string {
-	if lit, ok := e.(*ast.CompositeLit); ok && lit.Type == nil {
+	if lit, ok := e.(*ast.CompositeLit); ok && lit.Type == nil && f.kept[e] == "" {
 		return f.composite(lit, t).at(precAssign)
 	}
 	return f.value(e, t)
@@ -629,6 +678,7 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 }
 
 func (f *fn) literal(x *ast.FuncLit) js {
+	f.once(x)
 	sig := f.typeOf(x).(*types.Signature)
 	f.closures = true
 	outer := f.out.String()
@@ -730,7 +780,7 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) (in js, name string)
 
 // receiver translates x in the method call x.m().
 func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
-	if name := f.kept[x]; name != "" {
+	if name := f.keptName(x); name != "" {
 		return name
 	}
 	want := s.Obj().(*types.Func).Signature().Recv().Type()
@@ -1094,15 +1144,14 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		return call(v)
 	}
 	var l js // translated only once, because the names in f.kept for what is in a function literal are only good once
-	if owned(t) && f.acting(x.Y) {
+	if e := f.lenOf(x.X); e != nil && rt.Value != nil && constant.Sign(rt.Value) == 0 {
+		l = call(f.expr(e).at(precCall) + ".length") // whether a text is empty needs no look at its letters
+	} else if owned(t) && f.acting(x.Y) {
 		l = f.looked(x.X)
 	} else {
 		l = f.operand(x.X, t)
 	}
 	r := f.operand(x.Y, t)
-	if e := f.lenOf(x.X); e != nil && rt.Value != nil && constant.Sign(rt.Value) == 0 {
-		l = call(f.expr(e).at(precCall) + ".length") // whether a text is empty needs no look at its letters
-	}
 	switch c := classOf(t); {
 	case c == text && x.Op != token.EQL && x.Op != token.NEQ:
 		less := "$less"
@@ -1275,7 +1324,9 @@ func isByte(t types.Type) bool {
 func (f *fn) call(x *ast.CallExpr) js {
 	if tv := f.p.info.Types[x.Fun]; tv.IsType() {
 		return f.convert(x, tv.Type)
-	} else if tv.IsBuiltin() {
+	}
+	f.once(x)
+	if f.p.info.Types[x.Fun].IsBuiltin() {
 		return f.builtin(x)
 	}
 	if callee := f.fromLibrary(x); callee != nil {

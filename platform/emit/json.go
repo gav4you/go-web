@@ -1121,8 +1121,7 @@ func quoteKey(s string) string {
 }
 
 // withJSON translates the JSON of the call x. code gets a decl that stands for this call alone,
-// because the methods of the page that its JSON calls can change what stands beside it, see
-// order.go.
+// because its JSON calls methods of the page, and those can change something, see track.go.
 func (f *fn) withJSON(x *ast.CallExpr, code func(d *decl) string) js {
 	f.b.now = x.Pos()
 	d := &decl{where: map[*decl]token.Pos{}}
@@ -1165,8 +1164,9 @@ func (f *fn) streamed(x *ast.CallExpr) (js, bool) {
 		if classOf(t) != pointer || f.b.prog.badType(pointee(t)) != "" {
 			return js{}, false
 		}
-		dec, e := f.receiver(sel, s), pointee(t)
+		e := pointee(t)
 		if place, key := f.placeOf(x.Args[0], e); place != "" {
+			dec := f.receiver(sel, s) // only here, because nothing may be translated twice
 			return f.withJSON(x, func(d *decl) string {
 				return f.b.use(d, "$rnext") + "(" + dec + "," + place + "," + key + "," + f.b.reader(d, e, false) + "," + quote(f.b.rootName(e)) + ")"
 			}), true

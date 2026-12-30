@@ -170,6 +170,9 @@ ${Object.entries({
 	loops: "with loops over functions, inside of each other and left in every way, also with goto",
 	ends: "with deferred calls, for every way to leave a function and to go on after a panic",
 	order: "with statements in which several parts can fail or change each other",
+	reads: "with a call next to a value that it changes, in every kind of statement",
+	keys: "that do steps by chance with maps, whose keys have thirty types",
+	json: "that read and write JSON with every kind of type, also broken texts and those that come in parts",
 })
 	.map(([id, what]) => {
 		const { cases, functions, stops, limits } = find(chromium, "same-" + id).notes;

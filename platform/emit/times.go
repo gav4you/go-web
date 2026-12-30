@@ -23,7 +23,7 @@ func init() {
 		"$ticks": `const $ticks=()=>performance.now()`,
 		// getTimezoneOffset would leave out the seconds that clocks had in old times.
 		"$offsetAt": `const $offsetAt=s=>{const d=new Date(s*1e3),x=new Date(d);x.setUTCFullYear(d.getFullYear(),d.getMonth(),d.getDate());x.setUTCHours(d.getHours(),d.getMinutes(),d.getSeconds());return(x-d)/1e3}`,
-		"$unpacked": `const $unpacked=s=>$list(Array.from(atob(s),c=>c.charCodeAt()))`,
+		"$unpacked": `const $unpacked=s=>$list([...atob(s)].map(c=>c.charCodeAt()))`,
 		"$padded":   `const $padded=(x,w)=>(x<0?"-":"")+(""+(x<0?-x:x)).padStart(w,"0")`,
 		"$decimal":  `const $decimal=(n,k)=>{const t=(""+n).padStart(k+1,"0"),i=t.length-k;return(t.slice(0,i)+"."+t.slice(i)).replace(/\.?0*$/,"")}`,
 		"$hexed":    `const $hexed=s=>'"'+s.replace(/["\\]|[^ -\x7f]/gu,c=>c=='"'||c=="\\"?"\\"+c:$bytes(c).map(x=>"\\x"+(x+256).toString(16).slice(1)).join(""))+'"'`,
@@ -34,7 +34,7 @@ func init() {
 		"$billionths": `const $billionths=t=>+t.slice(1,10).padEnd(9,0)+0`,
 		"$readText":   `const $readText=(r,c)=>{let s=r.rest;for(const x of c.replace(/ +/g," ")){if(x==" "?s&&s[0]!=x:s[0]!=x){r.bad=true;r.before=s;return}s=x==" "?s.replace(/^ +/,""):s.slice(1)}r.rest=s}`,
 		"$named":      `const $named=(r,l,n)=>{const i=$items(l).findIndex(x=>r.rest.slice(0,(x=x.slice(0,n)).length).toLowerCase()==x.toLowerCase());i<0?r.bad=true:r.rest=r.rest.slice(Math.min(n,l.a[l.o+i].length));return i}`,
-		"$offset":     `const $offset=(r,p,o)=>{let s=r.rest,b;if(/^[^]{0,8}[^\0-\x7f]/.test(s)){b=$bytes(s);s=String.fromCharCode(...b.slice(0,9).map(c=>c<128?c:c+56320))}const m=s.match(p);if(!m)return r.bad=true,0;const[t,g,...l]=m;let n=0;r.rest=b?$decode(b.slice(t.length),o):s.slice(t.length);r.bad=g!="+"&&g!="-";for(const[i,x]of l.entries()){if(/\D/.test(x)){r.bad=true;break}if(x>(i?60:24))r.wrong="time zone offset "+["hour","minute","second"][i]+" out of range";n+=x*60**(2-i)}return g=="-"?0-n:n}`,
+		"$offset":     `const $offset=(r,p,o)=>{let s=r.rest,b;if(/^[^]{0,8}[^\0-\x7f]/.test(s)){b=$bytes(s);s=String.fromCharCode(...b.slice(0,9).map(c=>c<128?c:c+56320))}const m=s.match(p);if(!m)return r.bad=true,0;const[t,g,...l]=m;let n=0;r.rest=b?$decode(b.slice(t.length),o):s.slice(t.length);r.bad=g!="+"&&g!="-";for(let i=0;i<l.length;i++){const x=l[i];if(/\D/.test(x)){r.bad=true;break}if(x>(i?60:24))r.wrong="time zone offset "+["hour","minute","second"][i]+" out of range";n+=x*60**(2-i)}return g=="-"?0-n:n}`,
 		"$cutOffset":  `const $cutOffset=(r,p)=>$offset(r,p,$stray)`,
 	})
 }

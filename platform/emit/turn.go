@@ -30,6 +30,10 @@ import (
 //   - What is left is done in the order of the source, but the right side of an assignment
 //     comes before its left side. This is late.
 //
+// Go doesn't say either when a value is read that a call in the same statement changes, as in
+// s.Count + next(s). Its compiler reads most of them when all calls are done, and copies a few
+// of them early. Such a read has its turn here, too, so that page code sees the same value.
+//
 // All this is about a compiler that puts no function in the place of its call. When it does,
 // Go can name another one of two mistakes in the arguments of this call.
 
@@ -46,6 +50,8 @@ const (
 	asValue   as = iota // its value
 	asPointer           // to look whether this pointer leads to something
 	asBearer            // the selector x.m, to call m: what the method gets
+	asPlace             // the struct or array in which a place is, but not what is in it
+	asTarget            // the place that something is assigned to
 )
 
 // part is an expression in another one.
@@ -63,32 +69,83 @@ type turns struct {
 	at   map[turn]int      // the order in which page code does it by itself
 }
 
+// effect says who can tell when something has its turn.
+type effect int
+
+const (
+	looks effect = iota // those that change what it reads
+	fails               // it can stop with a panic, so also others that can fail
+	acts                // it calls or changes something, so everybody
+)
+
+// followers are the places in page code of what comes later in Go: the first one of each kind.
+type followers [acts + 1]int
+
+const nowhere = 1 << 62
+
+// wait reports whether something with this place in page code has its turn before those that
+// could tell if it hadn't.
+func (l *followers) wait(e effect, place int) bool {
+	switch e {
+	case looks:
+		return place < l[acts]
+	case fails:
+		return place < min(l[fails], l[acts])
+	}
+	return place < min(l[looks], l[fails], l[acts])
+}
+
+func (l *followers) add(e effect, place int) { l[e] = min(l[e], place) }
+
 // ahead returns the statements that do first what page code would do too late. do goes
 // through a statement in both orders. If all is set, everything in the list is done first.
 func (f *fn) ahead(all bool, do func(t *turns)) []string {
 	t := &turns{f: f, done: map[ast.Expr]bool{}, at: map[turn]int{}}
 	do(t)
 	n := len(t.list)
-	if !all {
-		for n > 0 && (n == len(t.list) || t.place(t.list[n-1]) < t.place(t.list[n])) {
-			n--
+	later := followers{nowhere, nowhere, nowhere}
+	for ; !all && n > 0; n-- {
+		x := t.list[n-1]
+		if e, place := t.effect(x), t.place(x); later.wait(e, place) {
+			later.add(e, place)
+		} else {
+			break
 		}
 	}
-	// What belongs to another one of them can stay in its code if that is the right order.
+	// What belongs to another one of them can stay in its code if that is the right order. So
+	// can everything that only reads, if nothing changes this until page code reads it.
 	var heads []turn
+	copies := map[turn]bool{} // something can change it between this and its use
+	acting := all || later[acts] < nowhere
 	for i := n - 1; i >= 0; {
 		head := t.list[i]
-		last := t.place(head)
+		i--
+		e, place := t.effect(head), t.place(head)
+		if e == looks && later.wait(looks, place) {
+			continue
+		}
 		heads = append(heads, head)
-		for i--; i >= 0 && inside(t.list[i].e, head.e) && t.place(t.list[i]) < last; i-- {
-			last = t.place(t.list[i])
+		copies[head] = acting && head.as == asValue && owned(f.typeOf(head.e))
+		own := followers{nowhere, nowhere, nowhere}
+		own.add(e, place)
+		for ; i >= 0 && inside(t.list[i].e, head.e); i-- {
+			if e, place := t.effect(t.list[i]), t.place(t.list[i]); own.wait(e, place) {
+				own.add(e, place)
+			} else {
+				break
+			}
+		}
+		if own[acts] < nowhere {
+			acting = true
+			later.add(acts, -1) // it is done before everything that isn't ahead
 		}
 	}
 	var code []string
 	for _, x := range slices.Backward(heads) {
-		value := f.turned(x)
+		value := f.turned(x, copies[x])
 		name := f.temp()
-		f.kept[x.e] = name
+		f.keepAs(x.e, name)
+		f.copied[x.e] = copies[x]
 		f.heads = append(f.heads, x.e)
 		code = append(code, "let "+name+"="+value)
 	}
@@ -96,6 +153,9 @@ func (f *fn) ahead(all bool, do func(t *turns)) []string {
 }
 
 func (t *turns) place(x turn) int {
+	if x.as >= asPlace {
+		x.as = asValue // each expression is there only once
+	}
 	n, ok := t.at[x]
 	if !ok {
 		panic("emit: nobody knew that " + types.ExprString(x.e) + " has a turn at " + t.f.b.prog.where(x.e.Pos()))
@@ -103,11 +163,45 @@ func (t *turns) place(x turn) int {
 	return n
 }
 
+// effect returns who can tell when x has its turn.
+func (t *turns) effect(x turn) effect {
+	info := t.f.p.info
+	if x.as == asPointer {
+		return fails
+	} else if !t.counts(x.e, x.as) {
+		return looks
+	}
+	switch y := t.in(x.e).(type) {
+	case *ast.BinaryExpr:
+		if y.Op == token.LAND || y.Op == token.LOR {
+			if t.f.acting(y.Y) {
+				return acts
+			}
+			return looks
+		}
+	case *ast.CallExpr:
+		tv := info.Types[y.Fun]
+		if tv.IsType() {
+			return fails
+		} else if tv.IsBuiltin() {
+			switch ownName(y) {
+			case "cap", "new":
+				return looks
+			case "make":
+				return fails
+			}
+		}
+		return acts
+	}
+	return fails
+}
+
 func inside(e, in ast.Expr) bool { return e.Pos() >= in.Pos() && e.End() <= in.End() }
 
 // turned returns the code for something that is done before its place in the code. A struct
-// or an array still belongs to its variable, and is copied where it is needed.
-func (f *fn) turned(x turn) string {
+// or an array still belongs to its variable, and is copied where it is needed, or here if a call
+// or an assignment comes before that.
+func (f *fn) turned(x turn, copies bool) string {
 	switch x.as {
 	case asPointer:
 		return f.nonNil(x.e).at(precAssign)
@@ -121,6 +215,9 @@ func (f *fn) turned(x turn) string {
 			return js{f.receiver(y, s), precAssign}
 		}).at(precAssign)
 	}
+	if copies {
+		return f.value(x.e, f.typeOf(x.e))
+	}
 	return f.looked(x.e).at(precAssign)
 }
 
@@ -128,6 +225,14 @@ func (f *fn) turned(x turn) string {
 func (f *fn) before(e ast.Expr) []string {
 	return f.ahead(false, func(t *turns) {
 		t.step(part{e: e})
+		t.read(part{e: e})
+	})
+}
+
+// beforeFirst does the same for e, the first value of a package variable.
+func (f *fn) beforeFirst(e ast.Expr) []string {
+	return f.ahead(false, func(t *turns) {
+		t.oneByOne(part{e: e})
 		t.read(part{e: e})
 	})
 }
@@ -157,6 +262,7 @@ func (f *fn) inTurn(e ast.Expr, translate func(e ast.Expr) js) js {
 	}
 	for _, e := range f.heads[others:] {
 		delete(f.kept, e) // the names are only good in there
+		delete(f.copied, e)
 	}
 	f.heads = f.heads[:others]
 	return call(f.own("(()=>{") + strings.Join(first, ";") + ";" + together("return", code.s) + f.own("})()"))
@@ -210,7 +316,9 @@ func (t *turns) operands(e ast.Expr) []part {
 	info := t.f.p.info
 	switch x := t.in(e).(type) {
 	case *ast.SelectorExpr:
-		if s := info.Selections[x]; s != nil && s.Kind() != types.MethodExpr {
+		if s := info.Selections[x]; s != nil && s.Kind() == types.FieldVal {
+			return []part{t.base(x.X)}
+		} else if s != nil && s.Kind() == types.MethodVal {
 			return []part{{e: x.X}}
 		}
 	case *ast.IndexExpr:
@@ -220,9 +328,9 @@ func (t *turns) operands(e ast.Expr) []part {
 		case *types.Map:
 			return []part{{e: x.X}, {e: x.Index, to: u.Key()}}
 		}
-		return []part{{e: x.X}, {e: x.Index}}
+		return []part{t.base(x.X), {e: x.Index}}
 	case *ast.SliceExpr:
-		return []part{{e: x.X}, {e: x.Low}, {e: x.High}, {e: x.Max}}
+		return []part{t.base(x.X), {e: x.Low}, {e: x.High}, {e: x.Max}}
 	case *ast.StarExpr:
 		if t.f.nothing(x) == nil {
 			return []part{{e: x.X}}
@@ -255,6 +363,15 @@ func (t *turns) operands(e ast.Expr) []part {
 		return append([]part{fun}, args...)
 	}
 	return nil
+}
+
+// base returns the operand that a place is a part of. If that is a struct or an array, only its
+// own place counts.
+func (t *turns) base(e ast.Expr) part {
+	if owned(t.typeOf(e)) {
+		return part{e: e, as: asPlace}
+	}
+	return part{e: e}
 }
 
 // sliced returns s[i:j] if x is []byte(s[i:j]), which page code does in one step.
@@ -447,6 +564,99 @@ func (t *turns) counts(e ast.Expr, as as) bool {
 	return false
 }
 
+// reads reports whether e is a value that comes from a place which a call can change, or a
+// place in which a call can put another struct or array.
+func (t *turns) reads(e ast.Expr, as as) bool {
+	switch as {
+	case asPlace:
+		return t.moves(e) && !t.f.inPlace(e, t.typeOf(e))
+	case asValue:
+	default:
+		return false
+	}
+	switch x := e.(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
+		return t.moves(e)
+	case *ast.CallExpr:
+		if tv := t.f.p.info.Types[x.Fun]; tv.IsType() { // a text, or an array, gets all elements
+			to := classOf(tv.Type)
+			return t.kind(x.Args[0]) == slice && (to == text || to == array)
+		} else if tv.IsBuiltin() && ownName(x) == "len" {
+			return t.kind(x.Args[0]) == table
+		}
+	}
+	return false
+}
+
+// moves reports whether a call can change what is in the place e.
+func (t *turns) moves(e ast.Expr) bool {
+	info := t.f.p.info
+	switch x := t.f.inner(e).(type) {
+	case *ast.Ident:
+		v, _ := info.Uses[x].(*types.Var)
+		return v != nil && t.f.moved(v)
+	case *ast.SelectorExpr:
+		s := info.Selections[x]
+		if s == nil {
+			v, _ := info.Uses[x.Sel].(*types.Var)
+			return v != nil && t.f.moved(v)
+		}
+		return s.Kind() == types.FieldVal && (s.Indirect() || t.moves(x.X))
+	case *ast.IndexExpr:
+		switch t.kind(x.X) {
+		case array:
+			return t.moves(x.X)
+		case slice, pointer, table:
+			return true
+		}
+	case *ast.StarExpr:
+		return t.f.nothing(x) == nil
+	}
+	return false // nobody else has it, or it has its value
+}
+
+// moved reports whether a call can give the variable v another value.
+func (f *fn) moved(v *types.Var) bool {
+	if v.Pkg() != nil && v.Parent() == v.Pkg().Scope() {
+		return f.b.prog.varies(v)
+	}
+	return f.exposed(v)
+}
+
+// varies reports whether the package variable v can get another value after its first one:
+// something assigns to it or to a part of it, or has a pointer to it.
+func (prog *Program) varies(v *types.Var) bool {
+	if prog.varied == nil {
+		prog.varied = map[*types.Var]bool{}
+		o := &tracker{open: prog.varied}
+		for _, p := range prog.all() {
+			set := func(e ast.Expr) {
+				if e != nil {
+					prog.varied[root(p, e)] = true
+				}
+			}
+			for _, file := range p.files {
+				o.pointers(body{p, file})
+				ast.Inspect(file, func(n ast.Node) bool {
+					switch n := n.(type) {
+					case *ast.AssignStmt:
+						for _, l := range n.Lhs {
+							set(l)
+						}
+					case *ast.IncDecStmt:
+						set(n.X)
+					case *ast.RangeStmt:
+						set(n.Key)
+						set(n.Value)
+					}
+					return true
+				})
+			}
+		}
+	}
+	return prog.varied[v]
+}
+
 // follows reports whether the way to the receiver of a method goes through a pointer.
 func follows(s *types.Selection) bool {
 	at := s.Recv()
@@ -525,7 +735,7 @@ func (f *fn) exposed(v *types.Var) bool {
 	}
 	if f.shared == nil {
 		f.shared = map[*types.Var]bool{}
-		o := &order{b: f.b, open: f.shared}
+		o := &tracker{b: f.b, open: f.shared}
 		used, changed := map[*types.Var]bool{}, map[*types.Var]bool{}
 		all := f.code
 		if all == nil {
@@ -593,7 +803,7 @@ func (t *turns) read(o part) {
 		return
 	}
 	t.readParts(e)
-	if t.counts(e, o.as) {
+	if t.counts(e, o.as) || t.reads(e, o.as) {
 		t.note(turn{e, o.as})
 	}
 }
@@ -611,6 +821,9 @@ func (t *turns) readParts(e ast.Expr) {
 }
 
 func (t *turns) note(x turn) {
+	if x.as >= asPlace {
+		x.as = asValue // each expression is there only once
+	}
 	if _, ok := t.at[x]; !ok {
 		t.at[x] = len(t.at)
 	}
@@ -627,7 +840,7 @@ func (t *turns) looked(e ast.Expr) ast.Expr {
 
 // add gives e its turn in the order of Go.
 func (t *turns) add(e ast.Expr, as as) {
-	if t.counts(e, as) {
+	if t.counts(e, as) || t.reads(e, as) {
 		t.list = append(t.list, turn{e, as})
 	}
 	t.done[e] = true
@@ -663,6 +876,33 @@ func (t *turns) step(o part) {
 	t.finish(o)
 }
 
+// oneByOne does the first value of a package variable. Go works out the elements of a struct,
+// an array or a list one after the other there, as if each of them had a statement of its own:
+//
+//	var sizes = []int{list[0], double(list)}
+//
+// Everywhere else it calls double first. See StaticAssign in cmd/compile/internal/staticinit.
+func (t *turns) oneByOne(o part) {
+	switch x := ast.Unparen(o.e).(type) {
+	case *ast.CompositeLit:
+		if _, keys := t.f.p.literal(x).(*types.Map); !keys {
+			each(t.elements(x), t.oneByOne)
+			return
+		}
+	case *ast.UnaryExpr:
+		if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok && x.Op == token.AND {
+			t.oneByOne(part{e: lit})
+			return
+		}
+	case *ast.CallExpr:
+		if tv := t.f.p.info.Types[x.Fun]; tv.IsType() && (types.IsInterface(tv.Type) || classOf(tv.Type) == t.kind(x.Args[0])) {
+			t.oneByOne(part{e: x.Args[0]}) // the same value with another type
+			return
+		}
+	}
+	t.step(o)
+}
+
 func each(list []part, do func(o part)) {
 	for _, o := range list {
 		do(o)
@@ -672,6 +912,12 @@ func each(list []part, do func(o part)) {
 // converts reports whether o becomes the value of an interface.
 func (t *turns) converts(o part) bool {
 	return o.to != nil && types.IsInterface(o.to) && !types.IsInterface(t.typeOf(o.e))
+}
+
+// becomes reports whether o becomes a value of another type. For Go's compiler that is a new
+// value, also if it is the same one for page code.
+func (t *turns) becomes(o part) bool {
+	return o.to != nil && !types.Identical(o.to, t.typeOf(o.e))
 }
 
 // early does what Go's compiler takes out of o first.
@@ -697,8 +943,7 @@ func (t *turns) early(o part) {
 		}
 		t.add(e, asValue)
 	case *ast.SliceExpr:
-		t.early(list[0])
-		each(list[1:], t.step)
+		t.slice(list)
 		t.finish(part{e: e})
 	case *ast.BinaryExpr:
 		each(list, t.early)
@@ -712,7 +957,7 @@ func (t *turns) early(o part) {
 		}
 	case *ast.TypeAssertExpr:
 		each(list, t.early)
-		if !direct(t.typeOf(x.Type)) {
+		if !direct(t.typeOf(x.Type)) && !t.f.b.prog.vague[x] {
 			t.finish(part{e: e})
 		}
 	case *ast.IndexExpr:
@@ -723,7 +968,7 @@ func (t *turns) early(o part) {
 		}
 		t.early(list[0])
 		t.earlyKey(m, list[1])
-		if t.f.fromBytes(x.Index) != nil {
+		if t.ofBytes(x.Index) {
 			t.finish(part{e: e})
 		}
 	case *ast.CallExpr:
@@ -736,12 +981,51 @@ func (t *turns) early(o part) {
 	}
 }
 
+// slice does the same for x[i:j:k] with these operands.
+func (t *turns) slice(list []part) {
+	t.early(list[0])
+	for _, o := range list[1:] {
+		t.early(o)
+		t.keep(o)
+	}
+}
+
+// keep evaluates o if Go needs it in a variable, and it isn't one.
+func (t *turns) keep(o part) {
+	if o.e == nil {
+		return
+	}
+	if !t.becomes(o) {
+		switch x := ast.Unparen(o.e).(type) {
+		case *ast.Ident:
+			return
+		case *ast.SelectorExpr:
+			if t.f.p.info.Selections[x] == nil {
+				return
+			}
+		}
+	}
+	t.finish(o)
+}
+
 // earlyKey does the same for the key of a map.
 func (t *turns) earlyKey(m *types.Map, key part) {
 	t.early(key)
-	if t.slow(m) {
+	if t.packed(m) || t.slow(m) && t.becomes(key) {
+		t.finish(part{e: key.e})
+	} else if t.slow(m) {
 		t.fix(key.e)
 	}
+}
+
+// ofBytes reports whether the key e is string(bytes), or the literal of a struct or an array
+// with one in it. Go reads the map at once then, so that it doesn't have to copy the bytes.
+func (t *turns) ofBytes(e ast.Expr) bool {
+	x, ok := t.f.inner(e).(*ast.CompositeLit)
+	if !ok {
+		return t.f.fromBytes(e) != nil
+	}
+	return slices.ContainsFunc(t.elements(x), func(o part) bool { return !t.converts(o) && t.ofBytes(o.e) })
 }
 
 // fix evaluates e, unless it has an address already.
@@ -878,7 +1162,7 @@ func (t *turns) safe(o part) {
 	if e == nil {
 		return
 	}
-	if !t.converts(o) {
+	if !t.becomes(o) {
 		switch x := e.(type) {
 		case *ast.Ident:
 			return
@@ -907,8 +1191,7 @@ func (t *turns) safe(o part) {
 func (t *turns) call(x *ast.CallExpr, list []part) {
 	if tv := t.f.p.info.Types[x.Fun]; tv.IsType() {
 		if t.f.sliced(x) != nil {
-			t.early(list[0])
-			each(list[1:], t.step)
+			t.slice(list)
 			t.finish(part{e: x})
 			return
 		}
@@ -980,7 +1263,11 @@ func (t *turns) builtin(x *ast.CallExpr, list []part) {
 	case "append":
 		each(list, t.early)
 		for _, o := range list {
-			t.safe(o)
+			if at, ok := t.open(o.e).(*ast.IndexExpr); ok && t.kind(at.X) == table && !t.becomes(o) {
+				each(t.operands(at), t.safe) // Go only reads the map when it has the other values
+			} else {
+				t.safe(o)
+			}
 			t.walk(o)
 		}
 		if !x.Ellipsis.IsValid() {
@@ -1172,13 +1459,18 @@ func (t *turns) assign(l, r ast.Expr) {
 	if again := t.grown(l, r); again != nil {
 		// Go looks for the entry of a map only once in m[k] = append(m[k], ...).
 		x := l.(*ast.IndexExpr)
-		each(t.operands(l), t.early)
-		each(t.operands(l), t.finish)
-		each(t.operands(ast.Unparen(again.Args[0])), t.step)
-		t.done[ast.Unparen(again.Args[0])] = true
+		old := ast.Unparen(again.Args[0])
 		more := t.arguments(again)[1:]
+		single := t.f.singly(l) && len(more) > 0 // so does page code, see assignOne
+		if t.entry(l); !single {
+			t.entry(old)
+		}
 		each(more, t.early)
 		each(more, t.finish)
+		each(t.operands(l), t.finish)
+		if !single {
+			t.step(part{e: old})
+		}
 		t.add(again, asValue)
 		t.done[x] = true
 	} else {
@@ -1187,7 +1479,7 @@ func (t *turns) assign(l, r ast.Expr) {
 
 	// Page code looks at some places before it evaluates the right side.
 	if t.looksAt(l) {
-		t.read(part{e: l})
+		t.read(part{e: l, as: asTarget})
 		t.read(right)
 		return
 	}
@@ -1195,6 +1487,25 @@ func (t *turns) assign(l, r ast.Expr) {
 	t.read(right)
 	if t.counts(l, asValue) {
 		t.note(turn{l, asValue})
+	}
+}
+
+// entry evaluates m and k in m[k], so that Go can name them twice. A variable can stay one, but
+// not a key that Go makes a uint64, a uint32 or a string of.
+func (t *turns) entry(e ast.Expr) {
+	list := t.operands(e)
+	each(list, t.early)
+	t.keep(list[0])
+	m := types.Unalias(t.typeOf(e.(*ast.IndexExpr).X)).Underlying().(*types.Map)
+	same := false
+	switch types.Unalias(m.Key()) {
+	case types.Typ[types.String], types.Typ[types.Uint32], types.Typ[types.Uint64]:
+		same = !t.f.b.prog.vague[e]
+	}
+	if same || t.slow(m) && !t.packed(m) {
+		t.keep(list[1])
+	} else {
+		t.finish(list[1])
 	}
 }
 
@@ -1287,6 +1598,9 @@ func (t *turns) sides(l ast.Expr, right part, reads bool) {
 		t.step(right)
 		each(list, t.walk)
 		each(list, t.late)
+		if reads {
+			t.late(part{e: l})
+		}
 		return
 	}
 	t.early(right)
@@ -1300,7 +1614,7 @@ func (t *turns) sides(l ast.Expr, right part, reads bool) {
 	}
 	t.late(right)
 	t.lateParts(l)
-	t.add(l, asValue)
+	t.add(l, asTarget)
 }
 
 // looksAt reports whether page code finds out before the right side of an assignment is
@@ -1316,8 +1630,8 @@ func (t *turns) looksAt(l ast.Expr) bool {
 		}
 		at := s.Recv()
 		for _, i := range s.Index()[:len(s.Index())-1] {
-			if p, ok := types.Unalias(at).Underlying().(*types.Pointer); ok {
-				return p != nil
+			if _, ok := types.Unalias(at).Underlying().(*types.Pointer); ok {
+				return true
 			}
 			at = types.Unalias(at).Underlying().(*types.Struct).Field(i).Type()
 		}
@@ -1343,7 +1657,7 @@ func (t *turns) update(l ast.Expr, op token.Token, r ast.Expr) {
 	} else {
 		t.sides(l, right, true)
 	}
-	t.f.leads(l, nil, nil, func(e ast.Expr) { t.read(part{e: e}) }) // see hold
+	t.f.leads(l, nil, func(e ast.Expr) { t.read(part{e: e}) }) // see hold
 	t.read(part{e: l})
 	t.read(right)
 }
@@ -1388,6 +1702,38 @@ func (t *turns) byAddress(from types.Type) bool {
 			return u.Info()&types.IsString == 0
 		}
 		return true
+	}
+}
+
+// packed reports whether Go makes a number or a text of a key of the map m that is a struct or
+// an array. Then it copies the key first.
+func (t *turns) packed(m *types.Map) bool {
+	key := m.Key()
+	for {
+		switch u := types.Unalias(key).Underlying().(type) {
+		case *types.Struct:
+			if u.NumFields() == 1 && u.Field(0).Name() != "_" {
+				key = u.Field(0).Type()
+				continue
+			}
+		case *types.Array:
+			if u.Len() == 1 {
+				key = u.Elem()
+				continue
+			}
+		case *types.Basic:
+			if key == m.Key() {
+				return false
+			} else if u.Info()&types.IsString != 0 {
+				return t.f.b.prog.sizes.Sizeof(m.Elem()) <= 128
+			}
+		default:
+			if key == m.Key() {
+				return false
+			}
+		}
+		size := t.f.b.prog.sizes.Sizeof(key)
+		return (size == 4 || size == 8) && t.memory(key) && t.f.b.prog.sizes.Sizeof(m.Elem()) <= 128
 	}
 }
 

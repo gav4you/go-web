@@ -331,7 +331,7 @@ func (f *fn) pairs(lhs, rhs []ast.Expr) []string {
 	var before written
 	for i, l := range lhs {
 		if i > 0 {
-			code = append(code, f.hold(l, f.changes(&ast.AssignStmt{Lhs: lhs[:i], Tok: token.ASSIGN}), before.alters)...)
+			code = append(code, f.hold(l, before.alters)...)
 			if !before.alters(f, rhs[i]) {
 			} else if blank(l) {
 				code = append(code, f.assignOne(l, rhs[i])...)
@@ -482,26 +482,53 @@ func (w *written) reaches(f *fn, e ast.Expr, done map[ast.Expr]bool, memory func
 	return found
 }
 
-func (f *fn) changes(n ast.Node) places { return (&order{b: f.b}).changes(f.p, n, nil) }
-
 // hold prepares an assignment to l. Go finds all places on the left side before it changes
 // the first one, so what leads to l is evaluated and kept if an earlier part of the
-// assignment can change it. changed is what these parts change, and alters knows what they
-// alter. Both are nil for an assignment that reads its left side, too: there all is kept that
-// must not be evaluated twice.
-func (f *fn) hold(l ast.Expr, changed places, alters func(f *fn, e ast.Expr) bool) []string {
+// assignment can change it. alters knows what these parts alter. It is nil for an assignment
+// that reads its left side, too: there all is kept that must not be evaluated twice.
+func (f *fn) hold(l ast.Expr, alters func(f *fn, e ast.Expr) bool) []string {
 	var code []string
-	f.leads(l, changed, alters, func(e ast.Expr) {
+	f.leads(l, alters, func(e ast.Expr) {
 		code = append(code, f.before(e)...)
+		t, value := f.typeOf(e), ""
+		copies := alters != nil && owned(t) // the key of a map
+		if copies {
+			value = f.value(e, t)
+		} else {
+			value = f.expr(e).at(precAssign)
+		}
 		name := f.temp()
-		code = append(code, "let "+name+"="+f.expr(e).at(precAssign))
-		f.kept[e] = name
+		code = append(code, "let "+name+"="+value)
+		f.keepAs(e, name)
+		f.copied[e] = copies
 	})
 	return code
 }
 
+// explicit writes x.A.b for x.b, where A is the name of what is embedded in x and has b.
+func (p *pkg) explicit(x *ast.SelectorExpr) {
+	of := p.info.Selections[x]
+	find := func(x *ast.SelectorExpr, v types.Object) {
+		s, ok := types.LookupSelection(p.info.TypeOf(x.X), true, v.Pkg(), v.Name())
+		if !ok {
+			panic("emit: no field " + v.Name())
+		}
+		p.info.Selections[x] = &s
+	}
+	for _, v := range between(of) {
+		in := &ast.SelectorExpr{X: x.X, Sel: &ast.Ident{NamePos: x.Sel.NamePos, Name: v.Name()}}
+		find(in, v)
+		tv := p.info.Types[x]
+		tv.Type = v.Type()
+		p.info.Types[in] = tv
+		p.info.Uses[in.Sel] = v
+		x.X = in
+	}
+	find(x, of.Obj())
+}
+
 // leads calls keep for all that hold has to keep, in the order in which it is evaluated.
-func (f *fn) leads(l ast.Expr, changed places, alters func(f *fn, e ast.Expr) bool, found func(e ast.Expr)) {
+func (f *fn) leads(l ast.Expr, alters func(f *fn, e ast.Expr) bool, found func(e ast.Expr)) {
 	keep := func(e ast.Expr) {
 		if f.inner(e) != nil && (f.hasCall(e) || alters == nil && !f.steady(e) || alters != nil && alters(f, e)) {
 			found(e)
@@ -525,26 +552,19 @@ func (f *fn) leads(l ast.Expr, changed places, alters func(f *fn, e ast.Expr) bo
 			if s == nil {
 				return false // a variable of another package
 			}
+			ptr := func(v *types.Var) bool { return classOf(v.Type()) == pointer }
+			if alters != nil && slices.ContainsFunc(between(s), ptr) {
+				f.p.explicit(x) // so that the pointer can be kept
+				s = f.p.info.Selections[x]
+			}
 			own := false
 			if classOf(s.Recv()) == pointer {
 				keep(x.X)
 			} else {
 				own = within(x.X)
 			}
-			ptrs := places{}
-			for _, v := range between(s) {
-				if classOf(v.Type()) != pointer {
-					continue
-				}
-				if !own {
-					ptrs[v] = true
-				}
-				own = false // what is behind the pointer can belong to others
-			}
-			if ptrs.meets(changed) {
-				f.unsupported(l, "a left side that depends on another one: use separate statements")
-			}
-			return own
+			// What is behind a pointer can belong to others.
+			return own && !slices.ContainsFunc(between(s), ptr)
 		case *ast.IndexExpr:
 			own := false
 			if classOf(f.typeOf(x.X)) != array {
@@ -590,7 +610,12 @@ func (f *fn) insert(l ast.Expr) []string {
 		each(list, t.late)
 		each(list, t.read)
 	})
-	code = append(code, f.hold(l, nil, nil)...)
+	if f.singly(l) {
+		name := f.temp()
+		f.entries[ast.Unparen(l)] = name
+		return append(code, "let "+name+"="+f.use("$entry")+"("+f.spotted(l)+")")
+	}
+	code = append(code, f.hold(l, nil)...)
 	return append(code, f.put(l, f.expr(l).at(precAssign)))
 }
 
@@ -603,7 +628,10 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 			return code
 		}
 		switch x := f.inner(r).(type) {
-		case nil, *ast.Ident:
+		case nil:
+			f.expr(r) // it is ready, and nobody needs it
+			return code
+		case *ast.Ident:
 			return code
 		case *ast.StarExpr:
 			return append(code, f.value(r, f.typeOf(r)))
@@ -650,7 +678,7 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 // part of. JavaScript must not look for l before that. Any function of a page may
 // do it.
 func (f *fn) replaces(l, r ast.Expr) bool {
-	o := &order{b: f.b}
+	o := &tracker{b: f.b}
 	in := o.firsts(o.around(f.p, l))
 	if len(in) == 0 {
 		return false
@@ -721,6 +749,9 @@ func (f *fn) store(l ast.Expr, value string) string {
 			}
 			return f.use("$aset") + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + "," + value + ")"
 		case table:
+			if e := f.entries[x]; e != "" {
+				return e + "[1]=" + value
+			}
 			name, i = "$put", f.value(x.Index, types.Unalias(at).Underlying().(*types.Map).Key())
 		default:
 			f.unsupported(x, "an assignment to an element of %s", f.b.prog.described(at))
@@ -781,7 +812,7 @@ func (f *fn) unpack(lhs []ast.Expr, r ast.Expr, define bool) []string {
 		isNew := define && f.p.info.Defs[l.(*ast.Ident)] != nil
 		from, to := have.At(i).Type(), f.typeOf(l)
 		if i > 0 && v == nil {
-			after = append(after, f.hold(l, f.changes(&ast.AssignStmt{Lhs: lhs[:i], Tok: token.ASSIGN}), before.alters)...)
+			after = append(after, f.hold(l, before.alters)...)
 		}
 		f.wrote(l, &before)
 		switch {
@@ -883,8 +914,7 @@ func (f *fn) steady(e ast.Expr) bool {
 	return false
 }
 
-// update translates l op= r. Whether a call in r can change l is checked in
-// order.go.
+// update translates l op= r. For what happens if a call in r changes l, see turn.go.
 func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string {
 	var code []string
 	shift := op == token.SHL || op == token.SHR
@@ -920,7 +950,7 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 		code = append(code, f.insert(l)...)
 	} else {
 		code = f.ahead(false, func(t *turns) { t.update(l, op, r) })
-		code = append(code, f.hold(l, nil, nil)...)
+		code = append(code, f.hold(l, nil)...)
 	}
 	t := f.typeOf(l)
 	left := f.expr(l)
@@ -966,7 +996,7 @@ func (f *fn) incDec(x *ast.IncDecStmt) []string {
 	if f.singly(x.X) {
 		return append(code, f.upon(x.X, "", func(old, _ js) string { return f.arith(x, op, f.typeOf(x.X), old, call("1"), one).at(precAssign) }))
 	}
-	code = append(code, f.hold(x.X, nil, nil)...)
+	code = append(code, f.hold(x.X, nil)...)
 	return append(code, f.put(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
 }
 
@@ -1245,7 +1275,7 @@ func (f *fn) oneForAll(n ast.Stmt, v *types.Var) {
 	if v == nil || !f.p.old[f.b.prog.fset.File(n.Pos())] {
 		return
 	}
-	o := &order{b: f.b, open: map[*types.Var]bool{}}
+	o := &tracker{b: f.b, open: map[*types.Var]bool{}}
 	o.pointers(body{f.p, n})
 	kept := o.open[v]
 	ast.Inspect(n, func(n ast.Node) bool {
@@ -1566,7 +1596,7 @@ func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
 			continue
 		}
 		if i > 0 && list[0] != nil {
-			f.lines(f.hold(l, f.changes(&ast.AssignStmt{Lhs: []ast.Expr{x.Key}, Tok: token.ASSIGN}), before.alters))
+			f.lines(f.hold(l, before.alters))
 		}
 		f.wrote(l, &before)
 	}
@@ -1609,7 +1639,7 @@ func (f *fn) grows(n ast.Node, t types.Type) bool {
 				break
 			}
 			fn := named(f.p, x.Fun)
-			if fn == nil || !f.b.prog.standard(fn.Pkg()) || f.b.prog.callsBack(fn) || (&order{b: f.b}).builtin(f.p, x)[f.b.prog.elements(t)] {
+			if fn == nil || !f.b.prog.standard(fn.Pkg()) || f.b.prog.callsBack(fn) || (&tracker{b: f.b}).builtin(f.p, x)[f.b.prog.elements(t)] {
 				found = true
 			}
 		}

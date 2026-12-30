@@ -4,8 +4,13 @@ import { join } from "node:path";
 import { eventually, is, match, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps keyed structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks settings parsing cleaning failing halfway promoted words counting kits rules echo both late again both started".split(" ");
+const checks = "integers small bits floats texts library order slices arrays maps keyed structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks settings parsing cleaning failing halfway promoted tooearly hooks words counting kits rules echo both late again both started".split(" ");
 const stops = 85;
+
+/** The actions of the test page that this list leaves out on purpose. Other checks ask for them,
+ * and echo asks for echoed. */
+const others = ["echoed", "drop", "month", "count", "stop", "fail"];
+const actions = [...readFileSync(join(platform, "internal", "conform", "page", "page.go"), "utf8").matchAll(/\{Name: "(\w+)"/g)].map(([, name]) => name);
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
@@ -54,6 +59,7 @@ export default [
 		area: "Correctness",
 		name: "Translated code gives the same results as native Go, " + how,
 		run: async (t) => {
+			is(actions.filter((name) => ![...checks, ...others].includes(name)), [], "actions of the test page that nobody asks for");
 			const page = await conform(t, build, ...scripts);
 			for (const name of checks) {
 				const before = await count(page);
@@ -77,6 +83,8 @@ export default [
 		["packages", "packages/", "Every function, method and variable of Go's own packages for texts, bytes, letters, lists, maps, sorting, queues, bits, readers and writers does the same as in native Go, with values of every kind, and so does what page code gives them to call"],
 		["ends", "ends/", "Deferred calls and recover do the same as in native Go, for results of every type, every kind of call that can be deferred and every way to leave a function, also with a panic, and a panic that nobody recovers stops the page with the same words"],
 		["order", "order/", "Statements do their parts in the same order as in native Go, which shows when one part fails or changes another: assignments, calls, operators, literals, loops, deferred calls and results with every kind of type, in functions, function literals and loops over functions"],
+		["reads", "reads/", "Every value is read at the same moment as in native Go when a function in the same line changes it, in every kind of statement and with every kind of type, also when methods are called through interfaces"],
+		["keys", "keys/", "Maps with keys of every kind of type do the same as in native Go in random steps, also with NaN, 0 and -0, and with keys in interfaces that can't be compared"],
 		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words. So do functions whose statements jump to each other with goto, break and continue by chance"],
 		["times", "times/", "Every function and method of package time does the same as in native Go, with times, layouts and durations by chance, in time zones that change their clocks in different ways"],
 		["numbers", "numbers/", "Every function of package math gives the same digits as in Go as WebAssembly, with the numbers at which it takes another way and with others, and so do the packages for numbers by chance after the same seed"],

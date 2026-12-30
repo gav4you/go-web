@@ -16,8 +16,9 @@ import (
 // have words with loose bytes, too.
 var texts = map[string]any{
 	"Xstring": values.Xstring, "XTag": values.XTag, "Texts": values.Texts, "Pieces": values.Pieces, "Elems": values.Elems, "FewTexts": []string{"", "a", "bé", "😀"},
-	"Words()": slices.Concat(values.AllWords([]string{"a", "b"}, 6), values.AllWords([]string{"a", "é", "😀"}, 3)),
-	"Short()": slices.Concat(values.AllWords([]string{"a", "b"}, 3), values.AllWords([]string{"a", "é", "😀"}, 2)),
+	"Words()":     slices.Concat(values.AllWords([]string{"a", "b"}, 6), values.AllWords([]string{"a", "é", "😀"}, 3)),
+	"Short()":     slices.Concat(values.AllWords([]string{"a", "b"}, 3), values.AllWords([]string{"a", "é", "😀"}, 2)),
+	"Misplaced()": values.Misplaced(),
 }
 
 // The functions of the other pages that never cut a text or make one out of bytes. These would
@@ -78,6 +79,24 @@ func listLetters() {
 		}
 		s.B(json.Unmarshal([]byte("{\"A\":\"" + x + "\",\"C\":[\"" + y + "\",\"\\ud83d\\ude00\"]}"), &v) == nil)
 		s.Plain(v.A, v.C)`)
+	add("json_broken", []string{"x", "Misplaced()"}, `
+		type part struct {
+			A []string "json:\"a\u00e9\""
+			C map[string]int
+		}
+		var one any
+		var table map[string]any
+		var both part
+		for _, err := range []error{json.Unmarshal([]byte(x), &one), json.Unmarshal([]byte(x), &table), json.Unmarshal([]byte(x), &both)} {
+			if err != nil {
+				s.T(err.Error())
+			}
+			var wrong *json.SyntaxError
+			if errors.As(err, &wrong) {
+				s.I(int(wrong.Offset))
+			}
+		}
+		s.B(json.Valid([]byte(x)))`)
 	for i, f := range fns {
 		fns[i].body = strings.ReplaceAll(f.body, "s.Show(", "s.Plain(")
 		for i := 1; i < len(f.over); i += 2 {

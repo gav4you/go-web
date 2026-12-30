@@ -67,6 +67,17 @@ func AllWords(letters []string, most int) []string {
 	return list
 }
 
+// Misplaced puts whole letters into every place of a JSON text, and cuts it off there.
+func Misplaced() (list []string) {
+	const text = "{\"a\u00e9\":[\"b\\n\",-1.5e3,true,null,\"\\u00e9\\ud83d\\ude00\"],\"c\":{\"d\":2}} "
+	for i := range text {
+		for _, with := range []string{"", "x", "1", "\u00e9", "\U0001f600", "\u200b", "\\", "\"", "`", "\x01"} {
+			list = append(list, text[:i]+with, text[:i]+with+text[i:])
+		}
+	}
+	return list
+}
+
 // parts does the same with bytes.
 func parts(letters []byte, most int) [][]byte {
 	list, last := [][]byte{{}}, [][]byte{{}}

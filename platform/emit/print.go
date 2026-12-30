@@ -503,6 +503,7 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 	"unicode/utf8.loose": func(b *builder, args []types.Type) bool { return b.loose },
 	"slices.integers":    func(b *builder, args []types.Type) bool { return classOf(args[0]) == integer },
 	"slices.texts":       func(b *builder, args []types.Type) bool { return classOf(args[0]) == text },
+	"unique.exact":       func(b *builder, args []types.Type) bool { return exact(args[0]) },
 }
 
 // fact returns what a function of facts says, if e is a call to one.

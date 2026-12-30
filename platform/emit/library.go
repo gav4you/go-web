@@ -136,7 +136,7 @@ func (prog *Program) checkLibrary(p *pkg, std types.Importer) error {
 	if std == nil {
 		return nil
 	}
-	// The fields of both types are one place for order.go.
+	// The fields of both types are one place for track.go.
 	real, err := std.Import(name)
 	if err != nil {
 		return err

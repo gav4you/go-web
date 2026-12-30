@@ -30,9 +30,14 @@ around it. When anything is refused, no file is written.
 | `embed` | `//go:embed` for one file in a `string` or `[]byte`. For a picture, its address in an element `img` is better: in page code it is two to three times as large |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
-gives the zero value, and an index out of range is an error: what you know from Go stays true. That
-goes for the order inside of a line, too, which shows when the line fails in the middle: like Go's
-compiler, page code makes all calls before it looks at the other parts.
+gives the zero value, and an index out of range is an error: what you know from Go stays true.
+
+That goes for the order inside of a line, too. Go's compiler makes the calls in a line first, and
+reads most of the other values after them. This shows when a function changes something that stands
+next to its call: if `double` writes into the list, `fmt.Println(list[0], double(list))` prints what it
+has written. Go doesn't promise this, but page code reads each value at the same moment as Go's
+compiler does. In the first value of a package variable, that means one element of a list, an array
+or a struct after the other. When a line fails in the middle, the same parts of it have been done.
 
 The key of a map can be a struct, an array, a float or what is in an interface, too. A `map[any]int`
 tells `1`, `int8(1)` and `1.0` apart, each NaN is an entry of its own, and a key that can't be compared
@@ -151,8 +156,6 @@ than a page can use.
   `fs.FileMode` in an interface, if something calls `String` on such an interface.
 * **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
   types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
-* **Order:** expressions where Go leaves open which part runs first, and an assignment to several
-  places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** a package variable that a method can come to when Go has only a part of its first
   value ready, such as the length of a list whose elements are computed. Go orders these variables by
   the names in their values, and doesn't see a method that is called through an interface, as
@@ -243,9 +246,12 @@ These differences remain:
 * Go has `math.Exp`, `math.Log` and `math.Hypot` in machine code for some processors. There, the last
   digit of these and of what builds on them, such as `math.Pow` and `math.Sinh`, is sometimes another
   one. Page code gives the same digits as Go does when it is compiled to WebAssembly.
-* When an interface holds a nil pointer, and the method that is called takes a value and no pointer, the
-  message names this method. Go's only says that a pointer is nil if its compiler could see which type
-  the interface holds.
+* Go's compiler can put the code of a small function into the line that calls it, and in a few kinds of
+  lines this changes the order. These are a map of `any` in which a call stands next to what it changes,
+  such as `map[string]any{"a": n, "b": next(&n)}`, a method that is called through an interface with a
+  pointer in it, `make` with two calls, and a call with two arguments that both fail, where Go can stop
+  at the other one. It can also change the words for a nil pointer in an interface. Page code does what
+  Go does without this (`go build -gcflags=-l`).
 * `encoding/json` does what it does in Go 1.27, also if an older Go builds the page. Go 1.26 has other
   words for some errors. When a text belongs into a `json.Number` and is no number, it stops there,
   and Go 1.27 reads the rest. Nor does it know some of the options and types.
@@ -272,9 +278,6 @@ These differences remain:
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 * When a deferred call fails on the way of another panic, the message names both mistakes, but the
   calls that led there only for the last one.
-* When two arguments of a call fail, and one of them shifts by a negative number, Go sometimes names the
-  other one, because its compiler can put a small function in the place of its call. Page code does as
-  Go without optimizations.
 
 Two tests look for more of these. `../internal/grid` tries every operation and every function of the
 library that page code can use, with every type, at every place and with the values that are most

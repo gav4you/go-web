@@ -175,6 +175,8 @@ var runtime = map[string]string{
 	"$some":  `const $some=(x,n)=>x||$fault("interface conversion: interface is nil, not "+n,1)`,
 	"$fits":  `const $fits=(x,k)=>(k?x?.[k]===1:x!==null)?[x,true]:[null,false]`,
 	"$bind":  `const $bind=(x,m)=>x[m].bind(x)`,
+	// The same for a pointer in x, which has to lead to something when m is called.
+	"$lead": `const $lead=(x,m)=>{const f=x[m];return(...a)=>{x.$.$;return f.apply(x,a)}}`,
 	// A pointer to a type t of package p, for its method m that takes a value.
 	"$sameType":   `const $sameType=(a,b)=>a.constructor==b.constructor`,
 	"$held":       `const $held=(x,p,t,m)=>x||$fault("value method "+p+"."+t+"."+m+" called using nil *"+t+" pointer",1)`,

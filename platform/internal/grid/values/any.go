@@ -2,6 +2,7 @@ package values
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -234,8 +235,48 @@ func (s *State) A(v any) {
 		s.A(v.Pair)
 	case Shell:
 		s.A(v.Shape)
+	case struct{ F *Pair }:
+		s.A(v.F)
+	case [1]*Pair:
+		s.A(v[0])
+	case []*Pair:
+		for _, x := range v {
+			s.A(x)
+		}
+	case struct{ F Shape }:
+		s.A(v.F)
+	case [1]Shape:
+		s.A(v[0])
+	case []Shape:
+		for _, x := range v {
+			s.A(x)
+		}
+	case struct{ F Inner }:
+		s.A(v.F)
+	case [1]Inner:
+		s.A(v[0])
+	case []Inner:
+		for _, x := range v {
+			s.A(x)
+		}
 	case error:
 		s.T(v.Error())
+	default:
+		s.T(bare(fmt.Sprintf("%+v", v)))
+	}
+}
+
+// bare takes the addresses out of a text, because they are others each time.
+func bare(text string) string {
+	all := ""
+	for {
+		before, after, ok := strings.Cut(text, "0x")
+		all += before
+		if !ok {
+			return all
+		}
+		all += "0x"
+		text = strings.TrimLeft(after, "0123456789abcdef")
 	}
 }
 

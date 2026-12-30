@@ -2,6 +2,7 @@ package late
 
 import (
 	"encoding/json"
+	"io"
 	"strconv"
 	"strings"
 
@@ -249,6 +250,15 @@ func Reading(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(string(text))
 	text, _ = json.Marshal(nests{})
 	s.Text(string(text))
+
+	// The place isn't written as &x.
+	calls, place := []int{1}, new(point)
+	fails := json.NewDecoder(func() io.Reader {
+		calls[0] = 3*calls[0] + len(calls)
+		return strings.NewReader(`{"x": 5}`)
+	}()).Decode(place)
+	s.Int(calls[0], place.X)
+	s.Bool(fails == nil)
 }
 
 type nests struct {
