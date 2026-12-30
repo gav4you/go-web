@@ -95,8 +95,9 @@ func loosened(name string) string {
 // withLoose has the pieces that do something else then.
 var withLoose = map[string]string{
 	// $utf8 gives the text t that s is a part of, where s begins in the bytes of t, and how
-	// many of them it has. t has its bytes b, if there are others than ASCII.
-	"$utf8":  `const $utf8=(()=>{const at={},last=[];return(s,k,t,o=0,n)=>{let e=at[k];if(e?.s===s){e.s=s;return e}const long=s.length>64,i=long?last.findIndex(e=>e.s===s):-1;if(i<0){t??=$ascii(s)?{s}:{s,b:$encode(s)};e={s,t,o,n:n??(t.b??s).length}}else[e]=last.splice(i,1);if(long)last.unshift(e)>8&&last.pop();return at[k]=e}})()`,
+	// many of them it has. t has its bytes b, if there are others than ASCII. Two places can have
+	// texts that are alike, but not one and the same, so each has an entry of its own.
+	"$utf8":  `const $utf8=(()=>{const at={},last=[];return(s,k,t,o=0,n)=>{let e=at[k];if(e?.s===s){e.s=s;return e}const long=s.length>64,i=long?last.findIndex(e=>e.s===s):-1;if(i<0){t??=$ascii(s)?{s}:{s,b:$encode(s)};e={s,t,o,n:n??(t.b??s).length}}else e={...last.splice(i,1)[0],s};if(long)last.unshift(e)>8&&last.pop();return at[k]=e}})()`,
 	"$bytes": `const $bytes=s=>{const a=[];for(let i=0;i<s.length;i++){const c=s.codePointAt(i);if(c<128)a.push(c);else if(c>>10==55)a.push(c&255);else if(c<2048)a.push(192|c>>6,128|c&63);else{if(c>65535){i++;a.push(240|c>>18,128|c>>12&63)}else a.push(224|c>>12);a.push(128|c>>6&63,128|c&63)}}return a}`,
 	"$len":   `const $len=(s,k)=>$utf8(s,k).n`,
 	"$byte":  `const $byte=(s,k,i)=>{const{t,o,n}=$utf8(s,k);return i>=0&&i<n?t.b?t.b[o+i]:s.charCodeAt(i):$range(i,n)}`,
