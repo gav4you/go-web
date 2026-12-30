@@ -29,6 +29,8 @@ var spots = []place{
 	{name: "field", code: "var h1 struct { A int; F TYPE; B string }\nh1.F = VALUE\np := &h1.F", at: "h1.F"},
 	{name: "field_behind", code: "h1 := &struct { A int; F TYPE }{F: VALUE}\np := &h1.F", at: "h1.F"},
 	{name: "field_inside", code: "var h1 struct { In struct { F TYPE }; L [2]struct { F TYPE } }\nh1.L[1].F = VALUE\nh1.In = h1.L[1]\nh2 := h1\np := &h1.L[1].F", at: "h1.L[1].F", end: "s.All(h1.In.F, h2.L[1].F)"},
+	{name: "field_of_copy", code: "var h1 struct { A int; F TYPE }\nh1.F = OTHER\no1 := &h1.F\nh2 := h1\nh2.F = VALUE\np := &h2.F", at: "h2.F", end: "s.All(*o1, h1.F)"},
+	{name: "field_inside_copy", code: "var h1 struct { In struct { F TYPE }; L [2]struct { F TYPE } }\nh1.L[1].F = OTHER\no1, o2 := &h1.L[1].F, &h1.In.F\nh2 := h1\nh2.L[1].F = VALUE\np := &h2.L[1].F", at: "h2.L[1].F", end: "s.All(*o1, *o2, h1.L[1].F, h2.In.F)"},
 	{name: "field_of_element", code: "l1 := []struct { F TYPE }{{}, {VALUE}}\np := &l1[1].F", at: "l1[1].F"},
 	{name: "element", code: "l1 := []TYPE{OTHER, VALUE, OTHER}\np := &l1[1]", at: "l1[1]"},
 	{name: "element_of_part", code: "l1 := []TYPE{OTHER, OTHER, VALUE}\nl2, j1 := l1[1:], 1\np := &l2[j1]", at: "l1[j1+1]"},

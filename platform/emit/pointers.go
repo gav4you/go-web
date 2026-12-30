@@ -265,11 +265,12 @@ func (b *builder) bearer(user *decl, x js, s *types.Selection) js {
 func init() {
 	addPieces(map[string]string{
 		// A pointer to a place k in the object or Array o, and to number i of a slice or an
-		// array. There is one for each place, as long as something else keeps o.
-		"$Ref":  `class $Ref{constructor(o,k){this.o=o;this.k=k}get $(){return this.o[this.k]}set $(v){this.o[this.k]=v}}`,
-		"$refs": `const $refs=new WeakMap`,
-		// Reading o[k] once says what is wrong if o is nil.
-		"$ref":   `const $ref=(o,k)=>{let m=$refs.get(o),r;m||(o[k],$refs.set(o,m=new Map));(r=m.get(k))||m.set(k,r=new $Ref(o,k));return r}`,
+		// array. There is one for each place, and o itself keeps it: a table on the side, which
+		// is what a WeakMap is, takes longer the more there are. A copy of o takes the list of o
+		// along, so that the list has to know whose it is.
+		"$Ref":   `class $Ref{constructor(o,k){this.o=o;this.k=k}get $(){return this.o[this.k]}set $(v){this.o[this.k]=v}}`,
+		"$refs":  `const $refs=Symbol()`,
+		"$ref":   `const $ref=(o,k)=>{let m=o[$refs];m&&m.$===o||(m=o[$refs]={__proto__:null,$:o});return m[k]||=new $Ref(o,k)}`,
 		"$spot":  `const $spot=(s,i)=>i>=0&&i<s.n?$ref(s.a,s.o+i):$range(i,s.n)`,
 		"$aspot": `const $aspot=(a,i)=>i>=0&&i<a.length?$ref(a,i):$range(i,a.length)`,
 		// A slice of an array.
