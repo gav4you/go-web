@@ -41,6 +41,7 @@ if (!document.goweb) {
 	addEventListener("goweb-early", ({ detail }) => (know(), detail || watch()));
 	//goweb:end
 
+	const code = () => document.getElementById("goweb-code");
 	// ask puts a copy in the place of the page's script, because a browser runs each only once.
 	// A page can demand that addresses of scripts come from a policy with a name.
 	let policy;
@@ -58,23 +59,31 @@ if (!document.goweb) {
 		again.src = next;
 		t.replaceWith(again);
 	};
-	// When the page's code doesn't arrive, this asks for it twice more. The
-	// address is a new one each time, because browsers keep a damaged file, and
-	// remember that a module failed.
-	addEventListener("error", ({ target: t }) => {
+	// When the page's code doesn't arrive, this asks for it twice more, or as long as the
+	// rest of the page is on its way. The address is a new one each time, because browsers
+	// keep a damaged file, and remember that a module failed.
+	addEventListener("error", ({ target: t, filename }) => {
 		const tries = t.tries || 0;
-		if (t.id != "goweb-code" || tries > 1) return;
+		// The code has come, but it stopped at once, or this browser can't read it.
+		if (filename && filename == (code() || t).src) clearInterval(look);
+		if (t.id != "goweb-code" || (tries > 1 && document.readyState == "complete")) return;
 		t.tries = tries + 1;
 		if (location.protocol == "file:") return console.error("This page was opened from the disk. Its code runs only when it comes from a web server.");
 		setTimeout(ask, tries ? 2000 : 250, t, (t.src.includes("?") ? "&" : "?") + "retry=" + Date.now());
 	}, true);
 	// Whoever follows a link to a mail or a download before the code is there stays on this
-	// page, but Chrome never runs the code then, and no event tells of that. What is on its way
-	// still comes, and a copy with the same address runs it. All page code sets htmx.
-	document.addEventListener("readystatechange", () => {
-		const t = document.getElementById("goweb-code");
-		if (document.readyState == "complete" && !document.goweb.htmx && t && !t.tries) ask(t, "");
-	});
+	// page. But Chrome never runs the code then, and no event tells of that. What is on its
+	// way still comes, and a copy with the same address runs it, once. In WebKit nothing comes
+	// any more, and the page is never "complete". There such a copy fails at once, and so does
+	// every other one until the download has begun. All page code sets htmx.
+	const look = setInterval(() => {
+		const t = code();
+		const at = document.readyState;
+		if (at == "loading") return;
+		const on = t && !t.tries && !document.goweb.htmx;
+		if (on) ask(t, "");
+		if (!on || at == "complete") clearInterval(look);
+	}, 500);
 
 	// What people click, type, choose and send waits for the page's code, which asks
 	// for it when it starts. The browser would send a form that only page code

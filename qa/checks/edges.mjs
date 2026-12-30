@@ -258,30 +258,99 @@ export default [
 				Once: { scripts: [does("[button.click(), button.click()]")], shows: "press button seven ok 0 " },
 				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
 			});
-			// The browser follows a link in that time. One to a place on the page only waits.
-			const code = `globalThis.code = document.getElementById("goweb-code")`;
+			// The browser follows a link in that time. One to a place on the page only waits, also
+			// when the page's code takes longer. The page asks for it again and again then, but
+			// the browser loads it once and runs it once.
+			const loads = (site) => site.log.filter((e) => /\/page-/.test(e.path)).length;
+			const looks = () => {
+				addEventListener("goweb", () => (globalThis.scriptThen = globalThis.scriptThen || document.getElementById("goweb-code")));
+				globalThis.intervals = new Set();
+				const { setInterval, clearInterval } = globalThis;
+				globalThis.setInterval = (...x) => {
+					const id = setInterval(...x);
+					intervals.add(id);
+					return id;
+				};
+				globalThis.clearInterval = (id) => (intervals.delete(id), clearInterval(id));
+			};
+			for (const wait of [0, 2200]) {
+				await compare(t, {
+					Link: {
+						serve: (site) => (site.fault = ({ path }) => /\/page-/.test(path) && { wait }),
+						scripts: [does("jump.click()"), looks],
+						shows: "jump jump ",
+						check: async (page, open, site) => {
+							is(loads(site), 1, "requests for the page's code, which took " + wait + " ms");
+							await sleep(700);
+							is(await page.evaluate(() => [scriptThen == document.getElementById("goweb-code"), intervals.size]), [true, 0], "the page doesn't look for its code any more once it's there");
+						},
+					},
+				});
+			}
+			// A page whose second half comes late starts when all of it is there.
+			const half = {
+				change: (page) => ((half.stop = page.indexOf('<p id="out"')), page),
+				get hold() {
+					return sleep(1500);
+				},
+			};
 			await compare(t, {
 				Link: {
-					scripts: [does(`[${code}, jump.click()]`)],
+					serve: (site) => (site.fault = ({ path }) => path == "/parts/Link/" && half),
+					scripts: [does("jump.click()")],
 					shows: "jump jump ",
-					check: async (page) => ok(await page.evaluate(() => code == document.getElementById("goweb-code")), "the page asked for its code again, although it was there"),
+					check: (page, open, site) => is(loads(site), 1, "requests for the code of a page that comes in halves"),
 				},
 			});
 			// A link to a mail or a download, and an empty answer, leave the page where it is, and
-			// so does the button Stop. Chrome would never run the code then, and says nothing.
-			// Page code doesn't answer the link as well.
+			// so does the button Stop. Chrome would never run the code then, WebKit lets nothing
+			// come any more, and no event tells of that. Page code doesn't answer the link as well.
+			// In WebKit on Linux, a link to a mail leads to a page that says it can't be shown. And
+			// a second click ends there what the first one has begun, so it comes later. Until the
+			// answer is there, no script comes at all.
+			const webkit = /^(webkit|safari)$/.test(t.world.name);
 			const file = { headers: { "content-disposition": "attachment" } };
-			// Safari's driver waits until the page has loaded.
-			for (const [act, answer] of t.world.name == "safari" ? [] : [["mail.click()"], ["more.click()", { status: 204 }], ["more.click()", file], ["stop()"]]) {
-				await compare(t, {
-					Link: {
-						how: { waitUntil: "commit" },
-						serve: (site) => (site.fault = ({ path }) => path.endsWith("/Elements/") && answer),
-						scripts: [does(`[${act}, jump.click()]`)],
-						shows: "jump jump ",
-						check: (page, open, site) => act.startsWith("mail") && is(site.log.filter((e) => /\/page-/.test(e.path)).length, 1, "requests for the page's code"),
-					},
-				});
+			// The third one comes when the page has looked for its code already.
+			const stays = [["more.click()", { status: 204 }], ["more.click()", { status: 204, wait: webkit ? 4000 : 1500 }], ["more.click()", { status: 204 }, 800], ["more.click()", file], ["stop()"]];
+			if (!webkit) stays.push(["mail.click()"]);
+			for (const [what, answer, after = 0] of stays) {
+				const later = () => document.getElementById("jump").click();
+				// A mistake in another script has nothing to do with this.
+				const other = `dispatchEvent(new ErrorEvent("error", { message: "not here", filename: location.origin + "/other.js" }))`;
+				const act = `setTimeout(() => fetch("/now.json").then(() => (${other}, ${what}${webkit ? "" : ", jump.click()"})), ${after})`;
+				// The page's code comes after the click, also when the computer is busy.
+				const serve = (site) => {
+					site.extra["/now.json"] = "0";
+					const now = () => site.log.some(({ path }) => path == "/now.json");
+					site.fault = ({ path }) => (/\/page-/.test(path) ? { wait: eventually("a click", now).then(() => sleep(300), () => {}) } : path == "/parts/Elements/" && answer);
+				};
+				if (t.world.name != "safari") {
+					await compare(t, {
+						Link: {
+							how: { waitUntil: "commit" },
+							serve,
+							scripts: [does(act)],
+							act: (page) => webkit && page.evaluate(later),
+							shows: "jump jump ",
+							check: (page, open, site) => what.startsWith("mail") && is(loads(site), 1, "requests for the page's code"),
+						},
+					});
+					continue;
+				}
+				// Safari's driver waits until a page has loaded, and WebKit never says so here. That's
+				// why another page opens this one.
+				const site = await t.site("conform", { base: "/" });
+				serve(site);
+				const context = await t.profile({ scripts: [`if (location.pathname == "/parts/Link/") ${does(act)}`] });
+				const outer = await context.newPage();
+				await outer.goto(site.url + "parts/Fetch/");
+				await outer.evaluate(() => document.getElementById("button").addEventListener("click", () => (globalThis.other = open("/parts/Link/"))));
+				await outer.click("#button");
+				await until(outer, `the page's code, after ${what} and ${JSON.stringify(answer)}`, () => globalThis.other?.document.getElementById("goweb")?.dataset.run);
+				await outer.evaluate(() => other.document.getElementById("jump").click());
+				is(await outer.evaluate(() => other.document.getElementById("out").textContent), "jump jump ", "the other page, after " + what);
+				await outer.evaluate(() => other.close());
+				await context.close();
 			}
 			const links = await t.site("conform", { base: "/" });
 			const tells = () => addEventListener("goweb", ({ detail: [name] }) => navigator.sendBeacon("/did-" + name));
