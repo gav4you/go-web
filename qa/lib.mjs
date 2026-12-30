@@ -225,10 +225,11 @@ export class Test {
 		}, what));
 	}
 
-	/** Runs recorded steps again in Go. Returns the lines that println wrote. */
+	/** Runs recorded steps again in Go. Returns the lines that the steps of the last file wrote,
+	 * without those of start-up code, since the program has all pages in it. */
 	async replay(...files) {
 		const { stderr } = await execute(this.world.replay, ["check", ...files], { cwd: platform, maxBuffer: 1 << 26 });
-		return stderr.split("\n").slice(0, -1);
+		return stderr.split(/^replay begins\r?\n/m).at(-1).split("\n").slice(0, -1);
 	}
 
 	async end() {

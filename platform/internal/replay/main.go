@@ -125,6 +125,9 @@ func check(files []string) error {
 	return nil
 }
 
+// begins is the line before those that a page prints while its steps run. See lib.mjs in qa.
+const begins = "replay begins"
+
 func checkOne(name string) error {
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -141,9 +144,11 @@ func checkOne(name string) error {
 	if zone, err := time.LoadLocation(trace.Zone); err == nil {
 		time.Local = zone
 	}
-	// What the page prints goes where println writes, so that the lines stay in order.
+	// What the page prints goes where println writes, so that the lines stay in order. Before
+	// this line there is what the start-up code of all pages in this program has printed.
 	out := os.Stdout
 	os.Stdout = os.Stderr
+	println(begins)
 	switch trace.Page {
 	case "conform":
 		err = webtest.Replay(conform.Page, trace.Steps)
