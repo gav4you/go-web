@@ -204,6 +204,7 @@ const firefoxSettings = {
 	"media.autoplay.blocking_policy": 0,
 	"media.autoplay.default": 0,
 	"network.proxy.type": 0,
+	"network.http.phishy-userpass-length": 255, // old versions ask whether a name in the address is right
 	"toolkit.telemetry.reportingpolicy.firstRun": false,
 };
 

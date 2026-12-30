@@ -160,7 +160,9 @@ const home = document.baseURI;
 let base = home;
 const full = (address, from = base) => {
 try {
-return new URL(address, from).href;
+const url = new URL(address, from);
+if (url.origin == location.origin) url.username = url.password = "";
+return url.href;
 } catch {
 return address;
 }
@@ -527,4 +529,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>({Value:"",OK:false,Status:0,Body:""}),take:()=>G($o(browser)),start(){},open:$j,loading:$l,actions:[["example",$k,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:G,$list:H,$read:V,$rmap:X,$robj:Y,$room:J,$rtext:Z,$str:D,$type:E,web$Effect$zero:F,web$Event$copy:$f,web$Event$Form:$m,web$Form$Get:$n,web$Browser$Do:C,web$Browser$SetText:$p,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$q,web$Browser$Show:$r,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-def86bad4a0258ea.js.map
+//# sourceMappingURL=landing-f314dc9b87504d09.js.map

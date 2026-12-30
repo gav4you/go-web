@@ -35,6 +35,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -210,8 +211,10 @@ type Set struct {
 }
 
 // Read reads a directory that goweb build wrote. prefix is the path under which
-// the server gives the files out, such as "/static/". Where the server runs beside
-// its source, Read logs which files have changed since goweb build read them.
+// browsers find the files, such as "/static/". If a server in front of this one puts
+// the website into a folder, it begins with that, as in "/shop/static/", also when
+// this server never sees the folder. Where the server runs beside its source, Read
+// logs which files have changed since goweb build read them.
 func Read(files fs.FS, prefix string) (*Set, error) {
 	if !strings.HasPrefix(prefix, "/") || !strings.HasSuffix(prefix, "/") {
 		return nil, fmt.Errorf("the prefix %q has to start and end with a slash", prefix)
@@ -435,7 +438,9 @@ func (s *Set) Where(stack string) string {
 // after the other, the next one can have it.
 func (s *Set) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, _ := strings.CutPrefix(r.URL.Path, s.prefix)
-	f := s.files[name]
+	// Its last part alone says which file it is. A server in front of this one, such as
+	// nginx, can have taken away a folder that stands before it.
+	f := s.files[path.Base(name)]
 	switch {
 	case f == nil:
 		if s.other(name) {

@@ -80,7 +80,11 @@ export default (p) => {
 	let base = home;
 	const full = (address, from = base) => {
 		try {
-			return new URL(address, from).href;
+			const url = new URL(address, from);
+			// The page's own address can begin with a name and a password. Browsers know them
+			// by then, and refuse a request that has them in its address.
+			if (url.origin == location.origin) url.username = url.password = "";
+			return url.href;
 		} catch {
 			return address;
 		}

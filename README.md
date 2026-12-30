@@ -92,6 +92,13 @@ page with a form that the browser and the server check with the same Go code.
    mux.Handle("GET /static/app.css", http.StripPrefix("/static/", http.FileServerFS(static)))
    ```
 
+   These files are the same for everybody. So give them out in front of middleware for sessions, or of
+   some that limits how many requests a visitor can send.
+
+   The path in `pages.Read` is the one that browsers ask for. If a server in front of yours, such as
+   nginx, puts your website into a folder, it begins with the folder, as in `"/shop/static/"`. The line
+   of the mux stays as it is if that server takes the folder away again.
+
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
    besides `'self'`. A page also has to reach your server with `connect-src`, for example with
    `'self'`, to ask again when something didn't arrive. If the policy has `trusted-types`, add
@@ -239,6 +246,9 @@ func Saved(s *State, b *web.Browser, e web.Event) {
   somebody is should be a cookie of your server with `HttpOnly`, which no script can read.
 * A page can only read the reply of another website if that allows it, and only those of its headers
   that `Access-Control-Expose-Headers` names.
+* Middleware against forged requests, such as gorilla/csrf, wants a token in a header. Give it to the
+  page with `data`, and write it into the `Header` of each request that changes something. Go's own
+  `http.CrossOriginProtection` needs none.
 
 ### The address and Back
 
@@ -309,8 +319,9 @@ with a `Nonce` goes without the file, too, and `page.NoHints` switches it off. `
 writes to the console, too.
 
 If the message `goweb-waiting` shows and the console says nothing, `.Head` is missing in the page. If
-the console says that a digest in `integrity` is wrong, something between `goweb build` and the browser
-changes the files, such as middleware that compresses them a second time.
+the console says that a file of the page isn't there (404), browsers find it under another path than
+`pages.Read` got, see step 4. If it says that a digest in `integrity` is wrong, something between
+`goweb build` and the browser changes the files, such as middleware that compresses them a second time.
 
 ### Together with Turbo, HTMX and other scripts
 

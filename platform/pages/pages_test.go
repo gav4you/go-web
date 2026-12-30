@@ -176,7 +176,7 @@ func TestSet(t *testing.T) {
 		{"GET", "/static/goweb.json", 404},
 		{"GET", "/static/secret.txt", 404},
 		{"GET", "/static/", 404},
-		{"GET", "/static/../" + cart, 404},
+		{"GET", "/static/../secret.txt", 404},
 	} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest(x.method, x.path, nil))
@@ -185,6 +185,35 @@ func TestSet(t *testing.T) {
 		}
 		if keep := w.Header().Get("Cache-Control"); x.status == 404 && keep != "no-store" {
 			t.Errorf("%s %s: services in front may keep this answer: %q", x.method, x.path, keep)
+		}
+	}
+}
+
+// A server in front of this one can put the website into a folder, and take the folder
+// away again before it asks this one. http.StripPrefix can take away everything.
+func TestInAFolder(t *testing.T) {
+	files := built()
+	s, err := Read(files, "/shop/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Page("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head := string(p.Head()); !strings.Contains(head, `src="/shop/static/`+name("shop", "open")+`"`) {
+		t.Errorf("head: %s", head)
+	}
+	cart := name("shop-cart", strings.Repeat("later;", 100))
+	for _, front := range []string{"/shop/static/", "/static/", "/", ""} {
+		for file, want := range map[string]string{cart: string(files[cart].Data), "goweb.json": "", "secret.txt": "", "": ""} {
+			r := httptest.NewRequest("GET", "/", nil)
+			r.URL.Path = front + file
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, r)
+			if want != "" && w.Body.String() != want || w.Code == 200 != (want != "") {
+				t.Errorf("%q: %d %.40s", r.URL.Path, w.Code, w.Body)
+			}
 		}
 	}
 }
@@ -271,6 +300,37 @@ func TestBehindMiddleware(t *testing.T) {
 			}
 			if !strings.Contains(strings.ToLower(h.Get("Vary")), "accept-encoding") {
 				t.Errorf("behind %s, for %q: Vary: %s", how, accept, h.Get("Vary"))
+			}
+		}
+	}
+}
+
+// The files are the same for everybody, whatever others have written into Vary by then.
+// With Cookie in it, a browser loads them again whenever a cookie has changed.
+func TestSameForEverybody(t *testing.T) {
+	s, err := Read(built(), "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cart, small := name("shop-cart", strings.Repeat("later;", 100)), name("shop", "old")
+	for before, want := range map[string][2]string{
+		"":                                {"Accept-Encoding", ""},
+		"Cookie":                          {"Accept-Encoding", ""},
+		"*":                               {"Accept-Encoding", ""},
+		"Origin":                          {"Origin, Accept-Encoding", "Origin"},
+		"Accept-Language, origin, Cookie": {"Origin, Accept-Encoding", "Origin"},
+		"accept-encoding, Cookie":         {"Accept-Encoding", "Accept-Encoding"},
+	} {
+		for i, file := range []string{cart, small} {
+			w := httptest.NewRecorder()
+			for _, one := range strings.Split(before, ", ") {
+				if one != "" {
+					w.Header().Add("Vary", one)
+				}
+			}
+			s.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+file, nil))
+			if vary := strings.Join(w.Header().Values("Vary"), ", "); w.Code != 200 || vary != want[i] {
+				t.Errorf("%s, with Vary: %s from others: %d, Vary: %s, want %s", file, before, w.Code, vary, want[i])
 			}
 		}
 	}

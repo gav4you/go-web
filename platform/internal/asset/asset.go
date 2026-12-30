@@ -87,12 +87,24 @@ func (f *File) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.Fixed {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
+	// The file is the same for everybody. Middleware for sessions has often named the
+	// header Cookie here by now, and browsers would load the file again whenever a cookie
+	// has changed. Only what lets other websites ask for it has to stay.
+	before := strings.ToLower(strings.Join(h.Values("Vary"), ","))
+	varies := strings.Contains(before, "accept-encoding")
+	var vary []string
+	if strings.Contains(before, "origin") {
+		vary = append(vary, "Origin")
+	}
+	if varies || f.Zipped != nil {
+		vary = append(vary, "Accept-Encoding")
+	}
+	h.Del("Vary")
+	if vary != nil {
+		h.Set("Vary", strings.Join(vary, ", "))
+	}
 	data, tag := f.Data, f.Digest[:32]
 	if f.Zipped != nil {
-		varies := strings.Contains(strings.ToLower(strings.Join(h.Values("Vary"), ",")), "accept-encoding")
-		if !varies {
-			h.Add("Vary", "Accept-Encoding")
-		}
 		// Middleware that compresses every answer has said so by now, in one of these two
 		// lines. It gets the file as it is. That of Echo would compress it a second time, and
 		// that of Gin wouldn't tell the browser that it is compressed already.

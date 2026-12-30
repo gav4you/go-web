@@ -44,10 +44,12 @@ const received = async ({ sentType, sent }) => {
 const at = (site, name) => site.log.filter((e) => e.path.startsWith(`/parts/${name}/reply.json`));
 const heads = (site) => (site.fault = (entry, headers) => void (entry.headers = headers));
 
+const said = [...Array(6).fill("reply.json /parts/Sent/reply.json 200 hello"), "reply.json?page=2#here /parts/Sent/reply.json?page=2&q=tea+%26+milk&q=%C3%BC 200 hello", "reply.json /parts/Sent/reply.json 200 hello", ...Array(3).fill("reply.json  0 refused"), "http://[  0 refused"].join("|");
+
 const pages = (t) => ({
 	Sent: {
 		serve: heads,
-		shows: [...Array(6).fill("reply.json /parts/Sent/reply.json 200 hello"), "reply.json?page=2#here /parts/Sent/reply.json?page=2&q=tea+%26+milk&q=%C3%BC 200 hello", "reply.json /parts/Sent/reply.json 200 hello", ...Array(3).fill("reply.json  0 refused"), "http://[  0 refused"].join("|"),
+		shows: said,
 		check: async (page, open, site) => {
 			const form = "application/x-www-form-urlencoded;charset=UTF-8";
 			is(
@@ -67,6 +69,14 @@ const pages = (t) => ({
 			const { accept, "x-token": token } = at(site, "Sent")[2].headers;
 			is([accept, token], ["text/plain", "abc"], "the headers of the page");
 		},
+	},
+	// Testers open a website like this that isn't public yet.
+	"Sent, with name and password in the address": {
+		serve: (site) => {
+			site.url = site.url.replace("//", "//ada:test@");
+			site.fault = (entry, { authorization }) => (authorization == "Basic " + btoa("ada:test") ? {} : { status: 401, headers: { "WWW-Authenticate": 'Basic realm="not public yet"' } });
+		},
+		shows: said,
 	},
 	Replied: {
 		serve: (site) => (site.fault = ({ path }) => (/lost/.test(path) ? { lose: "request" } : {})),
