@@ -81,11 +81,11 @@ than a page can use.
   start that the other can get to. Go doesn't say which of them starts first. An import does.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
-* **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
-  `float32`, functions, errors, maps with boolean keys, two fields with the same name, the name
-  `__proto__`, and names with characters other than letters, digits, `_` and `-`. Also what Go leaves
-  out without a word: a name for a field that begins with a small letter, and structs that have no
-  other fields.
+* **JSON:** embedded fields, the option `string`, types with their own JSON methods, also as the keys
+  of a map, `[]byte`, `float32`, functions, errors, maps with boolean keys, two fields with the same
+  name, the name `__proto__`, and names with characters other than letters, digits, `_` and `-`. Also
+  what Go leaves out without a word: a name for a field that begins with a small letter, and structs
+  that have no other fields.
 * **Constants:** a string that isn't valid UTF-8, and lists that leave out more than 65,536 elements
   (`[]int{1 << 17: 1}`). A field called `_` can only get a constant, and none can be called
   `__proto__`.

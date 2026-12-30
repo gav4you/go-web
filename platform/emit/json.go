@@ -154,8 +154,14 @@ func (f *fn) jsonFields(n ast.Node, t types.Type) []jsonField {
 
 // hasMethods reports whether t brings its own way of reading or writing JSON.
 func hasMethods(t types.Type) bool {
-	for _, name := range []string{"MarshalJSON", "UnmarshalJSON", "MarshalText", "UnmarshalText"} {
-		if o, _, _ := types.LookupFieldOrMethod(t, true, nil, name); o != nil {
+	return hasMethod(t, true, "MarshalJSON", "UnmarshalJSON", "MarshalText", "UnmarshalText")
+}
+
+// hasMethod reports whether t has a method with one of these names. addressable says that
+// methods of a pointer to t count, too.
+func hasMethod(t types.Type, addressable bool, names ...string) bool {
+	for _, name := range names {
+		if o, _, _ := types.LookupFieldOrMethod(t, addressable, nil, name); o != nil {
 			if _, ok := o.(*types.Func); ok {
 				return true
 			}
@@ -224,6 +230,9 @@ func (f *fn) reader(n ast.Node, d *decl, t types.Type, inner bool) string {
 		return use("$rfix") + "(" + f.reader(n, d, e, true) + "," + zero(e) + set + ")"
 	case table:
 		m := types.Unalias(t).Underlying().(*types.Map)
+		if hasMethod(m.Key(), true, "UnmarshalText") {
+			return f.unsupported(n, "JSON for %s, because %s has its own JSON methods", typeName(t), typeName(m.Key())).s
+		}
 		key := ""
 		switch classOf(m.Key()) {
 		case text:
@@ -276,7 +285,12 @@ func (f *fn) writer(n ast.Node, d *decl, t types.Type, inner bool) string {
 	case array:
 		return use("$wfix") + "(" + f.writer(n, d, types.Unalias(t).Underlying().(*types.Array).Elem(), true) + ")"
 	case table:
+		// Go writes a text as it is, even if it has a method for that, and a map has no
+		// addresses of its keys.
 		m := types.Unalias(t).Underlying().(*types.Map)
+		if classOf(m.Key()) == integer && hasMethod(m.Key(), false, "MarshalText") {
+			return f.unsupported(n, "JSON for %s, because %s has its own JSON methods", typeName(t), typeName(m.Key())).s
+		}
 		if c := classOf(m.Key()); c == text || c == integer {
 			return use("$wmap") + "(" + f.writer(n, d, m.Elem(), true) + ")"
 		}

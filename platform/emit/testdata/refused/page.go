@@ -318,6 +318,11 @@ type own struct{ N int }
 
 func (o own) MarshalJSON() ([]byte, error) { return nil, nil }
 
+type key int
+
+func (k key) MarshalText() ([]byte, error) { return nil, nil }
+func (k *key) UnmarshalText([]byte) error  { return nil }
+
 func jsons(s *State, b *web.Browser, e web.Event) {
 	data := []byte(e.Body)
 	var t tagged
@@ -335,8 +340,11 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	var m embeds
 	_ = json.Unmarshal(data, &m) // refused: an embedded field
 	var r raw
-	_ = json.Unmarshal(data, &r)  // refused: JSON for []byte
-	_, _ = json.Marshal(own{})    // refused: its own JSON methods
+	_ = json.Unmarshal(data, &r) // refused: JSON for []byte
+	_, _ = json.Marshal(own{})   // refused: its own JSON methods
+	var k map[key]int
+	_ = json.Unmarshal(data, &k)  // refused: because refused.key has its own JSON methods
+	_, _ = json.Marshal(k)        // refused: because refused.key has its own JSON methods
 	_, _ = json.Marshal(broken{}) // refused: JSON for json.SyntaxError, because page code doesn't have its fields
 	_ = json.Unmarshal(data, nil) // refused: json.Unmarshal into untyped nil, which has to be a pointer to something with a type of its own
 	var a any
