@@ -179,6 +179,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"unicode/utf8"
 
 	"example.test/note"
 	"PLATFORM/web"
@@ -215,7 +216,10 @@ func main() {
 					text = "float NaN"
 				}
 			case 2:
-				text = "text " + n.Text
+				// JSON would write both a broken letter and U+FFFD as U+FFFD.
+				if text = "text " + n.Text; !utf8.ValidString(n.Text) {
+					text = fmt.Sprintf("broken text %q", n.Text)
+				}
 			case 3:
 				text = fmt.Sprint(n.Bool)
 			}
@@ -463,7 +467,7 @@ func judge(real, web result) (verdict, string) {
 
 // stops has what Go says when it stops a page, and what Go Web says for the same reason.
 var stops = [][]string{
-	{"nil pointer dereference", "nil pointer dereference", "TypeError: Cannot read properties of null", "TypeError: Cannot set properties of null"},
+	{"nil pointer dereference", "nil pointer dereference", "TypeError: Cannot read properties of null", "TypeError: Cannot set properties of null", " is not a function"},
 	{"index out of range", "index out of range"},
 	{"slice bounds out of range", "slice bounds out of range"},
 	{"divide by zero", "divide by zero"},

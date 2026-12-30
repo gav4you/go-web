@@ -5,7 +5,7 @@
 | **Question** | A page gets JSON from a server that somebody else may have written. For every text, right or wrong, does `json.Unmarshal` in Go Web leave the same values behind as in Go, and does `json.Marshal` write the same text? |
 | **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -json` on Linux |
-| **Date** | 29 December 2026 |
+| **Date** | 30 December 2026 |
 
 Go and JavaScript read the same JSON with different rules. Go takes `{"NAME": 1}` for a field called `name`, reads both
 values if a name comes twice, says no to `1.0` where an integer belongs, and still reads the rest after a mistake.
@@ -35,9 +35,9 @@ Written on 29 December 2026 at 19:29 UTC, before the first run. It is about `a77
 - **57 kinds of fields,** each with a value that is there before: integers of all sizes, numbers, texts, structs,
   pointers, lists, arrays and maps, one in the other, and a struct with 21 fields and all kinds of names.
 
-That gives 5,663 texts for each of the 57 kinds, 322,791 pairs on 1,930 pages. Each text goes into three structs with two
-such fields: a new one, one whose fields share a value, and one that keeps what the texts before left in it. The page
-shows whether there was an error, all fields, and what `json.Marshal` makes of them.
+That gives 5,663 texts for each of the 57 kinds, 322,791 pairs on 1,930 pages. Each text goes into three structs with
+two such fields: a new one, one whose fields share a value, and one that keeps what the texts before left in it. The
+page shows whether there was an error, all fields, and what `json.Marshal` makes of them.
 
 **The case that has to fail** is an old version, `50db315`.
 
@@ -54,13 +54,17 @@ On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d6
 They write down 13,280,529 results.
 
 **The old version failed,** as it had to: of every twentieth page, 97 in all, `50db315` got 70 wrong, and its translator
-crashed on four more. It says that there is no error where Go finds one and the other way round, or leaves something else
-in a list or a map.
+crashed on four more. It says that there is no error where Go finds one and the other way round, or leaves something
+else in a list or a map.
 
 **What went wrong on the way:** The first run, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1), looked
 the same, but it proved less than half of that. The program kept only the first 3,000 results of a page, and 57 of 100
 came after them. So nobody compared the texts on the second half of most pages, and the old version seemed to
 get only 47 pages wrong. Now the program compares all of them, and says so if a page ever has too many.
+
+Then the program couldn't tell half a letter from U+FFFD, which Go puts in its place, see
+[WEB-001](../WEB-001-random-pages/README.md#what-went-wrong-on-the-way). Nine of the 337 values have half letters. So
+all 1,930 pages ran again on 30 December, with a program that can, and all of them are right.
 
 ### What the prediction was worth
 
@@ -70,8 +74,8 @@ get only 47 pages wrong. Now the program compares all of them, and says so if a 
 - **The old version got more than 100 pages wrong,** if the others are like every twentieth one, where it was 70 of
   97. I had given that 90 of 100.
 
-The mistakes with JSON that the [random pages](../WEB-001-random-pages#20000-numbers-with-better-pages) found need a list
-that is in its own element, and none of the fields here starts with one.
+The mistakes with JSON that the [random pages](../WEB-001-random-pages#20000-numbers-with-better-pages) found need a
+list that is in its own element, and none of the fields here starts with one.
 
 ## What this doesn't show
 

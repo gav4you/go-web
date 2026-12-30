@@ -32,7 +32,7 @@ var sets = []set{
 	{"forms", "every form of a value next to a call that changes it", (*checker).forms, false, false},
 	{"copies", "every way to copy a struct or an array, and then to change one of the two", one("pages with copies", (*checker).copies), true, true},
 	{"embedded", "every two things that can happen to a struct that embeds something", pairsOf("embedded"), true, true},
-	{"lists", "every two things that can happen to a list, whose elements other lists may share", pairsOf("lists"), true, true},
+	{"lists", "every two things that can happen to a list, whose elements other lists may share", longToo, true, true},
 	{"maps", "every two things that can happen to a map", pairsOf("maps"), true, true},
 	{"loops", "every two things that can happen in a round of a loop", one("pages with loops", (*checker).loops), true, true},
 	{"json", "thousands of texts in JSON, right ones and wrong ones, read into all kinds of fields", (*checker).texts, false, true},
@@ -48,6 +48,65 @@ func one(title string, pages func(*checker) ([]sample, error)) func(*checker) ([
 
 func pairsOf(dir string) func(*checker) ([]list, error) {
 	return one("pages with pairs", func(c *checker) ([]sample, error) { return c.pairs(dir) })
+}
+
+// longToo adds a page in which lists get long. Go Web doesn't tell a page how much room a list has. But two lists that
+// both get another element share it only if there is room.
+func longToo(c *checker) ([]list, error) {
+	all, err := pairsOf("lists")(c)
+	if err != nil {
+		return nil, err
+	}
+	code := `type T struct{ A int }
+
+type P struct {
+	A *T
+	B int32
+}
+
+type N struct {
+	A int64
+	B int32
+	C byte
+}
+
+type M struct {
+	A string
+	B *T
+	C byte
+}
+
+func body() {
+	t, u := &T{1}, &T{2}
+	_ = u
+`
+	for _, kind := range readTable("lists/long.txt") {
+		code += replace(`	{
+		// It gets one element at a time, and moves when there is no room.
+		l := []KIND{ONE}
+		for n := 1; n < 20000; n++ {
+			old := l
+			l = append(l, ONE)
+			old[0] = TWO
+			if n > 32 && l[0] != (TWO) {
+				note.Int(n)
+			}
+			l[0] = ONE
+		}
+		// It gets many at once.
+		many := make([]KIND, 5000)
+		for n := 33; n < 5000; n++ {
+			l := append([]KIND{}, many[:n]...)
+			a, b := append(l, ONE), append(l, TWO)
+			if a[n] == b[n] {
+				note.Int(n)
+			}
+		}
+	}
+`, "KIND", kind[0], "ONE", kind[1], "TWO", kind[2])
+	}
+	all[0].pages = append(all[0].pages, sample{"long lists", withImports(code + "}\n")})
+	return all, nil
 }
 
 // compare compares all pages of the set, and shows those where Go Web is wrong. It returns true if there are none.

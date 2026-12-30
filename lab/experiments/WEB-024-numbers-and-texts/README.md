@@ -5,10 +5,10 @@
 | **Question** | JavaScript has one type for all numbers and keeps texts in another form than Go. Does every calculation with a number or a text still give the same result as in Go, at the edges of every type, too? |
 | **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -values` on Linux |
-| **Date** | 29 December 2026 |
+| **Date** | 30 December 2026 |
 
-Everything else rests on this. A random page rarely has a number like -2147483648, and when it does, it rarely divides it
-by -1. Random texts are short, and most of their letters are plain ones. So here the numbers and the texts come from
+Everything else rests on this. A random page rarely has a number like -2147483648, and when it does, it rarely divides
+it by -1. Random texts are short, and most of their letters are plain ones. So here the numbers and the texts come from
 tables, and each of them meets each other one.
 
 ## Prediction
@@ -35,8 +35,8 @@ them that no version before it did, such as `Round`, `Mod` and `Float64bits`:
 `go run ../WEB-001-random-pages -values` takes the numbers and texts of the tables in
 [values](../WEB-001-random-pages/values):
 
-- **13 types of numbers:** all ten integers, one with a name, and both floating types. Each has 17 to 30 values, among them
-  the smallest, the largest, those next to them, powers of two, and for floating ones also -0, infinity and NaN.
+- **13 types of numbers:** all ten integers, one with a name, and both floating types. Each has 17 to 30 values, among
+  them the smallest, the largest, those next to them, powers of two, and for floating ones also -0, infinity and NaN.
 - **All pairs of values** with all operators, comparisons, `min` and `max`, on variables, fields, elements and maps.
 - **Every value with constants** on either side, and with two constants.
 - **Three values with every two operators,** in both orders.
@@ -46,14 +46,15 @@ them that no version before it did, such as `Round`, `Mod` and `Float64bits`:
   random pairs of every type: 51,200 of integers and 2,000 of floating ones for each operator.
 - **94 texts,** alone, in all pairs, and with ten others as a third one, in 29 lines that have everything Go Web can do
   with a text: comparing, cutting, joining, searching, counting letters, and reading a number.
-- **1,771 numbers in texts:** 23 numbers at the edges of 53, 63 and 64 bits, with seven beginnings such as `-` or `+0`,
-  and eleven endings such as `x` or `_0`.
-- **Every letter of Unicode,** as a large and a small one, and whether it is a space.
+- **1,771 numbers in texts:** 23 numbers at the edges of 53, 63 and 64 bits, with seven beginnings such as `-` or `+-`,
+  and eleven endings such as `x` or `_0`. And 398 letters in the message for a text that is no number.
+- **Every letter of Unicode,** as a large and a small one, whether it is a space, and how many bytes it takes.
+- **Long texts** of more than 300 bytes. Pieces of each are cut out, and then cut again.
 - **22 functions of package `math`,** with 39 floating numbers, all pairs of them, and the bits of 18 more. Among them
   are the numbers that are hard to round, such as 0.49999999999999994 and 4503599627370497.5.
 
 A division by zero and a negative shift would stop a page, so they are left out. So are floating numbers that don't fit
-an integer type, because Go doesn't say what comes out. That gives 1,426 pages.
+an integer type, because Go doesn't say what comes out. That gives 1,427 pages.
 
 **The case that has to fail** is an old version, `50db315`.
 
@@ -84,13 +85,20 @@ On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d6
 
 They write down 10,589,766 results. Go Web refused nothing in any of their lines.
 
-**The first table hadn't shown it.** Its 1,425 pages were all right. Then small mistakes went into the JavaScript that Go
-Web adds to pages, one at a time, as in [WEB-007](../WEB-007-what-random-pages-miss). Nobody noticed when a number in the
-code for letters was one too large, or when the message of `strconv.Atoi` was wrong. So the table had no text of 64
-bytes or more, no letter at the edges of UTF-8, and never showed that message. Four texts, the message and one page about
-numbers in texts came after that. One of the four texts begins with 60 digits and goes on with letters.
+On 30 December, the page with long texts and the 398 letters came in. With the repair of `strconv.Atoi`, all 1,427 pages
+give Go's answers, 10,753,132 results.
 
-PLANTED24
+**The first table hadn't shown it.** Its 1,425 pages were all right. Then small mistakes went into the JavaScript that
+Go Web adds to pages, one at a time, as in [WEB-007](../WEB-007-what-random-pages-miss). Nobody noticed when a number in
+the code for letters was one too large, or when the message of `strconv.Atoi` was wrong. So the table had no text of 64
+bytes or more, no letter at the edges of UTF-8, and never showed that message. Four texts, the message and one page
+about numbers in texts came after that. One of the four texts begins with 60 digits and goes on with letters.
+
+**What still gets through:** The 32 pages about texts come to 461 of the 1,103 mistakes, and notice 276, 60 of 100. I
+read the code at the other 185. Most belong to lists and to numbers, or only make Go Web slower. Six make a page stop
+with a message that the guide lists, where it should go on. And 14 take away what has to stop a page, such as an index
+after the end of a text, or a cut inside of a letter. These pages never stop, so they don't show whether one does where
+it has to.
 
 **The old version gave no wrong answer,** so it doesn't show that these pages notice one. Of every twentieth page, 71 in
 all, `50db315` refused something on 35, because it knew integers only up to 2^53, and gave Go's answers on the other 36.
@@ -102,6 +110,8 @@ all, `50db315` refused something on 35, because it knew integers only up to 2^53
   compares all, and says so if a page ever has too many.
 - At first the old version seemed to crash on all 71 pages. That was a mistake of the test, too: a helper of its own
   couldn't handle pages that import nothing.
+- The test couldn't tell half a letter from U+FFFD, see
+  [WEB-001](../WEB-001-random-pages/README.md#what-went-wrong-on-the-way). With the repaired one, all pages are right.
 
 ### What the prediction was worth
 

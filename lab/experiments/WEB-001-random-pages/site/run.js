@@ -7,7 +7,8 @@ const say = ({ Kind, Int, Float, Text, Bool }) => {
 	if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
 	// Firefox 79 sometimes says that Object.is(0, -0), see WEB-030.
 	if (Kind == 0) return Int === 0 && 1 / Int < 0 ? "integer -0" : Number.isSafeInteger(Int) ? String(Int) : "integer " + Int;
-	if (Kind == 2) return "text " + Text;
+	// JSON would hide half a letter.
+	if (Kind == 2) return (/\p{Cs}/u.test(Text) ? "broken text " : "text ") + Text;
 	if (Kind == 3) return String(Bool);
 	bits.setFloat64(0, Float);
 	return "float " + (Number.isNaN(Float) ? "NaN" : hex(0) + hex(4));

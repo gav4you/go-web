@@ -5,7 +5,7 @@
 | **Question** | Does the Go Web in this repository ever give another answer than Go on random pages? |
 | **Answer** | Open |
 | **Repeat it** | `go run .` on Linux, Windows and Mac |
-| **Date** | 25 December 2026 |
+| **Date** | 30 December 2026 |
 
 This goes on from
 [EXP-052](https://github.com/gav4you/Golang-Development-Project/blob/9f463ff728a7d1515ae77073bf426c35a55ec0eb/lab/experiments/EXP-052-random-pages/README.md),
@@ -51,11 +51,12 @@ these 20,000 run more than four times as much as the 30,000 did.
 `go run .` compares three things. Each page runs with Go and, translated by Go Web, with Node.js, and both write
 down what they see on the way:
 
-1. **The case that has to fail:** the small pages with an old version of Go Web, `3d8921d`, which has 20 of these
-   mistakes. If the program doesn't notice exactly these 20, it stops, because then it proves nothing.
-2. The 44 small pages in [testdata](testdata): at least one for every mistake that was ever found, two that have to stop, and
-   two on which Go's own compiler is wrong.
-   Go Web may only refuse those that say so.
+1. **The case that has to fail:** the small pages with an old version of Go Web, `3d8921d`, which has 21 of these
+   mistakes. They show up on 22 of the pages. If the program doesn't notice exactly these 22, it stops, because then it
+   proves nothing.
+2. The 46 small pages in [testdata](testdata): at least one for every mistake that was ever found, two that have to
+   stop, two on which Go's own compiler is wrong, and [one](testdata/planted.go) for planted mistakes that nothing else
+   noticed. Go Web may only refuse those that say so.
 3. 500 random pages. Go Web may refuse one, or stop it with a message that its guide lists. A reason for a refusal
    that nobody has seen before counts as a mistake, and so does anything else that isn't like in Go.
 
@@ -70,6 +71,7 @@ go run . -seed 5000 -pages 1000 -shrink   # and makes those that fail as small a
 go run . -page testdata/left-replaced.go  # only this one
 go run . -goweb DIR                       # with the Go Web in another folder
 go run . -site DIR                        # and writes them as a website for any browser, WEB-030
+go run . -apart -pages 600                # pages with structs that nothing points to
 ```
 
 It also compares pages that aren't random, but have everything that a table lists. Other experiments use that:
@@ -138,31 +140,38 @@ third of the code, but 530 statements on each page and not 92.
 **Three of them are in ordinary code**, and all are as old as the translator, or nearly. `d8710c3`, whose 26,283 right
 pages hadn't shown them, has them, too.
 
-The second one was the first of a family: a call that changes the value next to it. [WEB-018](../WEB-018-value-next-to-a-call)
-went through all forms of that, and found six more kinds that these random pages hadn't shown.
+The second one was the first of a family: a call that changes the value next to it.
+[WEB-018](../WEB-018-value-next-to-a-call) went through all forms of that, and found six more kinds that these random
+pages hadn't shown.
 
 The first 2,000 numbers, from 10000001 on, ran with `71cd616` itself. Then the first two kinds were repaired in a
-copy of it, so that they couldn't hide others, and the numbers to 10016000 ran with that copy. The other 4,000 waited
-until 29 December, and ran with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1) and
-[three more repairs](../WEB-020-lists-that-share#result):
+copy of it, so that they couldn't hide others, and the numbers to 10016000 ran with that copy. The other 4,000 haven't
+run yet, because the tables of the other experiments came first:
 
-| Pages | To 10016000 | The last 4,000 |
-|---|---:|---:|
-| The same as in Go | 14,862 | LSAME |
-| Go Web stops them with a message that its guide lists | 367 | LLIMIT |
-| Go Web refuses them, with a reason | 291 | LREFUSED |
-| Both stop, and Go first does a call that comes later in the same statement | 6 | LSOONER |
-| Go disagrees with itself | 15 | LITSELF |
-| Go gives no answer | 5 | LLOST |
-| **Another answer** | **10** | **LBAD** |
-| All | **15,556** | **LTOTAL** |
+| | Pages |
+|---|---:|
+| The same as in Go | 14,862 |
+| Go Web stops them with a message that its guide lists | 367 |
+| Go Web refuses them, with a reason | 291 |
+| Both stop, and Go first does a call that comes later in the same statement | 6 |
+| Go disagrees with itself | 15 |
+| Go gives no answer | 5 |
+| **Another answer** | **10** |
+| All | **15,556** |
 
 Five of the ten put JSON into a list that is in its own element, one has a list with keys, and the other four ask
-something [that Go leaves open](#what-went-wrong-on-the-way). ONLY
+something [that Go leaves open](#what-went-wrong-on-the-way).
+
+**With all repairs, none was wrong so far.** On 29 December, 977 other pages, those of the numbers from 1798500000 to
+1798500999, ran with [6d62660](https://github.com/gav4you/go-web/commit/6d62660), and
+[to their end](#what-went-wrong-on-the-way). Go and Go Web wrote down the same 1,466,289 results. 23 of the pages were
+refused, 26 stop with a message that the guide lists, and one stops a little sooner than in Go. With 95% certainty, at
+most one page in 318 is wrong.
 
 **What the prediction was worth:**
 
-- **At least one new kind showed up,** which I had given 55 of 100. It was four, and for two or more I had said 25 of 100.
+- **At least one new kind showed up,** which I had given 55 of 100. It was four, and for two or more I had said 25 of
+  100.
 - **It isn't rare code.** I had expected large numbers, lists that share their elements, or packages that start in a
   certain order. Three of the four are in ordinary code.
 - **Go disagrees with itself on one page in 1,000,** and not on one in 200.
@@ -173,14 +182,40 @@ because an action that stops doesn't change anything there.
 
 **When Go disagrees with itself,** its optimizer is wrong. 14 of the 15 pages use `append` to put a list into itself:
 that is [golang/go #83501](https://github.com/golang/go/issues/83501), and with Go 1.28rc1 all 14 give the same answer
-as Go Web. Page 10008217 shows another mistake, and I found no report of it. Since Go 1.25, and in 1.28rc1, too, `&list[n-1]
-== &list[0]` can be false for `n = 1`: [go-first-element](testdata/go-first-element.go).
+as Go Web. Page 10008217 shows another mistake, and I found no report of it. Since Go 1.25, and in 1.28rc1, too,
+`&list[n-1] == &list[0]` can be false for `n = 1`: [go-first-element](testdata/go-first-element.go).
 
 **When Go gives no answer,** its own JSON code stops with "reflect: slice index out of range". The pages put JSON
 into a list that is in its own element there, too.
 
+### Structs that nothing points to
+
+[Planted mistakes](../WEB-007-what-random-pages-miss) showed a gap in all these pages. Go Web looks through a whole page
+for what can change a struct through a second name, such as a pointer. Where nothing can, it writes shorter code: it
+puts a new value in the place of the old one instead of changing it, and leaves out some copies. Ordinary pages have
+many structs like that. In 40 random pages, only 12 of 464 types were.
+
+With `-apart`, everything that points to most of the structs is taken out of a page. 528 of these pages, from the
+numbers 1 to 600, ran on 30 December with [6d62660](https://github.com/gav4you/go-web/commit/6d62660). Go and Go Web
+wrote down the same 391,036 results. With 95% certainty, at most one page in 177 is wrong.
+
 ### What went wrong on the way
 
+- **The test compared only the first 3,000 results of a page.** This limit was from the time of the first pages, and
+  only 4 of 354 of them reach it. Of the better ones, 24 of 143 do, and 26 of 100 results come after it. So a quarter of
+  what the numbers to 10016000 showed was never compared, and more than half of the first runs about
+  [JSON](../WEB-022-json-texts) and [calculations](../WEB-024-numbers-and-texts). Nobody saw it, because the count of
+  right pages looks the same. Now a page can write down a million results, the program says how many it has compared,
+  and it fails if a page has more.
+- **The test couldn't see half a letter.** Go and the page both write down their results as JSON, and JSON puts U+FFFD
+  in the place of a letter that can't exist. So a text with half a letter in it counted as the same as one with U+FFFD,
+  which Go has there. I saw it because nobody noticed a mistake that I had [planted](../WEB-007-what-random-pages-miss)
+  at the first of these letters, U+D800. Now both sides say when a text has one.
+- **Two pages that stopped at the same place counted as the same,** also if one of them stopped for another reason. Now
+  that is another answer. It showed that a page which calls a function that is nil stops with the words of the browser,
+  "is not a function". Go says "nil pointer dereference" there. That's the same reason, so it counts as the same.
+- **So the 977 pages and the 528 without pointers ran again** on 30 December, with the repaired test. None was wrong.
+  The same goes for all pages about JSON and calculations.
 - **The test hid a crash of the translator.** What Go Web refuses is taken out of a page, and a crash of the
   translator also names a place in the page. So that place was taken out, too, and the rest was right. Now a crash
   counts, and a planted one shows that. The first 200 of the 30,000 numbers ran again, and none of them had one.
@@ -193,7 +228,8 @@ into a list that is in its own element there, too.
   20 seconds. Then there was the second mistake to repair. And twice, somebody changed a file that the program was
   just about to read. Since then it runs in a folder of its own.
 - **The test knew too few reasons to refuse a page.** It took four pages for wrong because of a pointer to a number, to
-  a map, or to `true` and `false`. Go Web's guide says that it doesn't translate those. The table counts them as refused.
+  a map, or to `true` and `false`. Go Web's guide says that it doesn't translate those. The table counts them as
+  refused.
 - **Page 10001736 asked something that Go leaves open:** whether two pointers to a value without a size are equal.
   Such pages don't come up anymore. Because of that, 3 of 100 numbers give another page than they did in this run,
   which had the generator of [2bd5494](https://github.com/gav4you/go-web/commit/2bd5494).
@@ -206,8 +242,10 @@ into a list that is in its own element there, too.
 
 - **What the pages don't have.** They only have what their generator knows, and
   [WEB-007](../WEB-007-what-random-pages-miss) says which mistakes they would miss.
+- **What comes after a stop.** About 23 of 100 pages stop before their end, in Go, too, with a nil pointer or an index
+  that is too large. Nobody compares what they would have done after that.
 - **The browser.** The JavaScript runs in Node.js, which has the engine of Chrome, and without a page around it.
-  Firefox and Safari have other engines: Q-24.
+  [WEB-030](../WEB-030-random-pages-in-browsers) asks the other engines: Q-24.
 - **What was refused.** Go Web refused 2 of 100 lines of the first pages and 6 of 100 of the better ones, and these
   were taken out.
 - **Whether a refusal is right.** A page only shows what Go Web does with what it accepts.

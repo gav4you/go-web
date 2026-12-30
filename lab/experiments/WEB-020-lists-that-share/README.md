@@ -5,7 +5,7 @@
 | **Question** | `b := a[1:]` and `b := append(a, x)` can give a second list with the same elements in memory. When one of the two changes, does Go Web show the change in the other one exactly when Go does? |
 | **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -lists` on Linux |
-| **Date** | 29 December 2026 |
+| **Date** | 30 December 2026 |
 
 Whether `append` writes into the memory of the old list or takes a new one depends on how much room is left after the
 last element. JavaScript's lists know nothing like that, so Go Web calculates it. [WEB-016](../WEB-016-embedded-structs)
@@ -32,8 +32,8 @@ repairs of WEB-016:
 `go run ../WEB-001-random-pages -lists` puts together all rows of the tables in
 [lists](../WEB-001-random-pages/lists), in the same way as WEB-016:
 
-- **10 types:** lists of numbers, texts, bytes, letters, true and false, structs, pointers, other lists and arrays, and one
-  with a name and a method. The one with letters came later, after the first result.
+- **10 types:** lists of numbers, texts, bytes, letters, true and false, structs, pointers, other lists and arrays, and
+  one with a name and a method. The one with letters came later, after the first result.
 - **13 places** where such a list is: a variable, one of the package, an element of a list, an array or a map, a field,
   a loop, an argument, or the last arguments of a function with `...`.
 - **99 things that can happen to it.** 56 of them happen at once, such as `v = append(v[:1], v[2:]...)`. The others come
@@ -42,6 +42,10 @@ repairs of WEB-016:
 One page has one type, one place and one thing that happens. Between its halves, something else happens to the same
 list: all other things, one after another, each with types and variables of its own. At the end the page shows both
 lists. What Go doesn't compile is left out. That gives 9,592 pages with 708,468 pairs.
+
+One page more has long lists, with 11 kinds of elements between 1 and 32 bytes. Each list grows to 20,000 elements, one
+at a time, and the page shows when it has to move. Then lists of 33 to 4,999 elements get all of them at once, and the
+page shows whether there is room for another one.
 
 The lists take more than 32 bytes. How much room Go gives a smaller one depends on its optimizer, so two builds of
 the same program can give two answers, and Go's specification allows both.
@@ -75,6 +79,10 @@ On 29 December 2026, the first run had [a7727b1](https://github.com/gav4you/go-w
 
 The second run compared about 19 million results, estimated from 57 pages of all parts of the table. Go Web refused
 fewer than 1 of 1,000 lines.
+
+The page with long lists came on 30 December, because nobody had noticed a mistake that
+[WEB-007](../WEB-007-what-random-pages-miss) planted at 32,760 bytes. There, too, Go Web gives every list the same room
+as Go: 54,264 results.
 
 **The old version failed,** as it had to. Of every twentieth page, 480 in all, `50db315` got 48 wrong. Only one of them
 is about a pointer to an element, the mistake that I knew. The other 47 show the new one, which that version has, too.

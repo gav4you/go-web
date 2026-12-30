@@ -61,6 +61,11 @@
 -                                                     if V != nil { V[KA] = append(V[KA], 55); V[KC] = append(V[KC], 56) }
 -                                                     if len(V[KA]) > 0 { V[KA][0] = 55; V[KA][0]++ }
 -                                                     if len(V[KA]) > 1 { V[KB] = V[KA][1:]; V[KB][0] = 55 }
+-                                                     var e9 P; var r9 bool; e9, r9 = V[KA]; e9.x = 55; note.Bool(r9); note.Int(e9.sum())
+-                                                     if e9, r9 := V[KA]; r9 { var w9 P = e9; e9.x, w9.y = 55, 56; show(T{KA: e9, KB: w9}) }
+-                                                     var w9 struct{ v P }; w9.v, _ = V[KA]; w9.v.x = 55; note.Int(w9.v.sum())
+-                                                     var e9 [2]int; var r9 bool; e9, r9 = V[KA]; e9[0] = 55; note.Bool(r9); note.Int(e9[0] + e9[1])
+-                                                     if e9, r9 := V[KA]; r9 { var w9 [2]int = e9; e9[0], w9[1] = 55, 56; show(T{KA: e9, KB: w9}) }
 -                                                     var e9 [2]int = V[KA]; e9[0]++; note.Int(e9[0] + V[KA][0] + V[KC][1])
 -                                                     var e9 [2]int = V[KA]; e9[0] = 55; if V != nil { V[KA] = e9 }
 -                                                     if V[KA] != nil { V[KA]["b"] = 55; V[KA]["c"]++ }
@@ -80,6 +85,8 @@ w9 := V                                               V, w9 = w9, V; show(w9)
 w9 := V                                               for k := range w9 { if k != KB { delete(V, k) } }; show(w9)
 w9 := T{}; for k, e := range V { w9[k] = e }          w9[KA] = NEW; show(w9)
 w9, r9 := V[KA]                                       note.Bool(r9); show(T{KB: w9})
+w9, r9 := V[KA]                                       var _ P = w9; w9.x = 55; note.Bool(r9); show(T{KB: w9})
+w9, r9 := V[KA]                                       var _ [2]int = w9; w9[0] = 55; note.Bool(r9); show(T{KB: w9})
 w9 := V[KB]                                           if V != nil { V[KA] = w9 }
 w9 := len(V)                                          note.Int(w9 + len(V))
 _, w9 := V[KC]                                        _, r9 := V[KC]; note.Bool(w9 == r9)

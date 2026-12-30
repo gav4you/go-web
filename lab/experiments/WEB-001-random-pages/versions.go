@@ -17,7 +17,7 @@ var oldMistakes = []string{
 	"atoi-too-big-then-more.go", "compare-after-call.go", "constant-bytes.go", "constant-letters.go", "converted-next-to-call.go", "copy-behind-pointer.go",
 	"deleted-next-to-call.go", "embedded-next-to-call.go", "embedded-replaced.go", "json-cycle-grows.go",
 	"json-into-own-element.go", "left-replaced.go", "list-with-keys.go", "method-behind-pointer.go",
-	"method-of-embedded.go", "method-of-pointer.go", "method-value.go", "nameless-structs.go", "package-counter.go",
+	"method-of-embedded.go", "method-of-pointer.go", "method-value.go", "nameless-structs.go", "package-counter.go", "planted.go",
 	"text-next-to-call.go", "value-next-to-call.go",
 }
 

@@ -48,7 +48,7 @@ It leaves out what Go doesn't compile. That gives 45,209 small pages. They run w
 the random ones. For each page Go Web has to refuse the line, or give the same answer as Go.
 
 **The case that has to fail:** The program first tries an old version of Go Web, `3d8921d`, on the
-[small pages](../WEB-001-random-pages/testdata) that show one mistake each. If it doesn't notice all 20 that this
+[small pages](../WEB-001-random-pages/testdata) that show one mistake each. If it doesn't notice all 21 that this
 version has, it stops.
 
 ## Result
@@ -79,8 +79,8 @@ which has the repairs, with [two more](../WEB-016-embedded-structs#result):
 | **Another answer, a crash, or a stop where Go goes on** | **0** |
 | All | **45,209** |
 
-The converted pointer isn't in the tables, because no form showed it. Its small page is still wrong in `a7727b1`, and the
-next version of Go Web refuses it.
+The converted pointer isn't in the tables, because no form showed it. Its small page is still wrong in `a7727b1`, and
+the next version of Go Web refuses it.
 
 This took two runs. The first one stopped after 34,580 forms, because I had deleted its folder while I cleared away
 old ones. The second one did the others.

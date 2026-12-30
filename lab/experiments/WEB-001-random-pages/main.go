@@ -3,6 +3,7 @@
 //	go run .                         the smallest page of every mistake that was found, and 500 random ones
 //	go run . -seed 1000 -pages 200   other random ones
 //	go run . -goweb DIR              with the Go Web in this directory, and not the one of this repository
+//	go run . -apart                  random ones in which nothing points to most of the structs
 //	go run . -page FILE              only the page in this file
 //	go run . -forms                  every form of a value next to a call that changes it, and nothing random
 //	go run . -copies                 every way to copy a struct or an array, and then to change one of the two
@@ -35,7 +36,7 @@ type options struct {
 	goweb, page, site string
 	seed              uint64
 	pages, nth        int
-	shrink            bool
+	shrink, apart     bool
 	sets              []set
 }
 
@@ -44,6 +45,7 @@ func main() {
 	flag.StringVar(&o.goweb, "goweb", "../../..", "the directory with Go Web's folder platform")
 	flag.Uint64Var(&o.seed, "seed", 1, "the number of the first random page")
 	flag.IntVar(&o.pages, "pages", 500, "how many random pages")
+	flag.BoolVar(&o.apart, "apart", false, "nothing in the random pages points to most of their structs")
 	flag.StringVar(&o.page, "page", "", "only the page in this file, such as testdata/copy-pointer.go")
 	for _, s := range sets {
 		flag.BoolFunc(s.name, s.usage+", and nothing random", func(string) error {
@@ -70,6 +72,7 @@ func run(o options) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	c.split = o.apart
 	dir, err := os.MkdirTemp("", "WEB-001")
 	if err != nil {
 		return false, err

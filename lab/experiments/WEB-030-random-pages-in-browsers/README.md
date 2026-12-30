@@ -5,7 +5,7 @@
 | **Question** | Does a page that gives Go's answers in Node.js also give them in Chrome, Firefox and Safari, new and old, and on a phone? |
 | **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -site DIR` on Linux, and then any web server for DIR |
-| **Date** | 29 December 2026 |
+| **Date** | 30 December 2026 |
 
 [WEB-001](../WEB-001-random-pages) compares random pages with Go, but it runs them in Node.js. That has the engine of
 Chrome. Firefox and Safari have others, and what page code does there was only tested with the pages that we wrote
@@ -37,9 +37,9 @@ in all browsers with every change, and not only in Node.js.
 ### For JSON and calculations
 
 Written on 29 December 2026 at 21:03 UTC. The tables of [WEB-022](../WEB-022-json-texts) and
-[WEB-024](../WEB-024-numbers-and-texts) ask what random pages hardly do: numbers at the edges of their types, letters from
-all over the world, and JSON that is wrong somewhere. Eight of their 3,355 pages, those about package `math`, had run in
-Chromium 159 before, to see if a table can become a website. The others hadn't run in any browser.
+[WEB-024](../WEB-024-numbers-and-texts) ask what random pages hardly do: numbers at the edges of their types, letters
+from all over the world, and JSON that is wrong somewhere. Eight of their 3,355 pages, those about package `math`, had
+run in Chromium 159 before, to see if a table can become a website. The others hadn't run in any browser.
 
 - **No page differs in Chromium 159 and Firefox 162:** 90 of 100.
 - **One differs in a browser from 2020:** 15 of 100. If so, then most likely because that browser knows fewer letters,
@@ -61,7 +61,7 @@ in words for a person and in `globalThis.random` for a program. So it also works
 from a computer.
 
 This ran with [`6d62660`](https://github.com/gav4you/go-web/commit/6d62660), the numbers 1798500000 to 1798500999 and
-Go 1.27.5. Together with the smallest pages of older mistakes, that gives 990 pages. The ones that Go Web refuses are
+Go 1.27.5. Together with the smallest pages of older mistakes, that gives 992 pages. The ones that Go Web refuses are
 not in there. A second website has all pages about JSON and calculations, `-site DIR -json -values`.
 
 Safari only runs on Apple's computers, but its engine, JavaScriptCore, also comes with Linux, as the program `jsc`. The
@@ -73,19 +73,23 @@ Without a difference there, the website says that it can't tell anything.
 
 ## Result
 
-On 29 December 2026:
+On 30 December 2026, with the repair of [`strconv.Atoi`](../WEB-024-numbers-and-texts/README.md#result):
 
 | Browser, on Linux | Random pages | Their values | Pages about JSON and calculations | Their values | Differences |
 |---|---:|---:|---:|---:|---:|
-| Chromium 159 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
-| Chromium 86, from 2020 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
-| Firefox 162 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
-| Firefox 79, from 2020 | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
-| JavaScriptCore of WebKitGTK 2.52.6, without a browser | 990 | 1,466,356 | 3,355 | 23,786,289 | **0** |
+| Chromium 159 | 992 | 1,466,388 | 3,357 | 24,033,661 | **0** |
+| Chromium 86, from 2020 | 992 | 1,466,388 | 3,357 | 24,033,661 | **0** |
+| Firefox 162 | 992 | 1,466,388 | 3,357 | 24,033,661 | **0** |
+| Firefox 79, from 2020 | 992 | 1,466,388 | 3,357 | 24,033,661 | **0** |
+| JavaScriptCore of WebKitGTK 2.52.6, without a browser | 992 | 1,466,388 | 3,357 | 24,033,661 | **0** |
 
-Each of them noticed the changed answer. With 990 random pages and no difference, at most 3 in 1,000 would differ in one
-of these browsers, with 95% certainty. 226 of the 990 stop before their end, in Go, too, and nobody compares what would
+Each of them noticed the changed answer. With 992 random pages and no difference, at most 3 in 1,000 would differ in one
+of these browsers, with 95% certainty. 227 of the 992 stop before their end, in Go, too, and nobody compares what would
 have come after that.
+
+All but four of these pages had run in the five engines on 29 December already, and no page differed. Then the test
+learned to tell [half a letter](../WEB-001-random-pages/README.md#what-went-wrong-on-the-way) from the sign for a broken
+one, so they ran once more.
 
 **What went wrong on the way:**
 
@@ -106,8 +110,8 @@ Web adds for them works.
 
 ## What this doesn't show
 
-- **Safari itself, Windows and phones.** The browser tests of Go Web get a check that opens such a website, with new
-  random pages in every run. Their results belong into the table above.
+- **Safari itself, Windows and phones.** The browser checks of Go Web can open such a website there, with new random
+  pages in every run. Then their results belong into the table above.
 - **What a page does with the browser,** such as writing into an element or sending a form. These pages only
   calculate.
 - **Random code that runs often.** An engine makes a function faster after thousands of calls, with another part of

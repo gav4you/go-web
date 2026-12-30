@@ -288,7 +288,8 @@ func (c *checker) values() (pages []sample, err error) {
 	add("math with one number", declared, float.loop("a", float.many), 10*count, calls["a"])
 	add("math with two numbers", declared, float.loop("a", float.many)+float.loop("b", float.many), 5*count*count, calls["b"])
 	add("math with bits", declared, whole.loop("n", whole.many), 5*len(whole.many), calls["n"])
-	pages = append(pages, sample{"every letter", withImports(letterPage)}, sample{"numbers in texts", withImports(digitPage)})
+	pages = append(pages, sample{"every letter", withImports(letterPage)}, sample{"numbers in texts", withImports(digitPage)},
+		sample{"long texts", withImports(longPage)})
 	return pages, err
 }
 
@@ -296,7 +297,7 @@ func (c *checker) values() (pages []sample, err error) {
 const letterPage = `
 func body() {
 	for block := 0; block < 0x110000; block += 256 {
-		all, lower, upper, spaces, less := "", "", "", 0, 0
+		all, lower, upper, spaces, less, places := "", "", "", 0, 0, 0
 		for r := block; r < block+256; r++ {
 			c := string(rune(r))
 			all += c
@@ -312,6 +313,10 @@ func body() {
 		note.Text(upper)
 		note.Text(strings.ToLower(all))
 		note.Text(strings.ToUpper(all))
+		for i, r := range all {
+			places = (places*31 + i + int(r)) % 1000003
+		}
+		note.Int(places)
 		note.Int(spaces)
 		note.Int(less)
 		note.Int(len(all))
@@ -320,7 +325,43 @@ func body() {
 }
 `
 
+// longPage cuts long texts, and then what came out.
+const longPage = `
+func body() {
+	for _, part := range []string{"a", "é", "€", "😀", "aé€😀", "0123456789é"} {
+		all := ""
+		for len(all) < 300 {
+			all += part
+		}
+		var ends []int
+		for i := range all {
+			ends = append(ends, i)
+		}
+		ends = append(ends, len(all))
+		for a := 0; a < len(ends); a += 7 {
+			for b := len(ends) - 1; b >= a; b -= 11 {
+				s := all[ends[a]:ends[b]]
+				note.Int(len(s))
+				note.Int(utf8.RuneCountInString(s))
+				for c := a; c <= b; c += 5 {
+					first, rest := s[:ends[c]-ends[a]], s[ends[c]-ends[a]:]
+					note.Text(first)
+					note.Text(rest)
+					if first != "" && rest != "" {
+						note.Int(int(first[len(first)-1]))
+						note.Int(int(rest[0]))
+						note.Int(strings.Index(s, rest))
+						note.Bool(first+rest == s)
+					}
+				}
+			}
+		}
+	}
+}
+`
+
 // digitPage reads the numbers around 2⁵³, 2⁶³ and 2⁶⁴ from texts, with and without something before and after them.
+// The message for a wrong one writes each letter in its own way.
 const digitPage = `
 func body() {
 	numbers := strings.Fields("0 7 00 999999999999999999 9999999999999999999 99999999999999999999 123456789012345678901234567890 " +
@@ -336,6 +377,17 @@ func body() {
 					note.Text(err.Error())
 				}
 			}
+		}
+	}
+	letters := []rune{-1, 0x2028, 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0xFEFF, 0xFFFD, 0xFFFF, 0x10000, 0x1F600, 0xE0001, 0x10FFFF, 0x110000}
+	for r := rune(0); r < 0x180; r++ {
+		letters = append(letters, r)
+	}
+	for _, r := range letters {
+		_, err := strconv.Atoi("1" + string(r) + "2")
+		note.Bool(err == nil)
+		if err != nil {
+			note.Text(err.Error())
 		}
 	}
 }

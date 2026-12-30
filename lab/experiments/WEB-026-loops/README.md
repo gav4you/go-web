@@ -5,7 +5,7 @@
 | **Question** | In Go, each round of a loop has variables of its own, a list or an array that a loop goes through may change on the way, and `continue` and `break` can mean an outer loop. Does Go Web get all of that right, also when two things happen in the same round? |
 | **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -loops` on Linux |
-| **Date** | 29 and 30 December 2026 |
+| **Date** | 30 December 2026 |
 
 Random pages are full of loops, but most of them are plain. In [WEB-014](../WEB-014-copies-of-structs),
 [WEB-016](../WEB-016-embedded-structs) and [WEB-018](../WEB-018-value-next-to-a-call), the mistakes showed up where two

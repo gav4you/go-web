@@ -41,7 +41,11 @@ func (c *checker) samples(seed uint64, count int) []sample {
 	list := make([]sample, count)
 	each(count, 4, func(i int) error {
 		n := seed + uint64(i)
-		list[i] = sample{fmt.Sprint("page ", n), c.without(generate(n))}
+		code := c.without(generate(n))
+		if c.split && code != "" {
+			code = c.apart(code, n)
+		}
+		list[i] = sample{fmt.Sprint("page ", n), code}
 		return nil
 	})
 	return slices.DeleteFunc(list, func(s sample) bool { return s.code == "" })

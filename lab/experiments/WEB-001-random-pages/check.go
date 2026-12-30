@@ -13,7 +13,10 @@ import (
 )
 
 // A checker is Go's type checker for random pages.
-type checker struct{ pkgs map[string]*types.Package }
+type checker struct {
+	pkgs  map[string]*types.Package
+	split bool // nothing in the random pages changes some of the structs through a second name
+}
 
 // packages lists what a page can import from Go's library.
 var packages = []string{"encoding/json", "errors", "math", "strconv", "strings", "time", "unicode/utf8"}
@@ -49,7 +52,7 @@ type source struct {
 }
 
 func (c *checker) check(code string) source {
-	s := source{code: code, info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}}
+	s := source{code: code, info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}}
 	files := token.NewFileSet()
 	f, err := parser.ParseFile(files, "page.go", code, parser.SkipObjectResolution)
 	if err != nil {
