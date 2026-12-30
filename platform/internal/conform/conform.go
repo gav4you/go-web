@@ -19,6 +19,7 @@ type State struct {
 	Any    []any
 	Shape  Shape
 	Held   Held
+	Keyed  Keyed
 }
 
 // Held has pointers to other things than structs.
@@ -31,6 +32,15 @@ type Held struct {
 	Any                *any
 	Do                 *func(int) int
 	By                 map[*Point]string
+}
+
+// Keyed has maps with keys that are neither texts nor whole numbers.
+type Keyed struct {
+	Points map[Point]string
+	Reals  map[float64]int
+	Rows   map[[2]string][]int
+	Any    map[any]string
+	Shapes map[Shape]int
 }
 
 // Shape is anything that has a size.

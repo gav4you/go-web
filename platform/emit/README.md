@@ -9,7 +9,7 @@ around it. When anything is refused, no file is written.
 
 | | |
 |---|---|
-| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, slices, arrays, pointers to all of these and to each other, maps whose keys are strings, integers, booleans or pointers, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
+| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break`, `continue` and `goto`, with labels where needed, `return`, `defer` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
@@ -33,6 +33,12 @@ Assigning a struct or an array copies it, two slices can share their elements, a
 gives the zero value, and an index out of range is an error: what you know from Go stays true. That
 goes for the order inside of a line, too, which shows when the line fails in the middle: like Go's
 compiler, page code makes all calls before it looks at the other parts.
+
+The key of a map can be a struct, an array, a float or what is in an interface, too. A `map[any]int`
+tells `1`, `int8(1)` and `1.0` apart, each NaN is an entry of its own, and a key that can't be compared
+stops the page with Go's message. The first such map adds about 250 bytes to a page after
+compression. With two integers as its key, such as a place in a grid, it is as fast as in native Go.
+With other keys it takes two to five times as long, which is a quarter of a microsecond at most.
 
 A pointer can lead to everything that has a place in Go: to a variable, a field, an element of a slice
 or an array, and to another pointer. A slice can look into an array, can go on behind its length,
@@ -136,8 +142,8 @@ than a page can use.
   it or what it holds, or if its first value comes from the clock or from chance. The program of a job
   has package variables of its own, and new ones each time. Constants, variables that stay as start-up
   code leaves them, and errors from `errors.New` work.
-* **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, maps with other keys, and types from the
-  standard library, except interfaces, plain numbers such as `time.Duration`, and those in the table.
+* **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, and types from the standard library, except
+  interfaces, plain numbers such as `time.Duration`, and those in the table.
   A pointer also can't be converted to one for another struct type, because then one struct would have
   two types. Converting the struct itself makes a copy, and that works. So does a conversion of a
   slice to an array, but not to a pointer to one.
@@ -224,7 +230,8 @@ answer:
 These differences remain:
 
 * `range` over a map gives the keys in the order in which they were added. Go gives them in a
-  different order each time.
+  different order each time. When `fmt` prints a map with keys of several types in interfaces, one
+  type comes after the other, and which one is first can differ from Go, which promises nothing here.
 * `append` makes the same room as Go 1.27, which shows when two slices share their elements. Go
   promises none of it, and sometimes chooses otherwise for slices of up to 32 bytes, and for
   `[]rune(s)` with up to 32 letters.
@@ -253,7 +260,9 @@ These differences remain:
 * A browser doesn't say what people call their time, so the visitor's time zone gets names such as
   `UTC+1`, as in Go's own programs for browsers. For the same reason, `IsDST` says there whether the
   clock is ahead of the one in winter. In Ireland and Morocco the law sees it the other way round, and
-  so does Go. For times before 1970, browsers know fewer changes than Go in some places.
+  so does Go. In 38 of about 600 zones, `IsDST` gives another answer for some days since 2010. Date
+  and clock are the same as in Go for all times since 1970, as far as the browser knows the newest
+  rules. Before 1970, browsers know fewer changes in 104 zones.
 * `time.LoadLocation` gives what the Go that builds the page knows about a time zone. Go itself looks
   at the computer that it runs on first, and that can have newer rules.
 * Settings in `GODEBUG` or in `//go:debug` lines change nothing. Page code does what Go does without

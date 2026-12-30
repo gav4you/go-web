@@ -122,8 +122,8 @@ var runtime = map[string]string{
 	"$items": `const $items=(s,dup)=>{const v=s.a.slice(s.o,s.o+s.n);return dup?v.map(x=>dup(x)):v}`,
 
 	// Maps.
-	"$get":  `const $get=(m,k,z)=>m&&m.has(k)?m.get(k):z`,
-	"$get2": `const $get2=(m,k,z)=>m&&m.has(k)?[m.get(k),true]:[z,false]`,
+	"$get":  `const $get=(m,k,z)=>m?.get(k)??z`,
+	"$get2": `const $get2=(m,k,z)=>{const v=m?.get(k);return v===undefined?[z,false]:[v,true]}`,
 	// $each goes over the entries of a map to which the loop may add some. Go ends
 	// after a while. A Map would go on as long as there are new ones.
 	"$each": `function*$each(m){let n=m?.size;for(const e of m||[]){if(!n--)return;yield e}}`,

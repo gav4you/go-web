@@ -397,7 +397,12 @@ func (t *turns) counts(e ast.Expr, as as) bool {
 			return true
 		case array:
 			return info.Types[x.Index].Value == nil
+		case table:
+			return t.f.risky(x.Index)
 		}
+	case *ast.CompositeLit:
+		_, keys := t.f.p.literal(x).(*types.Map)
+		return keys && slices.ContainsFunc(x.Elts, func(el ast.Expr) bool { return t.f.risky(el.(*ast.KeyValueExpr).Key) })
 	case *ast.SliceExpr:
 		return t.kind(x.X) == pointer || x.Low != nil && !isZero(info.Types[x.Low].Value) || x.High != nil || x.Max != nil
 	case *ast.StarExpr:
@@ -690,7 +695,7 @@ func (t *turns) early(o part) {
 			t.step(value)
 			t.finish(key)
 		}
-		t.done[e] = true
+		t.add(e, asValue)
 	case *ast.SliceExpr:
 		t.early(list[0])
 		each(list[1:], t.step)
@@ -1333,6 +1338,7 @@ func (t *turns) update(l ast.Expr, op token.Token, r ast.Expr) {
 		t.earlyKey(types.Unalias(t.typeOf(x.X)).Underlying().(*types.Map), list[1])
 		t.early(right)
 		each(list, t.finish)
+		t.add(l, asValue)
 		t.finish(right)
 	} else {
 		t.sides(l, right, true)

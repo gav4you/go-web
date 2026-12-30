@@ -442,9 +442,13 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		// A key that is not constant may be there twice. Go leaves open which one
 		// wins, and its compiler lets the later one, but starts with the constants.
 		var parts, later []string
+		begin, end := "[", "]"
+		if slices.ContainsFunc(x.Elts, func(el ast.Expr) bool { return f.risky(el.(*ast.KeyValueExpr).Key) }) {
+			begin, end = ".set(", ")" // it can fail between two entries
+		}
 		for _, el := range x.Elts {
 			kv := el.(*ast.KeyValueExpr)
-			part := "[" + f.element(kv.Key, u.Key()) + "," + f.element(kv.Value, u.Elem()) + "]"
+			part := begin + f.element(kv.Key, u.Key()) + "," + f.element(kv.Value, u.Elem()) + end
 			if f.fixed(kv.Key) && f.fixed(kv.Value) {
 				parts = append(parts, part)
 			} else {
@@ -453,9 +457,15 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		}
 		parts = append(parts, later...)
 		if len(parts) == 0 {
-			return call("new Map()")
+			return call(f.b.newMap(f.d, t, ""))
+		} else if end == ")" {
+			if m := ""; len(parts) > 500 { // Chrome runs out of stack for some thousands in a chain
+				m = f.temp()
+				return call("(" + m + "=>(" + m + strings.Join(parts, ","+m) + "," + m + "))(" + f.b.newMap(f.d, t, "") + ")")
+			}
+			return call(f.b.newMap(f.d, t, "") + strings.Join(parts, ""))
 		}
-		return call("new Map([" + strings.Join(parts, ",") + "])")
+		return call(f.b.newMap(f.d, t, "["+strings.Join(parts, ",")+"]"))
 	}
 	return f.unsupported(x, "a literal of type %s", typeName(t))
 }
@@ -752,8 +762,7 @@ func (f *fn) index(x *ast.IndexExpr) js {
 	case text:
 		return call(f.use("$byte") + "(" + f.look(x.X) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case table:
-		m := types.Unalias(t).Underlying().(*types.Map)
-		return call(f.use("$get") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")")
+		return call(f.use("$get") + "(" + f.sought(x.X, x.Index) + "," + f.b.zero(f.d, inner(t)) + ")")
 	}
 	return f.unsupported(x, "an index into %s", f.b.prog.described(t))
 }
@@ -780,6 +789,29 @@ func (f *fn) look(e ast.Expr) string {
 		f.b.looks++
 	}
 	return f.expr(e).at(precAssign) + "," + f.looks[name]
+}
+
+// appended returns what append adds in the call x, and what else $append has to know.
+func (f *fn) appended(x *ast.CallExpr) (list, rest string) {
+	t := f.typeOf(x)
+	elem := elemOf(t)
+	switch {
+	case !x.Ellipsis.IsValid():
+		var parts []string
+		for _, a := range x.Args[1:] {
+			parts = append(parts, f.value(a, elem))
+		}
+		list = "[" + strings.Join(parts, ",") + "]"
+	case classOf(f.typeOf(x.Args[1])) == text:
+		list = f.bytesOf(x.Args[1], f.typeOf(x.Args[1]))
+	default:
+		list = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
+	}
+	rest = "," + f.b.size(elem) + f.b.duplicate(f.d, elem)
+	if f.b.pointed(elem) {
+		rest += "," + f.b.setting(f.d, elem)
+	}
+	return list, rest
 }
 
 func (f *fn) slicing(x *ast.SliceExpr) js {
@@ -1704,25 +1736,8 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		if len(x.Args) == 1 {
 			return js{s, precAssign}
 		}
-		elem := elemOf(t)
-		var more string
-		switch {
-		case !x.Ellipsis.IsValid():
-			var list []string
-			for _, a := range x.Args[1:] {
-				list = append(list, f.value(a, elem))
-			}
-			more = "[" + strings.Join(list, ",") + "]"
-		case classOf(f.typeOf(x.Args[1])) == text:
-			more = f.bytesOf(x.Args[1], f.typeOf(x.Args[1]))
-		default:
-			more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
-		}
-		more += "," + f.b.size(elem) + f.b.duplicate(f.d, elem)
-		if f.b.pointed(elem) {
-			more += "," + f.b.setting(f.d, elem)
-		}
-		return call(f.use("$append") + "(" + s + "," + more + ")")
+		list, rest := f.appended(x)
+		return call(f.use("$append") + "(" + s + "," + list + rest + ")")
 	case "copy":
 		if classOf(f.typeOf(x.Args[1])) == text {
 			from := arg(0).at(precAssign) + ","
@@ -1741,9 +1756,9 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		switch classOf(t) {
 		case table:
 			if len(x.Args) > 1 && !f.p.idle(x.Args[1]) {
-				return call("(" + arg(1).at(precAssign) + ",new Map())")
+				return call("(" + arg(1).at(precAssign) + "," + f.b.newMap(f.d, t, "") + ")")
 			}
-			return call("new Map()")
+			return call(f.b.newMap(f.d, t, ""))
 		case slice:
 			last := ",()=>" + f.b.zero(f.d, elemOf(t))
 			if f.b.prog.sizes.Sizeof(elemOf(t)) == 0 {
@@ -1782,8 +1797,8 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		return call(f.use("$wipe") + "(" + arg(0).at(precAssign) + ",()=>" + f.b.zero(f.d, elemOf(t)) + more + ")")
 	case "delete":
 		m := types.Unalias(f.typeOf(x.Args[0])).Underlying().(*types.Map)
-		if !f.p.idle(x.Args[1]) { // without a map, JavaScript doesn't even look at what is behind ?.
-			return call(f.use("$remove") + "(" + arg(0).at(precAssign) + "," + f.value(x.Args[1], m.Key()) + ")")
+		if !f.p.idle(x.Args[1]) || f.risky(x.Args[1]) || !simpleKey(m.Key()) { // without a map, JavaScript doesn't even look at what is behind ?.
+			return call(f.use("$remove") + "(" + f.sought(x.Args[0], x.Args[1]) + ")")
 		}
 		return call(arg(0).at(precCall) + "?.delete(" + f.value(x.Args[1], m.Key()) + ")")
 	case "min", "max":

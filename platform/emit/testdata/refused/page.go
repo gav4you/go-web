@@ -100,18 +100,20 @@ func types(s *State, b *web.Browser, e web.Event) {
 	_ = z
 	var huge [1 << 28]bool // refused: an array with 268435456 elements
 	_ = huge
-	var a any = z                   // refused: complex128
-	_ = a.(complex128)              // refused: complex128
-	_, _ = a.(*uintptr)             // refused: uintptr
-	a = os.ModeDir                  // refused: (io/fs.FileMode).String, and an interface with this value
-	a = other.List[*error]{}        // fine, as opposed to the next one
-	a = other.List[**map[any]int]{} // refused: map[any]int
-	seen := map[any]int{}           // refused: map[any]int
-	seen[1]++                       // refused: map[any]int
-	marks := map[shape]int{}        // refused: map[refused.shape]int
-	marks[s.Point] = 1              // refused: map[refused.shape]int
-	sizes := map[*uintptr]int{}     // refused: uintptr
-	_ = sizes
+	var a any = z                         // refused: complex128
+	_ = a.(complex128)                    // refused: complex128
+	_, _ = a.(*uintptr)                   // refused: uintptr
+	a = os.ModeDir                        // refused: (io/fs.FileMode).String, and an interface with this value
+	a = other.List[*error]{}              // fine, as opposed to the next one
+	a = other.List[**map[complex64]int]{} // refused: complex64
+	seen := map[any]int{}
+	seen[1]++
+	seen[z] = 1 // refused: complex128
+	marks := map[shape]int{}
+	marks[s.Point] = 1
+	sizes := map[*uintptr]int{}    // refused: uintptr
+	pipes := map[[1]chan int]int{} // refused: chan int
+	_, _ = sizes, pipes
 	n := 5
 	p := &n
 	*p = 6
@@ -127,11 +129,11 @@ func types(s *State, b *web.Browser, e web.Event) {
 	pa = (*[3]int)(s.List) // refused: a conversion from []int to *[3]int: a browser has no array that is a part of a slice
 	s.List = s.List[:1:2]
 	s.Count = cap(s.List) + cap(s.List[:1])
-	floats := map[float64]int{} // refused: map[float64]int
-	floats[1] = 1               // refused: map[float64]int
+	floats := map[complex128]int{} // refused: complex128
+	floats[1] = 1                  // refused: complex128
 	clear(floats)
-	keys := map[Point]int{} // refused: map[refused.Point]int
-	keys[s.Point] = 1       // refused: map[refused.Point]int
+	keys := map[Point]int{}
+	keys[s.Point] = 1
 	var l other.List[uint8] // fine for these types, but not for the next ones
 	_ = l.First()
 	var l2 other.List[uintptr] // refused: uintptr
@@ -570,7 +572,7 @@ func replace(s *State) int { s.Next = &State{}; return 1 }
 
 func apply[T any](x T, f func(T) int) int { return f(x) }
 
-func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: map keys have to be strings, integers, booleans or pointers) (in refused.lookUp[[2]int, bool], which testdata/refused/page.go:<_ = lookUp(> needs)
+func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: complex128 (in refused.lookUp[complex128, bool], which testdata/refused/page.go:<_ = lookUp(map[complex128]> needs)
 
 func (s *State) add(string) func(string) int {
 	return func(t string) int { s.Count += len(t); return s.Count }
@@ -580,9 +582,10 @@ var pipe chan int // refused: chan int
 
 // Go runs this when the program starts, although nobody uses the variables.
 var (
-	_ = []*map[error]bool{{errs(): true}} // refused: map keys have to be
-	_ = map[any]int{any([]int{1}): 1}     // refused: map keys have to be
-	_ = map[any]int{[1]any{func() {}}: 1} // refused: map keys have to be
+	_ = []*map[error]bool{{errs(): true}}
+	_ = map[any]int{any([]int{1}): 1} // fine, although the page stops there, as a Go program does
+	_ = map[any]int{[1]any{func() {}}: 1}
+	_ = map[any]chan int{any(1): nil} // refused: chan int
 	// These can't go wrong.
 	_ = map[any]int{1: 1, "a": 2, [1]int{1}: 3, nil: 4}
 	_ = map[error]string{nil: "none", &trouble{}: "one"}
@@ -614,8 +617,9 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = f
 	_ = []int{1 << 17: 1} // refused: elements left out
 	_ = []*[2]int{}
-	_ = []*[2]uintptr{}                     // refused: uintptr
-	_ = lookUp(map[[2]int]bool{}, [2]int{}) // refused: map keys have to be
+	_ = []*[2]uintptr{}                  // refused: uintptr
+	_ = lookUp(map[complex128]bool{}, 1) // refused: complex128
+	_ = lookUp(map[[2]int]bool{}, [2]int{})
 	_ = math.Max(halves())
 	_ = json.Unmarshal(bytesAndState())
 	valid := json.Valid
@@ -913,8 +917,8 @@ var (
 	zone    *time.Location
 	room    = make(chan int, 1<<10)
 	ratio   = 10 / len(title)
-	waited  = <-room                          // refused: the operator <-
-	quoted  = map[any]string{any(title): "a"} // refused: map[any]string
+	waited  = <-room // refused: the operator <-
+	quoted  = map[any]string{any(title): "a"}
 	short   = [2]int([]int{1})
 	view    = (*[2]int)([]int{1, 2}) // refused: a conversion from []int to *[2]int
 	_       = 1 << len(title)

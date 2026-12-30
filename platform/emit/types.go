@@ -22,7 +22,7 @@ const (
 	object         // a struct: an object that belongs to one variable
 	array          // [N]T: an Array that belongs to one variable
 	slice          // []T: a $Slice, which shares its elements like in Go
-	table          // map[K]V: a Map or null
+	table          // map[K]V: a Map or null, see keys.go for the keys that JavaScript can't find
 	pointer        // *T: null, a struct or an array itself, or an object that has another value in its property $, see pointers.go
 	function       // a function or null
 	dynamic        // an interface: null, or an object that has a value with its type, see interfaces.go
@@ -48,8 +48,7 @@ func classOf(t types.Type) class {
 	case *types.Slice:
 		return slice
 	case *types.Map:
-		switch classOf(u.Key()) {
-		case boolean, integer, text, pointer:
+		if classOf(u.Key()) != noClass {
 			return table
 		}
 	case *types.Pointer:
@@ -145,7 +144,7 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 	case noClass:
 		switch u := t.Underlying().(type) {
 		case *types.Map:
-			return typeName(t) + " (map keys have to be strings, integers, booleans or pointers)"
+			return prog.badTypeIn(u.Key(), seen)
 		case *types.Basic:
 			if u.Kind() == types.UntypedNil {
 				return ""

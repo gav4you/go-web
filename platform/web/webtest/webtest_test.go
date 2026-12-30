@@ -3,6 +3,7 @@ package webtest_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -236,6 +237,49 @@ func TestReplay(t *testing.T) {
 }
 
 type place struct{ X, Y int }
+
+type length float64
+
+// Numbers with a fraction, structs, arrays and what is in an interface have no name either. A
+// recording says of the latter which type they have, if the page was built with that.
+func TestOtherKeys(t *testing.T) {
+	type state struct {
+		Places  map[place]string
+		Lengths map[length]int
+		Rows    map[[2]int][]int
+		Any     map[any]int
+	}
+	page := web.Page[state]{Open: func(s *state, b *web.Browser, start web.Start) {
+		s.Places = map[place]string{{1, 2}: "a", {}: "b"}
+		s.Lengths = map[length]int{1e20: 1, length(math.Copysign(0, -1)): 2, length(math.NaN()): 3, 0.5: 4}
+		s.Rows = map[[2]int][]int{}
+		s.Any = map[any]int{1: 1, 1.0: 2, "a": 3, nil: 4, place{3, 4}: 5}
+	}}
+	step := func(edit ...string) []json.RawMessage {
+		text := `["open",` + webtest.Dump(web.Start{}) + `,[],{"Places":{"$keys":[[{"X":0,"Y":0},"b"],[{"X":1,"Y":2},"a"]]},` +
+			`"Lengths":{"$keys":[[0.5,4],["NaN",3],[100000000000000000000,1],["-0",2]]},"Rows":{"$keys":[]},` +
+			`"Any":{"$keys":[[{"$type":"float64","$":1},2],[{"$type":"int","$":1},1],[{"$type":"string","$":"a"},3],[null,4],[{"$type":"webtest_test.place","$":{"X":3,"Y":4}},5]]}}]`
+		return []json.RawMessage{json.RawMessage(strings.NewReplacer(edit...).Replace(text))}
+	}
+	if err := webtest.Replay(page, step()); err != nil {
+		t.Error(err)
+	}
+	if err := webtest.Replay(page, step(`"$type":"float64"`, `"$type":null`, `"$type":"int"`, `"$type":null`)); err != nil {
+		t.Error("without the names of types:", err)
+	}
+	for want, list := range map[string][]json.RawMessage{
+		`step 0 (open): the state differs: .Lengths has [0,2] only in the browser`:                 step(`"-0"`, `0`),
+		`step 0 (open): the state differs: .Lengths has ["NaN",3] only in Go`:                      step(`["NaN",3],`, ``),
+		`step 0 (open): the state differs: .Places has [{"X":1,"Y":3},"a"] only in the browser`:    step(`"Y":2`, `"Y":3`),
+		`step 0 (open): the state differs: .Any has [{"$":1,"$type":"int"},2] only in the browser`: step(`"$type":"float64"`, `"$type":"int"`),
+		`step 0 (open): the state differs: .Rows is null in the browser and {} in Go`:              step(`{"$keys":[]}`, `null`),
+		`step 0 (open): the state differs: .Rows has [[1,2],null] only in the browser`:             step(`{"$keys":[]}`, `{"$keys":[[[1,2],null]]}`),
+	} {
+		if err := webtest.Replay(page, list); err == nil || err.Error() != want {
+			t.Errorf("got  %v\nwant %s", err, want)
+		}
+	}
+}
 
 // A map with pointers as keys has no order and no names: a recording lists its keys with
 // the values that they lead to, and several can lead to the same one.

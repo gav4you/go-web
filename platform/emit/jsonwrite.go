@@ -32,6 +32,12 @@ func init() {
 		"$wmap":   `const $wmap=(w,q,g)=>(f,v)=>{let l;if(!v)f.s+="null";else if(!v.size)f.s+="{}";else $open(f,"{}",v.size,i=>{if(!l){l=[];for(const[k,x]of v){l.push([q?q(f,k):k,x]);if(f.e)return}l.sort((a,b)=>$less(a[0],b[0])?-1:1)}const[n,x]=l[i];$item(f,$wtext,n);f.s+=":";w(f,q?x:g?g(v,n):v.get(n))})}`,
 		"$wfound": `const $wfound=(m,k)=>m.has(k)?m.get(k):$go{encoding/json.gone}("reflect.Value.Set")`,
 		"$wsame":  `const $wsame=(f,k)=>k`,
+		// The names of numbers with a fraction, of bytes, and of what is in an interface.
+		"$wkeynum":   `const $wkeynum=w=>(f,k)=>{const s=f.s;f.s="";w(f,k);const n=f.s;f.s=s;return n}`,
+		"$wkeybytes": `const $wkeybytes=(f,k)=>k===$nil?$wnameless(f):$wkeynum($wbytes)(f,k).slice(1,-1)`,
+		"$wkey":      `const $wkey=(f,k)=>k?k.$called(f,k.$):$wnameless(f)`,
+		"$wkeyany":   `const $wkeyany=c=>(f,k)=>k instanceof c&&k.$-k.$==0?$wnameless(f):$wkey(f,k)`,
+		"$wkeyheld":  `const $wkeyheld=g=>(f,v,h,k)=>v&&v.$===null&&v.$kind==8?g(f,v,h,k):$wkey(f,v)`,
 		// What gives no text can't be a name. Go says where the object is, in parts of a path.
 		"$wnameless": `const $wnameless=f=>{const o=[],s=f.s;let t;for(let i=0;i<s.length;i++){const c=s[i],n=o.length-1;if(c=='"'){const j=$close(s,i);t=s.slice(i,j);i=j-1}else if(c==":")o[n]=JSON.parse(t);else if(c==",")o[n]===+o[n]&&o[n]++;else if(c=="{"||c=="[")o.push(c=="["?0:"");else if(c=="}"||c=="]")o.pop()}o.pop();f.e=$go{encoding/json.namelessError}($wpath(o.map(x=>"/"+(""+x).replace(/~/g,"~0").replace(/\//g,"~1")).join("")),$byteLen(s)+1)}`,
 		// $wpath leaves out the middle of a path that has more than 100 bytes.

@@ -453,6 +453,9 @@ func init() {
 				case *types.Slice:
 					return "function*(){const s=this.$;for(let i=0;i<s.n;i++)yield " + part(u.Elem(), "s.a[s.o+i]") + "}"
 				case *types.Map:
+					if !simpleKey(u.Key()) {
+						return "function(){return[...this.$||[]].map(([k,x])=>[" + part(u.Key(), "k") + "," + part(u.Elem(), "x") + "]).sort((a,b)=>" + b.use(g, "$inTurn") + "(a[0],b[0])).flat()}"
+					}
 					list := b.use(g, "$entries") + "(this.$"
 					if classOf(u.Key()) == text {
 						list += "," + b.use(g, "$less")
@@ -645,8 +648,11 @@ func (prog *Program) nameOf(t types.Type, whole bool) string {
 	switch t := types.Unalias(t).(type) {
 	case *types.Named:
 		p, name := t.Obj().Pkg(), t.Obj().Name()
-		if p == nil {
+		switch {
+		case p == nil:
 			return name
+		case p.Path() == "runtime" && name == "unhashableTypeError": // Go has it in a package of its own
+			p = types.NewPackage("internal/runtime/maps", "maps")
 		}
 		if of, args := prog.inside[t.Obj()], typeArgs(t.TypeArgs()); of != nil || len(args) > 0 {
 			name += prog.inBrackets(of, args)

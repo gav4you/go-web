@@ -72,6 +72,7 @@ var Page = web.Page[conform.State]{
 		{Name: "errors", On: "errors", Custom: true, Do: faces.Errors},
 		{Name: "meanings", On: "meanings", Custom: true, Do: faces.Meanings},
 		{Name: "leaves", On: "leaves", Custom: true, Do: faces.Leaves},
+		{Name: "keyed", On: "keyed", Custom: true, Do: faces.Keys},
 		{Name: "gives", On: "gives", Custom: true, Do: gives},
 		{Name: "takes", On: "takes", Custom: true, Do: late.Takes},
 		{Name: "returns", On: "returns", Custom: true, Do: returns},

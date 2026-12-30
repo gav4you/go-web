@@ -71,15 +71,16 @@ func init() {
 		"$rfix": `const $rfix=(t,r,z,set)=>(f,h,k)=>{if($next(f)==91){f.i++;const o=h[k];f.o.push({k:-1,go(){++this.k<o.length?r(f,o,this.k):$skip(f)},end(){for(let i=this.k;++i<o.length;)set?set(o[i],z()):o[i]=z()}})}else $miss(f,t)}`,
 		// q makes a key of a name, or returns undefined if it is none. A name that is a text
 		// needs no q.
-		"$rmap": `const $rmap=(t,r,z,q)=>(f,h,k)=>{const c=$next(f);if(c==110){f.i+=4;h[k]=null}else if(c!=123)$miss(f,t);else{f.i++;h[k]||=new Map;let n,x;f.o.push({go(){this.end();const i=f.i,s=this.k=$string(f);n=q?q(f,s,i):s;n===undefined?$skip(f):r(f,x=[z()],0)},end(){x&&h[k].set(n,x[0]);x=0}})}}`,
+		"$rmap": `const $rmap=(t,r,z,q,m)=>(f,h,k)=>{const c=$next(f);if(c==110){f.i+=4;h[k]=null}else if(c!=123)$miss(f,t);else{f.i++;h[k]||=m?m():new Map;let n,x;f.o.push({go(){this.end();const i=f.i,s=this.k=$string(f);n=q?q(f,s,i):s;n===undefined?$skip(f):r(f,x=[(m&&h[k].has(n),z())],0)},end(){x&&h[k].set(n,x[0]);x=0}})}}`,
 		"$rkey": `const $rkey=(t,g)=>(f,s)=>{const n=g(s);return n===undefined?s=="null"?0:$wrong(f,"number "+s,t,f.i):n}`,
 		// $rkeyed is for keys with a method UnmarshalText, $rkeyless for those that no text can
 		// give, and $rkeyface for interfaces with methods, where Go looks no further than to
 		// where the name begins.
-		"$rkeyed":   `const $rkeyed=(z,g)=>(f,s,i)=>{const x=[z()],e=g(x,0,$handed(f,s,i));if(!e)return x[0];f.e||=e}`,
-		"$rkeyless": `const $rkeyless=t=>f=>$wrong(f,"string",t,f.i)`,
-		"$rkeyface": `const $rkeyface=t=>(f,s,i)=>{const x=f.o.pop();$wrong(f,"string",t,i);f.o.push(x)}`,
-		"$rkeyptr":  `const $rkeyptr=(q,b)=>(f,s,i)=>{const x=q?q(f,s,i):s;return x===undefined||!b?x:{$:x}}`,
+		"$rkeyed":    `const $rkeyed=(z,g)=>(f,s,i)=>{const x=[z()],e=g(x,0,$handed(f,s,i));if(!e)return x[0];f.e||=e}`,
+		"$rkeybytes": `const $rkeybytes=t=>(f,s)=>{const[b,e]=$go{encoding/json.decoded}($nil,s);if(!e)return b;$wrong(f,"string",t,f.i,e)}`,
+		"$rkeyless":  `const $rkeyless=t=>f=>$wrong(f,"string",t,f.i)`,
+		"$rkeyface":  `const $rkeyface=t=>(f,s,i)=>{const x=f.o.pop();$wrong(f,"string",t,i);f.o.push(x)}`,
+		"$rkeyptr":   `const $rkeyptr=(q,b)=>(f,s,i)=>{const x=q?q(f,s,i):s;return x===undefined||!b?x:{$:x}}`,
 		// $rptr is for pointers to structs and arrays, and $rbox for others. With the option
 		// string, a pointer becomes nil if "null" stands there and that was no mistake.
 		"$rptr": `const $rptr=(r,z)=>(f,h,k)=>{if($next(f)==110){f.i+=4;h[k]=null}else{h[k]||=z();r(f,h,k)}}`,

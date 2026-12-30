@@ -292,6 +292,17 @@ func init() {
 			},
 		}
 	}
+	// The function that makes the name of a key of this type.
+	special["$called"] = func(b *builder) *wish {
+		return &wish{
+			fits: types.Comparable,
+			grant: func(t types.Type, g *decl) string {
+				defer func(was bool) { b.inAny = was }(b.inAny)
+				b.inAny = true
+				return cmp.Or(b.keyWriter(g, t, classOf(t) == pointer), "(f,v)=>v")
+			},
+		}
+	}
 	// For a pointer: the reader for what it leads to, the name of that type without its
 	// package, 1 if that is a struct or an array, and 1 if it is another pointer.
 	special["$reads"] = func(b *builder) *wish {
@@ -501,6 +512,9 @@ func (b *builder) readerOf(d *decl, t types.Type, name string) string {
 		if key != "" {
 			key = "," + key
 		}
+		if !simpleKey(u.Key()) {
+			key += ",()=>" + b.newMap(d, u, "")
+		}
 		return b.use(d, "$rmap") + "(" + name + "," + b.reader(d, u.Elem(), false) + ",()=>" + b.zero(d, u.Elem()) + key + ")"
 	case *types.Pointer: // type p *p
 		return b.use(d, "$rbox") + "(" + b.reader(d, u.Elem(), false) + ",()=>" + b.zero(d, u.Elem()) + ")"
@@ -546,7 +560,12 @@ func (b *builder) keyReader(d *decl, t types.Type) string {
 		return ""
 	case integer, floating:
 		return b.use(d, "$rkey") + "(" + name + "," + b.numberReader(d, t, true) + ")"
-	case boolean, object, array:
+	case slice:
+		if isByte(elemIn(t)) {
+			return b.use(d, "$rkeybytes") + "(" + name + ")"
+		}
+		fallthrough
+	case boolean, object, array, table, function:
 		return b.use(d, "$rkeyless") + "(" + name + ")"
 	case pointer:
 		e, box := pointee(t), ""
@@ -913,7 +932,8 @@ func (b *builder) ownText(d *decl, t types.Type, name string) string {
 }
 
 // keyWriter returns a function that makes the name of a key of type t, or "" if the key is a
-// text, which stands for itself. place says that a pointer leads to it.
+// text, which stands for itself. place says that a pointer leads to it. For a pointer, it says
+// that the pointer isn't the key itself, but leads on from there or is in an interface.
 func (b *builder) keyWriter(d *decl, t types.Type, place bool) string {
 	t = types.Unalias(b.prog.canon(t))
 	c := classOf(t)
@@ -936,8 +956,22 @@ func (b *builder) keyWriter(d *decl, t types.Type, place bool) string {
 	switch c {
 	case integer:
 		return `(f,k)=>""+k`
-	case boolean, object, array:
+	case floating:
+		if isFloat32(t) {
+			return b.use(d, "$wkeynum") + "(" + b.use(d, "$wreal") + ")"
+		}
+		return b.use(d, "$wkeynum") + "(" + b.use(d, "$wfloat") + ")"
+	case slice:
+		if e := elemIn(t); isByte(e) && !b.has(e, "MarshalJSON", "MarshalText", "AppendText") {
+			return b.use(d, "$wkeybytes")
+		}
+		fallthrough
+	case boolean, object, array, table:
 		return b.use(d, "$wnameless")
+	case function:
+		return b.use(d, "$wnone") + "(" + quote(b.prog.goName(t)) + ")"
+	case dynamic:
+		return b.faceNamer(d, t)
 	case pointer:
 		if endless(t) {
 			break
@@ -953,6 +987,28 @@ func (b *builder) keyWriter(d *decl, t types.Type, place bool) string {
 		return "(f,p)=>p?(" + b.keyWriter(d, e, true) + ")(f," + in + "):" + empty
 	}
 	return b.noJSON(d, "a map with keys of type %s", typeName(t))
+}
+
+// faceNamer returns the function that makes the name of a key in an interface of type t. The
+// same as in faceWriter goes for a nil pointer in it.
+func (b *builder) faceNamer(d *decl, t types.Type) string {
+	for _, name := range []string{"MarshalJSON", "AppendText", "MarshalText"} {
+		if s, _ := b.hook(t, name); s == nil {
+			continue
+		}
+		code := "()=>" + b.ref(d, b.function(b.prog.libraryFunction("encoding/json.gone"))) + `("reflect.Value.Type")`
+		if isLibraryType(t, "encoding", "TextMarshaler") || isLibraryType(t, "encoding", "TextAppender") {
+			code = "(f,v,h,k)=>" + b.ownText(d, t, name)
+		} else if isLibraryType(t, "encoding/json", "Marshaler") || isLibraryType(t, "encoding/json/v2", "Marshaler") {
+			code = b.use(d, "$wnameless")
+		}
+		return b.use(d, "$wkeyheld") + "(" + code + ")"
+	}
+	if i, ok := t.(*types.Interface); ok && i.NumMethods() == 0 {
+		// Go has a way of its own for any, and that forgets that a name can't be a number.
+		return b.use(d, "$wkeyany") + "(" + b.make(d, types.Typ[types.Float64]) + ")"
+	}
+	return b.use(d, "$wkey")
 }
 
 // structWriter returns the writer of a struct.

@@ -22,8 +22,8 @@
 				if (Array.isArray(v)) return v.map(show);
 				if (v instanceof Map) {
 					const all = [...v];
-					// Several pointers can lead to the same value.
-					if (all.some(([k]) => typeof k == "object")) return { $keys: all.map(([k, x]) => [show(k), show(x)]) };
+					// Several pointers can lead to the same value, and other keys have no name.
+					if (v.id || all.some(([k]) => typeof k == "object")) return { $keys: all.map(([k, x]) => [show(k), show(x)]) };
 					return Object.fromEntries(all.map(([k, x]) => [show(String(k)), show(x)]));
 				}
 				// A Go slice knows whether it is nil.

@@ -20,6 +20,14 @@ func (e plainError) Error() string { return string(e) }
 
 // The types below have the text where those of Go have what it is made of.
 
+// An unhashableTypeError is about a key that a program looks for in a map without entries. Of
+// one with entries, Go has an errorString.
+type unhashableTypeError struct{ text string }
+
+func (unhashableTypeError) RuntimeError() {}
+
+func (e unhashableTypeError) Error() string { return e.text }
+
 // A boundsError is about an index or a slice that is out of range.
 type boundsError struct{ text string }
 
@@ -54,6 +62,8 @@ func caught(text string, kind int) any {
 		return new(PanicNilError)
 	case kind == 0:
 		return errorString(text)
+	case text[0] == 'h': // "hash of unhashable type: …"
+		return unhashableTypeError{text}
 	case text[0] != 'i': // "assignment to entry in nil map" and "value method …"
 		return plainError(text)
 	}

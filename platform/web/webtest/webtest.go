@@ -364,7 +364,7 @@ func compare(at string, a, b any) string {
 			}
 			return compare(at, x["$"], y["$"])
 		}
-		if list, ok := x["$keys"].([]any); ok { // a map with pointers as keys, in any order
+		if list, ok := x["$keys"].([]any); ok { // a map with keys that have no name, in any order
 			rest, _ := y["$keys"].([]any)
 			rest = slices.Clone(rest)
 			for _, v := range list {
@@ -470,21 +470,21 @@ func dump(b *strings.Builder, v reflect.Value) {
 			b.WriteString("null")
 			return
 		}
-		if v.Type().Key().Kind() == reflect.Pointer && v.Len() > 0 {
-			// Several keys can lead to the same value.
-			b.WriteString(`{"$keys":[`)
-			for i, k := range v.MapKeys() {
-				if i > 0 {
-					b.WriteByte(',')
-				}
-				b.WriteByte('[')
-				dump(b, k)
+		switch v.Type().Key().Kind() {
+		case reflect.Pointer, reflect.Struct, reflect.Array, reflect.Interface, reflect.Float32, reflect.Float64:
+			// Several pointers can lead to the same value, and the others have no name.
+			separator := `{"$keys":[`
+			for iter := v.MapRange(); iter.Next(); separator = "," {
+				b.WriteString(separator + "[")
+				dump(b, iter.Key())
 				b.WriteByte(',')
-				dump(b, v.MapIndex(k))
+				dump(b, iter.Value())
 				b.WriteByte(']')
 			}
-			b.WriteString("]}")
-			return
+			if v.Len() > 0 {
+				b.WriteString("]}")
+				return
+			}
 		}
 		b.WriteByte('{')
 		for i, k := range v.MapKeys() {

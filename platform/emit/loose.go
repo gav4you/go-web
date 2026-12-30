@@ -41,7 +41,7 @@ func init() {
 		// needed, no half of a pair, and nothing beyond U+10FFFF. The others become loose bytes if
 		// it gets $stray, and U+FFFD if it gets 1. Without either there should be none, see cuts.
 		"$stray":  `const $stray=56320`,
-		"$decode": `const $decode=(a,o)=>{let t="";for(let i=0;i<a.length;){const c=a[i],n=c<192||c>247?0:c<224?1:c<240?2:3;let k=1,p=c&63>>n;while(k<=n&&a[i+k]>>6==2)p=p<<6|a[i+k++]&63;if(!n||k<=n||p<[,128,2048,65536][n]||p>1114111||p>>11==27){k=1;p=c<128?c:o?o>1?o+c:65533:$limit("page code cut a letter in a list of bytes, where Go Web didn't expect it. Please report this")}i+=k;t+=String.fromCodePoint(p)}return t}`,
+		"$decode": `const $decode=(a,o)=>{let t="";for(let i=0;i<a.length;){const c=a[i],n=c<192||c>247?0:c<224?1:c<240?2:3;let k=1,p=c&63>>n;while(k<=n&&a[i+k]>>6==2)p=p<<6|a[i+k++]&63;if(!n||k<=n||p<[,128,2048,65536][n]||p>1114111||p>>11==27){k=1;p=c<128?c:o?o>1?o+c:65533:$limit("Go Web cut a letter in two here. Please report this")}i+=k;t+=String.fromCodePoint(p)}return t}`,
 		"$loose":  `const $loose=a=>$decode(a,$stray)`,
 		// For short texts, this is faster than a TextDecoder.
 		"$text": `const $text=(a,o)=>{if(a.length>99)try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{}return $decode(a,o)}`,

@@ -639,6 +639,10 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 	if f.inPlace(l, t) {
 		return append(code, f.put(l, f.expr(r).at(precAssign))) // the helper copies what has to be copied
 	}
+	if x := (&turns{f: f}).grown(l, r); x != nil && len(x.Args) > 1 && f.singly(l) {
+		list, rest := f.appended(x)
+		return append(code, f.upon(l, list, func(old, x js) string { return f.use("$append") + "(" + old.s + "," + x.s + rest + ")" }))
+	}
 	return append(code, f.put(l, f.value(r, t)))
 }
 
@@ -840,11 +844,11 @@ func (f *fn) several(e ast.Expr) (code string, first types.Type) {
 		if classOf(f.typeOf(x.X)) != table {
 			break
 		}
-		m := types.Unalias(f.typeOf(x.X)).Underlying().(*types.Map)
-		if owned(m.Elem()) {
-			first = m.Elem()
+		elem := inner(f.typeOf(x.X))
+		if owned(elem) {
+			first = elem
 		}
-		return f.use("$get2") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")", first
+		return f.use("$get2") + "(" + f.sought(x.X, x.Index) + "," + f.b.zero(f.d, elem) + ")", first
 	case *ast.TypeAssertExpr:
 		if t := f.typeOf(x.Type); owned(t) {
 			first = t
@@ -884,6 +888,27 @@ func (f *fn) steady(e ast.Expr) bool {
 func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string {
 	var code []string
 	shift := op == token.SHL || op == token.SHR
+	if f.singly(l) && op != token.QUO && op != token.REM { // Go only divides before it looks for the place
+		code, t, x := f.ahead(false, func(t *turns) { t.update(l, op, r) }), f.typeOf(l), ""
+		right := js{}
+		if !shift {
+			right = f.valueJS(r, t)
+		} else {
+			right = f.expr(r)
+		}
+		if f.p.info.Types[r].Value == nil {
+			x = right.at(precAssign)
+		}
+		return append(code, f.upon(l, x, func(old, x js) string {
+			if x.s == "" {
+				x = right
+			}
+			if b := f.border(r); classOf(t) == text && f.b.loose && b.begins {
+				return f.cat(old, x, anyBorder, b).at(precAssign)
+			}
+			return f.arith(n, op, t, old, x, f.known(r)).at(precAssign)
+		}))
+	}
 	if shift && f.entry(l) && f.p.info.Types[r].Value == nil && kindOf(f.typeOf(r)).signed {
 		// The key is there before the shift fails, but not before its count is known.
 		code = f.ahead(true, func(t *turns) {
@@ -938,6 +963,9 @@ func (f *fn) incDec(x *ast.IncDecStmt) []string {
 		op = token.SUB
 	}
 	code := f.ahead(false, func(t *turns) { t.update(x.X, op, nil) })
+	if f.singly(x.X) {
+		return append(code, f.upon(x.X, "", func(old, _ js) string { return f.arith(x, op, f.typeOf(x.X), old, call("1"), one).at(precAssign) }))
+	}
 	code = append(code, f.hold(x.X, nil, nil)...)
 	return append(code, f.put(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
 }
@@ -1382,18 +1410,19 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		first = append(first, f.let(key, n))
 		return n
 	}
-	element := func(elem types.Type, code string) {
-		if value == nil {
+	// element gives v its value in each round. Something may still change it, or the list.
+	element := func(v *types.Var, t types.Type, code string) {
+		if v == nil {
 			return
 		}
-		if owned(elem) {
-			if classOf(elem) != object || f.b.sharedStruct(elem) || f.modifies(x.Body, value) || x.Tok == token.ASSIGN {
-				code = f.b.copying(f.d, elem, code)
+		if owned(t) {
+			if classOf(t) != object || f.b.sharedStruct(t) || f.modifies(x.Body, v) || x.Tok == token.ASSIGN {
+				code = f.b.copying(f.d, t, code)
 			} else {
-				f.lent[value] = true // nothing changes it, so it needs no copy here
+				f.lent[v] = true // nothing changes it, so it needs no copy here
 			}
 		}
-		first = append(first, f.let(value, code))
+		first = append(first, f.let(v, code))
 	}
 	switch classOf(t) {
 	case integer:
@@ -1411,7 +1440,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 	case slice:
 		list, i := f.temp(), counter()
 		head = "for(let " + i + "=0," + list + "=" + f.expr(x.X).at(precAssign) + ";" + i + "<" + list + ".n;" + i + "++)"
-		element(elemOf(t), list+".a["+list+".o+"+i+"]")
+		element(value, elemOf(t), list+".a["+list+".o+"+i+"]")
 	case array, pointer: // to an array
 		size := fmt.Sprint(arrayIn(t).Len())
 		if unseen {
@@ -1422,7 +1451,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		list, i := f.temp(), counter()
 		if classOf(t) == pointer { // the body can change what the next rounds get
 			head = "for(let " + i + "=0," + list + "=" + f.expr(x.X).at(precAssign) + ";" + i + "<" + size + ";" + i + "++)"
-			element(elemIn(t), list+"["+i+"]")
+			element(value, elemIn(t), list+"["+i+"]")
 			break
 		}
 		from := f.expr(x.X).at(precCall)
@@ -1454,17 +1483,16 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		if f.grows(x.Body, t) {
 			from = f.use("$each") + "(" + m.at(precAssign) + ")"
 		}
-		elem := types.Unalias(t).Underlying().(*types.Map).Elem()
 		k, v := "", ""
-		if key != nil && f.b.prog.boxed(key) {
+		if key != nil && (f.b.prog.boxed(key) || owned(key.Type())) {
 			k = f.temp()
-			first = append(first, f.let(key, k))
+			element(key, keyOf(t), k)
 		} else if key != nil {
 			k = f.name(key)
 		}
 		if value != nil {
 			v = f.temp()
-			element(elem, v)
+			element(value, inner(t), v)
 		}
 		head = "for(let [" + k + "," + v + "] of " + from + ")"
 	case function:
