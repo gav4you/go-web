@@ -183,9 +183,13 @@ can still save something or send it to the server. One document can have one pag
   beginning of the body instead, or use HTMX's extension `head-support`. If you forget it, the page
   says that a part of it is missing.
 * With `hx-boost`, HTMX also sends the forms that page code handles. Give those `hx-boost="false"`.
-* Whoever goes back may get an old copy of a page, which these scripts have kept. The page is loaded
-  again then, because its variables are gone. What Turbo has kept in the fields stays there. HTMX
-  doesn't keep that.
+* These scripts keep copies of pages, and show them to whoever goes back. A copy has none of the
+  page's variables, so page code asks both to keep none of its page. Whoever goes back stays on the
+  page before until your server has answered, and then finds the page as far down as it was, with the
+  same in its fields.
+* Since version 8.0.21, Turbo asks your server again when somebody follows a link to a place in the
+  same page, such as `#prices`. The page starts anew then, with empty fields. With
+  `data-turbo="false"`, such a link only goes to that place.
 * The pages share the small script of the first one. So if one of them has a `Report`, all of them
   need it.
 * If your server sends a policy with `trusted-types`, add `'allow-duplicates'` there.

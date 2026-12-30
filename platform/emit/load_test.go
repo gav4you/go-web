@@ -513,7 +513,7 @@ var Page = web.Page[S]{Open: Open}
 `
 	marks := map[string]string{
 		"line":    "console.log(",
-		"collect": "Promise.resolve()",
+		"collect": `lastIndexOf("\n")`,
 		"format":  `"Format"`,
 		"methods": `"String"`,
 		"parts":   "$parts",

@@ -197,8 +197,10 @@ var runtime = map[string]string{
 	// even one if two are. toFixed and its relatives would take the larger one there.
 	"$based":     `const $based=(n,b)=>n.toString(b)`,
 	"$basedUint": `const $basedUint=$based`,
-	"$near":      `const $near=(v,k)=>{let e=0;for(;v%1;e++)v*=2;const n=BigInt(v)*10n**BigInt(Math.max(k,0)),d=2n**BigInt(e)*10n**BigInt(Math.max(-k,0)),q=n/d,r=n%d*2n;return""+(r>d||r==d&&q%2n?q+1n:q)}`,
-	"$shortest":  `const $shortest=(v,b)=>{const[m,e]=(b<64?$f32(v):v).toExponential().split("e");return[m.replace(".",""),+e]}`,
+	// No float64 has more than 1,074 digits behind the point, and Firefox can't have
+	// integers with a million digits.
+	"$near":     `const $near=(v,k)=>{if(k>1074)return $near(v,1074)+"0".repeat(k-1074);let e=0;for(;v%1;e++)v*=2;const n=BigInt(v)*10n**BigInt(Math.max(k,0)),d=2n**BigInt(e)*10n**BigInt(Math.max(-k,0)),q=n/d,r=n%d*2n;return""+(r>d||r==d&&q%2n?q+1n:q)}`,
+	"$shortest": `const $shortest=(v,b)=>{const[m,e]=(b<64?$f32(v):v).toExponential().split("e");return[m.replace(".",""),+e]}`,
 	// The shortest text of a number that is just below a power of ten can be this power.
 	"$digits":     `const $digits=(v,n,b)=>{if(n<1)return $shortest(v,b);if(!v)return["0".repeat(n),0];let[m,e]=$shortest(v,64);m=="1"&&$near(v,n-e).length<=n&&e--;let s=$near(v,n-1-e);if(s.length>n){e++;s=s.slice(0,n)}return[s,e]}`,
 	"$fixed":      `const $fixed=(v,p)=>{const s=$near(v,p).padStart(p+1,"0"),n=s.length-p;return p?s.slice(0,n)+"."+s.slice(n):s}`,

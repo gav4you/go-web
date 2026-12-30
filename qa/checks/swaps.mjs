@@ -28,8 +28,9 @@ const count = () => {
 
 /** Serves some of the small pages with links to each other, and with scripts for
  * all of them. What stands behind the question mark of an address is the data of
- * its page. Without a head, what package pages writes for it comes in the body. */
-const website = async (t, { scripts = [], attributes = "", head = true }) => {
+ * its page, and parts has more elements for some of them. Without a head, what
+ * package pages writes for it comes in the body. */
+const website = async (t, { scripts = [], attributes = "", head = true, parts = {} }) => {
 	const site = await t.site("conform", { base: "/" });
 	const tags = scripts.map((name, i) => {
 		site.extra[`/${i}.js`] = readFileSync(resolve(name), "utf8");
@@ -42,7 +43,7 @@ const website = async (t, { scripts = [], attributes = "", head = true }) => {
 		return [
 			before.replace(/<html.*>/, "$&\n<head>"),
 			`<meta name="turbo-refresh-method" content="morph">${tags.join("")}\n${head ? ours : ""}</head>`,
-			`<body ${attributes}>${head ? "" : ours}<nav>${links.join(" ")} <input id="search"> <input id="secret" autocomplete="off"></nav>`,
+			`<body ${attributes}>${head ? "" : ours}<nav>${links.join(" ")} <input id="search"> <input id="secret" autocomplete="off"></nav>${parts[data] ?? ""}`,
 			`<div id="part"></div><div id="content"><p id="goweb-waiting">waiting</p>`,
 			after.replace('id="goweb-data">"fetch"', `id="goweb-data">"${data}"`) + "</div></body></html>",
 		].join("\n");
@@ -60,8 +61,10 @@ const website = async (t, { scripts = [], attributes = "", head = true }) => {
 		held.unshift([pattern, new Promise((done) => (go = done))]);
 		return go;
 	};
-	site.fault = ({ path }) => {
+	site.fault = ({ path }, headers) => {
 		const data = /\?(\w+)/.exec(path)?.[1]; // Turbo writes ?one as ?one=
+		// What happens when HTMX asks for a page that somebody goes back to.
+		if (site.broken && headers["hx-history-restore-request"]) return site.broken;
 		const wait = held.find(([pattern]) => pattern.test(path))?.[1];
 		const page = /^\/parts\/\w+\/(\?|$)/.test(path);
 		return { wait, change: page && ((page) => Buffer.from(dress(page.toString(), data ?? ""))) };
@@ -149,8 +152,9 @@ const visit = async (t, site, address) => {
 				const fields = ["text", "search", "secret", "lines", "one", "x", "s1"].map((id) => document.getElementById(id));
 				return [...fields, ...document.getElementsByName("twice")].map((x) => x.selected ?? (/^(checkbox|radio)$/.test(x.type) ? x.checked : x.value));
 			}),
-		/** Goes back, when the page has to be loaded again. */
-		back: async () => {
+		back: () => page.evaluate(() => void history.back()),
+		/** Goes back to a page that the browser has to load again. */
+		again: async () => {
 			steps.push(...(await recorded()));
 			await page.evaluate(() => {
 				globalThis.before = true;
@@ -243,19 +247,17 @@ const walk = async (t, site, name) => {
 	await shows(pressed);
 	await same();
 	await back();
-	await opens("one", turbo ? "|typed text x ok again 0 " : "");
-	if (turbo) is(await written(), ["x", "s", "", "y", true, true, true, "1", "3"], "what was written before");
+	await opens("one", "|typed text x ok again 0 ");
+	is(await written(), ["x", "s", "", "y", true, true, true, "1", "3"], "what was written before");
 	await counts("one");
-	// Once more, now that the browser itself has loaded a page with code. Whoever
-	// types something before the code is there keeps that.
+	// Once more, from a page with code.
 	await follow("two");
 	await opens("two");
 	await counts("two");
-	await page.evaluate(() => sessionStorage.setItem("quick", "q"));
 	await back();
-	await opens("one", turbo ? "|typed text x ok again 0 " : "");
-	await page.evaluate(() => sessionStorage.removeItem("quick"));
-	if (turbo) is(await written(), ["x", "q", "", "y", true, true, true, "1", "3"], "what was written before and now");
+	await opens("one", "|typed text x ok again 0 ");
+	is(await written(), ["x", "s", "", "y", true, true, true, "1", "3"], "what was written before");
+	await same();
 	await end(name);
 	// Another visit, and the next one after something that belongs to another page.
 	for (const kept of ["", JSON.stringify({ at: "/elsewhere", "text,text,text1": "old" })]) {
@@ -283,12 +285,11 @@ export default [
 			const copy = await counts("one");
 			await follow("two");
 			await opens("two");
+			// Turbo keeps no copies of these pages, so the one before stays until the next one is there.
 			const go = site.hold(/^\/parts\/Again\/\?one/);
 			await follow("one");
-			await until(page, "the copy", () => document.documentElement.hasAttribute("data-turbo-preview"));
-			await page.click("#button");
 			await sleep(300);
-			await shows(copy);
+			await counts("two");
 			go();
 			await opens("one");
 			await counts("one");
@@ -308,6 +309,115 @@ export default [
 		area: "Correctness",
 		name: `With HTMX, ${name}, each page starts anew: the same code again, other code, and after Back`,
 		run: async (t) => walk(t, await website(t, options), "htmx-" + id),
+	})),
+	...[
+		["turbo", "Turbo", { scripts: ["@hotwired/turbo"] }],
+		["htmx", "HTMX", { scripts: ["htmx.org/dist/htmx.min.js"], attributes: 'hx-boost="true"', head: false }],
+	].map(([id, script, options]) => ({
+		id: "swap-back-" + id,
+		area: "Correctness",
+		name: `Whoever goes back with ${script} finds a page as it was: as far down, and with the same in its fields, also when its code hadn't come yet. Until the server has answered, the page before works, and people can go on from there${id == "htmx" ? ". When it can't answer, the browser loads the page itself" : ""}`,
+		run: async (t) => {
+			const tall = `<form><input name="n"></form><form><input name="n"></form><input name="n"><a id="down" href="#low" data-turbo="false">down</a><div style="height:5000px"></div><p id="low">low</p>`;
+			// HTMX asks for something else all the time, as a page does that always shows the newest.
+			const asks = `<p hx-get="/plain/" hx-trigger="every 50ms" hx-swap="none"></p>`;
+			const site = await website(t, { ...options, parts: { one: tall, two: asks, three: asks } });
+			site.maxAge = 0; // so the browser asks the server each time
+			const { page, shows, opens, counts, early, again, mark, same, end } = await visit(t, site, "/plain/");
+			if (id == "turbo" && !(await page.evaluate(() => typeof Turbo == "object"))) throw new NotHere("this browser is too old for Turbo");
+			const one = /^\/parts\/Again\/\?one/;
+			/** Waits until the browser has drawn a page, as a person would. Before that,
+			 * these scripts don't know yet how far down it is. */
+			const drawn = async () => {
+				await until(page, "the end of the change", () => !document.querySelector(".htmx-settling"));
+				await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50))));
+			};
+			/** Follows a link without scrolling to it. */
+			const leave = async (to) => {
+				await drawn();
+				await page.evaluate((to) => document.getElementById("to-" + to).click(), to);
+			};
+			const back = async () => {
+				await drawn();
+				await page.evaluate(() => void history.back());
+			};
+			const address = (data) => until(page, `the address of page ${data}`, (data) => location.search.startsWith("?" + data), data);
+			const fields = () => page.evaluate(() => [...document.getElementsByName("n")].map((x) => x.value));
+			/** Writes into the fields that have the same name, and scrolls down. */
+			const write = async (...texts) => {
+				await drawn(); // HTMX scrolls to the top a moment after it has put a page in
+				await page.evaluate((texts) => {
+					for (const [i, x] of document.getElementsByName("n").entries()) {
+						x.value = texts[i];
+						x.dispatchEvent(new Event("input", { bubbles: true }));
+					}
+				}, texts);
+				await page.click("#down");
+				await until(page, "the place further down", () => location.hash == "#low" && scrollY > 3000);
+				await page.evaluate(() => scrollTo(0, 2500));
+			};
+			const stands = async (...texts) => {
+				await until(page, "the place where the page was", () => location.hash == "#low" && scrollY == 2500);
+				is(await fields(), texts, "what was written before");
+			};
+			await shows("plain");
+			await mark();
+
+			// Somebody writes, and leaves the page before its code is there.
+			const come = await early("one", "Again");
+			await write("", "2", "3");
+			await leave("plain");
+			await shows("plain");
+			await back();
+			await until(page, "the page", () => document.getElementById("button"));
+			await come();
+			await opens("one");
+			await stands("", "2", "3");
+			await write("1", "", "4");
+			await leave("plain");
+			await shows("plain");
+			await back();
+			await opens("one");
+			await stands("1", "", "4");
+
+			// The page before hears what people do until the server has answered.
+			await leave("two");
+			await opens("two");
+			let go = site.hold(one);
+			await back();
+			await address("one");
+			await counts("two");
+			go();
+			await opens("one");
+			await stands("1", "", "4");
+
+			// Somebody goes on in that time. The answer comes late, and changes nothing.
+			await leave("two");
+			await opens("two");
+			go = site.hold(one);
+			await back();
+			await address("one");
+			await leave("three");
+			await opens("three");
+			go();
+			await sleep(500);
+			await counts("three");
+			await address("three");
+			await back();
+			await opens("one");
+			await stands("1", "", "4");
+			await same();
+			for (const fault of id == "htmx" ? [{ status: 500 }, { lose: "request" }] : []) {
+				await leave("two");
+				await opens("two");
+				await drawn();
+				site.broken = fault;
+				await again();
+				await opens("one");
+				is(await fields(), ["1", "", "4"], "what was written before");
+			}
+			await end("back-" + id);
+		},
 	})),
 	{
 		id: "swap-part",
@@ -336,10 +446,10 @@ export default [
 	{
 		id: "swap-own",
 		area: "Correctness",
-		name: "A page goes on when a script writes its elements anew, and saves when the next one takes its place. Two at once, and an old copy, stop it with a message",
+		name: "A page goes on when a script writes its elements anew, and saves when the next one takes its place. Whoever goes back to an old copy gets a new page with the same in its fields. Two at once, and an old copy at another time, stop it with a message",
 		run: async (t) => {
 			const site = await website(t, {});
-			const { page, opens, counts, end, problems } = await visit(t, site, "/parts/Again/?one");
+			const { page, opens, counts, writes, written, again, end, problems } = await visit(t, site, "/parts/Again/?one");
 			const stopped = () => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
 			/** Waits until the page says that it has stopped, and why. */
 			const why = async (reason) => {
@@ -360,6 +470,21 @@ export default [
 			await opens("two");
 			await counts("two");
 			ok(!(await stopped()), "the page stopped");
+			// A script keeps the elements of a page, and shows them again when somebody goes back.
+			await writes();
+			await page.evaluate(() => {
+				const old = [...document.body.childNodes];
+				const show = (...nodes) => {
+					document.body.textContent = "";
+					document.body.append(...nodes);
+				};
+				history.pushState(null, "", "/plain/");
+				show("plain");
+				addEventListener("popstate", () => show(...old));
+			});
+			await again();
+			await opens("one", "|typed text x ok again 0 ");
+			is(await written(), ["x", "s", "", "y", true, true, true, "1", "3"], "what was written before");
 			await end("own");
 			// An old copy, long after the page was gone.
 			await page.evaluate(async () => {

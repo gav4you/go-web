@@ -25,7 +25,7 @@ var (
 
 func TestHead(t *testing.T) {
 	p := New(first, map[string]File{"a": second, "b": third})
-	head := regexp.MustCompile(`^<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
+	head := regexp.MustCompile(`^<meta name="turbo-cache-control" content="no-cache">\n<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
 	if head == nil {
 		t.Fatalf("head: %s", p.Head())
 	}
@@ -41,7 +41,7 @@ func TestHead(t *testing.T) {
 
 	// A page that tells the server what goes wrong has another script.
 	forms.Report = `/mistakes?a=1&b="2"`
-	told, _ := strings.CutPrefix(string(forms.Head()), "<script>")
+	before, told, _ := strings.Cut(string(forms.Head()), "<script>")
 	reports, element, _ := strings.Cut(told, "</script>\n")
 	if !strings.Contains(reports, "sendBeacon") || strings.Contains(head[1], "sendBeacon") {
 		t.Errorf("only a page with an address reports what goes wrong: %s", told)
@@ -52,7 +52,7 @@ func TestHead(t *testing.T) {
 
 	// Browsers run neither element without the nonce, if the server demands one.
 	forms.Nonce = `a"b`
-	if got, want := string(forms.Head()), strings.Replace("<script>"+told, "<script>", `<script nonce="a&#34;b">`, 1); got != strings.TrimSuffix(want, "></script>")+` nonce="a&#34;b"></script>` {
+	if got, want := string(forms.Head()), before+`<script nonce="a&#34;b">`+told; got != strings.TrimSuffix(want, "></script>")+` nonce="a&#34;b"></script>` {
 		t.Errorf("nonce: %s", got)
 	}
 	for _, script := range []string{head[1], reports} {

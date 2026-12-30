@@ -180,7 +180,7 @@ export async function serve({ dir, base = "/", to }) {
 			for await (const part of request) parts.push(part);
 			const body = Buffer.concat(parts);
 			if (body.length) Object.assign(entry, { sent: body.toString(), sentType: request.headers["content-type"] });
-			const fault = site.fault?.(entry) ?? {};
+			const fault = site.fault?.(entry, request.headers) ?? {};
 			if (site.delay) await sleep(site.delay);
 			if (typeof fault.wait == "number") await sleep(fault.wait);
 			else await fault.wait;

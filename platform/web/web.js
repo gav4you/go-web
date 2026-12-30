@@ -97,7 +97,9 @@ export default (p) => {
 			} catch (e) {
 				stopped = true;
 				// Thrown once more, so that it counts as an error of the page and those who
-				// collect such errors hear of it.
+				// collect such errors hear of it. Firefox names the script that made the error,
+				// which can be another one, so package pages looks at this.
+				document.goweb.error = e;
 				setTimeout(() => {
 					throw e;
 				});
@@ -187,7 +189,6 @@ export default (p) => {
 		if (f.tries++) url.searchParams.set("retry", Date.now());
 		const script = document.createElement("script");
 		f.busy = true;
-		f.slow = false;
 		const slow = setTimeout(() => {
 			f.slow = true;
 			run(() => f.waiting.length && loading(f));
@@ -196,6 +197,7 @@ export default (p) => {
 		let timer;
 		const after = (ms) => new Promise((_, no) => (timer = setTimeout(no, ms, limit)));
 		const late = after(20000);
+		let tell;
 		try {
 			const checked = new Promise((yes, no) => {
 				const nonce = document.getElementById("goweb-code")?.nonce || "";
@@ -207,17 +209,16 @@ export default (p) => {
 			const module = (await Promise.race([import(url), late])).default(p.shared);
 			add(module.adapters);
 			f.actions = module.actions;
-			run(() => {
+			tell = () => {
 				for (const x of f.waiting.splice(0)) fire(x.Name, x);
-			});
+			};
 		} catch (e) {
 			// The error doesn't say whether the server is there and still has the file.
 			// Some servers send their first page for a file that they don't have.
 			let status = 0;
 			clearTimeout(timer);
-			const ask = fetch(full(address), { method: "HEAD", cache: "no-store" });
-			if (e != limit) await Promise.race([after(3000), ask]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
-			run(() => {
+			if (e != limit) await Promise.race([after(3000), fetch(full(address), { method: "HEAD", cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+			tell = () => {
 				const waiting = f.waiting.splice(0);
 				if (!waiting.length) return;
 				//goweb:if native
@@ -225,12 +226,14 @@ export default (p) => {
 				if (form && status) return submit(form);
 				//goweb:end
 				loading(f, { Failed: true, Gone: status == 404 || status == 410, Reason: e.message });
-			});
+			};
 		}
 		clearTimeout(slow);
 		clearTimeout(timer);
 		script.remove();
-		f.busy = false;
+		// Before the page hears of it, because Loading can ask for the code once more.
+		f.busy = f.slow = false;
+		run(tell);
 	};
 	//goweb:end
 
@@ -671,7 +674,8 @@ export default (p) => {
 		// Without a certificate, only what comes from the same computer counts as secure.
 		if (config.hints && isSecureContext && location.protocol == "http:") {
 			steps = [];
-			import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = 0));
+			// The page works without them.
+			import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = null));
 		}
 		add(p.adapters);
 		p.start();

@@ -152,7 +152,7 @@ func (p Page) Head() template.HTML {
 	if p.Nonce != "" {
 		nonce = ` nonce="` + html.EscapeString(p.Nonce) + `"`
 	}
-	return template.HTML("<script" + nonce + ">" + script + "</script>\n" + code + nonce + "></script>")
+	return template.HTML(`<meta name="turbo-cache-control" content="no-cache">` + "\n<script" + nonce + ">" + script + "</script>\n" + code + nonce + "></script>")
 }
 
 // Policy returns what script-src of a Content-Security-Policy needs besides

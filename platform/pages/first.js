@@ -1,9 +1,9 @@
 // The small script that Head puts into a page. A document needs it once, also
 // when another script puts the next page into it, as Turbo and HTMX do.
 if (!document.goweb) {
-	document.goweb = { at: location.href };
-	// Such a script can show an old copy of a page to whoever goes back.
-	addEventListener("popstate", () => (document.goweb.back = true), true);
+	document.goweb = { at: location.href, left: {} };
+	// Whoever goes back finds in the fields what was there before, see start.js.
+	addEventListener("popstate", () => (sort(), (document.goweb.back = location.href)), true);
 
 	//goweb:if report
 	// The server hears of the first thing that goes wrong with a page's code: it
@@ -25,7 +25,7 @@ if (!document.goweb) {
 		if (t.id == "goweb-code" && t.tries > 1) tell("The code of the page didn't come: " + t.src);
 		know();
 		const [name] = /[^/]+-[0-9a-f]{16}\.js/.exec(filename) || [];
-		if (name && files.includes(name)) tell(String(error || message), (error && error.stack) || filename + ":" + lineno + ":" + colno);
+		if ((name && files.includes(name)) || (error && error == document.goweb.error)) tell(String(error || message), (error && error.stack) || filename + ":" + lineno + ":" + colno);
 	}, true);
 	// A server can also take a request and never answer. No event tells of that.
 	const watch = () => {
@@ -68,7 +68,7 @@ if (!document.goweb) {
 	// What people click, type, choose and send waits for the page's code, which asks
 	// for it when it starts. The browser would send a form that only page code
 	// understands to the page's own address, and what was written there would be gone.
-	const early = [];
+	let early = [];
 	const keep = (e) => {
 		const page = document.getElementById("goweb");
 		if (document.readyState != "loading" && !page) return;
@@ -79,14 +79,20 @@ if (!document.goweb) {
 			if (!(forms || "").split(" ").includes(e.target.getAttribute("id"))) return;
 			e.preventDefault();
 		}
+		e.at = location.href.split("#")[0];
+		e.all = document.querySelectorAll("input,textarea,select option");
 		early.push(e);
 	};
+	// sort takes out what happened in pages that somebody left before their code was there,
+	// and keeps their fields.
+	const sort = () => (early = early.filter(({ target, at, all }) => target.isConnected || !(document.goweb.left[at] = all)));
 	const kinds = ["click", "input", "change", "submit", "keydown"];
 	const listen = (f) => kinds.forEach((on) => f(on, keep, true));
 	listen(addEventListener);
 	// Without a list, the next page is there and its code isn't.
 	addEventListener("goweb-early", ({ detail }) => {
 		listen(detail ? removeEventListener : addEventListener);
+		sort();
 		if (detail) detail.push(...early.splice(0));
 	});
 }
