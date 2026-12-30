@@ -125,6 +125,7 @@ type piece struct {
 	text  bool
 	known bool // and it is in konst
 	konst string
+	border
 }
 
 func known(s string) piece { return piece{text: true, known: true, konst: s} }
@@ -144,7 +145,7 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	switch name {
 	case "Sprintf", "Printf", "Errorf":
 		format := f.p.info.Types[args[0]].Value
-		if format == nil || !utf8.ValidString(constant.StringVal(format)) {
+		if format == nil {
 			return js{}, false
 		}
 		args = args[1:]
@@ -266,7 +267,7 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			pieces = pieces[:n-1]
 		}
 	}
-	text := joined(pieces)
+	text := f.joined(pieces)
 
 	var code js
 	switch {
@@ -297,21 +298,21 @@ func (f *fn) printer(name string) string {
 }
 
 // joined adds the pieces of a text.
-func joined(pieces []piece) js {
+func (f *fn) joined(pieces []piece) js {
 	if len(pieces) == 0 {
 		return call(`""`)
 	}
 	for i := range pieces {
 		if p := &pieces[i]; p.known {
-			p.code = call(quote(p.konst))
+			p.code, p.border = f.quoted(p.konst), borderOf(p.konst)
 		}
 	}
 	if !pieces[0].text && (len(pieces) == 1 || !pieces[1].text) {
 		pieces = append([]piece{{code: call(`""`)}}, pieces...)
 	}
-	code := pieces[0].code
+	code, b := pieces[0].code, pieces[0].border
 	for _, p := range pieces[1:] {
-		code = binary(code, "+", precAdd, p.code)
+		code, b = f.cat(code, p.code, b, p.border), b.then(p.border)
 	}
 	return code
 }
@@ -459,8 +460,12 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 			return ok && o.Pkg() != nil && o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter")
 		})
 	},
-	"slices.integers": func(b *builder, args []types.Type) bool { return classOf(args[0]) == integer },
-	"slices.texts":    func(b *builder, args []types.Type) bool { return classOf(args[0]) == text },
+	// loose: a text can have bytes that are no letter, see loose.go.
+	"strings.loose":      func(b *builder, args []types.Type) bool { return b.loose },
+	"strconv.loose":      func(b *builder, args []types.Type) bool { return b.loose },
+	"unicode/utf8.loose": func(b *builder, args []types.Type) bool { return b.loose },
+	"slices.integers":    func(b *builder, args []types.Type) bool { return classOf(args[0]) == integer },
+	"slices.texts":       func(b *builder, args []types.Type) bool { return classOf(args[0]) == text },
 }
 
 // fact returns what a function of facts says, if e is a call to one.
@@ -526,7 +531,11 @@ func (f *fn) writes(text js) js {
 	if f.b.halves() {
 		return call(f.use("$out") + "(" + binary(text, "+", precAdd, call(`"\n"`)).at(precAssign) + ")")
 	}
-	return call("console.log(" + text.at(precAssign) + ")")
+	line := text.at(precAssign)
+	if f.b.loose {
+		line = f.use("$str") + "(" + line + ")"
+	}
+	return call("console.log(" + line + ")")
 }
 
 // speaks reports whether Go looks for a method that prints a value of type t with the
@@ -562,7 +571,8 @@ var verbs = map[class]string{boolean: "tv", integer: "vdboOxXcqU", floating: "vb
 // verb translates one operand.
 func (f *fn) verb(o printed, d directive) piece {
 	c := classOf(o.t)
-	word := func(code string) piece { return piece{code: call(code), text: true} }
+	word := func(code string) piece { return piece{code: call(code), text: true, border: anyBorder} }
+	letters := func(code string) piece { return piece{code: call(code), text: true} } // whole ones
 	w := func() string { return "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) }
 	p := func() string { return "," + strconv.Itoa(d.p) }
 	value := o.code.at(precAssign)
@@ -573,7 +583,7 @@ func (f *fn) verb(o printed, d directive) piece {
 		if id, ok := ast.Unparen(o.e).(*ast.Ident); c != dynamic && (ok && id != nil || o.v != nil) {
 			return known(f.b.prog.goName(o.t))
 		}
-		return word(f.printer("nameOf") + "(" + f.into(value, o.t, anyType) + ")")
+		return letters(f.printer("nameOf") + "(" + f.into(value, o.t, anyType) + ")")
 	case !o.none && !f.speaks(o.t, d) && strings.ContainsRune(verbs[c], d.verb):
 		if o.v != nil {
 			if s, ok := constantText(o, d); ok {
@@ -596,19 +606,19 @@ func (f *fn) verb(o printed, d directive) piece {
 		}
 		switch c {
 		case boolean:
-			return word(f.printer("pad") + `(""+` + o.code.at(precAdd+1) + w() + ")")
+			return letters(f.printer("pad") + `(""+` + o.code.at(precAdd+1) + w() + ")")
 		case integer:
 			switch d.verb {
 			case 'c':
-				return word(f.printer("pad") + "(" + f.use("$letter") + "(" + value + ")" + w() + ")")
+				return letters(f.printer("pad") + "(" + f.use("$letter") + "(" + value + ")" + w() + ")")
 			case 'q':
-				return word(f.printer("quotedLetter") + "(" + value + w() + ")")
+				return letters(f.printer("quotedLetter") + "(" + value + w() + ")")
 			case 'U':
-				return word(f.printer("unicode") + "(" + value + w() + p() + ")")
+				return letters(f.printer("unicode") + "(" + value + w() + p() + ")")
 			}
-			return word(f.printer("integer") + "(" + value + "," + strconv.Itoa(int(d.verb)) + w() + p() + ")")
+			return letters(f.printer("integer") + "(" + value + "," + strconv.Itoa(int(d.verb)) + w() + p() + ")")
 		case floating:
-			return word(f.printer("decimal") + "(" + value + "," + floatBits(o.t) + "," + floatVerb(&d) + w() + p() + ")")
+			return letters(f.printer("decimal") + "(" + value + "," + floatBits(o.t) + "," + floatVerb(&d) + w() + p() + ")")
 		case text:
 			switch d.verb {
 			case 'v', 's':
@@ -646,40 +656,40 @@ var anyType = types.NewInterfaceType(nil, nil)
 // basic translates what is short enough to stand on its own.
 func (f *fn) basic(o printed, d directive) (piece, bool) {
 	value := o.code.at(precAssign)
-	word := func(code string) (piece, bool) { return piece{code: call(code), text: true}, true }
-	flags := d.flags &^ flagMinus // one that only counts together with a width
+	letters := func(code string) (piece, bool) { return piece{code: call(code), text: true}, true } // whole ones
+	flags := d.flags &^ flagMinus                                                                   // one that only counts together with a width
 	switch c := classOf(o.t); {
 	case c == floating && d.p >= 0 && (d.verb == 'f' || d.verb == 'F') && flags == 0:
 		code := f.ref(f.b.function(f.b.prog.libraryFunction("strconv.decimal"))) + "(" + value + "," + strconv.Itoa(d.p) + ")"
 		if d.w >= 0 {
 			code = f.printer("pad") + "(" + code + "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) + ")"
 		}
-		return word(code)
+		return letters(code)
 	case flags != 0 || d.p >= 0:
 		return piece{}, false
 	case c == integer && d.w >= 0 && (d.verb == 'v' || d.verb == 'd'):
-		return word(f.printer("pad") + `(""+` + o.code.at(precAdd+1) + "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) + ")")
+		return letters(f.printer("pad") + `(""+` + o.code.at(precAdd+1) + "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) + ")")
 	case d.w >= 0:
 		return piece{}, false
 	case c == boolean, c == integer && (d.verb == 'v' || d.verb == 'd'):
 		return piece{code: o.code}, true
 	case c == integer && d.verb == 'c':
-		return word(f.use("$letter") + "(" + value + ")")
+		return letters(f.use("$letter") + "(" + value + ")")
 	case c == integer:
 		base := map[rune]string{'x': "16", 'o': "8", 'b': "2"}[d.verb]
 		if base == "" {
 			return piece{}, false
 		}
-		return word("(" + o.code.s + ").toString(" + base + ")")
+		return letters("(" + o.code.s + ").toString(" + base + ")")
 	case c == text && (d.verb == 'v' || d.verb == 's'):
-		return piece{code: o.code, text: true}, true
+		return piece{code: o.code, text: true, border: f.border(o.e)}, true
 	case c == text && d.verb == 'q':
-		return word(f.ref(f.b.function(f.b.prog.libraryFunction("strconv.Quote"))) + "(" + value + ")")
+		return letters(f.ref(f.b.function(f.b.prog.libraryFunction("strconv.Quote"))) + "(" + value + ")")
 	case c == floating && d.verb == 'v':
 		if isFloat32(o.t) {
 			value = f.use("$f32") + "(" + value + ")"
 		}
-		return word(f.use("$float") + "(" + value + ")")
+		return letters(f.use("$float") + "(" + value + ")")
 	}
 	return piece{}, false
 }
@@ -715,9 +725,6 @@ func constantText(o printed, d directive) (string, bool) {
 		v = constant.BoolVal(o.v)
 	case text:
 		v = constant.StringVal(o.v)
-		if !utf8.ValidString(constant.StringVal(o.v)) {
-			return "", false
-		}
 	case integer:
 		n := constant.ToInt(o.v)
 		if kindOf(o.t).signed {

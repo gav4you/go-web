@@ -1,7 +1,7 @@
 //go:build goweb
 
-// Package bytes has what doesn't work with the bytes of a text that a browser can't have,
-// and what Go does with goto and recover.
+// Package bytes has what Go does with conversions that cost nothing there, with goto and
+// with recover.
 package bytes
 
 import (

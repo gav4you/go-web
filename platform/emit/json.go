@@ -402,6 +402,9 @@ func (f *fn) unmarshal(x *ast.CallExpr) js {
 	src := ""
 	if c, ok := f.inner(x.Args[0]).(*ast.CallExpr); ok && f.p.info.Types[c.Fun].IsType() && classOf(f.typeOf(c.Args[0])) == text {
 		src = f.operand(c.Args[0], types.Typ[types.String]).at(precAssign) // []byte(s)
+		if f.b.loose {
+			src = f.use("$str") + "(" + src + ")"
+		}
 	} else {
 		src = f.use("$text") + "(" + f.use("$items") + "(" + f.expr(x.Args[0]).s + "))"
 	}

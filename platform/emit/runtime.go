@@ -17,10 +17,10 @@ var runtimeName = regexp.MustCompile(`\$go\{[^}]*\}|\$[a-zA-Z]\w*`)
 // interfaces.go describes.
 //
 // Rules that all pieces keep: integers never become -0 and are a BigInt only
-// where a number doesn't have all digits, strings never hold half a character,
-// and what can't be done exactly throws an Error instead of giving a different
-// answer than Go. None asks Object.is for -0: Firefox 79 can take 0 for -0 there
-// just after it has compiled a function.
+// where a number doesn't have all digits, strings have only one form for the same
+// bytes, see loose.go, and what can't be done exactly throws an Error instead of
+// giving a different answer than Go. None asks Object.is for -0: Firefox 79 can
+// take 0 for -0 there just after it has compiled a function.
 var runtime = map[string]string{
 	// Failing. The texts are those of Go's own panics where Go has one.
 	// A panic keeps in $ what recover would give: nothing for a text, 0 for an error of
@@ -141,30 +141,26 @@ var runtime = map[string]string{
 	// asks, see look, and for the last long texts. Just looking for a text among
 	// others can take a while, too: a browser compares two texts of one length letter
 	// by letter, unless they are one and the same. So each place also keeps the very
-	// text that it asked for. The bytes can be given if they are known.
+	// text that it asked for. The bytes can be given if they are known. A page that can
+	// have texts with bytes that are no letter gets other pieces, see loose.go.
 	"$width": `const $width=c=>{const p=c.codePointAt(0);return p<128?1:p<2048?2:p<65536?3:4}`,
 	"$ascii": `const $ascii=s=>/^[\x00-\x7f]*$/.test(s)`,
 	"$utf8":  `const $utf8=(()=>{const at={},last=[];return(s,k,b)=>{const x=at[k];if(x?.s===s){x.s=s;return x}const long=s.length>64,i=long?last.findIndex(e=>e.s===s):-1,e={s,b:i<0?b!==undefined?b:$ascii(s)?null:new TextEncoder().encode(s):last[i].b};if(long){i<0||last.splice(i,1);last.unshift(e)>8&&last.pop()}return at[k]=e}})()`,
-	// $unit says where byte number i of a text is in JavaScript. For that it counts
-	// once, at every 64th byte, and keeps this with the bytes, which are shared by
-	// all parts of a text.
-	"$unit":  `const $unit=(t,i)=>{const b=t.b,w=c=>c>>6==2?0:c>239?2:1;if(i<b.length&&b[i]>>6==2)$half();const u=b.buffer.units||=(()=>{const a=new Uint8Array(b.buffer),u=[a];let n=0;for(let i=0;i<=a.length;i++){i&63||u.push(n);n+=w(a[i])}return u})(),at=i=>{let n=u[1+(i>>6)];for(let k=i&~63;k<i;k++)n+=w(u[0][k]);return n};return at(b.byteOffset+i)-(t.o??=at(b.byteOffset))}`,
-	"$half":  `const $half=()=>$limit("these bytes are not valid UTF-8, which a browser can't keep in a string")`,
 	"$len":   `const $len=(s,k)=>($utf8(s,k).b??s).length`,
 	"$bytes": `const $bytes=s=>[...new TextEncoder().encode(s)]`,
-	"$text":  `const $text=a=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{$half()}}`,
 	"$byte":  `const $byte=(s,k,i)=>{const b=$utf8(s,k).b,n=(b??s).length;return i>=0&&i<n?b?b[i]:s.charCodeAt(i):$range(i,n)}`,
-	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b;j=$bound((b??s).length,i,j);if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
 	// A part of a text can begin or end inside of a letter. $slab gives its bytes, and $pour
 	// copies as many of them as there is room for.
 	"$slab":  `const $slab=(s,k,i,j)=>{const b=$utf8(s,k).b;j=$bound((b??s).length,i,j);return b?[...b.subarray(i,j)]:$bytes(s.slice(i,j))}`,
 	"$pour":  `const $pour=(d,s,k,i,j)=>{const b=$utf8(s,k).b,n=Math.min(d.n,$bound((b??s).length,i,j)-i);for(let m=0;m<n;m++)d.a[d.o+m]=b?b[i+m]:s.charCodeAt(i+m);return n}`,
 	"$alike": `const $alike=(a,b)=>{let i=a.n;if(i!=b.n)return false;while(i--)if(a.a[a.o+i]!==b.a[b.o+i])return false;return true}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
-	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
-	"$more":  `const $more=(a,b)=>$less(b,a)`,
-	"$min":   `const $min=a=>{let m=a[0];for(const x of a)if($less(x,m))m=x;return m}`,
-	"$max":   `const $max=a=>{let m=a[0];for(const x of a)if($less(m,x))m=x;return m}`,
+	// All units of a letter that has two in UTF-16 are smaller than some other letters, but
+	// the letter is larger than all of them.
+	"$less": `const $less=(a,b)=>{let i=0,c,d;while((c=a.charCodeAt(i))==(d=b.charCodeAt(i)))i++;const x=c>>11==27,y=d>>11==27;return c!=c?d==d:x==y?c<d:y}`,
+	"$more": `const $more=(a,b)=>$less(b,a)`,
+	"$min":  `const $min=a=>{let m=a[0];for(const x of a)if($less(x,m))m=x;return m}`,
+	"$max":  `const $max=a=>{let m=a[0];for(const x of a)if($less(m,x))m=x;return m}`,
 
 	// Interfaces, see interfaces.go. $same is ==. In $to and the others, x is a value,
 	// t a class, k the property that says whether a type has the methods of an interface,

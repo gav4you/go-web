@@ -3,7 +3,7 @@
 export default async (page) => {
 	// Where page code may stop earlier than Go, or stop at all. The guide in package
 	// emit says why.
-	const limits = ["doesn't fit the integer type", "not valid UTF-8", "how much room there is", "the bits of NaN"];
+	const limits = ["doesn't fit the integer type", "how much room there is", "the bits of NaN"];
 	const found = { functions: 0, cases: 0, stops: 0, limits: {}, differences: [], different: 0 };
 	const bits = new DataView(new ArrayBuffer(8));
 	let full; // whether go.json has long texts, and not only their sums

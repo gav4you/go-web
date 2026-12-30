@@ -11,9 +11,9 @@
 // are pressed together, "editable" for one that can hear of a text that somebody
 // writes into the page, "event:Files" for page code that looks at this field of a
 // web.Event, "saved" for an Open function that looks at what was stored before,
-// "late" for code that is downloaded after the opening, and "throws" for a panic
-// with a value that something could recover: its text is only asked for when
-// nothing did.
+// "late" for code that is downloaded after the opening, "loose" for texts with
+// bytes that are no character, and "throws" for a panic with a value that something
+// could recover: its text is only asked for when nothing did.
 //
 // The page object p comes from translated Go code:
 //
@@ -84,7 +84,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	// Go strings hold whole characters only.
+	// Only whole characters come in, and only whole ones go out, see loose.go in package emit.
 	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
 
 	const find = (id) => {
@@ -133,6 +133,11 @@ export default (p) => {
 			if (gone && !/^(save|forget|cookie|put|post|postform|send|fire)$/.test(e.Op)) continue;
 			//goweb:end
 			try {
+				//goweb:if loose
+				e.ID = text(e.ID);
+				e.Name = text(e.Name);
+				e.Text = text(e.Text);
+				//goweb:end
 				if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
 				// A number beyond 2^53 is a BigInt in translated code.
 				e.Num = Number(e.Num);

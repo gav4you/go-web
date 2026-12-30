@@ -14,9 +14,10 @@
 // functions, and every way to leave them. The sixth one, in pointers, has pointers to every
 // kind of value in every place. The seventh one, in packages, asks everything that Go's own
 // packages have for page code. The eighth one, in ends, has functions with deferred calls,
-// the ways to leave them and to go on after a panic. And the ninth one, in order, has
+// the ways to leave them and to go on after a panic. The ninth one, in order, has
 // statements in which several things can fail or be noticed, to compare which of them comes
-// first.
+// first. And the tenth one, in letters, asks what others ask about texts once more, but
+// without bytes that are no letter, because a page without them gets other code.
 //
 // Run it in the directory of this module. The functions of the pages are written
 // to out/_grid, out/_interfaces and so on first, which are none of the module's packages
@@ -45,14 +46,14 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends or order")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order or letters")
 		os.Exit(2)
 	}
 	// All pages work at the same time, but no more than two go commands, and each of these compiles
 	// no more than two packages at a time. Some of the computers that run this have little memory.
 	os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -p=2"))
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
@@ -101,6 +102,10 @@ func write(dir, name string, files map[string]string) error {
 	page, err := prog.Page(module+"/out/"+name, "Page", emit.Options{Mode: emit.Bundle, Browser: driver, Trace: true})
 	if err != nil {
 		return err
+	}
+	// This is in the code that makes texts with loose bytes, see loose.go in package emit.
+	if loose := strings.Contains(page.Modules[0].Code, "1114111||"); loose == (name == "_letters") {
+		return fmt.Errorf("%s: only the page letters has to do without texts with loose bytes", name)
 	}
 	for name, text := range map[string]string{
 		"page.js":    page.Modules[0].Code,
@@ -153,6 +158,11 @@ func imports(code string) string {
 func program(page string) map[string]string {
 	slices.SortFunc(fns, func(a, b fn) int { return strings.Compare(a.name, b.name) })
 	files := map[string]string{}
+	lists := ""
+	if page == "_letters" {
+		lists = `"` + module + `/out/_letters/whole"`
+		files["whole/whole.go"] = wholeLists()
+	}
 	var parts, cases, actions, code strings.Builder
 	for i, f := range fns {
 		part := fmt.Sprintf("part%d", len(files))
@@ -189,6 +199,7 @@ func program(page string) map[string]string {
 import (
 	` + imports(code.String()) + `
 	. "` + module + `/internal/grid/values"
+	` + lists + `
 	"` + module + `/web"
 )
 ` + code.String()
@@ -202,6 +213,7 @@ import (
 
 	"` + module + `/internal/grid/native"
 	. "` + module + `/internal/grid/values"
+	` + lists + `
 	` + parts.String() + `
 	"` + module + `/web"
 )

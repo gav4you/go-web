@@ -905,7 +905,13 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 	} else {
 		right = f.valueJS(r, t)
 	}
-	if c := classOf(t); (c == text && op == token.ADD || c == floating && !isFloat32(t)) && f.plainTarget(l) {
+	c := classOf(t)
+	if c == text && f.b.loose {
+		if b := f.border(r); b.begins {
+			return append(code, f.put(l, f.cat(left, right, anyBorder, b).at(precAssign)))
+		}
+	}
+	if (c == text || c == floating && !isFloat32(t)) && f.plainTarget(l) {
 		return append(code, f.start(left.s+op.String()+"="+right.at(precAssign)))
 	}
 	return append(code, f.put(l, f.arith(n, op, t, left, right, f.known(r)).at(precAssign)))
@@ -1433,14 +1439,14 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		if key == nil {
 			head = "for(let " + k + " of " + src + ")"
 			if value != nil {
-				first = append(first, f.let(value, k+".codePointAt(0)"))
+				first = append(first, f.let(value, f.point(k)))
 			}
 			break
 		}
 		i := counter()
 		head = "for(let " + i + "=0," + k + "=0," + list + "=[..." + src + "];" + k + "<" + list + ".length;" + i + "+=" + f.use("$width") + "(" + list + "[" + k + "++]))"
 		if value != nil {
-			first = append(first, f.let(value, list+"["+k+"].codePointAt(0)"))
+			first = append(first, f.let(value, f.point(list+"["+k+"]")))
 		}
 	case table:
 		m := f.expr(x.X)

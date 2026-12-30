@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // The precedence levels of JavaScript that are needed to leave out brackets.
@@ -185,11 +184,7 @@ func (f *fn) constant(e ast.Expr, v constant.Value, t types.Type) js {
 	case boolean:
 		return call(strconv.FormatBool(constant.BoolVal(v)))
 	case text:
-		s := constant.StringVal(v)
-		if !utf8.ValidString(s) {
-			return f.unsupported(e, "a string constant that is not valid UTF-8")
-		}
-		return call(quote(s))
+		return f.quoted(constant.StringVal(v))
 	case integer:
 		code := constant.ToInt(v).ExactString()
 		const most = 1<<53 - 1
@@ -367,6 +362,7 @@ func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
 	if own == nil {
 		return f.standardValue(x, o)
 	}
+	f.replacer(o, nil)
 	return call(f.ref(f.b.function(own)))
 }
 
@@ -904,7 +900,11 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.expr(x.Y), f.known(x.Y))
 	}
 	t := f.typeOf(x)
-	return f.arith(x, x.Op, t, f.valueJS(x.X, t), f.valueJS(x.Y, t), f.known(x.Y))
+	l, r := f.valueJS(x.X, t), f.valueJS(x.Y, t)
+	if classOf(t) == text {
+		return f.cat(l, r, f.border(x.X), f.border(x.Y))
+	}
+	return f.arith(x, x.Op, t, l, r, f.known(x.Y))
 }
 
 // arith translates an arithmetic operation on operands of type t. konst is the
@@ -912,7 +912,7 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst constant.Value) js {
 	switch classOf(t) {
 	case text:
-		return binary(l, "+", precAdd, r)
+		return f.cat(l, r, anyBorder, anyBorder)
 	case floating:
 		prec := precMul
 		if op == token.ADD || op == token.SUB {
@@ -1047,7 +1047,7 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		t = rt.Type
 	}
 	if a, b := f.fromBytes(x.X), f.fromBytes(x.Y); (a != nil || b != nil) && (x.Op == token.EQL || x.Op == token.NEQ) {
-		// Two lists of bytes can be the same without being a text that a browser can have.
+		// There is no need to make texts out of bytes for that.
 		list := func(e, bytes ast.Expr) string {
 			if bytes != nil {
 				return f.expr(bytes).at(precAssign)
@@ -1164,7 +1164,7 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		return call(f.use("$rune") + "(" + f.expr(e).s + ")")
 	case to == text && src == slice:
 		if isByte(elemOf(from)) {
-			return call(f.use("$text") + "(" + f.use("$items") + "(" + f.expr(e).s + "))")
+			return f.textOf(e)
 		}
 		return call(f.use("$items") + "(" + f.expr(e).s + ").map(" + f.use("$rune") + `).join("")`)
 	case to == slice && src == text:
@@ -1172,7 +1172,7 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		if isByte(elemOf(t)) {
 			list = f.bytesOf(e, from)
 		} else {
-			list, size = "[..."+f.operand(e, from).at(precAssign)+"].map(x=>x.codePointAt(0))", ",4)"
+			list, size = "[..."+f.operand(e, from).at(precAssign)+"].map(x=>"+f.point("x")+")", ",4)"
 		}
 		if f.p.info.Types[e].Value != nil {
 			return call(f.use("$list") + "(" + list + ")") // Go leaves no room after a constant
@@ -1192,8 +1192,8 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 	return f.unsupported(x, "a conversion from %s to %s", typeName(from), typeName(t))
 }
 
-// bytesOf returns an Array with the bytes of the text e. A part of a text can begin or end
-// inside of a letter. A browser can't have it as a text, but its bytes.
+// bytesOf returns an Array with the bytes of the text e. Nobody has to make a text out of a
+// part of another one for that, which can begin or end inside of a letter.
 func (f *fn) bytesOf(e ast.Expr, t types.Type) string {
 	if x, ok := f.inner(e).(*ast.SliceExpr); ok {
 		return f.use("$slab") + "(" + f.partOf(x) + ")"
@@ -1243,9 +1243,10 @@ func (f *fn) call(x *ast.CallExpr) js {
 		return f.builtin(x)
 	}
 	if callee := f.fromLibrary(x); callee != nil {
+		f.replacer(callee, x)
 		if !(len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0]))) {
 			sig := callee.Signature()
-			if code, ok := f.inline(callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }); ok {
+			if code, ok := f.inline(callee, x.Args, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }); ok {
 				return code
 			}
 		}
@@ -1733,7 +1734,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			if i > 0 {
 				line = binary(line, "+", precAdd, call(`" "`))
 			}
-			line = binary(line, "+", precAdd, part)
+			line = binary(line, "+", precAdd, part) // the border is a blank
 		}
 		return f.writes(line)
 	case "print":
@@ -1802,9 +1803,17 @@ func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
 }
 
 // inline translates the use of a library function for which a browser has something that
-// fits in its place. arg gives its arguments.
-func (f *fn) inline(callee *types.Func, arg func(i int) js) (js, bool) {
-	switch callee.FullName() {
+// fits in its place. arg gives its arguments, and args has them as they stand in Go if they
+// are known.
+func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js, bool) {
+	name := callee.FullName()
+	switch name {
+	case "strings.Contains", "strings.HasPrefix", "strings.HasSuffix":
+		if len(args) == 0 && f.b.loose || len(args) > 0 && f.edgy(args[1]) {
+			return js{}, false
+		}
+	}
+	switch name {
 	case "strconv.Itoa":
 		return binary(call(`""`), "+", precAdd, arg(0)), true
 	case "strings.Contains":
@@ -1828,7 +1837,7 @@ func (f *fn) inline(callee *types.Func, arg func(i int) js) (js, bool) {
 // library translates the use of a library function that has no source in Go here. arg gives
 // its arguments.
 func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
-	if code, ok := f.inline(callee, arg); ok {
+	if code, ok := f.inline(callee, nil, arg); ok {
 		return code
 	}
 	name := callee.FullName()

@@ -108,9 +108,8 @@ than a page can use.
   name, the name `__proto__`, and names with characters other than letters, digits, `_` and `-`. Also
   what Go leaves out without a word: a name for a field that begins with a small letter, and structs
   that have no other fields.
-* **Constants:** a string that isn't valid UTF-8, and lists that leave out more than 65,536 elements
-  (`[]int{1 << 17: 1}`). A field called `_` can only get a constant, and none can be called
-  `__proto__`.
+* **Constants:** lists that leave out more than 65,536 elements (`[]int{1 << 17: 1}`). A field
+  called `_` can only get a constant, and none can be called `__proto__`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
   standard library, cgo and assembly.
 * **Names:** those with the letter U+2E2F (ⸯ), the only one that Go allows in names and JavaScript
@@ -145,13 +144,18 @@ A JavaScript string has no bytes, so page code works them out and remembers them
 long texts. A loop over the bytes of a text takes time in proportion to its length, as in Go. Only a
 loop that goes back and forth between more than eight long texts reads them again and again.
 
-A JavaScript string can't hold every byte, and a browser has less room than Go. Page code stops with
-an error in these cases, also where a `recover` waits for it. It never goes on with a different
+Nor can it have a byte that is no part of a character, such as the one that `s[:20]` leaves at the
+end when an `é` stands there. Page code keeps such bytes in a form of their own, and everything that
+Go does with strings does the same with them: two halves that meet again are a character, `==` and
+maps tell the bytes apart, and `range` gives U+FFFD. Only what leaves page code has whole characters.
+So a visitor sees a � for each of these bytes, and the server and the console get one, as with Go's
+JSON. A page whose code can make such a string downloads about 400 bytes more for this. Among others,
+`s[:20]`, `string(bytes)` and `"\xff"` do that, and what `json.Marshal` gives doesn't.
+
+There are things that JavaScript doesn't keep, and a browser has less room than Go. Page code stops
+with an error in these cases, also where a `recover` waits for it. It never goes on with a different
 answer:
 
-* a string cut in the middle of a character, or made from bytes that are not valid UTF-8. The
-  functions of `bytes` work with any bytes, and a `strings.Builder` can get a character in several
-  parts,
 * the capacity of a slice, and a slice that goes on behind everything that was written to its list, if
   `append` or a conversion such as `[]byte(s)` has made this list, because Go doesn't promise how much
   room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,

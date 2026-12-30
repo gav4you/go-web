@@ -133,6 +133,7 @@ var Show = []any{
 	uint8(200), uint16(0), uint32(65), Word(8364), uint64(math.MaxUint64), uint(12), Long(1 << 63), Octet(9),
 	0.0, -zero, 1.0, -1.5, 2.5, 3.14159, 100000.0, 1000000.0, 123456789.125, 1e21, 1e-7, 1.0 / 3, 5e-324, math.MaxFloat64, zero / zero, 1 / zero, -1 / zero, float32(0.1), float32(1 << 24), Deg(2.5),
 	"", "a", "héllo", "日本語", "a\"b\\c", "`", "\x00\n\t\u200b\u00a0", "😀", "%d", "\ufffd\ufeff\U0010ffff", Tag("x"), Tag(""),
+	"\xff", "a\xc3b\xa9", Tag("\xc3"), "\xa9", []string{"\xc3", "\xa9"}, map[string]int{"\xff": 1, "\xc3": 2, "é": 3, "\ufffd": 4, "\xe6\x97": 5}, [2]Tag{"\xf0\x9f", "\x92\xa9"}, []byte("\xc3a"), errors.New("\xc3"), Pair{1, "\xa9"}, []any{"\xc3", Tag("\xa9")},
 	[]byte("hé"), []byte(nil), []byte{}, Bytes("ab"), [3]byte{1, 2, 255}, []Octet{1, 2}, []uint16{1, 2},
 	[]int{1, -2, 3}, []int(nil), []int{}, []string{"a", "b c", ""}, []float64{1.5, 1e21}, []bool{true}, [2]bool{true}, [0]int{}, [][]int{{1}, nil, {2, 3}},
 	[]any{1, "a", nil, 2.5, Tag("t"), []any{nil}}, []any(nil), []Tag{"a", "b"}, []error{nil, Tag("e")}, Names{"q"},
@@ -186,10 +187,10 @@ var (
 	XpNames = []*Names{nil, {"a", ""}}
 	XShape  = []Shape{nil, Num(2), Pair{2, "ab"}, pair, (*Pair)(nil), Few{2, 3}, Table{"a": 1}, Table(nil), Make(nil), None{}}
 	Xints   = [][]int{nil, {}, {1, -2, 3}}
-	Xtexts  = [][]string{nil, {}, {"a", "b c", ""}}
-	Xbytes  = [][]byte{nil, {}, []byte("a\"é\n"), {'a', 0, 255}}
+	Xtexts  = [][]string{nil, {}, {"a", "b c", ""}, {"\xc3", "\xa9"}}
+	Xbytes  = [][]byte{nil, {}, []byte("a\"é\n"), {'a', 0, 255}, {0xa9, 0xc3}}
 	Xthree  = [][3]byte{{}, {1, 2, 255}}
-	Xmap    = []map[string]int{nil, {}, {"b": 1, "a": 2, "é": 3}}
+	Xmap    = []map[string]int{nil, {}, {"b": 1, "a": 2, "é": 3}, {"\xff": 1, "\xa9": 2, "é": 3, "💩": 4, "\xc3": 5}}
 	Xrows   = []map[Tag]any{nil, {"k": nil, "a": 1.5, "b": []any{"c"}}}
 	Xanys   = [][]any{nil, {}, {1, "a", nil, Tag("t"), Text{1, 2}}}
 	Xerrors = [][]error{nil, {nil, Loose{}, Tag("e"), Tag("")}}
@@ -203,8 +204,8 @@ var Nils = []any{nil, (*Pair)(nil), (*Text)(nil), (*Form)(nil), (func())(nil), M
 
 // Formats has odd ones, for the operands of Lists.
 var (
-	Formats = []string{"", "%", "%%", "%5%", "%-05.3%", "100%", "% ", "%d", "%d %d", "%d%d%d%d%d", "%d %s %v", "%[1]d", "%[2]d %[1]d", "%[3]d", "%[2]*[1]d", "%[2]*.[1]*[3]f", "%[3]*.[2]*[1]f", "%.[2]*[1]f", "%6.2f", "%[5]d %[2]d %d", "%d %d %#[1]x %#x", "%[d", "%]d", "%[]d", "%[-3]d", "%[99]d", "%[3]", "%[1].2d", "%[1]2d", "%3.[2]d", "%.[2]d", "%d %d %d %#[1]o %#o %#o", "%[5]d %[2]d %d", "%d %[3]d %d", "%.[]", "%.-3d", "%2147483648d", "%-2147483648d", "%.2147483648d", "%1000001d", "%.1000001d|", "%*d", "%-*d|", "%*d|%*d", "%.*f", "%*.*f", "%0*d", "%.*[1]d", "%*%", "%*% %d", "%*", "%.*", "%[1]*d", "%.3", "%.", "%-", "%+", "%#", "%0", "%8", "%-.3", "%é", "%日", "%😀 %d", "%!", "%z %d", "é%dü%s日", "%v %v %v", "%+v", "%[1]v %v", "%s", "%w", "%w %w", "%[2]w %[1]w", "%[1]w %[1]w", "%d %w", "%T %T"}
-	Lists   = [][]any{nil, {1}, {1, 2}, {"a"}, {5, -7, 3.25}, {3.25, 5, -7}, {-5, 5}, {uint8(3), 1.5}, {nil}, {nil, nil}, {"a", 2, "c", 4}, {2.5, 2, 9}, {1 << 40, 5}, {io.EOF}, {io.EOF, Tag("t")}, {5, io.EOF}, {Num(4), 6}, {true, int64(2), 1.5}}
+	Formats = []string{"", "%", "%%", "%5%", "%-05.3%", "100%", "% ", "%d", "%d %d", "%d%d%d%d%d", "%d %s %v", "%[1]d", "%[2]d %[1]d", "%[3]d", "%[2]*[1]d", "%[2]*.[1]*[3]f", "%[3]*.[2]*[1]f", "%.[2]*[1]f", "%6.2f", "%[5]d %[2]d %d", "%d %d %#[1]x %#x", "%[d", "%]d", "%[]d", "%[-3]d", "%[99]d", "%[3]", "%[1].2d", "%[1]2d", "%3.[2]d", "%.[2]d", "%d %d %d %#[1]o %#o %#o", "%[5]d %[2]d %d", "%d %[3]d %d", "%.[]", "%.-3d", "%2147483648d", "%-2147483648d", "%.2147483648d", "%1000001d", "%.1000001d|", "%*d", "%-*d|", "%*d|%*d", "%.*f", "%*.*f", "%0*d", "%.*[1]d", "%*%", "%*% %d", "%*", "%.*", "%[1]*d", "%.3", "%.", "%-", "%+", "%#", "%0", "%8", "%-.3", "%é", "%日", "%😀 %d", "%!", "%z %d", "é%dü%s日", "%v %v %v", "%+v", "%[1]v %v", "%s", "%w", "%w %w", "%[2]w %[1]w", "%[1]w %[1]w", "%d %w", "%T %T", "%s%s", "%v%v", "%s\xa9", "\xc3%s", "%\xff", "%\xc3%s", "%5\xa9 %d", "\xff%d\xc3\xa9%s", "%2s\xa9%-2s\xa9", "%.1s%.2s", "%[2]s%[1]s"}
+	Lists   = [][]any{nil, {1}, {1, 2}, {"a"}, {5, -7, 3.25}, {3.25, 5, -7}, {-5, 5}, {uint8(3), 1.5}, {nil}, {nil, nil}, {"a", 2, "c", 4}, {2.5, 2, 9}, {1 << 40, 5}, {io.EOF}, {io.EOF, Tag("t")}, {5, io.EOF}, {Num(4), 6}, {true, int64(2), 1.5}, {"\xc3", "\xa9"}, {Tag("\xe6"), "\x97\xa5"}}
 )
 
 // Bits gives numbers that look random, with every exponent.

@@ -1,9 +1,8 @@
 //go:build goweb
 
 // Package strings has what page code doesn't take from the source of Go: functions that
-// a browser does faster and with less code, and a Builder without unsafe. The texts of a
-// browser never hold half a letter, so looking for one in another works without looking
-// at bytes. The functions without a body are in ../../texts.go.
+// a browser does faster and with less code, and a Builder without unsafe. The functions
+// without a body are in ../../texts.go.
 package strings
 
 import (
@@ -20,7 +19,20 @@ func Compare(a, b string) int
 
 func ContainsAny(s, chars string) bool { return IndexAny(s, chars) >= 0 }
 
-func ContainsRune(s string, r rune) bool { return utf8.ValidRune(r) && Contains(s, string(r)) }
+func ContainsRune(s string, r rune) bool { return utf8.ValidRune(r) && has(s, r) }
+
+// has is ContainsRune for a letter that is one.
+func has(s string, r rune) bool {
+	if loose() {
+		return IndexRune(s, r) >= 0
+	} else {
+		return Contains(s, string(r))
+	}
+}
+
+// loose reports whether a text can have bytes that are no letter, see ../../loose.go. A page
+// only gets one side of an if with it.
+func loose() bool
 
 func Count(s, substr string) int
 func Index(s, substr string) int
@@ -41,6 +53,16 @@ func LastIndexByte(s string, c byte) int {
 }
 
 func IndexRune(s string, r rune) int {
+	if loose() {
+		if r == utf8.RuneError { // or a byte that is no letter
+			for i, c := range s {
+				if c == r {
+					return i
+				}
+			}
+			return -1
+		}
+	}
 	if !utf8.ValidRune(r) {
 		return -1
 	}
@@ -49,7 +71,7 @@ func IndexRune(s string, r rune) int {
 
 func IndexAny(s, chars string) int {
 	for i, r := range s {
-		if Contains(chars, string(r)) {
+		if has(chars, r) {
 			return i
 		}
 	}
@@ -57,7 +79,7 @@ func IndexAny(s, chars string) int {
 }
 
 func LastIndexAny(s, chars string) int {
-	return lastIndexFunc(s, func(r rune) bool { return Contains(chars, string(r)) }, true)
+	return lastIndexFunc(s, func(r rune) bool { return has(chars, r) }, true)
 }
 
 func Cut(s, sep string) (before, after string, found bool)
@@ -83,21 +105,7 @@ func splits(s, sep, end string, n int) []string
 
 func Fields(s string) []string
 
-func FieldsFunc(s string, f func(rune) bool) []string {
-	list, word := []string{}, ""
-	for _, r := range s {
-		if !f(r) {
-			word += string(r)
-		} else if word != "" {
-			list = append(list, word)
-			word = ""
-		}
-	}
-	if word != "" {
-		list = append(list, word)
-	}
-	return list[:len(list):len(list)]
-}
+func FieldsFunc(s string, f func(rune) bool) []string
 
 func Join(elems []string, sep string) string
 func Repeat(s string, count int) string
@@ -117,6 +125,6 @@ func Map(mapping func(rune) rune, s string) string {
 func ToLower(s string) string
 func ToUpper(s string) string
 
-func ToValidUTF8(s, replacement string) string { return s }
+func ToValidUTF8(s, replacement string) string
 
 func EqualFold(s, t string) bool

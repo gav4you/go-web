@@ -1,14 +1,25 @@
 //go:build goweb
 
 // Package utf8 has the functions for texts, Valid without unsafe, and RuneCount, which Go
-// writes with a text. The texts of a browser are always valid.
+// writes with a text. The functions without a body are in ../../../texts.go.
 package utf8
 
 func DecodeRuneInString(s string) (rune, int)
 func DecodeLastRuneInString(s string) (rune, int)
-func FullRuneInString(s string) bool { return s != "" }
 func RuneCountInString(s string) int
-func ValidString(s string) bool { return true }
+func ValidString(s string) bool
+
+func FullRuneInString(s string) bool {
+	if loose() {
+		return FullRune([]byte(s[:min(len(s), UTFMax)]))
+	} else {
+		return s != ""
+	}
+}
+
+// loose reports whether a text can have bytes that are no letter, see ../../../loose.go. A
+// page only gets one side of an if with it.
+func loose() bool
 
 func Valid(p []byte) bool {
 	for i := 0; i < len(p); {

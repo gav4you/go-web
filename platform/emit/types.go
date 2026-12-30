@@ -7,6 +7,7 @@ import (
 	"go/types"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // class says how values of a type are kept in JavaScript.
@@ -17,7 +18,7 @@ const (
 	boolean        // true or false
 	integer        // a number without a fraction, never -0
 	floating       // a number
-	text           // a string of whole Unicode characters
+	text           // a string, see loose.go for one with bytes that are no letter
 	object         // a struct: an object that belongs to one variable
 	array          // [N]T: an Array that belongs to one variable
 	slice          // []T: a $Slice, which shares its elements like in Go
@@ -550,7 +551,7 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 	return b.ref(user, d)
 }
 
-// quote writes s as a JavaScript string.
+// quote writes s as a JavaScript string. For bytes that are no letter, see loose.go.
 func quote(s string) string {
 	double, single := strings.Count(s, `"`), strings.Count(s, "'")
 	q := byte('"')
@@ -559,7 +560,11 @@ func quote(s string) string {
 	}
 	var b strings.Builder
 	b.WriteByte(q)
-	for _, r := range s {
+	for i, r := range s {
+		if r == utf8.RuneError && !strings.HasPrefix(s[i:], "\ufffd") {
+			fmt.Fprintf(&b, `\udc%02x`, s[i])
+			continue
+		}
 		switch {
 		case r == rune(q) || r == '\\':
 			b.WriteByte('\\')

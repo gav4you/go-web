@@ -118,18 +118,26 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 	if err != nil {
 		return nil, err
 	}
-	b := newBuilder(prog, path)
+	var b *builder
 	defer func() {
 		if r := recover(); r != nil {
 			err = prog.errorf(b.now, "the translator itself failed near this place. Please report it: %v\n%s", r, debug.Stack())
 		}
 	}()
-	b.readable = opts.Readable
-	for _, a := range t.actions {
-		b.actions[a.name] = true
+	translate := func(loose bool) *layout {
+		b = newBuilder(prog, path)
+		b.readable, b.loose = opts.Readable, loose
+		for _, a := range t.actions {
+			b.actions[a.name] = true
+		}
+		l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
+		l.collect()
+		return l
 	}
-	l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
-	l.collect()
+	l := translate(false)
+	if len(b.errs) == 0 && l.loosens() {
+		l = translate(true)
+	}
 	if len(b.errs) > 0 {
 		sort.SliceStable(b.errs, func(i, j int) bool {
 			x, y := b.errs[i].Pos, b.errs[j].Pos
@@ -1243,7 +1251,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
 func (l *layout) adapterCode(file, js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "native": false, "prevent": false, "together": false, "editable": false, "saved": l.saved(), "throws": l.b.byKey["$throws"] != nil}
+	uses := map[string]bool{"late": late, "form": false, "native": false, "prevent": false, "together": false, "editable": false, "saved": l.saved(), "throws": l.b.byKey["$throws"] != nil, "loose": l.b.loose}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
 		uses["on:drag"] = uses["on:drag"] || a.on == "drop" || strings.HasPrefix(a.on, "drag")

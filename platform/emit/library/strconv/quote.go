@@ -2,6 +2,8 @@
 
 package strconv
 
+import "unicode/utf8"
+
 // quoted puts s between two quotation marks q, and writes with a backslash what is not
 // shown as it is.
 func quoted(s, q string, shown func(r rune) bool) string
@@ -31,6 +33,11 @@ func AppendQuoteRuneToGraphic(dst []byte, r rune) []byte {
 }
 
 func CanBackquote(s string) bool {
+	if loose() {
+		if !utf8.ValidString(s) {
+			return false
+		}
+	}
 	for _, r := range s {
 		if r < ' ' && r != '\t' || r == '`' || r == '\u007f' || r == '\ufeff' {
 			return false
@@ -38,6 +45,10 @@ func CanBackquote(s string) bool {
 	}
 	return true
 }
+
+// loose reports whether a text can have bytes that are no letter, see ../../loose.go. A page
+// only gets one side of an if with it.
+func loose() bool
 
 // IsPrint has the letters that native Go knows in a table, because a browser can know
 // newer ones, or older ones only.

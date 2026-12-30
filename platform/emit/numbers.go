@@ -33,7 +33,7 @@ func init() {
 		// $quote reads the quoted text at the beginning of s. It gives a text or a list of
 		// bytes, and where the quoted text ends.
 		"$quote":     "const $quote=s=>{const q=s[0],l=[];let i=1;if(q==\"`\"){i=s.indexOf(q,1);return i>0&&[s.slice(1,i).replace(/\\r/g,\"\"),i+1]}if(q!='\"'&&q!=\"'\")return;while(s[i]!=q){if(s[i]==\"\\n\")return;const[r,m,j]=$escape(s,q.charCodeAt(),i);if(r<0)return;m?l.push(...$bytes(String.fromCodePoint(r))):l.push(r);i=j;if(q==\"'\")break}return s[i]==q&&[l,i+1]}",
-		"$unquote":   `const $unquote=s=>{const[l,n]=$quote(s)||[];return n==s.length?[typeof l=="string"?l:$text(l),true]:["",false]}`,
+		"$unquote":   `const $unquote=s=>{const[l,n]=$quote(s)||[];return n==s.length?[typeof l=="string"?l:$text(l,$stray),true]:["",false]}`,
 		"$quotation": `const $quotation=s=>{const l=$quote(s);return l?s.slice(0,l[1]):""}`,
 		"$unescape":  `const $unescape=(s,q)=>{const[r,m,i]=$escape(s,q,0);return[r,m,s.slice(i)]}`,
 	})

@@ -59,6 +59,28 @@ func listPrint() {
 			s.T(string(fmt.Appendln([]byte("b"), x, y)))
 			s.E(fmt.Errorf("%v: %w", x, io.EOF))`)
 	}
+	// Bytes that are no letter at both ends of what is printed.
+	add("torn", []string{"x", "Torn", "y", "Torn"}, `
+		n, tag, list := len(x), Tag(y), []string{x, y}
+		s.T(fmt.Sprintf("%s%s", x, y))
+		s.T(fmt.Sprintf("%s%v%s", x, tag, x))
+		s.T(fmt.Sprintf("%s\xa9%s\xc3%s", x, y, x))
+		s.T(fmt.Sprintf("\xe6\x97%s\xa5", y))
+		s.T(fmt.Sprintf("%d%s%d%s%t", n, x, n, y, n > 1))
+		s.T(fmt.Sprintf("%s%q%s%x%s", x, y, x, y, x))
+		s.T(fmt.Sprintf("%2s%-3s%.1s%.2s|", x, y, x, y))
+		s.T(fmt.Sprintf("%v%s%v", list, x, list))
+		s.T(fmt.Sprintf("%s%s%s", "a\xc3", x, "\xa9b"))
+		s.T(fmt.Sprintf("%s%c%s", x, 'é', y))
+		s.T(fmt.Sprintf(x+"%s%%"+y+"%d%s", y, n, x))
+		s.T(fmt.Sprint(x, y, n, n, x))
+		s.T(fmt.Sprint(tag, "\xa9", x))
+		s.T(fmt.Sprintln(x, y))
+		s.T(x + "a" + y + x)
+		s.T("\xc3" + x + strconv.Itoa(n) + y + "\xa9")
+		s.T(string(fmt.Appendf([]byte(x), "%s%s", y, x)))
+		s.E(fmt.Errorf("%s%w", x, errors.New(y)))
+		s.T(strconv.Quote(x) + x + strconv.Quote(y) + y)`)
 	add("print_any", []string{"x", "Show", "y", "Show"}, "s.T(fmt.Sprint(x, y))\ns.T(fmt.Sprintln(x, y))")
 	add("wrap", []string{"x", "Errors", "y", "Errors"}, `
 		s.E(fmt.Errorf("a %w", x))

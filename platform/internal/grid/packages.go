@@ -36,7 +36,7 @@ var (
 		"func(rune) bool": "Checks", "func(rune) rune": "Changes",
 		"*unicode.RangeTable": "Tables", "[]*unicode.RangeTable": "TableLists", "unicode.SpecialCase": "Cases",
 	}
-	shorter = map[string][3]string{"string": {"Words", "Short", "FewTexts"}, "[]byte": {"Parts", "Halves", "FewBins"}}
+	shorter = map[string][3]string{"string": {"Words()", "Short()", "FewTexts"}, "[]byte": {"Parts", "Halves", "FewBins"}}
 )
 
 // listPackages lists the functions of Go's own packages. What a plain function gets comes

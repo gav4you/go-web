@@ -75,7 +75,21 @@ func (p *pkg) idle(e ast.Expr) bool {
 		m, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Map)
 		return ok && canCompare(m.Key()) && p.idle(x.X) && p.idle(x.Index)
 	case *ast.CallExpr:
-		return !x.Ellipsis.IsValid() && p.idleCall(x)
+		return (!x.Ellipsis.IsValid() || p.anew(x)) && p.idleCall(x)
+	}
+	return false
+}
+
+// anew reports whether e makes a list that nobody else has. What append writes behind
+// the end of another list can change one that has the same memory.
+func (p *pkg) anew(e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.CallExpr:
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && p.info.Types[x.Fun].IsBuiltin() {
+			return id.Name == "make" || id.Name == "append" && p.anew(x.Args[0])
+		}
 	}
 	return false
 }
@@ -114,13 +128,13 @@ func canCompare(t types.Type) bool {
 var (
 	harmless = map[string]bool{
 		"bytes.NewBuffer": true, "bytes.NewBufferString": true, "bytes.NewReader": true, "context.Background": true, "context.TODO": true,
-		"errors.New": true, "math/big.NewInt": true, "os.Getenv": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
+		"errors.Join": true, "errors.New": true, "math/big.NewInt": true, "os.Getenv": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
 		"strconv.Atoi": true, "strconv.Itoa": true, "strconv.Quote": true, "strings.Contains": true, "strings.Fields": true, "strings.HasPrefix": true, "strings.HasSuffix": true,
 		"strings.Index": true, "strings.Join": true, "strings.NewReader": true, "strings.Replace": true, "strings.ReplaceAll": true, "strings.Split": true, "strings.ToLower": true,
 		"strings.ToUpper": true, "strings.TrimPrefix": true, "strings.TrimSpace": true, "strings.TrimSuffix": true, "sync.OnceFunc": true, "sync.OnceValue": true, "sync.OnceValues": true,
 		"time.FixedZone": true, "time.Now": true, "time.Unix": true, "time.UnixMilli": true,
 	}
-	quiet = map[string]bool{"errors.Join": true, "fmt.Errorf": true, "fmt.Sprint": true, "fmt.Sprintf": true, "fmt.Sprintln": true}
+	quiet = map[string]bool{"fmt.Errorf": true, "fmt.Sprint": true, "fmt.Sprintf": true, "fmt.Sprintln": true}
 )
 
 // idleCall does the same for calls and conversions.
@@ -140,6 +154,8 @@ func (p *pkg) idleCall(x *ast.CallExpr) bool {
 		switch {
 		case id == nil:
 			return false
+		case id.Name == "append":
+			return p.anew(x)
 		case id.Name == "make":
 			for _, size := range x.Args[1:] {
 				if v := p.info.Types[size].Value; v == nil || constant.Compare(v, token.GTR, constant.MakeInt64(1<<20)) {
@@ -170,6 +186,9 @@ func (p *pkg) idleCall(x *ast.CallExpr) bool {
 		return err == nil
 	case "strings.NewReplacer":
 		return len(x.Args)%2 == 0
+	case "strings.Repeat":
+		v := p.info.Types[x.Args[1]].Value
+		return v != nil && constant.Sign(v) >= 0 && constant.Compare(v, token.LEQ, constant.MakeInt64(1<<20))
 	case "time.Date":
 		zone, ok := ast.Unparen(x.Args[len(x.Args)-1]).(*ast.SelectorExpr) // it panics without one
 		return ok && p.info.Uses[zone.Sel].Pkg().Path() == "time"

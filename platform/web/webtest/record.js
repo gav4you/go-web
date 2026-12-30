@@ -9,6 +9,8 @@
 			case "bigint":
 				return v + "n";
 			case "string":
+				// A byte that is no letter, see loose.go in package emit. JSON can't have one.
+				v = v.replace(/[\udc80-\udcff]/gu, "\ufffd");
 				if (v.isWellFormed && !v.isWellFormed()) throw Error("the page holds half a character");
 				return v;
 			case "function":
@@ -22,7 +24,7 @@
 					const all = [...v];
 					// Several pointers can lead to the same value.
 					if (all.some(([k]) => typeof k == "object")) return { $keys: all.map(([k, x]) => [show(k), show(x)]) };
-					return Object.fromEntries(all.map(([k, x]) => [String(k), show(x)]));
+					return Object.fromEntries(all.map(([k, x]) => [show(String(k)), show(x)]));
 				}
 				// A Go slice knows whether it is nil.
 				if (v.toJSON) return v.toJSON()?.map(show) ?? null;

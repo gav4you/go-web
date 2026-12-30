@@ -1,8 +1,9 @@
 package emit
 
-// The functions without a body in library/strings and library/unicode/utf8. The texts of a
-// browser never hold half a letter. So finding one text in another works with its pieces of
-// UTF-16 as with the bytes of UTF-8, only that the places have other numbers.
+// The functions without a body in library/strings and library/unicode/utf8. In a text with
+// whole letters, finding another one works with its pieces of UTF-16 as with the bytes of
+// UTF-8, only that the places have other numbers. For pages that can have other texts, see
+// loose.go.
 func init() {
 	addPieces(map[string]string{
 		"$Contains":  `const $Contains=(s,t)=>s.includes(t)`,
@@ -25,14 +26,15 @@ func init() {
 
 		"$TrimLeft":  `const $TrimLeft=(s,c)=>{let i=0;for(const x of s){if(!c.includes(x))break;i+=x.length}return s.slice(i)}`,
 		"$TrimRight": `const $TrimRight=(s,c)=>{let j=s.length;for(let x;j&&(x=$final(s,j),c.includes(x));)j-=x.length;return s.slice(0,j)}`,
-		// $final gives the letter that ends at the place j. The second half of one that has
-		// two in UTF-16 is between 0xdc00 and 0xdfff.
-		"$final":     `const $final=(s,j)=>s.slice(j-(s.charCodeAt(j-1)>>10==55?2:1),j)`,
+		// $final gives the letter that ends at the place j. The first half of one that has
+		// two in UTF-16 is between 0xd800 and 0xdbff.
+		"$final":     `const $final=(s,j)=>s.slice(j-(s.charCodeAt(j-2)>>10==54?2:1),j)`,
 		"$TrimSpace": `const $TrimSpace=s=>{const w=RegExp("["+$space+"]");let i=0,j=s.length;while(i<j&&w.test(s[i]))i++;while(i<j&&w.test(s[j-1]))j--;return s.slice(i,j)}`,
 		"$space":     `const $space="\\t-\\r \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"`,
 
-		"$Fields": `const $Fields=s=>$list(s.split(RegExp("["+$space+"]+")).filter(x=>x))`,
-		"$Split":  `const $Split=(s,p)=>$list(p?s.split(p):[...s])`,
+		"$FieldsFunc": `const $FieldsFunc=(s,f)=>{const l=[];let w="";for(const c of s)f(c.codePointAt(0))?w&&(l.push(w),w=""):w+=c;w&&l.push(w);return $list(l)}`,
+		"$Fields":     `const $Fields=s=>$list(s.split(RegExp("["+$space+"]+")).filter(x=>x))`,
+		"$Split":      `const $Split=(s,p)=>$list(p?s.split(p):[...s])`,
 		// SplitN makes a list for n parts, but for no more than there can be in s.
 		"$splits": `const $splits=(s,p,q,n)=>{if(!n)return $nil;const l=p?s.split(p):[...s],m=p?$len(s)+1:l.length;if(n>0&&l.length>n)l.push(l.splice(n-1).join(p));for(let i=0;i<l.length-1;i++)l[i]+=q;return new $Slice(l,0,l.length,n<0?l.length:n<m?n:m)}`,
 		"$Join":   `const $Join=(s,p)=>$items(s).join(p)`,
@@ -42,6 +44,8 @@ func init() {
 		"$ReplaceAll": `const $ReplaceAll=(s,a,b)=>a?s.split(a).join(b):b+[...s].map(c=>c+b).join("")`,
 		"$Replace":    `const $Replace=(s,a,b,n)=>{const l=a?s.split(a):["",...s,""];if(n<0||n>=l.length)n=l.length-1;return l.slice(0,n+1).join(b)+(n<l.length-1?a+l.slice(n+1).join(a):"")}`,
 
+		"$ToValidUTF8": `const $ToValidUTF8=s=>s`,
+		"$ValidString": `const $ValidString=s=>true`,
 		// $byteLen counts the bytes of a text without keeping anything, see $utf8.
 		"$byteLen": `const $byteLen=s=>{let n=s.length;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c>127)n+=c>2047&&c>>11!=27?2:1}return n}`,
 
@@ -55,10 +59,9 @@ func init() {
 		"$sortTexts":              `const $sortTexts=s=>$sortBy(s,$Compare)`,
 		"$Len32":                  `const $Len32=x=>32-Math.clz32(x)`,
 		"$lengthOf":               `const $lengthOf=x=>x?.$ instanceof $Slice?x.$.n:$limit("package sort takes only slices here")`,
-		// $replacer looks at each place for the first of the strings that is there. Without an
-		// empty one, a regular expression does the same. An empty one is found between all
-		// bytes, but not twice at the same place.
-		"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;if(!m.has("")){const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>s.replace(r,x=>m.get(x))}return s=>{let t="",e;for(let i=0;i<=s.length;){const x=k.find(x=>(x||e!=i)&&s.startsWith(x,i));if(x===undefined){const c=i<s.length?String.fromCodePoint(s.codePointAt(i)):"x";c>"\x7f"&&m.get("")&&$half();t+=s.slice(i,i+=c.length)}else{t+=m.get(x);x?i+=x.length:e=i}}return t}}`,
+		// $replacer looks at each place for the first of the strings that is there. A regular
+		// expression does the same, unless one of them is empty: see fn.replacer.
+		"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>s.replace(r,x=>m.get(x))}`,
 		"$swapper":  `const $swapper=x=>x?.$swap?x.$swap():$limit("package sort takes only slices here")`,
 	})
 }

@@ -311,9 +311,6 @@ func requests(s *State, b *web.Browser, e web.Event) {
 var kinds = web.Header{"Content-Type": "text/plain"}
 
 func constants(s *State, b *web.Browser, e web.Event) {
-	bad := "\xff" // refused: not valid UTF-8
-	_ = bad
-	bad = "\ufffd\xff" // refused: not valid UTF-8
 	x := float32(1)
 	_ = x
 	var y struct{ __proto__ int } // refused: a field called __proto__

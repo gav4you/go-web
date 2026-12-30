@@ -62,6 +62,7 @@ type builder struct {
 	prog     *Program
 	path     string // of the package that the page is in
 	readable bool   // keep the names from the Go code
+	loose    bool   // texts can have bytes that are no letter, see loose.go
 	decls    []*decl
 	byObj    map[types.Object]*decl
 	byKey    map[string]*decl
@@ -221,6 +222,9 @@ func (b *builder) piece(name string) *decl {
 		src, ok := runtime[name]
 		if !ok {
 			panic("emit: no runtime function " + name)
+		}
+		if b.loose {
+			src = loosened(name)
 		}
 		if b.prog.letters != "" && lettered[name] {
 			b.fail(b.now, "%s", b.prog.letters)

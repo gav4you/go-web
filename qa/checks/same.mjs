@@ -78,6 +78,7 @@ export default [
 		["ends", "ends/", "Deferred calls and recover do the same as in native Go, for results of every type, every kind of call that can be deferred and every way to leave a function, also with a panic, and a panic that nobody recovers stops the page with the same words"],
 		["order", "order/", "Statements do their parts in the same order as in native Go, which shows when one part fails or changes another: assignments, calls, operators, literals, loops, deferred calls and results with every kind of type, in functions, function literals and loops over functions"],
 		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words"],
+		["letters", "letters/", "Texts without a byte that is no letter do the same as in native Go, in every function and operation for texts. A page that has no others gets shorter code for them"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,
 		area: "Correctness",

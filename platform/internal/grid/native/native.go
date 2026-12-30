@@ -3,7 +3,6 @@ package native
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -15,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/gav4you/go-web/platform/internal/grid/values"
 	"github.com/gav4you/go-web/platform/web"
@@ -33,29 +33,56 @@ func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error 
 		}
 	}
 	w := bufio.NewWriter(to)
-	out := json.NewEncoder(w)
-	out.SetEscapeHTML(false)
 	fmt.Fprintf(w, `{"full":%t,"cases":{`, full)
 	for i, a := range page.Actions {
 		if i > 0 {
 			w.WriteString(",")
 		}
-		list := make([][]any, cases[a.Name])
-		for n := range list {
+		fmt.Fprintf(w, "%q:[", a.Name)
+		for n := range cases[a.Name] {
 			var s values.State
+			var stopped any
 			if a.Name == "panic" {
-				list[n] = []any{crash(n)}
-				continue
+				stopped = crash(n)
+			} else {
+				stopped = stops(func() { a.Do(&s, new(web.Browser), web.Event{Name: a.Name, Num: n}) })
 			}
-			list[n] = append([]any{stops(func() { a.Do(&s, new(web.Browser), web.Event{Name: a.Name, Num: n}) })}, notes(s)...)
+			if n > 0 {
+				w.WriteString(",\n")
+			}
+			between := "["
+			for _, x := range append([]any{stopped}, notes(s)...) {
+				w.WriteString(between)
+				between = ","
+				if text, ok := x.(string); ok {
+					quote(w, text)
+				} else {
+					fmt.Fprint(w, x) // an integer or a bool
+				}
+			}
+			w.WriteString("]")
 		}
-		fmt.Fprintf(w, "%q:", a.Name)
-		if err := out.Encode(list); err != nil {
-			return err
-		}
+		w.WriteString("]")
 	}
 	w.WriteString("}}\n")
 	return w.Flush()
+}
+
+// quote writes a text as JSON. A byte that is no letter gets the form that it has in page
+// code, see loose.go in package emit. JSON of Go has no form for it.
+func quote(w *bufio.Writer, text string) {
+	w.WriteByte('"')
+	for i, r := range text {
+		switch {
+		case r == utf8.RuneError && !strings.HasPrefix(text[i:], "\ufffd"):
+			fmt.Fprintf(w, `\udc%02x`, text[i])
+		case r < ' ' || r == '"' || r == '\\':
+			fmt.Fprintf(w, `\u%04x`, r)
+		default:
+			w.WriteRune(r)
+		}
+	}
+	w.WriteByte('"')
 }
 
 func stops(f func()) (stopped any) {
@@ -98,8 +125,12 @@ var full = os.Getenv("GRID_FULL") != ""
 // sum is FNV-1a over what JavaScript counts as the letters of a text.
 func sum(text string) string {
 	sum, n := uint32(2166136261), 0
-	for _, r := range text {
-		for _, unit := range utf16.AppendRune(nil, r) {
+	for i, r := range text {
+		units := utf16.AppendRune(nil, r)
+		if r == utf8.RuneError && !strings.HasPrefix(text[i:], "\ufffd") {
+			units[0] = 0xdc00 + uint16(text[i])
+		}
+		for _, unit := range units {
 			sum = (sum ^ uint32(unit)) * 16777619
 			n++
 		}
