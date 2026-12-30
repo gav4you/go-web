@@ -207,7 +207,9 @@ func (o *order) locals(x body) {
 		case *ast.ValueSpec:
 			for i, id := range n.Names {
 				if len(n.Values) == 0 {
-					o.local[x.p.info.Defs[id].(*types.Var)] = []*ast.FuncLit{} // a call fails until there is another value
+					if v, ok := x.p.info.Defs[id].(*types.Var); ok { // and not a constant that repeats the one before it
+						o.local[v] = []*ast.FuncLit{} // a call fails until there is another value
+					}
 				} else if len(n.Values) == len(n.Names) {
 					set(id, n.Values[i])
 				} else {

@@ -206,8 +206,32 @@ _: // a label that nothing can jump to
 	}
 }
 
+// constants has groups of constants inside of functions, where a line without a value
+// repeats the one before it.
+func constants(s *conform.State) {
+	const (
+		small = 1 << iota
+		middle
+		large
+	)
+	var later func(int) int
+	add := func(n int) int {
+		const (
+			a, b = iota + 5, "x"
+			_, _
+			c, d
+		)
+		return n + a + c + len(b+d)
+	}
+	s.Int(small, middle, large, add(small+middle+large))
+	s.Bool(later == nil)
+	later = add
+	s.Int(later(middle))
+}
+
 // atOnce uses values in the expression that makes them.
 func atOnce(s *conform.State) {
+	constants(s)
 	_, ok := map[string]bool{}["x"]
 	s.Bool(ok, map[string]int{} == nil, make(map[string]int) != nil, (*conform.Point)(nil) == nil, *&conform.Point{X: 1} == conform.Point{X: 1})
 	s.Int(len(map[string]int{}), len(make(map[string]int)), len(map[string]int(nil)), map[string]int{}["a"], map[string]int{"a": 1}["a"])
