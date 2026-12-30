@@ -1,7 +1,7 @@
 // How the site works for the person who uses it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beganAt, healthy, is, launch, lesson, match, ok, opening, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, clock, healthy, is, launch, lesson, match, ok, opening, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
 const journey = async (t, context, site) => {
@@ -12,7 +12,7 @@ const journey = async (t, context, site) => {
 	await pause(page);
 	const place = await time(page);
 	await page.reload();
-	await says(page, "play", /^Continue from 0:0[2-9]$/);
+	await says(page, "play", RegExp(`^Continue from ${clock(place)}$`));
 	is(Math.round(place * 1000), (await stored(page)).progress.position, "the stored place");
 	await page.click("#play");
 	await plays(page, place + 0.3);

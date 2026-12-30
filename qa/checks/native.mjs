@@ -45,7 +45,7 @@ export default [
 			is(place, list.at(-1).position, "the place on the server");
 
 			const other = await t.page({}, site.url + "course/1/");
-			await says(other, "play", /^Continue from 0:0[2-9]$/);
+			await says(other, "play", RegExp(`^Continue from ${clock(place / 1000)}$`));
 			await other.click("#play");
 			await plays(other, place / 1000 + 0.2);
 			await pause(other);

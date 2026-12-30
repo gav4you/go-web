@@ -37,7 +37,7 @@ const conform = async (t, build, ...scripts) => {
 	page.problems = [];
 	page.on("pageerror", (e) => page.problems.push(e.message));
 	page.on("console", (m) => m.type() == "error" && page.problems.push(m.text()));
-	page.mistakes = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+	page.mistakes = () => site.log.filter((e) => e.path == "/mistakes" && e.sent).map((e) => e.sent); // without it, the rest is on its way
 	await page.goto(site.url + build + "/");
 	await until(page, "opening the page", () => globalThis.gowebSteps.length > 0);
 	return page;

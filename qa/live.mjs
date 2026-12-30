@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { eventually, is, launch, match, ok, pause, platform, plays, run, says, Test, until } from "./lib.mjs";
+import { clock, eventually, is, launch, match, ok, pause, platform, plays, run, says, Test, time, until } from "./lib.mjs";
 import { serve } from "./server.mjs";
 
 const { values: flags } = parseArgs({
@@ -100,9 +100,10 @@ const lesson = async () => {
 	await page.click("#play");
 	await plays(page, 2.2);
 	await pause(page);
+	const place = await time(page);
 	const one = await t.record(page, "first-visit", "lesson");
 	await page.reload();
-	await says(page, "play", /^Continue from 0:0[2-9]$/);
+	await says(page, "play", RegExp(`^Continue from ${clock(place)}$`));
 	await page.click("#play");
 	await plays(page, 2.5);
 	const two = await t.record(page, "second-visit", "lesson");
