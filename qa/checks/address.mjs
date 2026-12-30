@@ -255,15 +255,17 @@ const pages = {
 			await moves(page, "replace=/hats to=end", "/hats");
 			ok((await y()) > 1000, "scrolling behind a new address");
 			// A field that gets the focus shows, unless page code scrolls to something else after that.
-			const seen = (id) => page.evaluate((id) => {
-				const { top, bottom } = document.getElementById(id).getBoundingClientRect();
-				return top >= 0 && bottom <= innerHeight;
-			}, id);
+			// WebKit does that a moment later, and only shows what stands in the field, and not its edge.
+			const shows = (...ids) =>
+				until(page, ids.join(" and ") + " in the window", (ids) => ids.every((id) => {
+					const { top, bottom } = document.getElementById(id).getBoundingClientRect();
+					return top > -5 && bottom < innerHeight + 5;
+				}), ids);
 			await moves(page, "to=end focus=text", "/hats");
-			ok(await seen("text"), "the field that gets the focus after scrolling doesn't show");
+			await shows("text");
 			await moves(page, "to=end", "/hats");
 			await moves(page, "focus=field reveal=text", "/hats");
-			is([await seen("field"), await seen("text")], [true, true], "whether the field with the focus shows, and what is revealed after that");
+			await shows("field", "text");
 		},
 	},
 	// After Back, a browser can't scroll to where somebody was before the page is long enough again.

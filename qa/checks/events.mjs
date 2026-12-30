@@ -104,7 +104,12 @@ const pages = {
 			is(await page.evaluate(() => globalThis.waits), { touchstart: false, touchend: true }, "events for which the browser waits");
 			await corner(page, "area");
 			const lets = await page.evaluate(() => {
-				if (!globalThis.Touch) return;
+				try {
+					new Touch({ identifier: 1, target: spot });
+				} catch {
+					// WebKit on Linux has this name and nothing behind it.
+					return;
+				}
 				const { left, top } = area.getBoundingClientRect();
 				const at = (x, y) => new Touch({ identifier: 1, target: spot, clientX: left + x, clientY: top + y });
 				const send = (type, touches, changedTouches) => spot.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches }));
@@ -156,7 +161,13 @@ const pages = {
 			await page.click("#more");
 			await page.click("#jump");
 			await page.click("#word");
-			for (const id of ["more", "word"]) ok(await send(page, id, "MouseEvent", "click", { ctrlKey: true }).catch(() => true), `leaving the link ${id} to the browser when somebody opens it in a new tab`);
+			// Nobody follows these. WebKit would do it in this window when only a script has pressed.
+			await page.evaluate(() => addEventListener("click", (globalThis.stays = (e) => ((stays.free = !e.defaultPrevented), e.preventDefault()))));
+			for (const id of ["more", "word"]) {
+				await send(page, id, "MouseEvent", "click", { ctrlKey: true });
+				ok(await page.evaluate(() => stays.free), `leaving the link ${id} to the browser when somebody opens it in a new tab`);
+			}
+			await page.evaluate(() => removeEventListener("click", stays));
 		},
 		shows: "more more |jump jump |drawn drawn ",
 		check: async (page) => {
@@ -205,7 +216,9 @@ const pages = {
 			is(await key({ key: "s", keyCode: 83, ctrlKey: true, metaKey: true }), true, "Ctrl, Command and S");
 			is(await key({ key: "S", ctrlKey: true }), false, "Ctrl and S from a program that has no number for the key");
 			is(await key({ key: "k", keyCode: 75, ctrlKey: true, altKey: true }), false, "Ctrl, Alt and K");
-			is(await key({ key: "k", keyCode: 75, ctrlKey: true, altKey: true, modifierAltGraph: true }), true, "AltGr and K");
+			// In WebKit, a script can't say that somebody holds AltGr.
+			const held = await page.evaluate(() => new KeyboardEvent("keydown", { modifierAltGraph: true }).getModifierState("AltGraph"));
+			if (held) is(await key({ key: "k", keyCode: 75, ctrlKey: true, altKey: true, modifierAltGraph: true }), true, "AltGr and K");
 			is(await key({ key: "Enter", keyCode: 13, ctrlKey: true }, "there"), true, "opening a link in a new tab");
 		},
 		shows: ["all  Ctrl+s", "all  Ctrl+Shift+z", "all  Alt+ArrowUp", "all  Shift+Enter", "all  Ctrl+1", "all  F2", "all  ?", "all  Ctrl++", "all inside Ctrl+s", "all inside Ctrl+Enter", "field lines Ctrl+b", "field lines Ctrl+a", "all press Ctrl+s", "all press Ctrl+s", "all press Alt+x", "all press Ctrl+s", "all press Ctrl+s", "all press Ctrl+Alt+k"].join("|"),

@@ -11,7 +11,7 @@ import { createServer } from "node:net";
 import { NotHere, Page } from "./page.mjs";
 import { sites, sleep } from "./server.mjs";
 
-const keys = { Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
+const keys = { Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", Meta: "\uE03D", ControlOrMeta: process.platform == "darwin" ? "\uE03D" : "\uE009", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", F2: "\uE032" };
 const element = "element-6066-11e4-a52e-4f735466cecf";
 
 const freePort = () =>
@@ -165,15 +165,16 @@ class Window extends Page {
 	async evaluate(f, arg) {
 		// JSON inside of JSON, because a driver doesn't have to accept half characters.
 		// And an old library can change how lists are written, see library.mjs.
-		const script = `const [arg, done] = arguments;
-			const write = (value) => {
+		// The names begin with $, because f can mean an element by its id.
+		const script = `const [$arg, $done] = arguments;
+			const $write = (value) => {
 				const { toJSON } = Array.prototype;
 				delete Array.prototype.toJSON;
 				const text = JSON.stringify(value);
 				if (toJSON) Array.prototype.toJSON = toJSON;
 				return text;
 			};
-			(async () => write(await (${f})(JSON.parse(arg))))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
+			(async () => $write(await (${f})(JSON.parse($arg))))().then((value) => $done({ value }), (e) => $done({ error: String(e?.message ?? e) }));`;
 		const sent = JSON.stringify(arg ?? null);
 		const { value, error } = await this.call("POST", "/execute/async", { script, args: [sent] }).catch((e) => {
 			throw Error(`${e.message} (after sending ${sent.length} characters: ${sent.slice(0, 80)})`);
