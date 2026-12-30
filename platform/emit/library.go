@@ -3,9 +3,15 @@ package emit
 import (
 	"embed"
 	"fmt"
+	"go/ast"
 	"go/parser"
+	"go/token"
 	"go/types"
+	"os"
 	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -21,37 +27,74 @@ import (
 //go:embed library
 var library embed.FS
 
-// loadLibrary reads what the directory library has for a package of the standard
-// library, if it has anything.
-func (prog *Program) loadLibrary(name string, std types.Importer) error {
-	dir := path.Join("library", name)
-	list, err := library.ReadDir(dir)
-	if err != nil {
-		return nil // page code has nothing of it, or only what expr.go knows
+// fromGo are the packages of the standard library that page code can use as they are: their
+// code comes from the Go that is installed, apart from what the directory library has.
+var fromGo = map[string]bool{
+	"cmp": true, "slices": true, "maps": true, "sort": true, "math/bits": true,
+	"strings": true, "bytes": true, "unicode": true, "unicode/utf8": true, "unicode/utf16": true,
+	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
+	"internal/bytealg": true,
+}
+
+// readLibrary reads what page code can use of a package of the standard library. For many
+// packages that is nothing.
+func (prog *Program) readLibrary(l *listed) (*pkg, error) {
+	name := l.ImportPath
+	p := newPkg(name, "/"+path.Join("library", name))
+	p.fixed = name == "unicode" // its tables have several names each
+	parse := func(file string, src []byte) (*ast.File, error) {
+		return parser.ParseFile(prog.fset, file, src, parser.SkipObjectResolution)
 	}
-	p := newPkg(name, "/"+dir)
+	own := map[string]bool{}
+	list, _ := library.ReadDir(p.dir[1:]) // most have no directory there
 	for _, file := range list {
 		if file.IsDir() {
 			continue
 		}
-		src, err := library.ReadFile(path.Join(dir, file.Name()))
+		src, err := library.ReadFile(path.Join(p.dir[1:], file.Name()))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		f, err := parser.ParseFile(prog.fset, path.Join(p.dir, file.Name()), src, parser.SkipObjectResolution)
+		f, err := parse(path.Join(p.dir, file.Name()), src)
 		if err != nil {
-			return err
+			return nil, err
 		}
+		declares(f, own)
 		p.files = append(p.files, f)
+	}
+	if fromGo[name] {
+		for _, file := range l.GoFiles {
+			file = filepath.Join(l.Dir, file)
+			src, err := os.ReadFile(file)
+			if err != nil {
+				return nil, err
+			}
+			f, err := parse(file, src)
+			if err != nil {
+				return nil, err
+			}
+			without(f, own)
+			p.files = append(p.files, f)
+		}
+	}
+	for _, f := range p.files {
 		for _, i := range f.Imports {
 			p.imports = append(p.imports, strings.Trim(i.Path.Value, `"`))
 		}
 	}
-	if len(p.files) == 0 {
+	return p, nil
+}
+
+// checkLibrary runs the type checker on what readLibrary has read, if there is anything.
+func (prog *Program) checkLibrary(p *pkg, std types.Importer) error {
+	if p == nil || len(p.files) == 0 {
 		return nil
 	}
+	name := p.path
+	// What is all written here works with what is written here. Go's own code sees the real
+	// packages, as page code does.
 	if err := prog.checkTypes(p, "", importFunc(func(path string) (*types.Package, error) {
-		if q := prog.lib[path]; q != nil {
+		if q := prog.lib[path]; q != nil && !fromGo[name] {
 			return q.types, nil
 		}
 		return std.Import(path)
@@ -85,6 +128,98 @@ func (prog *Program) loadLibrary(name string, std types.Importer) error {
 		}
 	}
 	return nil
+}
+
+// declares notes the names that a file declares, a method as Type.Name.
+func declares(f *ast.File, names map[string]bool) {
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			names[declared(d)] = true
+		case *ast.GenDecl:
+			for _, s := range d.Specs {
+				switch s := s.(type) {
+				case *ast.TypeSpec:
+					names[s.Name.Name] = true
+				case *ast.ValueSpec:
+					for _, n := range s.Names {
+						names[n.Name] = true
+					}
+				}
+			}
+		}
+	}
+}
+
+func declared(d *ast.FuncDecl) string {
+	if d.Recv == nil {
+		return d.Name.Name
+	}
+	return receiverName(d) + "." + d.Name.Name
+}
+
+// receiverName returns the name of the type that d is a method of.
+func receiverName(d *ast.FuncDecl) string {
+	name := ""
+	ast.Inspect(d.Recv.List[0].Type, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && name == "" {
+			name = id.Name
+		}
+		return name == ""
+	})
+	return name
+}
+
+// without takes out of a file what is in names, also the methods of such a type, and the
+// imports that nothing in the rest needs.
+func without(f *ast.File, names map[string]bool) {
+	f.Decls = slices.DeleteFunc(f.Decls, func(d ast.Decl) bool {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			return names[declared(d)] || d.Recv != nil && names[receiverName(d)]
+		case *ast.GenDecl:
+			if d.Tok != token.VAR && d.Tok != token.TYPE {
+				return false
+			}
+			d.Specs = slices.DeleteFunc(d.Specs, func(s ast.Spec) bool {
+				switch s := s.(type) {
+				case *ast.TypeSpec:
+					return names[s.Name.Name]
+				case *ast.ValueSpec:
+					return !slices.ContainsFunc(s.Names, func(n *ast.Ident) bool { return !names[n.Name] })
+				}
+				return false
+			})
+			return len(d.Specs) == 0
+		}
+		return false
+	})
+	used := map[string]bool{}
+	for _, d := range f.Decls {
+		if d, ok := d.(*ast.GenDecl); ok && d.Tok == token.IMPORT {
+			continue
+		}
+		ast.Inspect(d, func(n ast.Node) bool {
+			if x, ok := n.(*ast.SelectorExpr); ok {
+				if id, ok := x.X.(*ast.Ident); ok {
+					used[id.Name] = true
+				}
+			}
+			return true
+		})
+	}
+	unused := func(s ast.Spec) bool {
+		i, ok := s.(*ast.ImportSpec)
+		return ok && i.Name == nil && !used[path.Base(strings.Trim(i.Path.Value, `"`))]
+	}
+	f.Decls = slices.DeleteFunc(f.Decls, func(d ast.Decl) bool {
+		if d, ok := d.(*ast.GenDecl); ok && d.Tok == token.IMPORT {
+			d.Specs = slices.DeleteFunc(d.Specs, unused)
+			return len(d.Specs) == 0
+		}
+		return false
+	})
+	f.Imports = slices.DeleteFunc(f.Imports, func(i *ast.ImportSpec) bool { return unused(i) })
 }
 
 // ours returns what the directory library has for a function, a method, a variable or
@@ -176,15 +311,43 @@ func (prog *Program) libraryFunction(name string) *types.Func {
 }
 
 // callsBack reports whether a function of the standard library may call functions of
-// the page: methods of the values that it gets.
+// the page: those that it gets, and methods of the values that it gets.
 func (prog *Program) callsBack(fn *types.Func) bool {
-	switch fn.FullName() {
-	case "errors.As":
+	sig, seen := fn.Signature(), map[types.Type]bool{}
+	if recv := sig.Recv(); recv != nil && (prog.ours(fn) == nil || callable(recv.Type(), seen)) {
 		return true
-	case "errors.New":
+	}
+	for v := range sig.Params().Variables() {
+		if callable(v.Type(), seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// callable reports whether there can be a function or a value with methods inside of a
+// value of type t.
+func callable(t types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if seen[t] {
 		return false
 	}
-	return fn.Signature().Recv() != nil || prog.ours(fn) != nil
+	seen[t] = true
+	switch u := t.Underlying().(type) {
+	case *types.Signature, *types.Interface:
+		return true
+	case *types.Map:
+		return callable(u.Key(), seen) || callable(u.Elem(), seen)
+	case interface{ Elem() types.Type }: // a pointer, slice or array
+		return callable(u.Elem(), seen)
+	case *types.Struct:
+		for f := range u.Fields() {
+			if callable(f.Type(), seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // find returns a package of page code or of the directory library, or nil.
@@ -193,4 +356,23 @@ func (prog *Program) find(path string) *pkg {
 		return p
 	}
 	return prog.lib[path]
+}
+
+// embedded reports whether pos is in the directory library.
+func (prog *Program) embedded(pos token.Pos) bool {
+	return strings.HasPrefix(prog.fset.Position(pos).Filename, "/library/")
+}
+
+// libraryLine names a line of a package that page code has from the standard library, such as
+// strings/builder.go:47, or is "" if pos is somewhere else.
+func (prog *Program) libraryLine(pos token.Pos) string {
+	for _, p := range prog.libs {
+		for _, f := range p.files {
+			if f.FileStart <= pos && pos < f.FileEnd {
+				at := prog.fset.Position(pos)
+				return p.path + "/" + filepath.Base(at.Filename) + ":" + strconv.Itoa(at.Line)
+			}
+		}
+	}
+	return ""
 }

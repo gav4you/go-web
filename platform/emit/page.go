@@ -2,6 +2,7 @@ package emit
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	_ "embed" // for start.js
 	"fmt"
@@ -489,10 +490,18 @@ func (l *layout) startup() {
 		b.drain()
 		for _, p := range order {
 			for _, i := range p.computed() {
-				used := slices.ContainsFunc(i.Lhs, func(v *types.Var) bool { return b.byObj[v] != nil })
-				if _, done := code[i]; !done && (used || !p.idle(i.Rhs)) {
+				var user *decl
+				for _, v := range i.Lhs {
+					user = cmp.Or(user, b.byObj[v])
+				}
+				used := user != nil
+				// Nobody notices when a package of Go computes something that no one uses.
+				if _, done := code[i]; !done && (used || !p.idle(i.Rhs) && b.prog.lib[p.path] != p) {
 					said := len(b.errs)
-					collect(p, i, func(f *fn) { f.startValue(i) })
+					collect(p, i, func(f *fn) {
+						defer b.looksAt(cmp.Or(user, f.d))()
+						f.startValue(i)
+					})
 					for _, e := range b.errs[said:] {
 						if !used && i.Lhs[0].Name() != "_" {
 							e.Msg += ". Nothing here uses " + i.Lhs[0].Name() + ", but Go computes it at the start"

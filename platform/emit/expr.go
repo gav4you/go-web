@@ -744,6 +744,10 @@ func (f *fn) slicing(x *ast.SliceExpr) js {
 			if owned(elemOf(t)) {
 				zero = "()=>" + zero
 			}
+			// Go's own packages know what they do with the room that a list has.
+			if !x.Slice3 && f.b.prog.lib[f.p.path] == f.p {
+				name = "$stretch"
+			}
 		}
 	case text:
 		name, from = "$sub", f.look(x.X)
@@ -990,6 +994,20 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 	if lt.Value != nil && rt.Value == nil {
 		t = rt.Type
 	}
+	if a, b := f.fromBytes(x.X), f.fromBytes(x.Y); (a != nil || b != nil) && (x.Op == token.EQL || x.Op == token.NEQ) {
+		// Two lists of bytes can be the same without being a text that a browser can have.
+		list := func(e, bytes ast.Expr) string {
+			if bytes != nil {
+				return f.expr(bytes).at(precAssign)
+			}
+			return f.use("$list") + "(" + f.bytesOf(e, t) + ")"
+		}
+		v := f.use("$alike") + "(" + list(x.X, a) + "," + list(x.Y, b) + ")"
+		if x.Op == token.NEQ {
+			return js{"!" + v, precUnary}
+		}
+		return call(v)
+	}
 	l, r := f.operand(x.X, t), f.operand(x.Y, t)
 	if e := f.lenOf(x.X); e != nil && rt.Value != nil && constant.Sign(rt.Value) == 0 {
 		l = call(f.expr(e).at(precCall) + ".length") // whether a text is empty needs no look at its letters
@@ -1092,9 +1110,11 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		}
 		return call(f.use("$items") + "(" + f.expr(e).s + ").map(" + f.use("$rune") + `).join("")`)
 	case to == slice && src == text:
-		list, size := "[..."+f.operand(e, from).at(precAssign)+"].map(x=>x.codePointAt(0))", ",4)"
+		list, size := "", ",1)"
 		if isByte(elemOf(t)) {
-			list, size = f.use("$bytes")+"("+f.operand(e, from).s+")", ",1)"
+			list = f.bytesOf(e, from)
+		} else {
+			list, size = "[..."+f.operand(e, from).at(precAssign)+"].map(x=>x.codePointAt(0))", ",4)"
 		}
 		if f.p.info.Types[e].Value != nil {
 			return call(f.use("$list") + "(" + list + ")") // Go leaves no room after a constant
@@ -1112,6 +1132,41 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		return f.expr(e)
 	}
 	return f.unsupported(x, "a conversion from %s to %s", typeName(from), typeName(t))
+}
+
+// bytesOf returns an Array with the bytes of the text e. A part of a text can begin or end
+// inside of a letter. A browser can't have it as a text, but its bytes.
+func (f *fn) bytesOf(e ast.Expr, t types.Type) string {
+	if x, ok := ast.Unparen(e).(*ast.SliceExpr); ok {
+		return f.use("$slab") + "(" + f.partOf(x) + ")"
+	}
+	return f.use("$bytes") + "(" + f.operand(e, t).s + ")"
+}
+
+// partOf returns the arguments that say which part of which text x is.
+func (f *fn) partOf(x *ast.SliceExpr) string {
+	list := f.look(x.X) + ","
+	if x.Low != nil {
+		list += f.expr(x.Low).at(precAssign)
+	} else {
+		list += "0"
+	}
+	if x.High != nil {
+		list += "," + f.expr(x.High).at(precAssign)
+	}
+	return list
+}
+
+// fromBytes returns b if e is string(b) and b is a list of bytes.
+func (f *fn) fromBytes(e ast.Expr) ast.Expr {
+	x, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || !f.p.info.Types[x.Fun].IsType() || classOf(f.typeOf(x)) != text {
+		return nil
+	}
+	if t := f.typeOf(x.Args[0]); classOf(t) != slice || !isByte(elemOf(t)) {
+		return nil
+	}
+	return x.Args[0]
 }
 
 func elemOf(t types.Type) types.Type { return types.Unalias(t).Underlying().(*types.Slice).Elem() }
@@ -1155,6 +1210,11 @@ func (f *fn) call(x *ast.CallExpr) js {
 		}
 	}
 	if callee != nil {
+		if recv == "" && !(len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0]))) {
+			if code, ok := f.inline(callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }); ok {
+				return code
+			}
+		}
 		if recv == "" && f.b.prog.standard(callee.Pkg()) {
 			return f.standard(x, callee)
 		}
@@ -1337,6 +1397,9 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			return call("(" + arg(0).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + ")")
 		}
 		if name == "cap" {
+			if f.b.prog.lib[f.p.path] == f.p {
+				return call(arg(0).at(precCall) + ".c")
+			}
 			return call(f.use("$cap") + "(" + arg(0).at(precAssign) + ")")
 		}
 		switch classOf(f.typeOf(x.Args[0])) {
@@ -1363,7 +1426,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			}
 			more = "[" + strings.Join(list, ",") + "]"
 		case classOf(f.typeOf(x.Args[1])) == text:
-			more = f.use("$bytes") + "(" + arg(1).s + ")"
+			more = f.bytesOf(x.Args[1], f.typeOf(x.Args[1]))
 		default:
 			more = f.use("$items") + "(" + f.value(x.Args[1], t) + f.b.duplicate(f.d, elem) + ")"
 		}
@@ -1374,7 +1437,11 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		return call(f.use("$append") + "(" + s + "," + more + ")")
 	case "copy":
 		if classOf(f.typeOf(x.Args[1])) == text {
-			return call(f.use("$copy") + "(" + arg(0).at(precAssign) + "," + f.use("$list") + "(" + f.use("$bytes") + "(" + arg(1).s + ")))")
+			from := arg(0).at(precAssign) + ","
+			if e, ok := ast.Unparen(x.Args[1]).(*ast.SliceExpr); ok {
+				return call(f.use("$pour") + "(" + from + f.partOf(e) + ")")
+			}
+			return call(f.use("$pour") + "(" + from + f.look(x.Args[1]) + ",0)")
 		}
 		elem := elemOf(f.typeOf(x.Args[0]))
 		if f.b.pointed(elem) {
@@ -1495,32 +1562,8 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return f.unmarshal(x)
 	case "encoding/json.Marshal":
 		return f.marshal(x)
-	case "sync.OnceFunc", "sync.OnceValue", "sync.OnceValues":
-		return f.once(x)
 	}
 	return f.library(x, callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) })
-}
-
-// once translates a call to sync.OnceValue and its relatives. Nothing runs at the
-// same time as page code, so what they return only has to remember the results.
-func (f *fn) once(x *ast.CallExpr) js {
-	sig := f.typeOf(x.Fun).(*types.Signature).Params().At(0).Type()
-	results := sig.(*types.Signature).Results()
-	args := f.value(x.Args[0], sig)
-	var names, copies []string
-	for i := range results.Len() {
-		name := "ab"[i : i+1]
-		names = append(names, name)
-		copies = append(copies, f.b.copying(f.d, results.At(i).Type(), name))
-	}
-	switch {
-	case slices.Equal(names, copies):
-	case len(names) == 1:
-		args += ",a=>" + copies[0]
-	default:
-		args += ",([a,b])=>[" + strings.Join(copies, ",") + "]"
-	}
-	return call(f.use("$once") + "(" + args + ")")
 }
 
 // standardValue translates a function of the standard library that is not
@@ -1535,8 +1578,36 @@ func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
 	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + f.own(code.at(precAssign)), precAssign}
 }
 
-// library translates the use of a library function. arg gives its arguments.
+// inline translates the use of a library function for which a browser has something that
+// fits in its place. arg gives its arguments.
+func (f *fn) inline(callee *types.Func, arg func(i int) js) (js, bool) {
+	switch callee.FullName() {
+	case "strconv.Itoa":
+		return binary(call(`""`), "+", precAdd, arg(0)), true
+	case "strings.Contains":
+		return call(arg(0).at(precCall) + ".includes(" + arg(1).at(precAssign) + ")"), true
+	case "strings.HasPrefix":
+		return call(arg(0).at(precCall) + ".startsWith(" + arg(1).at(precAssign) + ")"), true
+	case "strings.HasSuffix":
+		return call(arg(0).at(precCall) + ".endsWith(" + arg(1).at(precAssign) + ")"), true
+	case "strings.Clone":
+		return arg(0), true
+	case "unicode/utf8.RuneCountInString":
+		return call("[..." + arg(0).at(precAssign) + "].length"), true
+	case "math.NaN":
+		return js{"NaN", precCall}, true
+	case "math.Mod":
+		return binary(arg(0), "%", precMul, arg(1)), true
+	}
+	return js{}, false
+}
+
+// library translates the use of a library function that has no source in Go here. arg gives
+// its arguments.
 func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
+	if code, ok := f.inline(callee, arg); ok {
+		return code
+	}
 	name := callee.FullName()
 	plain := func(fun string) js {
 		var list []string
@@ -1545,48 +1616,11 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 		}
 		return call(fun + "(" + strings.Join(list, ",") + ")")
 	}
-	method := func(m string) js {
-		return call(arg(0).at(precCall) + "." + m + "(" + arg(1).at(precAssign) + ")")
-	}
 	switch name {
-	case "strconv.Itoa":
-		return binary(call(`""`), "+", precAdd, arg(0))
-	case "strconv.Atoi":
-		return plain(f.use("$atoi"))
-	case "strings.Contains":
-		return method("includes")
-	case "strings.HasPrefix":
-		return method("startsWith")
-	case "strings.HasSuffix":
-		return method("endsWith")
-	case "strings.Repeat":
-		return plain(f.use("$repeat"))
-	case "strings.Index":
-		return plain(f.use("$index"))
-	case "strings.TrimSpace":
-		return plain(f.use("$trim"))
-	case "strings.Fields":
-		return plain(f.use("$fields"))
-	case "strings.Split":
-		return plain(f.use("$split"))
-	case "strings.Join":
-		return plain(f.use("$join"))
-	case "strings.ReplaceAll":
-		return plain(f.use("$swap"))
-	case "strings.ToLower":
-		return plain(f.use("$lower"))
-	case "strings.ToUpper":
-		return plain(f.use("$upper"))
-	case "unicode/utf8.RuneCountInString":
-		return call("[..." + arg(0).at(precAssign) + "].length")
 	case "math.Sqrt", "math.Abs", "math.Floor", "math.Ceil", "math.Trunc":
 		return plain("Math." + strings.ToLower(callee.Name()))
 	case "math.IsNaN":
 		return plain("Number.isNaN")
-	case "math.NaN":
-		return js{"NaN", precCall}
-	case "math.Mod":
-		return binary(arg(0), "%", precMul, arg(1))
 	case "math.Copysign", "math.Dim", "math.Inf", "math.IsInf", "math.Max", "math.Min", "math.Modf", "math.Round", "math.RoundToEven", "math.Signbit",
 		"math.Float32bits", "math.Float32frombits", "math.Float64bits", "math.Float64frombits":
 		return plain(f.use("$f" + strings.ToLower(callee.Name())))

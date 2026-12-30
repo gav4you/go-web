@@ -269,34 +269,165 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 	if len(x.Lhs) == 1 {
 		return f.assignOne(x.Lhs[0], x.Rhs[0])
 	}
-	out := f.hold(x.Lhs, f.changes(x))
-	var stores []string
-	for i, r := range x.Rhs {
-		if blank(x.Lhs[i]) {
-			out = append(out, f.assignOne(x.Lhs[i], r)...)
-			continue
+	return f.pairs(x, x.Lhs, x.Rhs)
+}
+
+// pairs translates l1, l2 = r1, r2, also with := in the place of =. Go's compiler
+// first keeps what one of these assignments could change for a later one, and then
+// does them one after the other. So with two indices that are out of range, page code
+// has to do the same to stop at the same one. See ascompatee in Go's
+// cmd/compile/internal/walk/assign.go.
+func (f *fn) pairs(n ast.Node, lhs, rhs []ast.Expr) []string {
+	var early, late []string
+	kept := make([]string, len(rhs)) // the names of values that are ready
+	value := func(i int) {
+		if blank(lhs[i]) {
+			early = append(early, f.assignOne(lhs[i], rhs[i])...)
+			kept[i] = "_"
+			return
 		}
-		tmp := f.temp()
-		out = append(out, "let "+tmp+"="+f.value(r, f.typeOf(x.Lhs[i])))
-		stores = append(stores, f.put(x.Lhs[i], tmp))
+		kept[i] = f.temp()
+		early = append(early, "let "+kept[i]+"="+f.value(rhs[i], f.typeOf(lhs[i])))
 	}
-	return append(out, stores...)
+	calls := slices.ContainsFunc(slices.Concat(lhs, rhs), f.hasCall)
+	if calls {
+		early = f.hold(lhs, f.changes(n), nil)
+		for i, r := range rhs {
+			if f.hasCall(r) {
+				value(i)
+			}
+		}
+	}
+	var before written
+	for i, l := range lhs {
+		if i > 0 && !calls {
+			early = append(early, f.hold(lhs[i:i+1], f.changes(&ast.AssignStmt{Lhs: lhs[:i], Tok: token.ASSIGN}), func(e ast.Expr) bool { return f.affected(e, before) })...)
+		}
+		if i > 0 && kept[i] == "" && f.affected(rhs[i], before) {
+			value(i)
+		}
+		f.wrote(l, &before)
+	}
+	for i, l := range lhs {
+		var fresh *types.Var
+		if id, ok := l.(*ast.Ident); ok {
+			fresh, _ = f.p.info.Defs[id].(*types.Var)
+		}
+		switch {
+		case kept[i] == "_":
+		case fresh != nil && !blank(l):
+			if bad := f.b.prog.badType(fresh.Type()); bad != "" {
+				f.unsupported(rhs[i], "%s", bad)
+				continue
+			}
+			if kept[i] == "" {
+				kept[i] = f.value(rhs[i], fresh.Type())
+			}
+			late = append(late, f.let(fresh, kept[i]))
+		case kept[i] == "":
+			late = append(late, f.assignOne(l, rhs[i])...)
+		default:
+			late = append(late, f.put(l, kept[i]))
+		}
+	}
+	return append(early, late...)
+}
+
+// written says what the first parts of an assignment have changed.
+type written struct {
+	names  []*types.Var // variables that nothing points to
+	memory bool         // anything else
+}
+
+// wrote adds what an assignment to l changes.
+func (f *fn) wrote(l ast.Expr, w *written) {
+	if blank(l) {
+		return
+	}
+	for {
+		switch x := ast.Unparen(l).(type) {
+		case *ast.SelectorExpr:
+			if s := f.p.info.Selections[x]; s != nil && classOf(s.Recv()) != pointer {
+				l = x.X
+				continue
+			}
+		case *ast.IndexExpr:
+			if classOf(f.typeOf(x.X)) == array {
+				l = x.X
+				continue
+			}
+		case *ast.Ident:
+			if v := f.target(x); !f.reached(v) {
+				w.names = append(w.names, v)
+				return
+			}
+		}
+		w.memory = true
+		return
+	}
+}
+
+// reached reports whether something else than its name can lead to the variable v.
+func (f *fn) reached(v *types.Var) bool {
+	return v.Parent() == v.Pkg().Scope() || f.b.prog.boxed(v) || f.b.pointed(v.Type())
+}
+
+// affected reports whether Go's compiler thinks that what is written could change e. It
+// doesn't look closely: everything that isn't in a variable could be changed by a write to
+// anything else that isn't in one.
+func (f *fn) affected(e ast.Expr, w written) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		x, ok := n.(ast.Expr)
+		if !ok || found {
+			return !found
+		}
+		if v := f.p.info.Types[x]; v.IsType() || v.Value != nil {
+			return false
+		}
+		reads := true // from memory
+		switch x := x.(type) {
+		case *ast.Ident:
+			v, _ := f.p.info.Uses[x].(*types.Var)
+			found = v != nil && slices.Contains(w.names, v)
+			reads = v != nil && !v.IsField() && f.reached(v)
+		case *ast.ParenExpr, *ast.TypeAssertExpr:
+			reads = false
+		case *ast.SelectorExpr:
+			s := f.p.info.Selections[x]
+			reads = s != nil && (s.Kind() != types.FieldVal || classOf(s.Recv()) == pointer || len(s.Index()) > 1)
+		case *ast.UnaryExpr:
+			reads = x.Op == token.AND
+		case *ast.BinaryExpr:
+			switch x.Op {
+			case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+			default:
+				reads = classOf(f.typeOf(x)) == text
+			}
+		case *ast.CallExpr:
+			numbers := func(t types.Type) bool { c := classOf(t); return c == integer || c == floating }
+			reads = !f.p.info.Types[x.Fun].IsType() || !numbers(f.typeOf(x)) || !numbers(f.typeOf(x.Args[0]))
+		}
+		found = found || reads && w.memory
+		return !found
+	})
+	return found
 }
 
 func (f *fn) changes(n ast.Node) places { return (&order{b: f.b}).changes(f.p, n, nil) }
 
 // hold prepares an assignment. Go finds all places on the left side before it
 // evaluates the right side, and before it changes the first one. What can be
-// different later, or does something, is evaluated and kept. changed is what the
-// assignment changes. It is nil for one that reads its left side, too: there all
-// is kept that must not be evaluated twice.
-func (f *fn) hold(lhs []ast.Expr, changed places) []string {
+// different later, or does something, is evaluated and kept, and also what the function
+// also says. changed is what the assignment changes. It is nil for one that reads its left
+// side, too: there all is kept that must not be evaluated twice.
+func (f *fn) hold(lhs []ast.Expr, changed places, also func(e ast.Expr) bool) []string {
 	o := &order{b: f.b}
 	var code []string
 	keep := func(e ast.Expr) {
 		reads := places{}
 		o.reads(f.p, e, reads)
-		if f.hasCall(e) || reads.meets(changed) || changed == nil && !f.steady(e) {
+		if f.hasCall(e) || reads.meets(changed) || changed == nil && !f.steady(e) || also != nil && also(e) {
 			name := f.temp()
 			code = append(code, "let "+name+"="+f.expr(e).at(precAssign))
 			f.kept[e] = name
@@ -391,7 +522,7 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 	var code []string
 	late := f.replaces(l, r)
 	if late {
-		code = f.hold([]ast.Expr{l}, places{})
+		code = f.hold([]ast.Expr{l}, places{}, nil)
 	}
 	t := f.typeOf(l)
 	var value string
@@ -506,33 +637,12 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 	if len(rhs) == 1 && len(lhs) > 1 {
 		return f.unpack(n, lhs, rhs[0], true)
 	}
-	var out, stores []string
-	for i, l := range lhs {
-		if blank(l) {
-			out = append(out, f.assignOne(l, rhs[i])...)
-			continue
-		}
-		v, fresh := f.p.info.Defs[l.(*ast.Ident)].(*types.Var)
-		if !fresh {
-			// a, b := 1, 2 where a exists already. It keeps its old value until all
-			// of the right side is evaluated.
-			tmp := f.temp()
-			out = append(out, "let "+tmp+"="+f.value(rhs[i], f.typeOf(l)))
-			stores = append(stores, f.put(l, tmp))
-			continue
-		}
-		if bad := f.b.prog.badType(v.Type()); bad != "" {
-			f.unsupported(rhs[i], "%s", bad)
-			continue
-		}
-		out = append(out, f.let(v, f.value(rhs[i], v.Type())))
-	}
-	return append(out, stores...)
+	return f.pairs(n, lhs, rhs)
 }
 
 // unpack translates an assignment from one expression with several results.
 func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []string {
-	held := f.hold(lhs, f.changes(n))
+	held := f.hold(lhs, f.changes(n), nil)
 	code, first := f.several(r)
 	if code == "" {
 		return nil
@@ -653,7 +763,7 @@ func (f *fn) steady(e ast.Expr) bool {
 // update translates l op= r. Whether a call in r can change l is checked in
 // order.go.
 func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string {
-	code := f.hold([]ast.Expr{l}, nil)
+	code := f.hold([]ast.Expr{l}, nil, nil)
 	t := f.typeOf(l)
 	left := f.expr(l)
 	var right js
@@ -688,7 +798,7 @@ func (f *fn) incDec(x *ast.IncDecStmt) []string {
 	if x.Tok == token.DEC {
 		op = token.SUB
 	}
-	code := f.hold([]ast.Expr{x.X}, nil)
+	code := f.hold([]ast.Expr{x.X}, nil, nil)
 	return append(code, f.put(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
 }
 
@@ -1243,7 +1353,7 @@ func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
 	// Go's compiler gives the variables of a loop over a function their values one after
 	// the other: in "for i, a[i] = range f", the new i counts.
 	if len(places) > 1 && classOf(f.typeOf(x.X)) != function {
-		for _, code := range f.hold(places, f.targets(x)) {
+		for _, code := range f.hold(places, f.targets(x), nil) {
 			f.line(code + ";")
 		}
 	}

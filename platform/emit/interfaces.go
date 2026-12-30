@@ -341,6 +341,20 @@ func init() {
 				},
 			}
 		},
+		// What sort.Slice needs: a function that swaps two elements of a slice.
+		"$swap": func(b *builder) *wish {
+			return &wish{
+				fits: func(t types.Type) bool { return classOf(t) == slice },
+				grant: func(t types.Type, g *decl) string {
+					e := elemOf(t)
+					if b.pointed(e) {
+						set := b.setting(g, e)
+						return "function(){const{a,o}=this.$;return(i,j)=>{const x=a[o+i],y=a[o+j],z=" + b.copying(g, e, "x") + ";" + set + "(x,y);" + set + "(y,z)}}"
+					}
+					return "function(){const{a,o}=this.$;return(i,j)=>{const x=a[o+i];a[o+i]=a[o+j];a[o+j]=x}}"
+				},
+			}
+		},
 		// What errors.As does with a pointer and an error: it sets what the pointer leads
 		// to, if the error fits there. 1 says that no error ever does.
 		"$aim": func(b *builder) *wish {

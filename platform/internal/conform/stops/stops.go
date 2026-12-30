@@ -4,9 +4,12 @@
 package stops
 
 import (
+	"container/heap"
 	"encoding/json"
 	"errors"
 	"iter"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
@@ -15,10 +18,10 @@ import (
 
 // Panics counts the cases in which Go panics, too. They come first. In the last
 // two of them, Go 1.26 goes on.
-const Panics = 69
+const Panics = 72
 
 // Cases counts all cases.
-const Cases = 79
+const Cases = 82
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -226,39 +229,54 @@ func run(s *conform.State, n int) {
 	case 67:
 		_ = pair(*(*conform.Point)(nil))
 	case 68:
+		// Go's own packages call page code, and page code fails.
+		sort.Slice(list, func(i, j int) bool { return list[three+i] < list[j] })
+	case 69:
+		heap.Pop(new(heights))
+	case 70:
+		s.Int(slices.Insert(list, three+1, 5)...)
+	case 71:
 		// An element makes the list shorter that it belongs to.
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[{}]},{}]}`), &kids[0]) == nil)
-	case 69:
+	case 72:
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
-	case 70:
-		s.Text("é"[:1])
-	case 71:
-		s.Text(string([]byte{0xff}))
-	case 72:
-		s.Int(append(list[:0:0], 1, 2, 3, 4, 5)[:6]...)
 	case 73:
-		s.Int(int(1e300 * float64(three)))
+		s.Text("é"[:1])
 	case 74:
-		s.Int(int(int8(127.5 + float64(three))))
+		s.Text(string([]byte{0xff}))
 	case 75:
-		s.Int(int(uint32(float64(zero) - 1)))
+		s.Int(append(list[:0:0], 1, 2, 3, 4, 5)[:6]...)
 	case 76:
-		s.Int(int(int16(float64(zero) / float64(zero))))
+		s.Int(int(1e300 * float64(three)))
 	case 77:
-		s.Int(int(uint64(float64(zero) - 1)))
+		s.Int(int(int8(127.5 + float64(three))))
 	case 78:
-		s.Int(int(-3.1e18 * float64(three)))
+		s.Int(int(uint32(float64(zero) - 1)))
 	case 79:
+		s.Int(int(int16(float64(zero) / float64(zero))))
+	case 80:
+		s.Int(int(uint64(float64(zero) - 1)))
+	case 81:
+		s.Int(int(-3.1e18 * float64(three)))
+	case 82:
 		s.Int(depth(1_000_000))
 	}
 }
 
 type branch struct{ Kids []branch }
+
+// heights is a heap.
+type heights struct{ sort.IntSlice }
+
+func (h heights) Less(i, j int) bool { return h.IntSlice[i] < h.IntSlice[j] }
+func (h heights) Swap(i, j int)      { h.IntSlice[i], h.IntSlice[j] = h.IntSlice[j], h.IntSlice[i] }
+func (h *heights) Push(x any)        { h.IntSlice = append(h.IntSlice, x.(int)) }
+func (h *heights) Pop() any          { h.IntSlice = h.IntSlice[:len(h.IntSlice)-1]; return nil }
 
 // frame has the methods of a shape that is missing.
 type frame struct{ conform.Shape }

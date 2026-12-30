@@ -54,7 +54,7 @@ export default async (page) => {
 					run(state, browser, Object.assign(event(), { Name: name, Num: number }));
 				} catch (e) {
 					// JavaScript has words of its own for a nil pointer.
-					why = words = String(e.message ?? e);
+					why = words = String(e.message ?? e).replace(/^runtime error: /, "");
 					if (e instanceof TypeError) why = "invalid memory address or nil pointer dereference";
 				}
 				const { a, o, n } = state.Notes;

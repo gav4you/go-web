@@ -573,8 +573,8 @@ func (o *order) target(p *pkg, e ast.Expr, set places, own func(*types.Var) bool
 }
 
 // builtin returns what a call to a built-in or library function without Go code changes. Of
-// the latter, only Unmarshal and errors.As change something that the page has. For those
-// that call methods of the page, see callee.
+// the latter, only the ones below change something that the page has. For those that call
+// methods of the page, see callee.
 func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	set := places{}
 	if p.info.Types[x.Fun].IsBuiltin() {
@@ -599,6 +599,16 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 			o.inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
 		case "errors.As":
 			o.target(p, o.b.prog.simpleAs(p, x), set, nil)
+		case "slices.sortIntegers", "slices.sortTexts":
+			set[o.b.prog.elements(p.info.TypeOf(x.Args[0]))] = true
+			o.value(set, elemOf(p.info.TypeOf(x.Args[0])), o.b.prog.aimed[anElement(elemOf(p.info.TypeOf(x.Args[0])))])
+		case "sort.swapper": // a slice that is in an interface
+			for _, d := range o.b.made {
+				if classOf(d.t) == slice {
+					set[o.b.prog.elements(d.t)] = true
+					o.value(set, elemOf(d.t), o.b.prog.aimed[anElement(elemOf(d.t))])
+				}
+			}
 		case "errors.reach": // with a pointer that is in an interface
 			for _, d := range o.b.made {
 				if classOf(d.t) == pointer && isError(pointee(d.t)) {

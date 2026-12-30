@@ -11,7 +11,8 @@
 // the operations of the first one once more, in generic functions, and what else can
 // depend on the types that such a function is used with. The fifth one, in loops, has
 // loops inside of each other, most of them over functions, and every way to leave them.
-// The sixth one, in pointers, has pointers to every kind of value in every place.
+// The sixth one, in pointers, has pointers to every kind of value in every place. And the
+// seventh one, in packages, asks everything that Go's own packages have for page code.
 //
 // Run it in the directory of this module. The functions of the pages are written
 // to out/_grid, out/_interfaces and so on first, which are none of the module's packages
@@ -26,6 +27,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -39,12 +41,12 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops or pointers")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers or packages")
 		os.Exit(2)
 	}
 	// All pages work at the same time.
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
@@ -153,8 +155,8 @@ func program() string {
 		fmt.Fprintf(&code, "\nfunc %s(s *State, _ *web.Browser, e web.Event) {\nn := e.Num\n%s%s\n}\n", name, picks, body)
 	}
 	var imports strings.Builder
-	for _, p := range []string{"encoding/json", "errors", "io", "math", "strconv", "strings", "unicode/utf8"} {
-		if strings.Contains(code.String(), path.Base(p)+".") {
+	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "io", "maps", "math", "math/bits", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf16", "unicode/utf8"} {
+		if regexp.MustCompile(`\b` + path.Base(p) + `\.`).MatchString(code.String()) {
 			fmt.Fprintf(&imports, "%q\n", p)
 		}
 	}

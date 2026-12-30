@@ -3,10 +3,7 @@ package emit
 import (
 	"regexp"
 	goruntime "runtime"
-	"slices"
-	"strconv"
 	"strings"
-	"unicode"
 )
 
 // runtimeName finds references between the pieces of the runtime, and to functions
@@ -74,7 +71,8 @@ var runtime = map[string]string{
 	"$Slice": `class $Slice{constructor(a,o,n,c,u){this.a=a;this.o=o;this.n=n;this.c=c;this.u=u}toJSON(){return this===$nil?null:this.a.slice(this.o,this.o+this.n)}}`,
 	"$nil":   `const $nil=new $Slice([],0,0,0)`,
 	"$list":  `const $list=a=>new $Slice(a,0,a.length,a.length)`,
-	"$make":  `const $make=(n,c,z)=>n<0||c<n?$fault("makeslice: "+(n<0?"len":"cap")+" out of range"):n>=2**32?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
+	// Go has no list with more than 2**48 bytes, and says so.
+	"$make": `const $make=(n,c,z)=>n<0||c<n||c>2**48?$fault("makeslice: "+(n<0||n>2**48?"len":"cap")+" out of range"):n>=2**32?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
 	// Chrome gives an Array slow elements if it has to have more than 32 million at once.
 	"$fill": `const $fill=(n,z)=>{const a=n<1e7?Array(n):[];for(let i=0;i<n;i++)a[i]=z();return a}`,
 	"$at":   `const $at=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:$range(i,s.n)`,
@@ -83,11 +81,13 @@ var runtime = map[string]string{
 	"$aset": `const $aset=(a,i,v)=>{i>=0&&i<a.length||$range(i,a.length);a[i]=v}`,
 	// A part of a slice, which can go on behind its length. The Array has no elements there
 	// if nobody has made some yet: z is their value, or a function that gives it.
-	"$cut":    `const $cut=(s,i,j=s.n,z,what="capacity")=>{const c=$upto(s,j);j<0?$outside(":"+j):j>c?$outside(":"+j,what,c):i<0?$outside(i+":"):i>j&&$outside(i+":"+j);return $window(s,i,j,c,z,s.u)}`,
-	"$cut3":   `const $cut3=(s,i,j,k,z,what="capacity")=>{const c=$upto(s,k);k<0?$outside("::"+k):k>c?$outside("::"+k,what,c):j<0?$outside(":"+j+":"):j>k?$outside(":"+j+":"+k):i<0?$outside(i+"::"):i>j&&$outside(i+":"+j+":");return $window(s,i,j,k,z)}`,
-	"$window": `const $window=(s,i,j,k,z,u)=>{for(const a=s.a,n=s.o+j;a.length<n;)a.push(typeof z=="function"?z():z);return s===$nil?s:new $Slice(s.a,s.o+i,j-i,k-i,u)}`,
-	"$upto":   `const $upto=(s,j)=>s.u&&s.o+j>s.a.length?$limit("this slice goes on behind everything that was written to its list, and Go doesn't say how much room there is"):s.c`,
-	"$cap":    `const $cap=s=>s.u?$limit("Go doesn't say how much room there is in a list that append or a conversion has made"):s.c`,
+	"$cut":     `const $cut=(s,i,j=s.n,z,what="capacity",c=$upto(s,j))=>{$bound(c,i,j,what);return $window(s,i,j,c,z,s.u)}`,
+	"$bound":   `const $bound=(n,i,j=n,what="length")=>{j<0?$outside(":"+j):j>n?$outside(":"+j,what,n):i<0?$outside(i+":"):i>j&&$outside(i+":"+j);return j}`,
+	"$stretch": `const $stretch=(s,i,j,z)=>$cut(s,i,j,z,"capacity",s.c)`,
+	"$cut3":    `const $cut3=(s,i,j,k,z,what="capacity")=>{const c=$upto(s,k);k<0?$outside("::"+k):k>c?$outside("::"+k,what,c):j<0?$outside(":"+j+":"):j>k?$outside(":"+j+":"+k):i<0?$outside(i+"::"):i>j&&$outside(i+":"+j+":");return $window(s,i,j,k,z)}`,
+	"$window":  `const $window=(s,i,j,k,z,u)=>{for(const a=s.a,n=s.o+j;a.length<n;)a.push(typeof z=="function"?z():z);return s===$nil?s:new $Slice(s.a,s.o+i,j-i,k-i,u)}`,
+	"$upto":    `const $upto=(s,j)=>s.u&&s.o+j>s.a.length?$limit("this slice goes on behind everything that was written to its list, and Go doesn't say how much room there is"):s.c`,
+	"$cap":     `const $cap=s=>s.u?$limit("Go doesn't say how much room there is in a list that append or a conversion has made"):s.c`,
 	// $append takes the new elements as an Array, and the size of one, see $room.
 	// dup copies an element when the elements move to a new Array and could be
 	// changed in place. set changes the element that is already in a place, if
@@ -140,7 +140,12 @@ var runtime = map[string]string{
 	"$bytes": `const $bytes=s=>[...new TextEncoder().encode(s)]`,
 	"$text":  `const $text=a=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{$half()}}`,
 	"$byte":  `const $byte=(s,k,i)=>{const b=$utf8(s,k).b,n=(b??s).length;return i>=0&&i<n?b?b[i]:s.charCodeAt(i):$range(i,n)}`,
-	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b,n=(b??s).length;j??=n;j<0?$outside(":"+j):j>n?$outside(":"+j,"length",n):i<0?$outside(i+":"):i>j&&$outside(i+":"+j);if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
+	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b;j=$bound((b??s).length,i,j);if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
+	// A part of a text can begin or end inside of a letter. $slab gives its bytes, and $pour
+	// copies as many of them as there is room for.
+	"$slab":  `const $slab=(s,k,i,j)=>{const b=$utf8(s,k).b;j=$bound((b??s).length,i,j);return b?[...b.subarray(i,j)]:$bytes(s.slice(i,j))}`,
+	"$pour":  `const $pour=(d,s,k,i,j)=>{const b=$utf8(s,k).b,n=Math.min(d.n,$bound((b??s).length,i,j)-i);for(let m=0;m<n;m++)d.a[d.o+m]=b?b[i+m]:s.charCodeAt(i+m);return n}`,
+	"$alike": `const $alike=(a,b)=>{let i=a.n;if(i!=b.n)return false;while(i--)if(a.a[a.o+i]!==b.a[b.o+i])return false;return true}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
 	"$more":  `const $more=(a,b)=>$less(b,a)`,
@@ -162,22 +167,9 @@ var runtime = map[string]string{
 	"$none":       `const $none=new Proxy({},{get:()=>()=>$fault("invalid memory address or nil pointer dereference")})`,
 	"$canCompare": `const $canCompare=x=>!x.$odd`,
 
-	// Packages strings and strconv.
-	"$space":  `const $space="\\t-\\r \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000"`,
-	"$trim":   `const $trim=s=>{const w=RegExp("["+$space+"]");let i=0,j=s.length;while(i<j&&w.test(s[i]))i++;while(i<j&&w.test(s[j-1]))j--;return s.slice(i,j)}`,
-	"$fields": `const $fields=s=>$list(s.split(RegExp("["+$space+"]+")).filter(x=>x))`,
-	"$split":  `const $split=(s,p)=>$list(p?s.split(p):[...s])`,
-	"$join":   `const $join=(s,p)=>$items(s).join(p)`,
-	"$index":  `const $index=(s,p)=>{const i=s.indexOf(p);return i<0?i:$len(s.slice(0,i))}`,
-	"$swap":   `const $swap=(s,a,b)=>a?s.split(a).join(b):b+[...s].map(c=>c+b).join("")`,
-	// Every browser has the letters of its own version of Unicode, and turns some of
-	// them into two when it changes their case. Go never does. So only ASCII is left
-	// to the browser, and the other letters come from the tables of Go, see letters.
-	"$case":  `const $case=(t,f)=>{let m;return s=>{if($ascii(s))return f.call(s);if(!m){m=new Map;const v=t.split(" ").map(x=>parseInt(x,36));for(let i=0,c=0;i<v.length;i+=3){c+=v[i];for(let n=v[i+1];n>1;n-=2,c+=1+n%2)m.set(String.fromCodePoint(c),String.fromCodePoint(c+v[i+2]))}}return[...s].map(c=>m.get(c)??c).join("")}}`,
-	"$lower": `const $lower=$case("` + letters(unicode.ToLower) + `","".toLowerCase)`,
-	"$upper": `const $upper=$case("` + letters(unicode.ToUpper) + `","".toUpperCase)`,
-	"$atoi":  `const $atoi=s=>{const d=/^[+-]?[0-9]+/.exec(s)?.[0],n=+d;if(d===s&&Number.isSafeInteger(n))return[n+0,null];const b=BigInt(d??0),w=$wrap(b);return b*b>=2n**128n||d===s&&b!=w?[b<0?-(2n**63n):2n**63n-1n,$go{strconv.rangeError}("Atoi",s)]:d===s?[w,null]:[0,$go{strconv.syntaxError}("Atoi",s)]}`,
-	"$once":  `const $once=(f,c=x=>x)=>{let s=0,v;return()=>{if(s==1)$limit("all goroutines are asleep - deadlock!");if(!s){s=1;v=f();s=2}return c(v)}}`,
+	// Package strconv.
+	"$Itoa": `const $Itoa=n=>""+n`,
+	"$Atoi": `const $Atoi=s=>{const d=/^[+-]?[0-9]+/.exec(s)?.[0],n=+d;if(d===s&&Number.isSafeInteger(n))return[n+0,null];const b=BigInt(d??0),w=$wrap(b);return b*b>=2n**128n||d===s&&b!=w?[b<0?-(2n**63n):2n**63n-1n,$go{strconv.rangeError}("Atoi",s)]:d===s?[w,null]:[0,$go{strconv.syntaxError}("Atoi",s)]}`,
 
 	// Functions of package math whose results are exact in Go. An infinity counts more
 	// than NaN for Max and Min.
@@ -225,9 +217,7 @@ var runtime = map[string]string{
 	"$capital":    `const $capital=s=>s.toUpperCase()`,
 	// Which letters are printable depends on the version of Unicode. So this takes the
 	// table of Go, and only reads it when there is a letter outside of Latin-1.
-	"$quoted":  `const $quoted=(s,q,f)=>q+[...s].map(c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return c==q||c=="\\"?"\\"+c:f(p)?c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")}).join("")+q`,
-	"$IsPrint": `const $IsPrint=(()=>{let t;return p=>{if(p<161)return p>31&&p<127;if(!t){let n=161,k=0;t=[];for(const c of"` + printable() + `"){const x=parseInt(c,36);k=k*18+x%18;x<18&&(t.push(n+=k),k=0)}}let i=0,j=t.length;while(i<j){const m=i+j>>1;t[m]>p?j=m:i=m+1}return i%2==0}})()`,
-	"$broad":   `const $broad=r=>/\p{Zs}/u.test($rune(r))`,
+	"$quoted": `const $quoted=(s,q,f)=>q+[...s].map(c=>{const p=c.codePointAt(0),h=(n,l)=>"\\"+l+p.toString(16).padStart(n,"0");return c==q||c=="\\"?"\\"+c:f(p)?c:p>6&&p<14?"\\"+"abtnvfr"[p-7]:p<32||p==127?h(2,"x"):p<65536?h(4,"u"):h(8,"U")}).join("")+q`,
 
 	// Package fmt. The numbers of $kindOf, $accessTo and $try are those of show.go in
 	// library/fmt.
@@ -283,27 +273,6 @@ func addPieces(list map[string]string) {
 	}
 }
 
-// printable lists where the letters that Go can print begin and end, after the first
-// 161: how far each place is from the one before, with base 18. All digits of a number
-// but the last one have 18 more, so that nothing has to stand between two numbers.
-func printable() string {
-	const first, digits = 161, "0123456789abcdefghijklmnopqrstuvwxyz"
-	var out []byte
-	last, on := rune(first), true
-	for r := rune(first); r <= unicode.MaxRune; r++ {
-		if strconv.IsPrint(r) != on {
-			number := []byte{digits[(r-last)%18]}
-			for n := (r - last) / 18; n > 0; n /= 18 {
-				number = append(number, digits[18+n%18])
-			}
-			slices.Reverse(number)
-			out = append(out, number...)
-			last, on = r, !on
-		}
-	}
-	return string(out)
-}
-
 // nilPanic is what $fault gets for panic(nil). The text of this error has "runtime
 // error: " in front since Go 1.27.
 var nilPanic = func() string {
@@ -312,44 +281,3 @@ var nilPanic = func() string {
 	}
 	return "1"
 }()
-
-// letters lists the letters that f changes, as numbers with base 36. There are
-// three for each run of letters that change by the same amount: how far it is
-// from the end of the run before, twice the number of letters plus one if only
-// every second one belongs to it, and the amount.
-func letters(f func(rune) rune) string {
-	type run struct{ from, letters, step, by int }
-	var runs []run
-	var all []rune
-	for _, r := range unicode.CaseRanges {
-		for c := r.Lo; c <= r.Hi; c++ {
-			all = append(all, rune(c))
-		}
-	}
-	slices.Sort(all)
-	for _, c := range all {
-		c, by := int(c), int(f(c)-c)
-		if by == 0 {
-			continue
-		}
-		if len(runs) > 0 {
-			r := &runs[len(runs)-1]
-			gap := c - r.from - (r.letters-1)*r.step
-			if by == r.by && (gap == r.step || r.letters == 1 && gap == 2) {
-				r.letters++
-				r.step = gap
-				continue
-			}
-		}
-		runs = append(runs, run{c, 1, 1, by})
-	}
-	var out []string
-	end := 0
-	for _, r := range runs {
-		for _, n := range []int{r.from - end, 2*r.letters + r.step - 1, r.by} {
-			out = append(out, strconv.FormatInt(int64(n), 36))
-		}
-		end = r.from + r.letters*r.step
-	}
-	return strings.Join(out, " ")
-}

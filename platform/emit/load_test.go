@@ -75,17 +75,43 @@ func TestOtherModule(t *testing.T) {
 func TestTooOld(t *testing.T) {
 	for _, c := range []struct {
 		goweb, command string
-		old            bool
+		old, new       bool
 	}{
-		{"go1.26.0", "go1.27.5\n", true},
-		{"go1.26.0", "go1.27.5 X:jsonv2\n", true},
-		{"go1.27.0", "go1.27.5\n", false},
-		{"go1.27.5", "go1.26.0\n", false},
-		{"go1.26.0", "devel go1.28-0123456789 Thu Jan 1 00:00:00 2026 +0000\n", false},
-		{"devel go1.28-0123456789 Thu Jan 1 00:00:00 2026 +0000", "go1.27.5\n", false},
+		{"go1.26.0", "go1.27.5\n", true, false},
+		{"go1.26.0", "go1.27.5 X:jsonv2\n", true, false},
+		{"go1.27.0", "go1.27.5\n", false, false},
+		{"go1.27.5", "go1.26.0\n", false, true},
+		{"go1.26.0", "devel go1.28-0123456789 Thu Jan 1 00:00:00 2026 +0000\n", false, false},
+		{"devel go1.28-0123456789 Thu Jan 1 00:00:00 2026 +0000", "go1.27.5\n", false, false},
 	} {
 		if err := tooOld(c.goweb, c.command); (err != nil) != c.old {
 			t.Errorf("goweb from %s and %q: %v", c.goweb, c.command, err)
+		}
+		if text := tooNew(c.goweb, c.command); (text != "") != c.new {
+			t.Errorf("the letters of goweb from %s with %q: %s", c.goweb, c.command, text)
+		}
+	}
+}
+
+// The tables of letters come from goweb. If the Go that is installed has older ones, a page
+// that needs them would give other results than its server.
+func TestNewerLetters(t *testing.T) {
+	for name, want := range map[string]string{"TrimSpace": "", "ToUpper": "page.go:6:61: newer"} {
+		prog, err := Load(module(t, "1.26", "page.go", `package site
+
+import ("strings"; "github.com/gav4you/go-web/platform/web")
+
+type S struct{ Text string }
+func Open(s *S, b *web.Browser, start web.Start) { s.Text = strings.`+name+`(s.Text) }
+var Page = web.Page[S]{Open: Open}
+`), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		prog.letters = "newer"
+		_, err = prog.Page("site", "Page", Options{})
+		if got := fmt.Sprint(err); (err != nil) != (want != "") || !strings.Contains(got, want) {
+			t.Errorf("%s: got %v, want %q", name, err, want)
 		}
 	}
 }

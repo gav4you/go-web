@@ -424,14 +424,14 @@ func (b *builder) finds(name string, what func(f *fn, n ast.Node) bool) bool {
 	return b.found[name]
 }
 
-// facts are functions without a body in library/fmt that say what the page's code does.
-// They stand alone as the condition of an if, and only one side of it becomes a part of
-// the page.
-var facts = map[string]func(b *builder) bool{
+// facts are functions without a body in the directory library that say what the page's
+// code does, or what a type parameter is. They stand alone as the condition of an if, and
+// only one side of it becomes a part of the page.
+var facts = map[string]func(b *builder, args []types.Type) bool{
 	// throws: it panics with something else than a text, an integer, a bool or a value
 	// with a method that prints it. If that happens in a method that prints, Go shows
 	// the value, and this takes more code.
-	"throws": func(b *builder) bool {
+	"fmt.throws": func(b *builder, args []types.Type) bool {
 		return b.finds("throws", func(f *fn, n ast.Node) bool {
 			x, ok := n.(*ast.CallExpr)
 			if !ok || !f.p.info.Types[x.Fun].IsBuiltin() || len(x.Args) != 1 {
@@ -446,7 +446,7 @@ var facts = map[string]func(b *builder) bool{
 		})
 	},
 	// formats: it has a method Format. That needs the type fmt.State.
-	"formats": func(b *builder) bool {
+	"fmt.formats": func(b *builder, args []types.Type) bool {
 		return b.finds("formats", func(f *fn, n ast.Node) bool {
 			id, ok := n.(*ast.Ident)
 			if !ok {
@@ -456,19 +456,21 @@ var facts = map[string]func(b *builder) bool{
 			return ok && o.Pkg() != nil && o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter")
 		})
 	},
+	"slices.integers": func(b *builder, args []types.Type) bool { return classOf(args[0]) == integer },
+	"slices.texts":    func(b *builder, args []types.Type) bool { return classOf(args[0]) == text },
 }
 
 // fact returns what a function of facts says, if e is a call to one.
 func (f *fn) fact(e ast.Expr) (yes, known bool) {
 	x, ok := ast.Unparen(e).(*ast.CallExpr)
-	if !ok || f.b.prog.lib["fmt"] != f.p {
+	if !ok || f.b.prog.lib[f.p.path] != f.p {
 		return false, false
 	}
 	callee := named(f.p, x.Fun)
-	if callee == nil || callee.Pkg() != f.p.types || facts[callee.Name()] == nil {
+	if callee == nil || facts[callee.FullName()] == nil {
 		return false, false
 	}
-	return facts[callee.Name()](f.b), true
+	return facts[callee.FullName()](f.b, typeArgs(f.p.info.Instances[nameIn(x.Fun)].TypeArgs)), true
 }
 
 // halves reports whether the page's code prints texts that don't end a line. Without

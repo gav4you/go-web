@@ -15,14 +15,14 @@ around it. When anything is refused, no file is written.
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
-| `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
+| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `io` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
 | `strconv` | `Atoi`, `Itoa`, everything that begins with `Format`, `Append` or `Quote` except for complex numbers and `QuotedPrefix`, `CanBackquote`, `IsGraphic`, `IsPrint`, `NumError`, `ErrRange`, `ErrSyntax` |
 | `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
 | `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, without `Float64` and `Int64`. The types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
-| `io`, `iter`, `unicode/utf8` | the errors of `io`, such as `io.EOF`, `iter.Seq` and `iter.Seq2`, `utf8.RuneCountInString` |
-| `sync` | `OnceFunc`, `OnceValue`, `OnceValues` |
+| `iter` | `Seq`, `Seq2` |
+| `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
@@ -45,6 +45,17 @@ which line of your code needs it.
 A loop can go over a function, such as an `iter.Seq`, and every way out of it works as in Go, also
 `return` and `continue` with a label from several such loops inside of each other. If the function
 goes on after the loop has ended, the page stops with Go's message.
+
+`strings`, `slices`, `sort` and the others in their row are translated from the source code of the Go
+that builds your page. So `slices.SortFunc` calls your function in the same order as there, and equal
+elements end up at the same places. A page downloads only the functions that it calls: less than 200
+bytes after compression for `strings.Fields` or `slices.Sort`, 2 KB for `slices.SortFunc`,
+`sort.Slice` or a `bytes.Buffer`, and 3 KB for `unicode.IsLetter`, which knows the letters of all
+languages.
+
+Page code does one thing after the other. So nobody else can hold a `sync.Mutex`, and code that locks
+for a server works in a page, too. Where Go would wait for good, the page stops with the words of
+Go's runtime.
 
 `fmt` prints what it prints in Go, with every verb, flag, width and precision, also when a verb
 doesn't fit the value. A page downloads only what its calls need. That is little for strings and
@@ -120,7 +131,9 @@ loop that goes back and forth between more than eight long texts reads them agai
 A JavaScript string can't hold every byte, and a browser has less room than Go. Page code stops with
 an error in these cases. It never goes on with a different answer:
 
-* a string cut in the middle of a character, or made from bytes that are not valid UTF-8,
+* a string cut in the middle of a character, or made from bytes that are not valid UTF-8. The
+  functions of `bytes` work with any bytes, and a `strings.Builder` can get a character in several
+  parts,
 * the capacity of a slice, and a slice that goes on behind everything that was written to its list, if
   `append` or a conversion such as `[]byte(s)` has made this list, because Go doesn't promise how much
   room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,
@@ -150,18 +163,19 @@ These differences remain:
   does. Go 1.26 stops there.
 * The verb `%p`, and `%v` for a pointer inside of something else, print an address. JavaScript has
   none, so page code makes one up for each thing and keeps it as long as the page is open.
-* A `String` method can change the value that is being printed. Then Go shows the change in the parts
-  that it hasn't printed yet. Page code prints all parts as they were before.
+* Go 1.27 knows more letters than Go 1.26. If `goweb` itself was built with a newer Go than the one
+  that builds the page, it refuses a page that would notice. `go tool goweb` always fits.
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, or when the page's code has ended.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 * When a mistake such as a nil pointer stops the page in the middle of a line, Go may have made a
   call further right in this line already, and a browser not yet. Go allows both.
 
-Two tests look for more of these. `../internal/grid` tries every operation that page code can use,
-with every type, at every place and with the values that are most likely to go wrong. `../internal/conform`
-has longer page code, in the style of ordinary programs. Both compare what the browser gives with
-native Go. A difference that is not in the lists above is a mistake in this package.
+Two tests look for more of these. `../internal/grid` tries every operation and every function of the
+library that page code can use, with every type, at every place and with the values that are most
+likely to go wrong. `../internal/conform` has longer page code, in the style of ordinary programs.
+Both compare what the browser gives with native Go. A difference that is not in the lists above is a
+mistake in this package.
 
 ## What is written in JavaScript by hand
 
@@ -176,17 +190,22 @@ that it uses:
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
-| `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case, the digits of numbers, and which letters can be printed. |
+| `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, and the digits of numbers. |
+| `texts.go` | Searches, splits, joins and trims strings with what the browser has for this. |
+| `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
+| `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
 | `json.go` | Reads and writes JSON with Go's rules. |
 | `interfaces.go` | Gives each type that goes into an interface a class in JavaScript, with the methods that the page asks for. |
 | `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
 | `../internal/grid/grid.js` | Runs the cases of the first test above. No site contains it. |
 
-What page code gets of the standard library is partly written in Go, in the directory `library`: what
-has types of its own, such as `strconv.NumError`, or calls the page's functions, such as `errors.Is`.
-It is translated like page code. `fmt` and `strconv` there follow Go's own source, whose licence
-is in `library/LICENSE`. A call of `fmt` whose format is known is taken apart when the page is
-built, in `print.go`.
+What page code gets of the standard library is written in Go, too, and translated like page code. Most
+of it is the source code of the Go that builds the page. The directory `library` has the rest: the
+packages that would need goroutines, files or the memory itself in Go, such as `sync` and `fmt`, and
+single functions that a browser does much faster in its own way. `library.go` puts both together. A
+function without a body in `library` is one of the small functions above. `fmt` and `strconv` there
+follow Go's own source, whose licence is in `library/LICENSE`. A call of `fmt` whose format is known
+is taken apart when the page is built, in `print.go`.
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
 code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a
@@ -211,10 +230,10 @@ this event, `form` for one with a form, `native` for one whose form the browser 
 
 Next to each file of code lies a source map. For each piece of the file, it names the line of Go that
 the piece comes from, and the function as Go names it. It leads to the place that Go itself would
-name: the parenthesis of a call, the bracket of an index, the operator of a division. What the
-translator adds of its own has no line. The page doesn't download these maps. Browsers do when
-somebody opens their tools, and `goweb where` and `pages.Set.Where` use them to turn a message from a
-browser into lines of Go.
+name: the parenthesis of a call, the bracket of an index, the operator of a division. A mistake inside
+of the standard library belongs to the line of yours that called it. What the translator adds of its
+own has no line. The page doesn't download these maps. Browsers do when somebody opens their tools,
+and `goweb where` and `pages.Set.Where` use them to turn a message from a browser into lines of Go.
 
 The code itself has two small changes for this. Safari forgets a function whose last step is a call
 before that call begins, so `return f(x)` becomes `return f(x)??null` there. And characters that take

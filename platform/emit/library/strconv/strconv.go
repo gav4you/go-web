@@ -25,3 +25,6 @@ func (e *NumError) Unwrap() error { return e.Err }
 
 func syntaxError(fn, num string) error { return &NumError{fn, num, ErrSyntax} }
 func rangeError(fn, num string) error  { return &NumError{fn, num, ErrRange} }
+
+func Atoi(s string) (int, error)
+func Itoa(i int) string

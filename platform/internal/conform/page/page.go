@@ -11,6 +11,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/links"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
+	"github.com/gav4you/go-web/platform/internal/conform/tools"
 	"github.com/gav4you/go-web/platform/web"
 )
 
@@ -98,6 +99,11 @@ var Page = web.Page[conform.State]{
 		{Name: "sides", On: "sides", Custom: true, Do: links.Sides},
 		{Name: "holds", On: "holds", Custom: true, Do: links.Holds},
 		{Name: "moves", On: "moves", Custom: true, Do: links.Moves},
+		{Name: "counting", On: "counting", Custom: true, Do: tools.Counting},
+		{Name: "queues", On: "queues", Custom: true, Do: tools.Queues},
+		{Name: "streams", On: "streams", Custom: true, Do: tools.Streams},
+		{Name: "words", On: "words", Custom: true, Do: tools.Words},
+		{Name: "locks", On: "locks", Custom: true, Do: tools.Locks},
 		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},

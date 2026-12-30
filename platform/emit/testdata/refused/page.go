@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"iter"
 	"log"
 	"math"
 	"os"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -78,8 +78,8 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 	c <- 1                       // refused: channel
 	<-c                          // refused: the operator <-
 	select {}                    // refused: channel
-	var m sync.Mutex             // refused: sync.Mutex
-	m.Lock()                     // refused: sync.Mutex
+	var m sync.Map               // refused: sync.Map
+	m.Clear()                    // refused: sync.Map
 	defer func() { recover() }() // refused: defer
 	n, ok := <-c                 // refused: the operator <-
 	_, _ = n, ok
@@ -197,7 +197,7 @@ again: // refused: a label here
 	for x := range walk { // refused: complex64
 		s.Count = int(real(x))
 	}
-	for x := range slices.Values(s.List) { // refused: slices.Values
+	for x := range slices.Values(s.List) {
 		defer println(x) // refused: defer
 	}
 	pull, _ := iter.Pull(none) // refused: iter.Pull
@@ -227,11 +227,12 @@ func library(s *State, b *web.Browser, e web.Event) {
 	_ = time.Second.String()           // refused: (time.Duration).String
 	_ = math.Sin(1)                    // refused: math.Sin: its result can differ
 	_ = math.FMA(1, 2, 3)              // refused: math.FMA
-	sort.Ints(s.List)                  // refused: sort.Ints
+	_ = sync.NewCond(nil)              // refused: sync.NewCond
 	_, _ = strconv.ParseFloat("1", 64) // refused: strconv.ParseFloat
-	var sb strings.Builder             // refused: strings.Builder
-	sb.WriteString("x")                // refused: strings.Builder
-	_ = strings.Title("x")             // refused: strings.Title
+	var sb strings.Builder
+	sb.WriteString("x")
+	_ = sb.Cap()         // refused: (*strings.Builder).Cap
+	_ = runtime.NumCPU() // refused: runtime.NumCPU
 }
 
 func mistakes(s *State, b *web.Browser, e web.Event) {
@@ -456,19 +457,19 @@ type inner struct{ X int }
 func (i *inner) Set(n int) int { i.X = n; return n }
 func (i inner) Get() int       { return i.X }
 
-func words() (string, int) { return "a", 1 }
-func word() string         { return "a" }
-func wrapped() complex128  { return 0 } // refused: complex128
+func halves() (float64, float64) { return 0.5, 0.5 }
+func word() string               { return "a" }
+func wrapped() complex128        { return 0 } // refused: complex128
 
 func values(s *State, b *web.Browser, e web.Event) {
-	_ = io.Discard // refused: the variable io.Discard
+	_ = os.Args // refused: the variable os.Args
 	f := generic[int]
 	_ = f
 	_ = []int{1 << 17: 1} // refused: elements left out
 	_ = []*[2]int{}
-	_ = []*[2]uintptr{}         // refused: uintptr
-	_ = strings.Repeat(words()) // refused: several results as the arguments
-	valid := json.Valid         // refused: json.Valid as a value
+	_ = []*[2]uintptr{}    // refused: uintptr
+	_ = math.Max(halves()) // refused: several results as the arguments
+	valid := json.Valid    // refused: json.Valid as a value
 	_ = valid
 	_ = [2]int(s.List)
 	_ = (*[2]int)(s.List)            // refused: a conversion from
@@ -709,7 +710,7 @@ var (
 	chosen  = regexp.MustCompile(title) // refused: regexp.MustCompile
 	title   = strings.TrimSpace(" [a-z] ")
 	swaps   = strings.NewReplacer("a", "b")
-	odd     = strings.NewReplacer("a") // refused: strings.NewReplacer
+	odd     = strings.NewReplacer("a") // fine, although the page stops there, as a Go program does
 	bad     = fmt.Errorf("line %d", len(title))
 	around  = fmt.Errorf("around: %w", base)
 	noon    = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -723,6 +724,6 @@ var (
 	view    = (*[2]int)([]int{1, 2}) // refused: a conversion from []int to *[2]int
 	_       = 1 << len(title)
 	letter  = title[0]
-	sorted  = sort.SearchInts([]int{1}, 1) // refused: sort.SearchInts
+	sorted  = sort.SearchInts([]int{1}, 1)
 	started = sync.OnceFunc(func() { fmt.Println(noon) })
 )

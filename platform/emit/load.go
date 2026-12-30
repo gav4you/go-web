@@ -65,6 +65,7 @@ type Program struct {
 	locals    map[*pkg]map[token.Pos]int      // see local
 	module    string                          // the path of the module that the asked packages are in
 	sources   map[string][]byte
+	letters   string                   // what is wrong with the letters that goweb knows, see tooNew
 	of        map[*types.Package]*pkg  // the packages with Go code, those of library.go too
 	lib       map[string]*pkg          // those of library.go, by the import path that they stand for
 	libs      []*pkg                   // the same in the order in which they import each other
@@ -113,6 +114,7 @@ type pkg struct {
 	adapter   string            // JavaScript that goes with the package, or ""
 	script    string            // its file, as srcLine has it
 	unset     map[string]string // variables that get their value outside of the source, and how
+	fixed     bool              // whether nobody ever sets a variable again after its first value
 	// old holds the files for Go 1.21 or older, where all rounds of a loop share
 	// its variables.
 	old map[*token.File]bool
@@ -199,14 +201,26 @@ func goCommand(dir string, args ...string) *exec.Cmd {
 // command. Its type checker can't read what a newer one writes then, and doesn't
 // know newer code.
 func tooOld(goweb, command string) error {
-	lang := func(v string) string {
-		v, _, _ = strings.Cut(strings.TrimSpace(v), " ") // experiments stand after it
-		return version.Lang(v)
-	}
 	if from, now := lang(goweb), lang(command); from != "" && now != "" && version.Compare(from, now) < 0 {
 		return fmt.Errorf("this goweb was made with %s, and can't work with %s. Run it with \"go tool goweb\", or install it again", from, now)
 	}
 	return nil
+}
+
+// tooNew returns what to say where page code needs the tables of letters, if goweb comes
+// from a newer version of Go than the go command. These tables come from goweb, and
+// Unicode gets new letters nearly every year.
+func tooNew(goweb, command string) string {
+	if from, now := lang(goweb), lang(command); from != "" && now != "" && version.Compare(from, now) > 0 {
+		return fmt.Sprintf("this goweb was made with %s, which can know more letters than %s. Run it with \"go tool goweb\", or install it again", from, now)
+	}
+	return ""
+}
+
+// lang returns the version of the language that belongs to a version of Go.
+func lang(v string) string {
+	v, _, _ = strings.Cut(strings.TrimSpace(v), " ") // experiments stand after it
+	return version.Lang(v)
 }
 
 // goList runs go list.
@@ -253,10 +267,12 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
+	letters := ""
 	if out, err := goCommand(root, "env", "GOVERSION").Output(); err == nil {
 		if err := tooOld(goruntime.Version(), string(out)); err != nil {
 			return nil, err
 		}
+		letters = tooNew(goruntime.Version(), string(out))
 	}
 	list, err := goList(root, append([]string{"-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)...)
 	if err != nil {
@@ -268,7 +284,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
 		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},
-		sources: map[string][]byte{},
+		sources: map[string][]byte{}, letters: letters,
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
 		inside: map[types.Object]*instance{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
 	}
@@ -288,9 +304,26 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		return os.Open(export[path])
 	})
 	// go list -deps prints a package after everything it imports.
+	library, wanted := map[string]*pkg{}, map[string]bool{}
+	for _, l := range slices.Backward(list) {
+		imports := l.Imports
+		if l.Standard {
+			if !wanted[l.ImportPath] {
+				continue
+			}
+			p, err := prog.readLibrary(l)
+			if err != nil {
+				return nil, err
+			}
+			library[p.path], imports = p, p.imports
+		}
+		for _, path := range imports {
+			wanted[path] = true
+		}
+	}
 	for _, p := range list {
 		if p.Standard {
-			if err := prog.loadLibrary(p.ImportPath, std); err != nil {
+			if err := prog.checkLibrary(library[p.ImportPath], std); err != nil {
 				return nil, err
 			}
 			continue

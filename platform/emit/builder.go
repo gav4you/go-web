@@ -67,6 +67,7 @@ type builder struct {
 	byKey    map[string]*decl
 	queue    []func()
 	now      token.Pos // the code that is being translated
+	at       *decl     // what it is a part of
 	in       *instance // the generic function that it is in, or nil
 	errs     Errors
 	seen     map[string]bool // messages already reported
@@ -120,6 +121,19 @@ func (b *builder) typeKey(t types.Type) string {
 // it can depend on the types, and then the message has the first ones for which it is so.
 func (b *builder) fail(pos token.Pos, format string, args ...any) {
 	e := b.prog.errorf(pos, format, args...)
+	if from := b.prog.libraryLine(pos); from != "" && b.at != nil {
+		// Nobody can change Go's own packages. So this is about what page code asks of them,
+		// and once for each place is enough.
+		if at, what := b.asked(b.at); at.IsValid() {
+			key := b.prog.where(at) + " " + what.name
+			if b.seen[key] {
+				return
+			}
+			b.seen[key] = true
+			b.errs = append(b.errs, b.prog.errorf(at, "%s: %s (%s)", what.label(), e.Msg, from))
+			return
+		}
+	}
 	if msg := e.Error(); !b.seen[msg] {
 		b.seen[msg] = true
 		if b.in != nil {
@@ -127,6 +141,36 @@ func (b *builder) fail(pos token.Pos, format string, args ...any) {
 		}
 		b.errs = append(b.errs, e)
 	}
+}
+
+// asked returns the place in page code that needs d, which is a part of a library, and what
+// it names there.
+func (b *builder) asked(d *decl) (token.Pos, *decl) {
+	seen := map[*decl]bool{d: true}
+	list := []*decl{d}
+	for i := 0; i < len(list); i++ {
+		d := list[i]
+		if d.kind == grantDecl { // needed where there is such a value and somebody asks for it
+			for _, x := range d.both {
+				if !seen[x] {
+					seen[x] = true
+					list = append(list, x)
+				}
+			}
+		}
+		for _, user := range b.decls {
+			at, ok := user.where[d]
+			if !ok || seen[user] {
+				continue
+			}
+			if user.pkg != nil && b.prog.lib[user.pkg.path] != user.pkg {
+				return at, d
+			}
+			seen[user] = true
+			list = append(list, user)
+		}
+	}
+	return token.NoPos, d
 }
 
 func (b *builder) add(kind declKind, name string) *decl {
@@ -178,6 +222,9 @@ func (b *builder) piece(name string) *decl {
 		if !ok {
 			panic("emit: no runtime function " + name)
 		}
+		if b.prog.letters != "" && lettered[name] {
+			b.fail(b.now, "%s", b.prog.letters)
+		}
 		d = b.add(runtimeDecl, name)
 		b.byKey[name] = d
 		d.code = runtimeName.ReplaceAllStringFunc(src, func(n string) string {
@@ -199,14 +246,17 @@ func (b *builder) function(fn *types.Func) *decl {
 		return d
 	}
 	p := b.prog.of[fn.Pkg()]
-	if src := p.funcs[fn]; b.prog.lib[p.path] == p && src.Body == nil {
+	made := b.prog.made[fn]
+	if src := p.funcs[fn]; src != nil && outside(src.Body) && b.prog.embedded(src.Pos()) {
+		if made != nil {
+			fn = made.of
+		}
 		return b.piece("$" + fn.Name())
 	}
 	name := fn.Name()
 	if n := receiver(fn); n != nil {
 		name = n.Obj().Name() + "$" + name
 	}
-	made := b.prog.made[fn]
 	if made != nil {
 		name = strings.TrimRight(notName.ReplaceAllString(made.name, "$"), "$")
 	}
@@ -235,12 +285,29 @@ func (b *builder) function(fn *types.Func) *decl {
 	return d
 }
 
+// outside reports whether the body of a function in the directory library says that the
+// function is a piece of the runtime.
+func outside(body *ast.BlockStmt) bool {
+	if body == nil {
+		return true
+	}
+	if len(body.List) == 1 {
+		if s, ok := body.List[0].(*ast.ExprStmt); ok {
+			if c, ok := s.X.(*ast.CallExpr); ok && len(c.Args) == 1 {
+				id, ok := c.Args[0].(*ast.Ident)
+				return ok && id.Name == "outside"
+			}
+		}
+	}
+	return false
+}
+
 // looksAt says that messages are about d now, until the function that it returns is
 // called.
 func (b *builder) looksAt(d *decl) func() {
-	before := b.in
-	b.in = d.made
-	return func() { b.in = before }
+	in, at := b.in, b.at
+	b.in, b.at = d.made, d
+	return func() { b.in, b.at = in, at }
 }
 
 // adapter makes d need the JavaScript that comes with its package.
@@ -276,13 +343,16 @@ func (b *builder) variable(v *types.Var) *decl {
 		return d
 	}
 	b.queue = append(b.queue, func() {
+		defer b.looksAt(d)()
 		init := p.initializer(v)
 		switch {
 		case init == nil:
 			d.value = b.zero(d, v.Type())
 		case p.plain(init):
 			d.init = init
-			d.value = newFn(b, p, d).value(init, v.Type())
+			if d.value = b.table(d, p, init); d.value == "" {
+				d.value = newFn(b, p, d).value(init, v.Type())
+			}
 		default:
 			// Start-up code sets it. Until then it is the zero value, which other
 			// start-up code can see.
@@ -360,8 +430,12 @@ func (p *pkg) plain(e ast.Expr) bool {
 	case *ast.FuncLit:
 		return true
 	case *ast.Ident:
-		_, fn := p.info.Uses[x].(*types.Func)
-		return fn
+		switch p.info.Uses[x].(type) {
+		case *types.Func:
+			return true
+		case *types.Var:
+			return p.fixed
+		}
 	case *ast.SelectorExpr:
 		_, fn := p.info.Uses[x.Sel].(*types.Func)
 		return fn && p.info.Selections[x] == nil
