@@ -613,7 +613,7 @@ func (f *fn) store(l ast.Expr, value string) string {
 		case table:
 			name, i = "$put", f.value(x.Index, types.Unalias(at).Underlying().(*types.Map).Key())
 		default:
-			f.unsupported(x, "an assignment to an element of %s", typeName(at))
+			f.unsupported(x, "an assignment to an element of %s", f.b.prog.described(at))
 			return ""
 		}
 		return f.use(name) + "(" + f.expr(x.X).at(precAssign) + "," + i + "," + value + ")"
@@ -1298,7 +1298,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		f.rangeOver(x, key, value, label)
 		return
 	default:
-		f.unsupported(x, "range over %s", typeName(t))
+		f.unsupported(x, "range over %s", f.b.prog.described(t))
 		return
 	}
 	f.line(label + head + "{")

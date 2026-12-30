@@ -426,6 +426,8 @@ func replace(s *State) int { s.Next = &State{}; return 1 }
 
 func apply[T any](x T, f func(T) int) int { return f(x) }
 
+func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: map keys have to be strings, integers, booleans or pointers) (in refused.lookUp[[2]int, bool], which testdata/refused/page.go:<_ = lookUp(> needs)
+
 func (s *State) add(string) func(string) int {
 	return func(t string) int { s.Count += len(t); return s.Count }
 }
@@ -467,9 +469,10 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = f
 	_ = []int{1 << 17: 1} // refused: elements left out
 	_ = []*[2]int{}
-	_ = []*[2]uintptr{}    // refused: uintptr
-	_ = math.Max(halves()) // refused: several results as the arguments
-	valid := json.Valid    // refused: json.Valid as a value
+	_ = []*[2]uintptr{}                     // refused: uintptr
+	_ = lookUp(map[[2]int]bool{}, [2]int{}) // refused: map keys have to be
+	_ = math.Max(halves())                  // refused: several results as the arguments
+	valid := json.Valid                     // refused: json.Valid as a value
 	_ = valid
 	_ = [2]int(s.List)
 	_ = (*[2]int)(s.List)            // refused: a conversion from

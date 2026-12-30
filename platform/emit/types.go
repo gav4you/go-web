@@ -106,6 +106,14 @@ func typeName(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
 }
 
+// described returns the name of t, or what page code can't use in it.
+func (prog *Program) described(t types.Type) string {
+	if bad := prog.badType(t); bad != "" {
+		return bad
+	}
+	return typeName(t)
+}
+
 // badType names the part of t that page code can't use, or "" if all of it can
 // be used.
 func (prog *Program) badType(t types.Type) string {

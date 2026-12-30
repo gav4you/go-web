@@ -235,9 +235,10 @@ func init() {
 	addPieces(map[string]string{
 		// A pointer to a place k in the object or Array o, and to number i of a slice or an
 		// array. There is one for each place, as long as something else keeps o.
-		"$Ref":   `class $Ref{constructor(o,k){this.o=o;this.k=k}get $(){return this.o[this.k]}set $(v){this.o[this.k]=v}}`,
-		"$refs":  `const $refs=new WeakMap`,
-		"$ref":   `const $ref=(o,k)=>{let m=$refs.get(o),r;m||$refs.set(o,m=new Map);(r=m.get(k))||m.set(k,r=new $Ref(o,k));return r}`,
+		"$Ref":  `class $Ref{constructor(o,k){this.o=o;this.k=k}get $(){return this.o[this.k]}set $(v){this.o[this.k]=v}}`,
+		"$refs": `const $refs=new WeakMap`,
+		// Reading o[k] once says what is wrong if o is nil.
+		"$ref":   `const $ref=(o,k)=>{let m=$refs.get(o),r;m||(o[k],$refs.set(o,m=new Map));(r=m.get(k))||m.set(k,r=new $Ref(o,k));return r}`,
 		"$spot":  `const $spot=(s,i)=>i>=0&&i<s.n?$ref(s.a,s.o+i):$range(i,s.n)`,
 		"$aspot": `const $aspot=(a,i)=>i>=0&&i<a.length?$ref(a,i):$range(i,a.length)`,
 		// A slice of an array.

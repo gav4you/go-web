@@ -719,7 +719,7 @@ func (f *fn) index(x *ast.IndexExpr) js {
 		m := types.Unalias(t).Underlying().(*types.Map)
 		return call(f.use("$get") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")")
 	}
-	return f.unsupported(x, "an index into %s", typeName(t))
+	return f.unsupported(x, "an index into %s", f.b.prog.described(t))
 }
 
 // look translates a text whose bytes are needed, for $utf8. The same text in the
