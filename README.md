@@ -66,6 +66,9 @@ page with a form that the browser and the server check with the same Go code.
    //go:generate go tool goweb build --out static ./landing
    ```
 
+   If the server has several pages, name the packages of all of them in this one command, as in
+   `./landing ./account`, because each run writes the list of pages anew.
+
    The files that a new version replaces stay there for another 30 days, because a page can be open
    for that long and ask for more of its code. `--keep` changes the number of days.
 
@@ -144,7 +147,8 @@ arrives with the first letter that someone types. Nobody has to write that down:
 out what can wait, and lets it wait only if the page starts the same way and gets smaller.
 
 A function gets the state of the page and the event, and asks the browser for what should happen.
-Because it is ordinary Go, `go test` can run the whole page without a browser.
+Because it is ordinary Go, `go test` can run the whole page without a browser. Package
+[`web/webtest`](platform/web/webtest) opens a page, fires its events, and says what the page asks for.
 
 What people do before the page's code has arrived waits for it: what they type and choose, clicks,
 keys, and a form that they send. If your server also understands a form without page code, say so with

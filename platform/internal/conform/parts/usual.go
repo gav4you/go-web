@@ -37,7 +37,7 @@ func usual(s *State, b *web.Browser, start web.Start) {
 func quietly(s *State, b *web.Browser, e web.Event) {}
 
 // help does what is right, although it looks a little like the mistakes, and then
-// two more of them.
+// three more of them.
 func help(s *State, b *web.Browser, e web.Event) {
 	b.SetValue("choice", "three")
 	b.SetValue("choice", "two")
@@ -54,5 +54,6 @@ func help(s *State, b *web.Browser, e web.Event) {
 	soon := 5
 	b.PostForm("reply", "reply.json", e.Form(), soon)
 	b.Add("list", "li", "later")
+	b.Save("tea")
 	b.Empty("long")
 }

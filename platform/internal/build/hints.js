@@ -103,7 +103,22 @@ export default (actions, steps) => {
 			return `${name} sends JSON, and this isn't JSON: ${quote(e.Text)}. PostForm sends the fields of a form`;
 		}
 	};
+	// Whoever copies the lines for a page often forgets the name in Body. Then one page
+	// takes away what the other one has saved.
+	const shared = () => {
+		const { textContent, dataset } = find("goweb");
+		const { key } = JSON.parse(textContent);
+		const [, page] = /([^/]+)-[0-9a-f]{16}\.js/.exec(dataset.code) || [];
+		try {
+			const other = localStorage.getItem("goweb hints " + key) || page;
+			localStorage.setItem("goweb hints " + key, page);
+			if (page && other != page) return `the pages ${other} and ${page} both save under the name ${quote(key)}, so each one finds what the other has saved last. If they shouldn't, give Body another name`;
+		} catch {
+			// Storage can be switched off or full.
+		}
+	};
 	const requests = {
+		save: shared,
 		fetch: (e) => limit(e.On ? "Refetch" : "Fetch", e),
 		put: (e) => limit("Put", e) || json("Put", e),
 		post: (e) => limit("Post", e) || json("Post", e),

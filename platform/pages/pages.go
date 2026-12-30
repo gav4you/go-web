@@ -300,7 +300,7 @@ func behind(list asset.List, dir string) (changed []string) {
 func (s *Set) Page(name string) (Page, error) {
 	p, ok := s.pages[name]
 	if !ok {
-		return p, fmt.Errorf("there is no page %q, only %q", name, slices.Sorted(maps.Keys(s.pages)))
+		return p, fmt.Errorf("there is no page %q, only %q. All pages have to be in one command goweb build, because it writes the list anew", name, slices.Sorted(maps.Keys(s.pages)))
 	}
 	return p, nil
 }

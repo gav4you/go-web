@@ -175,7 +175,7 @@ export default (make) => {
 		tell = make();
 	};
 	// Somebody can have left the page by now.
-	if (document.readyState != "complete" && shared.at == location.href && !document.getElementById("goweb")) stop("the page has no element goweb. What Body returns belongs at the end of its body");
+	if (document.readyState != "complete" && shared.at == location.href && own != "null" && digest(document.getElementById("goweb")?.dataset.code) != own) stop("the page has no element goweb for this code. What Body returns belongs at the end of its body, and Head and Body have to come from the same page");
 	new MutationObserver((records) => look(false, records)).observe(document, { childList: true, subtree: true });
 	addEventListener("htmx:afterSettle", () => look());
 	// A link to a place in the page isn't the way back.

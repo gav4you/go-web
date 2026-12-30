@@ -128,7 +128,7 @@ if (first || shared.back) fill();
 at = here();
 tell = make();
 };
-if (document.readyState != "complete" && shared.at == location.href && !document.getElementById("goweb")) stop("the page has no element goweb. What Body returns belongs at the end of its body");
+if (document.readyState != "complete" && shared.at == location.href && own != "null" && digest(document.getElementById("goweb")?.dataset.code) != own) stop("the page has no element goweb for this code. What Body returns belongs at the end of its body, and Head and Body have to come from the same page");
 new MutationObserver((records) => look(false, records)).observe(document, { childList: true, subtree: true });
 addEventListener("htmx:afterSettle", () => look());
 addEventListener("popstate", ({ state }) => !state && tell && here() == at && (shared.back = ""), true);
@@ -516,4 +516,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>($g()),take:()=>F($p(browser)),start(){},open:$k,loading:$m,actions:[["example",$l,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:F,$list:G,$read:V,$rmap:X,$robj:Y,$room:I,$rtext:Z,$str:J,$type:D,web$Effect$zero:E,web$Event$copy:$f,web$Event$Form:$n,web$Form$Get:$o,web$Browser$Do:C,web$Browser$SetText:$q,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$r,web$Browser$Show:$s,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-4d99a9d5f370ebf2.js.map
+//# sourceMappingURL=landing-1441b3a570282341.js.map

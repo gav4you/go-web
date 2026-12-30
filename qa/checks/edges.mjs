@@ -365,11 +365,15 @@ export default [
 				'the button "help" also sends the form that it stands in. If it shouldn\'t, give it type="button"',
 				'a field in the form "other" has no name, so page code doesn\'t get its value: <input class="nameless">',
 			]);
+			// Another page on this computer has saved something under the same name.
+			const [key, code] = await page.evaluate(() => [JSON.parse(document.getElementById("goweb").textContent).key, document.getElementById("goweb").dataset.code]);
+			await page.evaluate((key) => (localStorage["goweb hints " + key] = "list"), key);
 			await page.click("#help");
 			await hints(
 				"a click",
 				asked("help", [
 					'PostForm("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					`the pages list and ${code.match(/([^/]+)-[0-9a-f]{16}\.js/)[1]} both save under the name "${key}", so each one finds what the other has saved last. If they shouldn't, give Body another name`,
 					'Empty("long") takes away what stands inside of an element, and leaves a field as it is. SetValue("long", "") empties it',
 				]).concat('the element "later" isn\'t a form, and the action write needs one'),
 			);
