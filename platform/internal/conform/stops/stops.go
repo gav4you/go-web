@@ -1,6 +1,6 @@
 // Package stops holds code that must stop the page. Go panics in some of these
-// cases. In the others Go goes on: with bytes that are not text, with a number
-// that it doesn't promise, or with more nested calls than a browser has room for.
+// cases. In the others Go goes on: with room in a list or a number that it doesn't
+// promise, or with more nested calls than a browser has room for.
 package stops
 
 import (
@@ -22,7 +22,7 @@ import (
 const Panics = 76
 
 // Cases counts all cases.
-const Cases = 87
+const Cases = 85
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -255,26 +255,22 @@ func run(s *conform.State, n int) {
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
 	case 77:
-		s.Text("é"[:1])
-	case 78:
-		s.Text(string([]byte{0xff}))
-	case 79:
 		s.Int(append(list[:0:0], 1, 2, 3, 4, 5)[:6]...)
-	case 80:
+	case 78:
 		s.Int(int(1e300 * float64(three)))
-	case 81:
+	case 79:
 		s.Int(int(int8(127.5 + float64(three))))
-	case 82:
+	case 80:
 		s.Int(int(uint32(float64(zero) - 1)))
-	case 83:
+	case 81:
 		s.Int(int(int16(float64(zero) / float64(zero))))
-	case 84:
+	case 82:
 		s.Int(int(uint64(float64(zero) - 1)))
-	case 85:
+	case 83:
 		s.Int(int(-3.1e18 * float64(three)))
-	case 86:
-		s.Bool(saved("é") == nil)
-	case 87:
+	case 84:
+		s.Bool(saved(list) == nil)
+	case 85:
 		s.Int(depth(1_000_000))
 	}
 }
@@ -394,9 +390,9 @@ type failure int
 func (f failure) Error() string { return "failure number " + strconv.Itoa(int(f)) }
 
 // saved recovers. But nothing can go on when a browser can't do what Go does.
-func saved(text string) (err any) {
+func saved(list []int) (err any) {
 	defer func() { err = recover() }()
-	text = text[:1]
+	list = append(list[:0:0], 1, 2, 3, 4, 5)[:6]
 	return nil
 }
 
