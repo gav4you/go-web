@@ -25,9 +25,13 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	goruntime "runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
+
+	"github.com/gav4you/go-web/platform/internal/asset"
 )
 
 // WebPath is the import path of the package that page code talks to.
@@ -66,6 +70,8 @@ type Program struct {
 	locals    map[*pkg]map[token.Pos]int      // see local
 	module    string                          // the path of the module that the asked packages are in
 	sources   map[string][]byte
+	others    map[string]asset.Module
+	mod       []byte                   // the text of its go.mod
 	letters   string                   // what is wrong with the letters that goweb knows, see tooNew
 	of        map[*types.Package]*pkg  // the packages with Go code, those of library.go too
 	lib       map[string]*pkg          // those of library.go, by the import path that they stand for
@@ -84,19 +90,40 @@ type Package struct {
 func (prog *Program) Packages() []Package { return prog.asked }
 
 // Sources returns the path of the module that the packages are in, and what Load
-// read of its files, by their names in the module. Files of other modules only
-// change with their versions.
+// read of its files, by their names in the module.
 func (prog *Program) Sources() (module string, files map[string][]byte) {
 	return prog.module, prog.sources
 }
 
+// Others returns the other modules that Load read packages from by their paths.
+func (prog *Program) Others() map[string]asset.Module { return prog.others }
+
 // source notes what was read from a file of a package.
 func (prog *Program) source(l *listed, name string, data []byte) {
-	if l.Module == nil || l.Module.Path != prog.module {
+	if l.Module == nil {
 		return
 	}
-	if name, err := filepath.Rel(l.Module.Dir, filepath.Join(l.Dir, name)); err == nil {
-		prog.sources[filepath.ToSlash(name)] = data
+	from := l.Module.Path
+	if from == prog.module {
+		if name, err := filepath.Rel(l.Module.Dir, filepath.Join(l.Dir, name)); err == nil {
+			prog.sources[filepath.ToSlash(name)] = data
+		}
+		return
+	}
+	m, ok := prog.others[from]
+	if !ok {
+		m = asset.Module{Version: asset.VersionOf(l.Module.Module), Sources: map[string]string{}}
+		if l.Module.Main { // It is in the same workspace, which not everybody has who builds these pages.
+			line := regexp.MustCompile(`(?m)^\s*(?:require\s+)?"?` + regexp.QuoteMeta(from) + `"?\s+(v\S+)`)
+			if found := line.FindSubmatch(prog.mod); found != nil {
+				m.Version = string(found[1])
+			}
+		}
+		prog.others[from] = m
+	}
+	if !strings.HasPrefix(WebPath, from+"/") {
+		// With a vendor directory, go list doesn't say where the module is.
+		m.Sources[strings.TrimPrefix(path.Join(strings.TrimPrefix(l.ImportPath, from), filepath.ToSlash(name)), "/")] = asset.Source(data)
 	}
 }
 
@@ -133,7 +160,7 @@ type listed struct {
 	SFiles     []string
 	Imports    []string
 	Module     *struct {
-		Path      string
+		debug.Module
 		Dir       string
 		Main      bool
 		GoVersion string
@@ -285,7 +312,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
 		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},
-		sources: map[string][]byte{}, letters: letters,
+		sources: map[string][]byte{}, others: map[string]asset.Module{}, letters: letters,
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
 		inside: map[types.Object]*instance{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
 	}
@@ -296,6 +323,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		}
 		if !p.DepOnly && p.Module != nil && p.Module.Main {
 			prog.module = p.Module.Path
+			prog.mod, _ = os.ReadFile(filepath.Join(p.Module.Dir, "go.mod")) // go list has just read it, too
 		}
 	}
 	std := importer.ForCompiler(prog.fset, "gc", func(path string) (io.ReadCloser, error) {

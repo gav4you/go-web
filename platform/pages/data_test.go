@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -140,9 +141,10 @@ func TestBehind(t *testing.T) {
 	write("cmd/tool/go.mod", "module example.org/tool\n")
 	write("cmd/tool/main.go", "")
 	here := filepath.Join(top, "cmd", "tool")
+	var with []*debug.Module
 	check := func(what string, want ...string) {
 		t.Helper()
-		if got := behind(list, here); strings.Join(got, " ") != strings.Join(want, " ") {
+		if got := behind(list, here, with); strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("%s: %q, want %q", what, got, want)
 		}
 	}
@@ -157,6 +159,50 @@ func TestBehind(t *testing.T) {
 	check("a name in quotes", "list/list.go", "list/words.txt")
 	write("go.mod", "module example.org/other\n")
 	check("another module")
+
+	// The pages can be from other modules, too. The server knows the versions that it
+	// was built with, or go.mod and go.work name a directory.
+	const words, goweb = "example.org/words", "github.com/gav4you/go-web/platform"
+	write("go.mod", "module example.org/shop\n\nrequire (\n\t"+words+" v1.0.0\n\t"+goweb+" v0.1.0\n)\n")
+	write("list/list.go", "one\ntwo\n")
+	write("list/words.txt", "words")
+	write("words/go.mod", "module "+words+"\n")
+	write("words/words.go", "new")
+	write("old/go.mod", "module "+words+"\n")
+	write("old/words.go", "old")
+	list.Others = map[string]asset.Module{words: {Version: "v1.0.0", Sources: map[string]string{"words.go": asset.Source([]byte("old"))}}, goweb: {Version: "v0.1.0"}}
+	from := func(version string, replace *debug.Module) {
+		with = []*debug.Module{{Path: goweb, Version: "v0.1.0"}, {Path: words, Version: version, Replace: replace}}
+	}
+	check("the server doesn't know its modules")
+	from("v1.0.0", nil)
+	check("the same versions")
+	from("v1.1.0", nil)
+	check("another version", words+" v1.1.0")
+	from("v1.0.0", &debug.Module{Path: "example.org/fork", Version: "v1.0.0"})
+	check("a version of somebody else", words+" example.org/fork@v1.0.0")
+	from("v1.0.0", &debug.Module{Path: "../words", Version: "(devel)"})
+	check("a directory that isn't there")
+	write("go.mod", "module example.org/shop\n\nrequire "+words+" v1.0.0\n\n// and not ./old\nreplace "+words+" => ./words\n")
+	check("a directory in go.mod", words+"/words.go")
+	write("go.mod", "module example.org/shop\n")
+	write("go.work", "go 1.26\n\nuse (\n\t. // and not ./old\n\t./cmd/tool\n\t\"./words\"\n)\n")
+	from("(devel)", nil)
+	check("a workspace", words+"/words.go")
+	write("words/words.go", "old")
+	check("a workspace without a change")
+	with = append(with, &debug.Module{Path: "example.org/shop", Version: "v1.0.0"})
+	write("list/list.go", "one\nthree\n")
+	check("the pages are from a version, too")
+	with = with[:2]
+	check("the pages are from the workspace", "list/list.go")
+	// The server can be in a module beside that of the pages.
+	list.Module = "example.org/pages"
+	write("pages/go.mod", "module example.org/pages\n")
+	write("pages/list/list.go", "one\ntwo\n")
+	check("pages in another module")
+	write("go.work", "go 1.26\n\nuse ./cmd/tool\nuse ./pages\n")
+	check("pages in another module of the workspace", "list/words.txt")
 
 	// This package is in such a module, too.
 	var said bytes.Buffer

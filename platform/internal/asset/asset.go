@@ -10,9 +10,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -138,6 +140,8 @@ type List struct {
 	// files there that they were made from. See Source.
 	Module  string            `json:"module"`
 	Sources map[string]string `json:"sources"`
+	// Others has the other modules that the pages were made from, Go Web's own too.
+	Others map[string]Module `json:"others,omitempty"`
 	// Earlier has files that newer ones replaced, and since which day. A page that
 	// has been open since then may still ask for them.
 	Earlier map[string]string `json:"earlier,omitempty"`
@@ -148,6 +152,30 @@ type Names struct {
 	Opening string            `json:"opening"`
 	Later   map[string]string `json:"later,omitempty"` // by the names in web.Load.Feature
 	Forms   []string          `json:"forms,omitempty"` // the ids of the forms that only page code can send
+}
+
+// Module is another module that the pages were made from.
+type Module struct {
+	Version string            `json:"version,omitempty"` // what go.mod says, or nothing if that is a directory
+	Sources map[string]string `json:"sources,omitempty"` // as in List, but without those of Go Web
+}
+
+// Equal says whether both are the same.
+func (m Module) Equal(other Module) bool {
+	return m.Version == other.Version && maps.Equal(m.Sources, other.Sources)
+}
+
+// VersionOf returns the version of a module, and nothing if go takes it from a
+// directory.
+func VersionOf(m debug.Module) string {
+	from, version := "", m.Version
+	if m.Replace != nil {
+		from, version = m.Replace.Path+"@", m.Replace.Version
+	}
+	if version == "" || version == "(devel)" {
+		return ""
+	}
+	return from + version
 }
 
 // Source returns the digest of a source file. Git can change the ends of its lines.

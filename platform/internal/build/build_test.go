@@ -237,6 +237,15 @@ func TestCheckOtherGo(t *testing.T) {
 			t.Errorf("%s has changed since another version made the files: %v", source, err)
 		}
 	}
+	list.Others = map[string]asset.Module{"example.org/words": {Version: "v1.0.0"}}
+	if other, err := json.Marshal(list); err != nil {
+		t.Fatal(err)
+	} else {
+		place(t, filepath.Join(dir, asset.ListName), string(other))
+	}
+	if err := Check(dir, two); err == nil || !strings.Contains(err.Error(), "Run goweb build") {
+		t.Errorf("another version made the files from other modules: %v", err)
+	}
 	place(t, filepath.Join(dir, asset.ListName), string(text))
 	if list := write(t, dir, one, 30); list.Go != "go1.20" {
 		t.Errorf("the files are the same, but the list has changed to %q", list.Go)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/sourcemap"
 )
 
@@ -783,6 +784,49 @@ func TestSources(t *testing.T) {
 	for name, data := range sources {
 		if string(data) != files[name] {
 			t.Errorf("%s has the text %q", name, data)
+		}
+	}
+	others := prog.Others()
+	if old := others["old"]; len(others) != 2 || old.Version != "" || len(old.Sources) != 1 || old.Sources["old.go"] != asset.Source([]byte(files["old/old.go"])) {
+		t.Errorf("the other modules are %v", others)
+	}
+	if m, ok := others["github.com/gav4you/go-web/platform"]; !ok || m.Version != "" || len(m.Sources) != 0 {
+		t.Errorf("Go Web is %v", m)
+	}
+}
+
+// What Others says about a module is the same with a workspace and without. Those
+// who have none would otherwise write another list for the same pages.
+func TestOthersWorkspace(t *testing.T) {
+	words := "package words\n\nconst Name = \"a\"\n"
+	dir := module(t, "1.26",
+		"page.go", strings.Replace(start, "import \""+WebPath+"\"", "import (\n\t_ \"example.org/words\"\n\n\t\""+WebPath+"\"\n)", 1)+"var Page = web.Page[S]{Open: Open}\n",
+		"words/go.mod", "module example.org/words\n\ngo 1.26\n",
+		"words/words.go", words,
+		"go.work", "go 1.26\n\nuse (\n\t.\n\t./words\n)\n\n// These versions are nowhere.\nreplace (\n\texample.org/words v1.2.0 => ./words\n\texample.org/words v1.3.0-rc.1 => ./words\n\texample.org/words/v2 => ./words/v2\n)\n",
+		"words/v2/go.mod", "module example.org/words/v2\n\ngo 1.26\n")
+	t.Setenv("GOWORK", "")
+	for line, want := range map[string]string{
+		"":                                     "",
+		"\nrequire example.org/words v1.2.0\n": "v1.2.0",
+		"\nrequire (\n\texample.org/words/v2 v2.0.0 // indirect\n\texample.org/words v1.3.0-rc.1 // indirect\n)\n": "v1.3.0-rc.1",
+	} {
+		mod, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "go.mod"), append(mod, line...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		prog, err := Load(dir, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := prog.Others()["example.org/words"]; m.Version != want || len(m.Sources) != 1 || m.Sources["words.go"] != asset.Source([]byte(words)) {
+			t.Errorf("%q: the other module is %v, want the version %q", line, m, want)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "go.mod"), mod, 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

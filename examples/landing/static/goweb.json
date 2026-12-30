@@ -15,5 +15,8 @@
 		"landing/form/form.go": "100b61d5864f588a",
 		"landing/landing.go": "bb328381e5e2cc01",
 		"order/order.go": "4dcc0f3f4e166662"
+	},
+	"others": {
+		"github.com/gav4you/go-web/platform": {}
 	}
 }

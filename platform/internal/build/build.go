@@ -124,6 +124,7 @@ func Files(pages []Page) (map[string][]byte, *asset.List) {
 		for name, data := range sources {
 			list.Sources[name] = asset.Source(data)
 		}
+		list.Others = from.Others()
 	}
 	return files, list
 }
@@ -242,7 +243,7 @@ func Check(dir string, pages []Page) error {
 			wrong = append(wrong, name)
 		}
 	}
-	if here.Go != "" && here.Go != list.Go && here.Version == list.Version && here.Module == list.Module && maps.Equal(here.Sources, list.Sources) {
+	if here.Go != "" && here.Go != list.Go && here.Version == list.Version && here.Module == list.Module && maps.Equal(here.Sources, list.Sources) && maps.EqualFunc(here.Others, list.Others, asset.Module.Equal) {
 		// Another version of Go can make other files from the same sources. These are
 		// as good, if they are there.
 		wrong = nil

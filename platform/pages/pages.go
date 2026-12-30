@@ -38,6 +38,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -227,7 +228,11 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 		return nil, fmt.Errorf("the page code is from another version of goweb than this server: please run goweb build again")
 	}
 	if dir, err := os.Getwd(); err == nil {
-		if changed := behind(list, dir); len(changed) > 0 {
+		var with []*debug.Module
+		if info, ok := debug.ReadBuildInfo(); ok {
+			with = info.Deps
+		}
+		if changed := behind(list, dir, with); len(changed) > 0 {
 			log.Printf("the pages don't have the last changes of %s yet. Run go generate, or goweb build", strings.Join(changed, ", "))
 		}
 	}
@@ -276,24 +281,82 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 
 var module = regexp.MustCompile(`(?m)^module\s+"?([^\s"]+)`)
 
-// behind returns the source files that are not as they were when goweb build read
-// them. It looks for the module in a directory and in those around it.
-func behind(list asset.List, dir string) (changed []string) {
+// places returns the directories of the modules around a directory, and of those
+// that go.mod and go.work there take from a directory, by the paths of the modules.
+func places(dir string) map[string]string {
+	found := map[string]string{}
+	note := func(dir string) {
+		text, _ := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if m := module.FindSubmatch(text); m != nil && found[string(m[1])] == "" {
+			found[string(m[1])] = dir
+		}
+	}
+	named := func(dir, file string) (dirs []string) {
+		text, _ := os.ReadFile(filepath.Join(dir, file))
+		for line := range strings.Lines(string(text)) {
+			line, _, _ = strings.Cut(line, "//")
+			for word := range strings.FieldsSeq(line) {
+				if word = filepath.FromSlash(strings.Trim(word, "\"`")); filepath.IsAbs(word) {
+					dirs = append(dirs, word)
+				} else if strings.HasPrefix(word, ".") {
+					dirs = append(dirs, filepath.Join(dir, word))
+				}
+			}
+		}
+		return dirs
+	}
 	for {
-		text, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-		if m := module.FindSubmatch(text); err == nil && m != nil && string(m[1]) == list.Module {
-			break
+		around := append([]string{dir}, named(dir, "go.work")...)
+		for _, dir := range around {
+			note(dir)
+		}
+		for _, dir := range around {
+			for _, dir := range named(dir, "go.mod") {
+				note(dir)
+			}
 		}
 		next := filepath.Dir(dir)
 		if next == dir {
-			return nil
+			return found
 		}
 		dir = next
 	}
-	for _, name := range slices.Sorted(maps.Keys(list.Sources)) {
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
-		if err != nil || asset.Source(data) != list.Sources[name] {
-			changed = append(changed, name)
+}
+
+// behind returns the source files that are not as they were when goweb build read
+// them, and the modules of which this server has another version. with has the
+// modules that this server was built from. behind says nothing if the source of the
+// pages isn't there, in a directory around dir or beside it.
+func behind(list asset.List, dir string, with []*debug.Module) (changed []string) {
+	versions := map[string]string{}
+	for path, m := range list.Others {
+		versions[path] = m.Version // for one that only page code uses
+	}
+	for _, m := range with {
+		versions[m.Path] = asset.VersionOf(*m)
+	}
+	at := places(dir)
+	if at[list.Module] == "" || versions[list.Module] != "" {
+		return nil
+	}
+	look := func(module, prefix string, sources map[string]string) {
+		if at[module] == "" {
+			return
+		}
+		for _, name := range slices.Sorted(maps.Keys(sources)) {
+			data, err := os.ReadFile(filepath.Join(at[module], filepath.FromSlash(name)))
+			if err != nil || asset.Source(data) != sources[name] {
+				changed = append(changed, prefix+name)
+			}
+		}
+	}
+	look(list.Module, "", list.Sources)
+	for _, path := range slices.Sorted(maps.Keys(list.Others)) {
+		was := list.Others[path]
+		if now := versions[path]; now == "" {
+			look(path, path+"/", was.Sources)
+		} else if now != was.Version {
+			changed = append(changed, path+" "+now)
 		}
 	}
 	return changed
