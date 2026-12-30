@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Question** | With [Turbo](https://turbo.hotwired.dev) or [HTMX](https://htmx.org), the browser doesn't load the next page. They fetch it, and put it into the document that is there. Does a visitor see, keep and send the same as when the browser loads every page? |
-| **Answer** | Yes, since [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), but for one thing that HTMX does by itself: after Back, what somebody typed is gone. In a small shop, all 49 ways are the same with Turbo, and 45 with HTMX. With the version before, five more things went wrong, and nobody was told of three of them |
-| **Evidence** | Level 2: 24 ways that we chose and 25 random ones, with the real Turbo 8.0.23 and HTMX 2.0.11, in Chrome 159 and Firefox 162 on Linux. In Safari 27.2 on a Mac, only the 24 that we chose |
-| **Decision** | Nothing to repair any more. The guide names what HTMX forgets. This runs whenever the platform changes, so that it stays so |
+| **Answer** | Yes, as long as somebody waits for each page: since [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), all 49 of these ways through a small shop are the same with Turbo, and 46 with HTMX, which forgets by itself what somebody typed. No, for whoever is quick after Back. Both show an old copy of the page first, and what somebody presses or types there is lost, and nobody is told |
+| **Evidence** | Level 2: 28 ways that we chose and 25 random ones, with the real Turbo 8.0.23 and HTMX 2.0.11, in Chrome 159 and Firefox 162 on Linux. In Safari 27.2 on a Mac, 24 of those that we chose |
+| **Decision** | The moment after Back has to be repaired: gap 24 of [the coverage page](../../COVERAGE.md#what-to-close-first). With a repair that we tried in a copy, all 28 ways are the same with both. This runs whenever the platform changes, so that nothing gets worse |
 | **Repeat it** | `go run .` on Linux, every week, and in Safari on GitHub |
-| **Date** | 29 December 2026 |
+| **Date** | 30 December 2026 |
 | **Next** | Q-14 |
 
 Turbo comes with Ruby on Rails, and HTMX is popular with people who write servers in Go. Both make a website faster by
@@ -33,7 +33,7 @@ the first run:
 | Each page that somebody opens leaves its variables in the memory | Yes, 5 kB for each page of this shop |
 | What somebody typed is gone after Back, while the browser keeps it | Yes |
 
-Nobody had predicted that a page sends its work to the wrong address.
+Nobody had predicted that a page sends its work to the wrong address, or that anything is lost after Back but the text.
 
 ## Test
 
@@ -52,9 +52,10 @@ all that these pages send has to get through it. The server sends each page in f
 | HTMX, body | HTMX does it, and what `Head` returns stands in the body |
 | HTMX, part | HTMX takes only the main part of the next page |
 
-[24 visitors](ways.mjs) take ways that we chose: through every page and all the way back, away before a note is
-stored, on to the next page before the code of the last one has arrived. 25 more take random ones, which are the same
-in every run. After most steps the test looks at the page, what stands in its fields, what the browser has stored, and
+[28 visitors](ways.mjs) take ways that we chose: through every page and all the way back, away before a note is
+stored, on to the next page before the code of the last one has arrived. Four of them go back and do the next thing
+200 milliseconds after the page shows, when the server takes half a second for each page. 25 more visitors take random
+ways, which are the same in every run. After most steps the test looks at the page, what stands in its fields, what the browser has stored, and
 what has arrived at the server. The first look that differs from the browser's own way ends the way, and counts:
 
 - **told**: the page says that it stopped
@@ -65,33 +66,60 @@ to say that a part of it is missing. If it doesn't, the test notices nothing, an
 
 What somebody types on the page without Go code doesn't count, because Turbo and HTMX forget that in their own ways.
 Pages start again after Back. The browser's memory for whole pages is switched off, because it would hide most of this.
+When a random way holds the code back, nobody presses anything on a page whose code was there before. With a script, it's
+there at once, and a browser that loads the page has to ask for it, so the two can't be the same.
 
 It needs Go 1.26 or newer, Node.js 24, Chrome or Firefox, and the network, and takes six minutes for both. Firefox
-needs [geckodriver](https://github.com/mozilla/geckodriver/releases). In Safari, it takes seven minutes for the 24 ways
+needs [geckodriver](https://github.com/mozilla/geckodriver/releases). In Safari, it takes eight minutes for the 28 ways
 alone, because Safari's driver opens one page at a time.
 
 ## Result
 
-With [6d62660](https://github.com/gav4you/go-web/commit/6d62660), in Chrome, Firefox and Safari. The random ways ran
-in the first two:
+With [6d62660](https://github.com/gav4you/go-web/commit/6d62660). The random ways ran in Chrome and Firefox:
 
-| | 24 ways | 25 random ways |
-|---|---|---|
-| Turbo | All are the same | All are the same |
-| HTMX, each of its three ways | 23 are the same, 1 SILENT | 22 are the same, 3 SILENT |
+| | 24 ways, waiting for each page | 4 ways, quick after Back | 25 random ways |
+|---|---|---|---|
+| Turbo | All are the same | 3 SILENT in Chrome, 4 in Firefox | All are the same |
+| HTMX, each of its three ways | 23 are the same, 1 SILENT | 3 SILENT in Chrome, 4 in Firefox | 23 are the same, 2 SILENT |
 
 [chrome.txt](chrome.txt), [firefox.txt](firefox.txt) and [safari.txt](safari.txt) name them, with the steps that lead
 there. Things in the basket, forms, notes, answers that come late, a clock that has to end, code that comes when it is
 needed, and a page that is used before its code is there: all of it works as when the browser loads each page.
 
+### The moment after Back
+
+| Somebody goes back, and at once | When the browser loads each page | With Turbo or HTMX |
+|---|---|---|
+| presses a link | The next page opens | Nothing happens. They stay where they are |
+| presses a button | It works | Nothing happens |
+| types a note | It's there, and gets stored | The text is gone |
+| goes back once more | The page before that opens | In Firefox, they stay on the page. In Chrome it works |
+
+Nobody is told. Turbo and HTMX keep a copy of each page that somebody leaves, and show it at once after Back. The copy
+has none of the page's variables, so Go Web asks the server for the page again. Until that has come, the copy looks like
+the page and hears nothing. Here this lasts for half a second, and as long as a page takes over a slow connection. The
+browser itself has no such moment, because it takes the page from its own memory or cache, and what somebody does early
+waits for the code.
+
+**A repair works in a copy**, with about 40 lines. The pages ask Turbo and HTMX to keep no copies, so the page before
+stays until the next one is there, as with any link. What stood in a page's fields is kept in the document and put back.
+And because HTMX goes on with its question for a page when somebody has long gone on, the question gets ended. All 28
+ways and all 25 random ones are the same then, in both browsers, with Turbo and with all three ways of HTMX. So what
+somebody typed is also there after Back with HTMX, which it isn't today.
+
+This was found by a mistake of the test. Two of its runs on GitHub failed on 29 December, because somebody went back
+twice, and the test looked at the second page before it was there. Whoever is that quick is a visitor, too.
+
+### What HTMX forgets
+
+**The ways that differ with HTMX when somebody waits have one cause.** Somebody types in the search field, goes on, and
+comes back. HTMX then shows its own copy of the page, and that has no text in its fields. It is the same on a page
+without Go code, and the guide says so.
+
 Ten runs on GitHub's Linux computers gave the same in Chrome each time, and in Firefox eight times. Two times, and once
 in Safari, one more way was named. The mistake was the test's: the computer took so long to type a word, or to leave
 after it, that the page had stored its first letter by then, or all of it. That doesn't count any more. A note that is
 stored twice does.
-
-**The four ways that differ with HTMX have one cause.** Somebody types in the search field, goes on, and comes back.
-HTMX then shows its own copy of the page, and that has no text in its fields. It is the same on a page without Go
-code, and the guide says so.
 
 ### What went wrong before
 
@@ -113,6 +141,7 @@ guide says so.
 
 - Other scripts that do the same, such as Unpoly, Swup and Barba, and Turbo's frames.
 - The same website over a slow network. Here everything is on one computer, and only the ways that ask for it wait.
+- The four quick ways in Safari. They run there on GitHub now, and safari.txt gets them after that.
 - Whether the ways are those that people take. They were made to find what goes wrong, so nobody can read from this how
   often it happens.
 

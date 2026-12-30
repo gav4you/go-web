@@ -27,6 +27,10 @@ export const ways = [
 	way("somebody goes on before the code is there, to a page without any", "hold", "go shop", "there", "go plain", "there", "release", "look", "go shop", "look", "press apple", "look"),
 	way("somebody goes back before the code is there", "go shop", "look", "press apple", "hold", "go notes", "there", "back", "there", "release", "look", "press pear", "look"),
 	way("somebody presses something, and goes on before the code is there", "hold", "go shop", "there", "press apple", "go basket", "there", "press remove", "release", "look", "go shop", "look"),
+	way("right after Back, somebody presses a link", "go shop", "look", "go basket", "look", "slow", "hurry go notes", "look"),
+	way("right after Back, somebody goes back once more", "go shop", "look", "go basket", "look", "slow", "hurry back", "look"),
+	way("right after Back, somebody presses a button", "go shop", "look", "go basket", "look", "slow", "hurry press apple", "wait 300", "look"),
+	way("right after Back, somebody types", "go notes", "look", "go basket", "look", "slow", "hurry type note milk", "wait 700", "look"),
 	way("what was typed is there after Back", "go search", "look", "type q milk", "look", "go shop", "look", "back", "look"),
 ];
 
@@ -44,7 +48,8 @@ export const random = (seed) => {
 	const steps = [];
 	const history = ["plain"];
 	let at = 0;
-	const goes = (page) => (history.splice(++at), history.push(page));
+	const code = new Set(); // that was there before
+	const goes = (page) => (history.splice(++at), history.push(page), code.add(page.slice(0, 4)));
 	// Browsers and libraries differ in what they do with a link to the same address.
 	const other = () => one(pages.filter((page) => page != history[at]));
 	for (let i = 0; i < 12; i++) {
@@ -61,9 +66,11 @@ export const random = (seed) => {
 			// Whoever is in a hurry goes on before the code of a page is there.
 			if (what == "hasty") {
 				const between = other();
+				const here = code.has(between.slice(0, 4));
 				goes(between);
 				steps.push("hold", "go " + between, "there");
-				if (one([true, false])) steps.push(one(buttons[between].filter((x) => x != "enter name Ada")));
+				// Code that was in this document before is there already. A browser that loads the page asks for it.
+				if (one([true, false])) steps.push(...[one(buttons[between].filter((x) => x != "enter name Ada"))].filter(() => !here));
 			}
 			const next = other();
 			goes(next);

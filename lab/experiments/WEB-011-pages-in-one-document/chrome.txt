@@ -29,6 +29,10 @@ somebody goes on before the code is there                             same    sa
 somebody goes on before the code is there, to a page without any      same    same    same    same
 somebody goes back before the code is there                           same    same    same    same
 somebody presses something, and goes on before the code is there      same    same    same    same
+right after Back, somebody presses a link                             SILENT  SILENT  SILENT  SILENT
+right after Back, somebody goes back once more                        same    same    same    same
+right after Back, somebody presses a button                           SILENT  SILENT  SILENT  SILENT
+right after Back, somebody types                                      SILENT  SILENT  SILENT  SILENT
 what was typed is there after Back                                    same    SILENT  SILENT  SILENT
 random way 1                                                          same    same    same    same
 random way 2                                                          same    same    same    same
@@ -41,7 +45,7 @@ random way 8                                                          same    sa
 random way 9                                                          same    same    same    same
 random way 10                                                         same    same    same    same
 random way 11                                                         same    same    same    same
-random way 12                                                         same    SILENT  SILENT  SILENT
+random way 12                                                         same    same    same    same
 random way 13                                                         same    same    same    same
 random way 14                                                         same    same    same    same
 random way 15                                                         same    same    same    same
@@ -56,9 +60,22 @@ random way 23                                                         same    sa
 random way 24                                                         same    SILENT  SILENT  SILENT
 random way 25                                                         same    same    same    same
 
-25 random ways, of them the same                                     25      22      22      22
+25 random ways, of them the same                                     25      23      23      23
 
 ~ The steps up to the first look that is different, and what is different there
+~   right after Back, somebody presses a link: Turbo; HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go shop, go basket, slow, hurry go notes
+~     page: "shop for Ada" instead of "notes for Ada"
+~     text: "0 things in the basket of Ada" instead of "0"
+~   right after Back, somebody presses a button: Turbo; HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go shop, go basket, slow, hurry press apple, wait 300
+~     text: "0 things in the basket of Ada" instead of "1 things in the basket of Ada"
+~   right after Back, somebody types: Turbo; HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
+~     open plain, go notes, go basket, slow, hurry type note milk, wait 700
+~     text: "0" instead of "4"
+~     fields: "" instead of "milk"
+~     saved: "basket {\"Things\":null}" instead of "basket {\"Things\":null} | notes milk"
+~     server: "" instead of "notes stored milk"
 ~   what was typed is there after Back: HTMX, with its extension for the head; HTMX, all in the body; HTMX, only the main part
 ~     open plain, go search, type q milk, go shop, back
 ~     text: "Nothing yet" instead of "milk | Nothing yet"

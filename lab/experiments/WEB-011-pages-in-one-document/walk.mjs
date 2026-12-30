@@ -46,17 +46,24 @@ export const walk = async (browser, base, steps, right) => {
 	let at = -1;
 	const goes = (address) => (history.splice(++at), history.push(address));
 	const title = () => history[at].replace("?for=", " for ");
-	// leave marks the page that somebody leaves, because the next one can have the same name and address.
+	// leave marks the page that somebody leaves, because the next one can have the same name and address. On a slow
+	// computer, that page can still be on its way when somebody goes back twice.
 	let left = 0;
-	const leave = () => t.run(`void (document.getElementById("here").left = ${++left})`);
+	const leave = async () => {
+		await t.until("!!document.getElementById('here')", 10000);
+		await t.run(`void (document.getElementById("here").left = ${++left})`);
+	};
 	const there = () => t.until(`document.getElementById("here")?.textContent == ${JSON.stringify(title())} && document.getElementById("here").left != ${left} && !document.querySelector("[data-turbo-preview], .htmx-swapping, .htmx-settling")`);
-	// settled waits until the page is there, and nothing changes any more.
+	// settled waits until the page is there, and nothing changes any more. Another page counts when it has stayed for
+	// three seconds.
 	const settled = async () => {
-		let now, before;
-		for (const end = Date.now() + 3000; Date.now() < end; await sleep(60)) {
+		let now, before, since;
+		for (const end = Date.now() + 10000; Date.now() < end; await sleep(60)) {
 			now = await t.now(look).catch(() => {}); // the page can go away meanwhile
 			const text = JSON.stringify(now);
-			if (now?.ready && now.page == title() && now.address == history[at] && now.left != left && text == before) break;
+			if (text != before) since = Date.now();
+			else if (now?.ready && now.page == title() && now.address == history[at] && now.left != left) break;
+			else if (now?.page && Date.now() > since + 3000) break;
 			before = text;
 		}
 		return now || {};
@@ -82,6 +89,26 @@ export const walk = async (browser, base, steps, right) => {
 			await t.click("to-" + page);
 		},
 		back: () => away(-1),
+		// hurry goes back, and does the next step a moment after the page shows, or goes on without waiting for it. With
+		// a script, the document stays the same, so it does both itself: Chrome gives no answer from outside while a page
+		// is on its way.
+		hurry: async (what, id, text) => {
+			if (base.endsWith("/browser/")) return await away(-1), does[what](id, text);
+			at--;
+			const page = title();
+			if (what == "back") at--;
+			if (what == "go") goes(id + "?for=Ada");
+			await leave();
+			await t.run(`void setTimeout(async () => {
+				const id = ${JSON.stringify(what == "go" ? "to-" + id : id)}, find = (id) => document.getElementById(id);
+				const moment = (ms) => new Promise((done) => setTimeout(done, ms));
+				history.go(-1);
+				while (id && find("here").textContent != ${JSON.stringify(page)}) await moment(20);
+				await moment(200);
+				${{ back: "history.go(-1)", go: "find(id).click()", press: "find(id).click()", type: `find(id).value += ${JSON.stringify(text)}; find(id).dispatchEvent(new Event("input", { bubbles: true }))` }[what]};
+			}, 50)`);
+			await sleep(1000);
+		},
 		forward: () => away(1),
 		press: (id) => t.click(id),
 		key: (key) => t.press(key),

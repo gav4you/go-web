@@ -22,7 +22,7 @@ The code that opens the page
 
 Code that comes later
   loses the connection once                it works
-  loses a new connection once              it says so
+  loses a new connection once              it works
   loses the connection                     it says so
   gets no answer                           it says so
   needs 7 seconds                          it says so
@@ -39,7 +39,7 @@ Code that comes later
 
 Data
   loses the connection once                it works
-  loses a new connection once              it says so
+  loses a new connection once              it works
   loses the connection                     it says so
   gets no answer                           it says so
   needs 7 seconds                          it says so

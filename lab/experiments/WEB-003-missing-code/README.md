@@ -27,7 +27,8 @@ For a server's rules that ask for Trusted Types, written before their first run:
 second try for code that got lost.
 
 For a new connection that breaks once, written on 29 December 2026 before its first run: Firefox asks again, and
-Chrome and Safari don't. So the visitor hears of it there, unless it's the code that opens the page.
+Chrome and Safari don't. So the visitor hears of it there, unless it's the code that opens the page. That was right
+for Firefox and Chrome. Safari asks again, too.
 
 ## Test
 
@@ -85,8 +86,9 @@ After each of them, the page works when somebody tries it again. [chrome.txt](ch
 and [safari.txt](safari.txt) have all cases.
 
 - **After a connection that breaks once**, every browser asks again by itself, if it has used that connection before.
-  The page doesn't hear of it. When a new one breaks, only Firefox does so. In Chrome, the page asks again for the code
-  that opens it. For code that comes later and for data, the visitor hears of it and presses again.
+  The page doesn't hear of it. When a new one breaks, Firefox and Safari do the same, and Chrome doesn't. There, the
+  page asks again for the code that opens it. For code that comes later and for data, the visitor hears of it and
+  presses again.
 - **After an error that comes once**, the page asks again by itself for the code that opens it. For everything
   else, the visitor hears of it and presses again.
 - **Changed code never runs.** One character more is enough, and the page says that something is missing. Data
