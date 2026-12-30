@@ -81,6 +81,7 @@ type builder struct {
 	marks    map[srcLine]int               // the number of each
 	ops      map[string]bool               // what page code can ask the browser for, "" if that only shows when it runs
 	actions  map[string]bool               // the names of the page's actions
+	jobs     map[string]bool               // and of its jobs
 	hears    map[string]bool               // the events for which they wait
 	classes  []*decl                       // see class
 	made     []*decl                       // see make

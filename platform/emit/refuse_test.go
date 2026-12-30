@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -11,29 +12,40 @@ import (
 )
 
 func TestRefused(t *testing.T) {
-	const path = "github.com/gav4you/go-web/platform/emit/testdata/refused"
-	prog, err := Load(".", "./testdata/refused")
+	t.Run("page", func(t *testing.T) { refused(t, "testdata/refused") })
+	t.Run("jobs", func(t *testing.T) { refused(t, "testdata/jobs") })
+}
+
+// refused translates the page of a directory, and compares what is refused with its comments.
+func refused(t *testing.T, dir string) {
+	prog, err := Load(".", "./"+dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = prog.Page(path, "Page", Options{})
+	_, err = prog.Page("github.com/gav4you/go-web/platform/emit/"+dir, "Page", Options{})
 	var list Errors
 	if !errors.As(err, &list) {
 		t.Fatalf("got %v, want a list of refused lines", err)
 	}
 	want := map[string]string{}
 	lines := map[string]string{} // the numbers of the lines of page.go
-	for _, file := range []string{"testdata/refused/page.go", "testdata/refused/other/other.go"} {
+	files, err := filepath.Glob(dir + "/*.go")
+	more, err2 := filepath.Glob(dir + "/*/*.go")
+	if err := errors.Join(err, err2); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range append(files, more...) {
+		file = filepath.ToSlash(file)
 		src, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i, line := range strings.Split(string(src), "\n") {
-			if file == "testdata/refused/page.go" {
+			if file == dir+"/page.go" {
 				lines[strings.TrimSpace(line)] = strconv.Itoa(i + 1)
 			}
 			if _, text, ok := strings.Cut(line, "// refused: "); ok {
-				want[fmt.Sprintf("%s:%d", file, i+1)] = text
+				want[fmt.Sprintf("%s:%d", file, i+1)] = strings.TrimSpace(text)
 			}
 		}
 	}

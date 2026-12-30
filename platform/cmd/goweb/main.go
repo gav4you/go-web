@@ -129,7 +129,7 @@ func run(args []string, out io.Writer) error {
 			for _, m := range p.Code.Modules {
 				name, when := p.Name, "when the page opens"
 				if m.Name != "" {
-					name, when = p.Name+"-"+m.Name, "with the first "+strings.Join(m.Events, " or ")
+					name, when = p.Name+"-"+strings.TrimPrefix(m.Name, emit.JobName), "with the first "+strings.Join(m.Events, " or ")
 				}
 				fmt.Fprintf(out, "%-20s %6d bytes, %5d compressed, %s\n", name, len(m.Code), emit.Compressed(m.Code), when)
 			}

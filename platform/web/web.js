@@ -51,7 +51,7 @@ export default (p) => {
 	//goweb:if late
 	const features = new Map();
 	//goweb:end
-	//goweb:if late html
+	//goweb:if late html work
 	// A page can demand that addresses of scripts, and HTML, come from a policy with a
 	// name.
 	let policy;
@@ -66,7 +66,7 @@ export default (p) => {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy canvas.file canvas.measure
+	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -86,7 +86,7 @@ export default (p) => {
 	let started;
 	//goweb:end
 
-	//goweb:if late fetch put post postform send stream listen open push replace
+	//goweb:if late fetch put post postform send stream listen open push replace work
 	// An address is meant for the folder of this page. A script that puts the next
 	// page into the document can change the browser's own address before that. Page
 	// code can do so, too, but its later modules stay where they are.
@@ -137,6 +137,9 @@ export default (p) => {
 					throw e;
 				});
 				if (!gone) document.getElementById("goweb-stopped")?.removeAttribute("hidden");
+				//goweb:if work
+				jobs.forEach((stop) => stop());
+				//goweb:end
 			}
 		}
 		running = false;
@@ -185,7 +188,7 @@ export default (p) => {
 		//goweb:end
 	};
 
-	//goweb:if fetch put post postform send stream listen read after frame cancel fire match measure visible copy canvas.file canvas.measure
+	//goweb:if fetch put post postform send stream listen read after frame cancel fire match measure visible copy work canvas.file canvas.measure
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -216,6 +219,18 @@ export default (p) => {
 		form.requestSubmit(button?.form == form ? button : null);
 		native = false;
 	};
+	//goweb:end
+
+	//goweb:if late work
+	// status asks the server about a file that didn't come. The browser doesn't say whether
+	// the server is there and still has it. Some servers send their first page for a file that
+	// they don't have. And with a route for GET alone, some say that a file is missing when
+	// they are asked with HEAD.
+	const status = (address) =>
+		new Promise((yes) => {
+			setTimeout(yes, 3000, 0);
+			fetch(full(address, home), { cache: "no-store" }).then((r) => yes(/html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => yes(0));
+		});
 	//goweb:end
 
 	//goweb:if late
@@ -265,20 +280,15 @@ export default (p) => {
 				for (const x of f.waiting.splice(0)) fire(x.Name, x);
 			};
 		} catch (e) {
-			// The error doesn't say whether the server is there and still has the file.
-			// Some servers send their first page for a file that they don't have. And with a
-			// route for GET alone, some say that a file is missing when they are asked with HEAD.
-			let status = 0;
-			clearTimeout(timer);
-			if (e != limit) await Promise.race([after(3000), fetch(full(address, home), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+			const got = e == limit ? 0 : await status(address);
 			tell = () => {
 				const waiting = f.waiting.splice(0);
 				if (!waiting.length) return;
 				//goweb:if native
 				const form = waiting.map((x) => forms.get(x.Name)).find((x) => x?.[0].requestSubmit);
-				if (form && status) return submit(form);
+				if (form && got) return submit(form);
 				//goweb:end
-				loading(f, { Failed: true, Gone: status == 404 || status == 410, Reason: e.message });
+				loading(f, { Failed: true, Gone: got == 404 || got == 410, Reason: e.message });
 			};
 		}
 		clearTimeout(slow);
@@ -305,7 +315,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy canvas.file canvas.measure
+	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -330,6 +340,40 @@ export default (p) => {
 		//goweb:if late
 		for (const f of features.values()) f.waiting = f.waiting.filter((x) => x.Name != name);
 		//goweb:end
+	};
+	//goweb:end
+
+	//goweb:if work
+	// As many jobs run at once as the computer has processors. The others wait in line.
+	let free = navigator.hardwareConcurrency || 2;
+	const line = [];
+	// jobs has how to end those that run or wait, and programs the code of each job.
+	const jobs = new Set();
+	const programs = {};
+	// program downloads the code of a job. A worker has no digest to check, so this asks for
+	// the file first, and the browser keeps it. When it doesn't come and the server has it,
+	// this asks once more. After that, the next job tries again, see load.
+	const program = (name) => {
+		const [address, integrity] = config.modules[":job/" + name] || [];
+		if (!address) throw Error("the page has no job " + name);
+		const it = (programs[name] = programs[name] || { url: new URL(full(address, home)) });
+		const late = "no reply in time";
+		const ask = (again) =>
+			new Promise((yes, no) => {
+				setTimeout(no, 20000, late);
+				fetch(it.url, { integrity }).then((r) => r.text()).then(yes, no);
+			}).catch(async (x) => {
+				const got = x == late ? 0 : await status(address);
+				it.url.searchParams.set("retry", Date.now());
+				if (again && got == 200) return ask();
+				it.code = undefined;
+				throw { Status: got < 400 ? 0 : got, Body: x == late ? late : "the download failed" };
+			});
+		if (!it.code) {
+			it.code = ask(true);
+			it.code.catch(() => {});
+		}
+		return it;
 	};
 	//goweb:end
 
@@ -1024,6 +1068,71 @@ export default (p) => {
 				if (!done) throw Error("the browser refused to copy");
 			};
 			new Promise((yes) => yes(navigator.clipboard.writeText(e.Text))).catch(old).then(() => reply({}), (x) => reply({ OK: false, Body: x.message }));
+		},
+		//goweb:end
+		//goweb:if work
+		work: (e) => {
+			const { ID, Name } = e;
+			const abort = new AbortController();
+			const { signal } = abort;
+			const stop = () => abort.abort();
+			const wanted = hold(ID, stop);
+			program(Name);
+			end.signal.addEventListener("abort", stop, { signal });
+			jobs.add(stop);
+			// start runs the program from an address, and gives what the job says last. It fails if
+			// the browser doesn't start it.
+			const start = (address, url) =>
+				new Promise((yes, no) => {
+					if (signal.aborted) return no();
+					const worker = new Worker(policy ? policy.createScriptURL(address) : address, { name: Name });
+					signal.addEventListener("abort", () => no(worker.terminate()));
+					let up = false;
+					setTimeout(() => up || no(worker.terminate()), 20000);
+					worker.onerror = (x) => {
+						x.preventDefault();
+						up ? yes(["panic", x.message]) : no();
+					};
+					worker.onmessage = ({ data: [what, Body, stack] }) => {
+						if (what == "up") {
+							up = true;
+							worker.postMessage(e.Text);
+						} else if (what != "part") yes([what, Body, stack?.split(address).join(url)]);
+						else if (!signal.aborted) fire(ID, { ID: Name, Status: 200, Body, Part: true });
+					};
+				});
+			const work = async () => {
+				let x;
+				let panic;
+				try {
+					const { url, code } = program(Name);
+					const text = await code;
+					// Browsers only start a file of this website, and not always one with rules of its own.
+					// A copy works, too, unless the rules of the page forbid it.
+					const copy = () => {
+						const address = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+						return start(address, url).finally(() => URL.revokeObjectURL(address));
+					};
+					const [what, Body, stack] = url.origin == origin ? await start(url, url).catch(copy) : await copy();
+					if (what == "panic") panic = Object.assign(Error(Body), stack && { stack });
+					x = { OK: what == "done", Status: 200, Body };
+				} catch (why) {
+					x = { OK: false, Status: 0, Body: "the browser didn't start the job", ...why };
+				}
+				stop();
+				jobs.delete(stop);
+				if (line.length) line.shift()();
+				else free++;
+				if (!wanted()) return;
+				if (!panic) return fire(ID, { ID: Name, ...x });
+				run(() => {
+					throw panic;
+				});
+			};
+			if (free > 0) {
+				free--;
+				work();
+			} else line.push(work);
 		},
 		//goweb:end
 		//goweb:if cancel

@@ -2,7 +2,8 @@
 //
 // A Session does what the browser adapter does with the functions of a page: it
 // runs one at a time and records what each asks for. It doesn't carry requests
-// out. The test plays the browser and fires the events that would follow.
+// out. The test plays the browser and fires the events that would follow. Only a job
+// can run here, too, see Session.Work.
 //
 // Replay takes the steps that a browser recorded, runs them again in Go, and
 // reports where the two differ.
@@ -12,6 +13,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"math"
 	"reflect"
 	"slices"
@@ -105,6 +107,9 @@ func (s *Session[S]) run(name string, input any) []web.Effect {
 		switch e.Op {
 		case "fetch", "put", "post", "postform", "send", "stream", "listen", "read", "after", "frame", "cancel", "fire", "match", "measure", "visible", "copy", "canvas.file", "canvas.measure":
 			s.action(e.ID) // a name that the page doesn't have stops it in a browser, too
+		case "work":
+			s.action(e.ID)
+			s.job(e.Name)
 		}
 	}
 	s.Steps = append(s.Steps, Step{name, input, list, Dump(s.State)})
@@ -119,6 +124,55 @@ func (s *Session[S]) action(name string) web.Action[S] {
 	}
 	panic(fmt.Sprintf("the page has no action %q", name))
 }
+
+func (s *Session[S]) job(name string) web.Job {
+	for _, j := range s.page.Jobs {
+		if j.Name == name {
+			return j
+		}
+	}
+	panic(fmt.Sprintf("the page has no job %q", name))
+}
+
+// Work does a job that Browser.Work has asked for. e is that request, see Find. It returns
+// what the action gets then: an event for each text that the job tells, and one with the
+// result. So a test can hand them to Fire:
+//
+//	for _, x := range s.Work(e) {
+//		s.Fire(e.ID, x)
+//	}
+func (s *Session[S]) Work(e web.Effect) []web.Event {
+	if e.Op != "work" {
+		panic(fmt.Sprintf("this isn't what Browser.Work asks for: %+v", e))
+	}
+	return slices.Collect(s.says(e))
+}
+
+// says does a job as far as somebody asks for what it says.
+func (s *Session[S]) says(e web.Effect) iter.Seq[web.Event] {
+	do := s.job(e.Name).Do
+	return func(yield func(web.Event) bool) {
+		event := func(text string, ok, part bool) {
+			yield(web.Event{Name: e.ID, ID: e.Name, Status: 200, Body: whole(text), OK: ok, Part: part})
+		}
+		var last *string
+		result, err := do(whole(e.Text), func(text string) {
+			if last == nil || *last != text {
+				event(text, true, true)
+			}
+			last = &text
+		})
+		if err != nil {
+			event(err.Error(), false, false)
+		} else {
+			event(result, true, false)
+		}
+	}
+}
+
+// whole puts U+FFFD in the place of each byte that is no letter, as a browser does with
+// everything that goes from one program to another.
+func whole(text string) string { return string([]rune(text)) }
 
 // Find returns the first request with an operation and an ID.
 func Find(list []web.Effect, op, id string) (web.Effect, bool) {
@@ -141,11 +195,12 @@ func Request(e web.Effect) web.Request {
 }
 
 // Replay runs the steps that a browser recorded as ordinary Go. Every step has
-// to ask for the same things and leave the same state. Each step is an array:
-// [name, input, effects, state].
+// to ask for the same things and leave the same state, and every job has to say the
+// same. Each step is an array: [name, input, effects, state].
 func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 	s := &Session[S]{State: new(S), page: p}
 	var fired []string
+	var works []*work
 	for i, raw := range steps {
 		var parts []json.RawMessage
 		var name string
@@ -177,6 +232,10 @@ func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 			if err := json.Unmarshal(parts[1], &x); err != nil {
 				return err
 			}
+			var err error
+			if works, err = heard(works, x); err != nil {
+				return fmt.Errorf("step %d (%s): %w", i, name, err)
+			}
 			list = s.run(name, x)
 			for i, n := range fired {
 				if n == name {
@@ -192,6 +251,15 @@ func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 			return fmt.Errorf("step %d (%s): the state differs: %s", i, name, at)
 		}
 		fired = after(fired, list)
+		for _, e := range list {
+			switch e.Op {
+			case "work":
+				next, _ := iter.Pull(s.says(e))
+				works = append(works, &work{action: e.ID, job: e.Name, next: next})
+			case "cancel":
+				works = slices.DeleteFunc(works, func(w *work) bool { return w.action == e.ID })
+			}
+		}
 	}
 	if len(steps) == 0 {
 		return fmt.Errorf("no steps were recorded")
@@ -200,6 +268,51 @@ func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 		return fmt.Errorf("Browser.Fire asked for %q, which never ran", fired)
 	}
 	return nil
+}
+
+// work is a job that runs in the browser. Go does it only as far as the browser has come,
+// because one that the page has ended may go on for years.
+type work struct {
+	action, job string
+	next        func() (web.Event, bool)
+	event       *web.Event // what it says next, as soon as that is known
+	begun       bool
+}
+
+func (w *work) says() web.Event {
+	if w.event == nil {
+		x, _ := w.next()
+		w.event, w.begun = &x, true
+	}
+	return *w.event
+}
+
+// heard finds the job that a browser's event is from, and takes the event from what that
+// one has still to say in Go.
+func heard(works []*work, x web.Event) ([]*work, error) {
+	var from *work
+	// Those that haven't said anything yet come first. Another one may have nothing more to say.
+	for _, begun := range []bool{false, true} {
+		for i, w := range works {
+			if w.action != x.Name || w.job != x.ID || w.begun != begun && w.event == nil {
+				continue
+			}
+			from = w
+			if x.Status == 200 {
+				if e := w.says(); e.OK != x.OK || e.Body != x.Body || e.Part != x.Part {
+					continue
+				}
+			}
+			if w.event = nil; !x.Part {
+				return slices.Delete(works, i, i+1), nil
+			}
+			return works, nil
+		}
+	}
+	if from == nil {
+		return works, nil // the event has nothing to do with a job
+	}
+	return nil, fmt.Errorf("the job %s says %.200s in the browser and %.200s in Go", x.ID, show(x.Body), show(from.says().Body))
 }
 
 // differ compares two JSON texts and describes the first difference.

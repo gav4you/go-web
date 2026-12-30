@@ -181,7 +181,7 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.DeferStmt:
 		f.deferStmt(x)
 	case *ast.GoStmt:
-		f.unsupported(x, "go: ask the Browser for something and handle the event instead")
+		f.unsupported(x, "go: ask the Browser for something and handle the event instead. A web.Job does long work beside the page")
 	case *ast.SelectStmt, *ast.SendStmt:
 		f.unsupported(x, "channels")
 	default:

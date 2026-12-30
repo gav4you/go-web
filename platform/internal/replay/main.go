@@ -29,6 +29,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/build"
 	checks "github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/jobs"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/later"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
@@ -45,6 +46,7 @@ import (
 const (
 	conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
 	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
+	jobPages    = "github.com/gav4you/go-web/platform/internal/conform/jobs"
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
 	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
 	printedPage = "github.com/gav4you/go-web/platform/internal/conform/printed"
@@ -71,7 +73,10 @@ var small = map[string]web.Page[parts.State]{
 	"Drawn": parts.Drawn, "Fitted": parts.Fitted, "Board": parts.Board, "Filed": parts.Filed, "Moving": parts.Moving, "Misdrawn": parts.Misdrawn, "Strange": parts.Strange,
 }
 
-// moving lists those of them that need things to pull, scroll and open.
+// beside lists the pages of package jobs.
+var beside = map[string]web.Page[parts.State]{"Done": jobs.Done, "Several": jobs.Several, "Ended": jobs.Ended, "Fallen": jobs.Fallen, "Lost": jobs.Lost, "Lasting": jobs.Lasting, "Slowly": jobs.Slowly}
+
+// moving lists those of the small pages that need things to pull, scroll and open.
 var moving = []string{"Pulled", "Touched", "Held", "Link", "Wheel", "Dropped", "Opened", "Rich", "Scrolled", "Sized", "Measured"}
 
 // drawing lists those that need canvases. Fitted has others.
@@ -157,6 +162,9 @@ func checkOne(name string) error {
 	default:
 		page, ok := small[trace.Page]
 		if !ok {
+			page, ok = beside[trace.Page]
+		}
+		if !ok {
 			return fmt.Errorf("%s: unknown page %q", name, trace.Page)
 		}
 		err = webtest.Replay(page, trace.Steps)
@@ -213,7 +221,7 @@ func calls(f func()) (list []string) {
 
 // write writes the pages that check the translation.
 func write(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, brokenPage, laterPage, printedPage)
+	prog, err := emit.Load(".", conformPage, partsPages, jobPages, brokenPage, laterPage, printedPage)
 	if err != nil {
 		return err
 	}
@@ -267,7 +275,13 @@ func write(dir string) error {
 			return err
 		}
 	}
+	for name := range beside {
+		if err := part(jobPages, name, name, emit.Auto, ""); err != nil {
+			return err
+		}
+	}
 	return errors.Join(
+		part(jobPages, "Lost", "Ruled", emit.Auto, "b25jZQ=="),
 		part(brokenPage, "Page", "Broken", emit.Auto, ""),
 		part(laterPage, "Page", "Later", emit.Divided, ""),
 		part(laterPage, "Page", "Nonce", emit.Divided, "b25jZQ=="),
@@ -302,7 +316,7 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
-	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Unheard", "parts/Misdrawn", "parts/Search"}, name) && os.Getenv("GOWEB_HINTS") == ""
+	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Unheard", "parts/Misdrawn", "parts/Search", "parts/Slowly"}, name) && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err

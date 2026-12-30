@@ -232,6 +232,11 @@ native = true;
 form.requestSubmit(button?.form == form ? button : null);
 native = false;
 };
+const status = (address) =>
+new Promise((yes) => {
+setTimeout(yes, 3000, 0);
+fetch(full(address, home), { cache: "no-store" }).then((r) => yes(/html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => yes(0));
+});
 const loading = (f, x) => p.loading && step(p.loading, "loading", { Feature: f.name, Slow: f.slow, Failed: false, Gone: false, Reason: "", ...x });
 const wait = (name, event) => {
 const f = features.get(name) || features.set(name, { name, waiting: [], tries: 0, slow: false }).get(name);
@@ -270,15 +275,13 @@ tell = () => {
 for (const x of f.waiting.splice(0)) fire(x.Name, x);
 };
 } catch (e) {
-let status = 0;
-clearTimeout(timer);
-if (e != limit) await Promise.race([after(3000), fetch(full(address, home), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+const got = e == limit ? 0 : await status(address);
 tell = () => {
 const waiting = f.waiting.splice(0);
 if (!waiting.length) return;
 const form = waiting.map((x) => forms.get(x.Name)).find((x) => x?.[0].requestSubmit);
-if (form && status) return submit(form);
-loading(f, { Failed: true, Gone: status == 404 || status == 410, Reason: e.message });
+if (form && got) return submit(form);
+loading(f, { Failed: true, Gone: got == 404 || got == 410, Reason: e.message });
 };
 }
 clearTimeout(slow);
@@ -536,4 +539,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>({Value:"",OK:false,Status:0,Body:""}),take:()=>G($o(browser)),start(){},open:$j,loading:$l,actions:[["example",$k,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:G,$list:H,$read:V,$rmap:X,$robj:Y,$room:J,$rtext:Z,$str:D,$type:E,web$Effect$zero:F,web$Event$copy:$f,web$Event$Form:$m,web$Form$Get:$n,web$Browser$Do:C,web$Browser$SetText:$p,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$q,web$Browser$Show:$r,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-c2abf6abbb2c42f5.js.map
+//# sourceMappingURL=landing-e5c680f3df7cb698.js.map

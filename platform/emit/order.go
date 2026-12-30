@@ -98,7 +98,7 @@ type body struct {
 	node ast.Node
 }
 
-func (b *builder) checkOrder(parts []*decl) {
+func (b *builder) checkOrder(parts []*decl) *order {
 	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
 		local: map[*types.Var][]*ast.FuncLit{}, given: map[*types.Var]bool{}, lits: map[*ast.FuncLit]*decl{}}
 	for _, d := range b.decls {
@@ -130,6 +130,7 @@ func (b *builder) checkOrder(parts []*decl) {
 		done()
 	}
 	o.starts(parts)
+	return o
 }
 
 // bodies returns the Go code of d.

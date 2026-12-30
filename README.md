@@ -437,6 +437,59 @@ func bars(values []float64, width, height float64) canvas.Drawing {
   still supports don't have them, and page code can't read the colors of single pixels.
   [`web/gl`](platform/web/gl) runs a shader, for example for something in 3D.
 
+### Long calculations
+
+While an action runs, nobody can click or type. So what takes longer than a blink belongs into a `Job`,
+which the browser does beside the page:
+
+```go
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "find", On: "click", ID: "find", Do: Find},
+	{Name: "found", Do: Found},
+}, Jobs: []web.Job{
+	{Name: "doubles", Do: Doubles},
+}}
+
+func Find(s *State, b *web.Browser, e web.Event) {
+	b.Cancel("found") // the job before, if it still runs
+	b.Work("found", "doubles", strings.Join(s.Names, "\n"))
+}
+
+// Found hears how far the job is, and then its result.
+func Found(s *State, b *web.Browser, e web.Event) { b.SetText("doubles", e.Body) }
+
+// Doubles finds names that are nearly the same, such as Meyer and Meier.
+func Doubles(input string, tell func(text string)) (string, error) {
+	names := strings.Split(input, "\n")
+	var found []string
+	for i, a := range names {
+		tell(strconv.Itoa(100*i/len(names)) + " %")
+		for _, b := range names[i+1:] {
+			if near(a, b) {
+				found = append(found, a+" and "+b)
+			}
+		}
+	}
+	return strings.Join(found, "\n"), nil
+}
+```
+
+* A job is an ordinary function that `go test` and your server can call, too. It gets a text and returns
+  one, and `encoding/json` makes a text of anything else.
+* The action hears what the job tells with `Part` true. The same text twice in a row counts once. When
+  the job returns an error, `OK` is false, and `Body` has its text.
+* The browser downloads the code of a job when a page asks for it for the first time. If it doesn't
+  come, `OK` is false, too, and the next `Work` tries again.
+* As many jobs run at once as the computer has processors, and the others wait. So what can be divided
+  is ready sooner with a job for each part. `Cancel` ends the jobs of an action, and leaving the page
+  ends all.
+* A job shares nothing with its page. `goweb build` refuses one that uses a package variable that can
+  change, and names it. Hand over what the job needs in its input.
+* Starting a job takes the browser 5 to 40 milliseconds, so short work stays in the action. In the
+  console on your own computer, you find the actions that take too long.
+* If your `Content-Security-Policy` only trusts scripts with a nonce, a page with jobs also needs
+  `worker-src 'self'` there.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.

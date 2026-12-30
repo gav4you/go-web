@@ -154,7 +154,7 @@ func address[T any](x T) *T { // refused: complex64 (in refused.address[complex6
 }
 
 func behind[T any](x T) T {
-	go generic(x) // refused: go: ask the Browser for something and handle the event instead (in refused.behind[string], which
+	go generic(x) // refused: go: ask the Browser for something and handle the event instead. A web.Job does long work beside the page (in refused.behind[string], which
 	return x
 }
 

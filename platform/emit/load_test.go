@@ -50,7 +50,7 @@ type S struct{ N int }
 
 func Open(s *S, b *web.Browser, start web.Start) {}
 func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
-
+func Job(input string, tell func(string)) (string, error) { return input, nil }
 `
 
 func build(dir string) (*Output, error) {
@@ -181,13 +181,34 @@ func TestBadPages(t *testing.T) {
 		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
 		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, false, false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
-		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
+		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
 		{"Do closure", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: func(s *S, b *web.Browser, e web.Event) {}}}}`, "name a function here"},
 		{"action elsewhere", `var a web.Action[S]
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{a}}`, "an action has to be written as a literal"},
 		{"no such action", `func Ask(s *S, b *web.Browser, e web.Event) { b.Fetch("b", "x", 1) }
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Ask}}}`, `page.go:10:55: the page has no action "b"`},
+		{"jobs elsewhere", `var list []web.Job
+			var Page = web.Page[S]{Open: Open, Jobs: list}`, "Jobs has to be written as a literal"},
+		{"job elsewhere", `var j = web.Job{Name: "a", Do: Job}
+			var Page = web.Page[S]{Open: Open, Jobs: []web.Job{j}}`, "a job has to be written as a literal"},
+		{"unkeyed job", `var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{"a", Job}}}`, "written with the names of its fields"},
+		{"job without a name", `var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Do: Job}}}`, "the job has no Name"},
+		{"name of a job", `var n = "x"
+			var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: n, Do: Job}}}`, "page.go:11:62: Name has to be a constant"},
+		{"name for no file", `var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a/b", Do: Job}}}`, `page.go:10:59: the name of a job can have letters from a to z, digits, "-" and "_"`},
+		{"job without a function", `var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a"}}}`, `the job "a" has no Do function`},
+		{"job twice", `var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a", Do: Job}, {Name: "a", Do: Job}}}`, `there are two jobs called "a"`},
+		{"job closure", `var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a", Do: func(input string, tell func(string)) (string, error) { return "", nil }}}}`, "name a function here"},
+		{"no such job", `func Ask(s *S, b *web.Browser, e web.Event) { b.Work("a", "b", "") }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Ask}}, Jobs: []web.Job{{Name: "a", Do: Job}}}`, `page.go:10:59: the page has no job "b"`},
+		{"no such action for a job", `func Ask(s *S, b *web.Browser, e web.Event) { b.Work("b", "a", "") }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Ask}}, Jobs: []web.Job{{Name: "a", Do: Job}}}`, `page.go:10:54: the page has no action "b"`},
+		{"sent again by a job", `func Ask(s *S, b *web.Browser, e web.Event) { b.Work("b", "a", e.Value) }
+			func Send(s *S, b *web.Browser, e web.Event) { b.Put("c", "x", "", 1000) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}, Jobs: []web.Job{{Name: "a", Do: Job}}}`, `the action "a" sends something when a field changes`},
+		{"code in a job", `func Wait(input string, tell func(string)) (string, error) { go tell("x"); return "", nil }
+			var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a", Do: Wait}}}`, `page.go:10:62: page code can't use go`},
 		{"state", `type T struct{ C chan int }
 			func OpenT(t *T, b *web.Browser, start web.Start) {}
 			var Page = web.Page[T]{Open: OpenT}`, "page code can't use chan int"},
@@ -540,6 +561,8 @@ var _ canvas.Drawing
 
 func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
 
+func Job(input string, tell func(string)) (string, error) { return input, nil }
+
 func read(s *S, start web.Start) { s.N = len(start.Saved) }
 
 func Open(s *S, b *web.Browser, start web.Start) { `
@@ -632,6 +655,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"fonts":     "document.fonts.ready",
 		"pictures":  "const picture = ",
 		"pixels":    "new ImageData(",
+		"working":   "work: (e)",
+		"reason":    "const status = ",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -657,8 +682,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving working files reason`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving working files reason`},
 		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
 		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
 		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
@@ -739,6 +764,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"draw in place", `var d canvas.Drawing; d.SetTransform(1, 0, 0, 1, 0, 0); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes`},
 		{"file of a canvas", `canvas.File(b, "a", "x", "x.png", 0)`, action(``), `drawing matching sizes filing`},
 		{"file of a canvas to send", `var e web.Event; canvas.File(b, "a", "x", "x.png", 0); b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `drawing matching sizes filing files requests addresses JSON fields sending gone leaving`},
+		{"work", `b.Work("a", "j", "")`, action(``) + `, Jobs: []web.Job{{Name: "j", Do: Job}}`, `addresses working files reason`},
+		{"a job that nobody asks for", ``, `, Jobs: []web.Job{{Name: "j", Do: Job}}`, ``},
 		{"width of a text", `canvas.MeasureText(b, "a", "x", "9px serif", "text")`, action(``), `drawing matching sizes texts`},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -2,7 +2,9 @@ package webtest_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -59,6 +61,7 @@ func TestUnknownAction(t *testing.T) {
 		"Put":      func(b *web.Browser) { b.Put("frist", "/x", "{}", 5000) },
 		"ReadText": func(b *web.Browser) { b.ReadText("frist", web.File{}) },
 		"Send":     func(b *web.Browser) { b.Send(web.Request{Action: "frist", Address: "/x"}) },
+		"Work":     func(b *web.Browser) { b.Work("frist", "count", "") },
 	} {
 		page := web.Page[state]{
 			Open:    func(s *state, b *web.Browser, start web.Start) {},
@@ -72,6 +75,109 @@ func TestUnknownAction(t *testing.T) {
 			}()
 			webtest.Open(page, web.Start{}).Fire("typo", web.Event{})
 		}()
+	}
+}
+
+// works is a page with jobs. One of them never ends.
+var works = web.Page[state]{
+	Open: func(s *state, b *web.Browser, start web.Start) {
+		b.Work("said", "count", "3")
+		b.Work("said", "forever", "")
+	},
+	Actions: []web.Action[state]{
+		{Name: "said", Do: func(s *state, b *web.Browser, e web.Event) {
+			s.Log += fmt.Sprintf("%s %t %t %q|", e.ID, e.OK, e.Part, e.Body)
+			if !e.Part {
+				b.Cancel("said")
+			}
+		}},
+	},
+	Jobs: []web.Job{
+		{Name: "count", Do: func(input string, tell func(string)) (string, error) {
+			n, err := strconv.Atoi(input)
+			for i := range n {
+				tell(strconv.Itoa(i / 2))
+			}
+			return "\xff" + input, err
+		}},
+		{Name: "forever", Do: func(input string, tell func(string)) (string, error) {
+			for {
+				tell("on and on")
+			}
+		}},
+	},
+}
+
+func TestWork(t *testing.T) {
+	s := webtest.Open(works, web.Start{})
+	e, ok := webtest.Find(s.Steps[0].Effects, "work", "said")
+	if !ok || e.Name != "count" || e.Text != "3" {
+		t.Fatalf("the page asks for %+v", s.Steps[0].Effects)
+	}
+	for _, x := range s.Work(e) {
+		s.Fire(e.ID, x)
+	}
+	if want := `count true true "0"|count true true "1"|count true false "` + "\ufffd" + `3"|`; s.State.Log != want {
+		t.Errorf("got  %s\nwant %s", s.State.Log, want)
+	}
+	want := []web.Event{{Name: "said", ID: "count", Status: 200, Body: `strconv.Atoi: parsing "x": invalid syntax`}}
+	if got := s.Work(web.Effect{Op: "work", ID: "said", Name: "count", Text: "x"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	for want, ask := range map[string]func(){
+		`the page has no job "cuont"`: func() { s.Work(web.Effect{Op: "work", ID: "said", Name: "cuont"}) },
+		`this isn't what Browser.Work asks for: {Op:text ID:said Name:count Text: Num:0 On:false List:[]}`: func() { s.Work(web.Effect{Op: "text", ID: "said", Name: "count"}) },
+	} {
+		func() {
+			defer func() {
+				if x := recover(); x != want {
+					t.Errorf("got %v, want %s", x, want)
+				}
+			}()
+			ask()
+		}()
+	}
+}
+
+// Replay does each job again, as far as the browser has come.
+func TestReplayWork(t *testing.T) {
+	step := func(name string, input any, effects []web.Effect, log string) json.RawMessage {
+		return json.RawMessage(`["` + name + `",` + webtest.Dump(input) + "," + webtest.Dump(append([]web.Effect{}, effects...)) + "," + webtest.Dump(state{Log: log}) + "]")
+	}
+	said := func(job string, ok, part bool, body string, status int) web.Event {
+		return web.Event{Name: "said", ID: job, OK: ok, Part: part, Body: body, Status: status}
+	}
+	opens := step("open", web.Start{}, []web.Effect{{Op: "work", ID: "said", Name: "count", Text: "3"}, {Op: "work", ID: "said", Name: "forever"}}, "")
+	stops := []web.Effect{{Op: "cancel", ID: "said"}}
+	const first = `count true true "0"|`
+	const both = first + `forever true true "on and on"|`
+	for _, c := range []struct {
+		name, want string
+		steps      []json.RawMessage
+	}{
+		{"the same", "", []json.RawMessage{
+			step("said", said("count", true, true, "0", 200), nil, first),
+			step("said", said("forever", true, true, "on and on", 200), nil, both),
+			step("said", said("count", true, true, "1", 200), nil, both+`count true true "1"|`),
+			step("said", said("count", true, false, "\ufffd3", 200), stops, both+`count true true "1"|count true false "`+"\ufffd"+`3"|`),
+		}},
+		{"code that didn't come", "", []json.RawMessage{
+			step("said", said("count", false, false, "the download failed", 404), stops, `count false false "the download failed"|`),
+		}},
+		{"another text", `step 1 (said): the job count says "1" in the browser and "0" in Go`, []json.RawMessage{
+			step("said", said("count", true, true, "1", 200), nil, `count true true "1"|`),
+		}},
+		{"an end too early", `step 1 (said): the job count says "0" in the browser and "0" in Go`, []json.RawMessage{
+			step("said", said("count", true, false, "0", 200), stops, `count true false "0"|`),
+		}},
+		{"a failure in one of them", `step 1 (said): the job count says "0" in the browser and "0" in Go`, []json.RawMessage{
+			step("said", said("count", false, true, "0", 200), nil, `count false true "0"|`),
+		}},
+	} {
+		err := webtest.Replay(works, append([]json.RawMessage{opens}, c.steps...))
+		if got := fmt.Sprint(err); c.want == "" && err != nil || c.want != "" && got != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+		}
 	}
 }
 

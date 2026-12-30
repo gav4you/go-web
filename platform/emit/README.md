@@ -130,7 +130,12 @@ than a page can use.
 ## What is refused
 
 * **Waiting:** `go`, channels, `select`, and what waits in package `time`. Ask the `Browser` for
-  something and handle the event that follows, such as the one that `After` sends.
+  something and handle the event that follows, such as the one that `After` sends. A `web.Job` runs
+  beside the page.
+* **What a job would share:** a package variable that a `web.Job` uses, if the page or a job can change
+  it or what it holds, or if its first value comes from the clock or from chance. The program of a job
+  has package variables of its own, and new ones each time. Constants, variables that stay as start-up
+  code leaves them, and errors from `errors.New` work.
 * **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, maps with other keys, and types from the
   standard library, except interfaces, plain numbers such as `time.Duration`, and those in the table.
   A pointer also can't be converted to one for another struct type, because then one struct would have
@@ -215,7 +220,8 @@ answer:
 * a list with more than 100 million elements. A string can have about 500 million letters. What gets
   longer than that step by step stops the page with the browser's own words,
 * calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
-  10,000, where Go goes on for millions. A loop over a function takes the room of four calls.
+  10,000, and in a job at about 6,000, where Go goes on for millions. A loop over a function takes the
+  room of four calls.
 
 These differences remain:
 
@@ -278,7 +284,8 @@ that it uses:
 | File | What it does |
 |---|---|
 | `start.js` | Starts the page's code, and starts it anew with new variables when another script, such as Turbo, puts the same page into the document again. Tells the code before that its page is gone, also when that is in another file. Keeps what people had written into the fields of a page that such a script takes away, and puts it back after Back. With HTMX, it also remembers how far down that page was, and sees to answers that come too late or not at all. Loads a page again whose old copy shows. Stops when there are two pages at once. |
-| `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests, sizes, conditions of a style sheet, and the question before somebody leaves. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
+| `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests, sizes, conditions of a style sheet, and the question before somebody leaves. Starts jobs, as many at once as there are processors, and ends them. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
+| `job.js` | Runs a job of the page in its own program, which browsers call a worker. Hands over its input, and says what it tells, what it returns, and what it panics with. |
 | `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there, also for a page that another script puts into the document. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |

@@ -1350,13 +1350,19 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		return
 	}
 	switch ask {
-	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "NextFrame", "Match", "Measure", "Listen", "ListenAlways", "WhenVisible", "WhenHidden", "Copy":
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "NextFrame", "Match", "Measure", "Listen", "ListenAlways", "WhenVisible", "WhenHidden", "Copy", "Work":
 		name := f.p.info.Types[args[0]].Value
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
 		}
-		if name != nil && slices.Contains([]string{"Fire", "After", "NextFrame", "Match", "Measure", "WhenVisible", "WhenHidden", "Copy"}, ask) {
+		if name != nil && slices.Contains([]string{"Fire", "After", "NextFrame", "Match", "Measure", "WhenVisible", "WhenHidden", "Copy", "Work"}, ask) {
 			f.d.fires = append(f.d.fires, constant.StringVal(name))
+		}
+		if ask == "Work" {
+			if name := f.p.info.Types[args[1]].Value; name != nil && !f.b.jobs[constant.StringVal(name)] {
+				f.b.fail(args[1].Pos(), "the page has no job %s", name)
+			}
+			return
 		}
 		sends := ask == "Put" || strings.HasPrefix(ask, "Post")
 		if sends {

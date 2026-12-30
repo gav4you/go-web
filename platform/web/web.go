@@ -38,6 +38,9 @@ type Page[S any] struct {
 	Loading func(s *S, b *Browser, load Load)
 	// Actions lists the events the page reacts to.
 	Actions []Action[S]
+	// Jobs lists what takes so long that a browser does it beside the page, see
+	// Browser.Work.
+	Jobs []Job
 }
 
 // An Action connects an event to a function.
@@ -102,6 +105,34 @@ type Action[S any] struct {
 	Do func(s *S, b *Browser, e Event)
 }
 
+// A Job is work that takes long, such as a large calculation. While an action runs, nobody
+// can click, type or scroll. Browser.Work has a job done beside the page, so that people go
+// on meanwhile.
+//
+// The function of a job is ordinary Go that a server or a test can call, too. It gets a text
+// and returns one, for example with JSON in it, and it can't touch the page.
+//
+// goweb makes a program of its own from each job, with package variables of its own, and
+// each Work starts it anew. So goweb build refuses a job that uses a package variable that
+// changes while the page runs, because the job wouldn't notice.
+type Job struct {
+	// Name is for Browser.Work. It can have letters, digits, "-" and "_".
+	Name string
+	// Do is the function. What it hands to tell reaches the page at once, for example to show
+	// how far it is. When it returns an error, the page gets the text of that.
+	Do func(input string, tell func(text string)) (string, error)
+}
+
+// worked is what the program of a job calls. It returns what the page gets, and whether that
+// is a result and not the text of an error.
+func worked(do func(input string, tell func(text string)) (string, error), input string, tell func(text string)) (string, bool) {
+	result, err := do(input, tell)
+	if err != nil {
+		return err.Error(), false
+	}
+	return result, true
+}
+
 // Start is what a page knows when it opens.
 type Start struct {
 	Data    string // the page's own data, as JSON
@@ -153,7 +184,7 @@ type Load struct {
 // where it was dropped. A text from elsewhere is in Value, and files are in Files.
 type Event struct {
 	Name     string // the name of the action
-	ID       string // the id of the element, or of the field of a form that changed. For a reply, the address
+	ID       string // the id of the element, or of the field of a form that changed. For a reply, the address, and for a job, its name
 	Target   string // the id of the innermost element with an id where it happened, see above
 	Value    string // the value of a field or button, the key, or the text that was pasted or dropped. For a form, use Form
 	Num      int    // for media, the position in milliseconds. For "wheel", how many pixels it turned down
@@ -167,12 +198,12 @@ type Event struct {
 	Shift    bool   // the key Shift was down
 	Alt      bool   // the key Alt was down, or Option on a Mac
 	Files    []File // the files in a field or a form, or that were pasted or dropped. It is only nil if there is no place for files
-	Status   int    // the HTTP status of a reply, or 0 if there was none
+	Status   int    // the HTTP status of a reply, or 0 if there was none. For a job, see Browser.Work
 	Header   Header // the headers of a reply
 	Address  string // where a reply came from. It differs from ID when the server sent the browser on to another address. For "popstate" and "hashchange", the page's address now, and with Links, where the link leads
 	Body     string // the body of a reply, or why it failed
 	HTML     bool   // Body is HTML from your own server, so SetHTML can show it. Only the browser can say that
-	Part     bool   // this reply goes on, see Browser.Stream. Body has what has come so far
+	Part     bool   // more will follow. For a reply, Body has what has come so far, see Browser.Stream. For a job, see Browser.Work
 	Time     int    // when it happened, in milliseconds since the start of 1970, in UTC
 }
 
@@ -783,7 +814,26 @@ func (b *Browser) Copy(action, text string) {
 	b.Do(Effect{Op: "copy", ID: action, Text: text})
 }
 
-// Cancel drops requests, timers and events that wait for the named action. What
+// Work has one of the page's Jobs done beside the page, with this input. The named action
+// gets an event with the result in Body and the name of the job in ID. If the job returns an
+// error, OK is false, and Body has its text.
+//
+// Before that, the action gets an event for each text that the job tells, with Part true.
+// The same text twice in a row counts once, so a job can tell its percentage in each round.
+//
+// The browser downloads the code of a job when it's needed for the first time. If that
+// fails, OK is false, and Status has what the server answered, or 0. Status is 200 as soon
+// as the job runs.
+//
+// Several jobs run at the same time, as many as the computer has processors, and the first
+// one that is ready answers first. When only the last one counts, as in a search, call
+// Cancel before Work. It ends those that run for this action, and so does leaving the page.
+// If a job panics, the page stops, as with an action.
+func (b *Browser) Work(action, job, input string) {
+	b.Do(Effect{Op: "work", ID: action, Name: job, Text: input})
+}
+
+// Cancel drops requests, jobs, timers and events that wait for the named action. What
 // has not run yet will not run.
 func (b *Browser) Cancel(action string) { b.Do(Effect{Op: "cancel", ID: action}) }
 

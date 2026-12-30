@@ -431,6 +431,57 @@ export default (page, steps) => {
 		for (const id in count) if (count[id] > 1) only("draws " + id, name, `Draw shows ${count[id]} drawings one after the other in the canvas ${quote(id)}, and each one takes away the one before. One Drawing can have all of it, and Add draws on top. The action ${name} asked for this`);
 	};
 
+	// Nobody can click or type while page code runs. The adapter lets the page make each event
+	// right before the action that hears it, and takes what the action asks for right after it.
+	const { event, take } = page;
+	const slow = (what, ms, why = "") => `${what} took ${Math.round(ms)} milliseconds, and nobody can click or type meanwhile. ${why}A Job does long work beside the page, see Work in package web`;
+	// asks counts for each action the jobs and requests that it still has to hear of. The
+	// event of an answer has the name of the job or the address in ID.
+	const asks = new Map();
+	let heard = {};
+	let since = 0;
+	page.event = () => {
+		since = performance.now();
+		return (heard = event());
+	};
+	page.take = () => {
+		const ms = performance.now() - since;
+		const { Name, ID, Part } = heard;
+		heard = {};
+		if (Name && ms > 200) only("slow", Name, slow("the action " + Name, ms));
+		const open = asks.get(Name);
+		if (!Part && open?.get(ID)) open.set(ID, open.get(ID) - 1);
+		return take();
+	};
+	// This file comes after the page has opened. Chrome still knows how long that took.
+	const came = performance.getEntriesByName(import.meta.url)[0]?.startTime;
+	if (PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
+		new PerformanceObserver((list) => {
+			for (const { startTime, duration } of list.getEntries()) {
+				if (duration > 200 && startTime <= came && came <= startTime + duration) say(slow("opening this page", duration, "Start-up code and Open have to be short. "));
+			}
+		}).observe({ type: "longtask", buffered: true });
+	}
+	// races says that an older answer can come after a newer one.
+	const races = (name, effects) => {
+		const [, , on] = actions.find((a) => a[0] == name) || [];
+		const often = /^(key|input|scroll|resize|pointermove|mousemove)/.test(on);
+		const before = new Map([...asks].map(([action, open]) => [action, new Map(open)]));
+		for (const { Op, ID, Name, Text } of effects) {
+			if (Op == "cancel") {
+				before.delete(ID);
+				asks.delete(ID);
+			}
+			if (!/^(work|fetch)$/.test(Op)) continue;
+			const path = (address) => address.split("?")[0];
+			const older = [...(before.get(ID) || [])].some(([x, n]) => n && path(x) == path(Name));
+			const [asked, what, ends] = Op == "work" ? [`Work(${quote(ID)}, ${quote(Name)}, ${quote(Text)})`, "job still runs", "Work ends"] : [`Fetch(${quote(ID)}, ${quote(Name)})`, "request is still on its way", "Fetch drops"];
+			if (often && older) only("race", name, `${asked}: an older ${what}, and its answer can come after this one's. If only the last one counts, Cancel(${quote(ID)}) before ${ends} the older one. The action ${name} asked for this`);
+			const open = asks.get(ID) || asks.set(ID, new Map()).get(ID);
+			open.set(Name, (open.get(Name) || 0) + 1);
+		}
+	};
+
 	const requests = {
 		save: shared,
 		html: (e) => {
@@ -502,6 +553,7 @@ export default (page, steps) => {
 		for (const [name, effects] of list) {
 			left(name, effects);
 			repeats(name, effects);
+			races(name, effects);
 			if (!/ part$/.test(effects[0]?.Op)) ran(name);
 			for (const e of effects) {
 				const wrong = requests[e.Op]?.(e, name);

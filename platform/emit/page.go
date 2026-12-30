@@ -61,7 +61,7 @@ type Output struct {
 
 // Module is one JavaScript file.
 type Module struct {
-	Name    string   // that of its feature, or "" for the opening module
+	Name    string   // that of its feature, JobName and the name of a job, or "" for the opening module
 	Path    string   // its import path
 	Code    string   // JavaScript
 	Actions []string // the actions that need it
@@ -111,6 +111,7 @@ type pageTable struct {
 	state         types.Type
 	open, loading *types.Func
 	actions       []action
+	jobs          []job
 }
 
 // Page translates the web.Page in the package variable path.name.
@@ -125,32 +126,52 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 			err = prog.errorf(b.now, "the translator itself failed near this place. Please report it: %v\n%s", r, debug.Stack())
 		}
 	}()
-	translate := func(loose bool) *layout {
-		b = newBuilder(prog, path)
-		b.readable, b.loose = opts.Readable, loose
-		for _, a := range t.actions {
-			b.actions[a.name] = true
-			b.hears[a.on] = true
-		}
-		l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
-		l.collect()
-		return l
-	}
-	l := translate(false)
-	if len(b.errs) == 0 && l.loosens() {
-		l = translate(true)
-	}
-	if len(b.errs) > 0 {
-		sort.SliceStable(b.errs, func(i, j int) bool {
-			x, y := b.errs[i].Pos, b.errs[j].Pos
-			if x.Filename != y.Filename {
-				return x.Filename < y.Filename
+	// A text can turn out to have loose bytes while everything is translated.
+	translate := func(t *pageTable, collect func(l *layout)) *layout {
+		for loose := false; ; loose = true {
+			b = newBuilder(prog, path)
+			b.readable, b.loose = opts.Readable, loose
+			for _, a := range t.actions {
+				b.actions[a.name] = true
+				b.hears[a.on] = true
 			}
-			return x.Offset < y.Offset
-		})
-		return nil, b.errs
+			b.jobs = map[string]bool{}
+			for _, j := range t.jobs {
+				b.jobs[j.name] = true
+			}
+			l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
+			if collect(l); loose || len(b.errs) > 0 || !l.loosens() {
+				return l
+			}
+		}
 	}
-	return l.build(opts.Mode)
+	page := translate(t, (*layout).collect)
+	errs := b.errs
+	works := make([]*layout, len(t.jobs))
+	for i, j := range t.jobs {
+		works[i] = translate(&pageTable{pkg: prog.of[j.fn.Pkg()], pos: j.pos}, func(l *layout) { l.work(j) })
+		errs = append(errs, b.errs...)
+	}
+	if len(errs) == 0 {
+		for i, w := range works {
+			b = w.b
+			w.alone(t.jobs[i], page)
+			errs = append(errs, b.errs...)
+		}
+	}
+	if len(errs) > 0 {
+		return nil, errs.sorted()
+	}
+	b = page.b
+	out, err := page.build(opts.Mode)
+	if err != nil {
+		return nil, err
+	}
+	for i, w := range works {
+		b = w.b
+		out.Modules = append(out.Modules, w.program(t.jobs[i]))
+	}
+	return out, nil
 }
 
 // HasPage reports whether a package has a variable with this name that is a
@@ -202,6 +223,9 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 		return nil, prog.errorf(lit.Pos(), "the page has no Open function")
 	}
 	if t.loading, err = prog.named(p, lit, fields["Loading"]); err != nil {
+		return nil, err
+	}
+	if t.jobs, err = prog.readJobs(p, fields["Jobs"]); err != nil {
 		return nil, err
 	}
 	if fields["Actions"] == nil {
@@ -347,6 +371,8 @@ type layout struct {
 	fns      map[string]*decl // the function of each action
 	take     *decl
 	starts   []*decl
+	begun    map[*pkg]bool // all packages that it starts
+	order    *order
 	zeros    [3]string       // the state, the Browser and an Event
 	looks    map[string]bool // the fields of a web.Event that page code looks at
 	entry    *decl           // stands for the last line of the opening module
@@ -375,35 +401,25 @@ func (l *layout) collect() {
 		b.fail(t.pos, "page code can't use %s", bad)
 		return
 	}
-	root := func(fn *types.Func, why string) *decl {
-		b.now = fn.Pos()
-		d := b.function(fn)
-		b.ref(l.entry, d)
-		l.roots = append(l.roots, d)
-		if l.why[d] == "" {
-			l.why[d] = why
-		}
-		return d
-	}
 	webPkg := b.prog.pkgs[WebPath]
 	named := func(name string) types.Type { return webPkg.types.Scope().Lookup(name).Type() }
 	l.zeros = [3]string{b.zero(l.entry, t.state), b.zero(l.entry, named("Browser"))}
 	browser := named("Browser").(*types.Named)
 	for m := range browser.Methods() {
 		if m.Name() == "Take" {
-			l.take = root(m, "the browser adapter")
+			l.take = l.root(m, "the browser adapter")
 		}
 	}
 	b.use(l.entry, "$items")
-	root(t.open, "the page opens")
+	l.root(t.open, "the page opens")
 	if t.loading != nil {
-		root(t.loading, "code is downloaded")
+		l.root(t.loading, "code is downloaded")
 	}
 	groups := map[string]*feature{}
 	for _, a := range t.actions {
 		p := b.prog.of[a.fn.Pkg()]
 		if p == t.pkg {
-			l.fns[a.name] = root(a.fn, "the action "+a.name)
+			l.fns[a.name] = l.root(a.fn, "the action "+a.name)
 			continue
 		}
 		b.now = a.pos
@@ -432,7 +448,7 @@ func (l *layout) collect() {
 	b.drain()
 	l.look(named("Event"))
 	b.drain()
-	b.checkOrder(l.starts)
+	l.order = b.checkOrder(l.starts)
 	for _, a := range t.actions {
 		if a.links && !l.looks["Address"] {
 			b.fail(a.pos, "the action %q has Links, and no code of the page looks at the Address in the web.Event, which says where a link leads", a.name)
@@ -441,6 +457,19 @@ func (l *layout) collect() {
 			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
 		}
 	}
+}
+
+// root makes a function a part of the opening module, or of the program of a job.
+func (l *layout) root(fn *types.Func, why string) *decl {
+	b := l.b
+	b.now = fn.Pos()
+	d := b.function(fn)
+	b.ref(l.entry, d)
+	l.roots = append(l.roots, d)
+	if l.why[d] == "" {
+		l.why[d] = why
+	}
+	return d
 }
 
 // look finds out which fields of an Event page code looks at. An Event has fields
@@ -683,6 +712,7 @@ func (l *layout) startup() {
 		order = append(order, p)
 	}
 	visit(l.t.pkg)
+	l.begun = seen
 
 	starts := map[*pkg]*fn{}
 	code := map[any]string{}   // of a value, or of the init functions of a package
@@ -1296,6 +1326,9 @@ func or(a, b string) string {
 // opens reports whether Open may look at one of these fields of its web.Start: it
 // names one, or passes the web.Start on.
 func (l *layout) opens(fields ...string) bool {
+	if l.t.open == nil { // of a job
+		return false
+	}
 	open := l.b.byObj[l.t.open]
 	start := l.t.open.Signature().Params().At(2)
 	is := func(n ast.Node) bool {
