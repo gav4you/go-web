@@ -7,8 +7,8 @@ const say = ({ Kind, Int, Float, Text, Bool }) => {
 	if (type != ["number", "number", "string", "boolean"][Kind]) return "a value of type " + type;
 	// Firefox 79 sometimes says that Object.is(0, -0), see WEB-030.
 	if (Kind == 0) return Int === 0 && 1 / Int < 0 ? "integer -0" : Number.isSafeInteger(Int) ? String(Int) : "integer " + Int;
-	// JSON would hide half a letter.
-	if (Kind == 2) return (/\p{Cs}/u.test(Text) ? "broken text " : "text ") + Text;
+	// A byte that is no part of a letter is 0xDC00 and the byte. JSON would hide it.
+	if (Kind == 2) return /\p{Cs}/u.test(Text) ? "broken text " + Text.replace(/\p{Cs}/gu, (c) => "⟪" + (c.charCodeAt() - 0xdc00).toString(16) + "⟫") : "text " + Text;
 	if (Kind == 3) return String(Bool);
 	bits.setFloat64(0, Float);
 	return "float " + (Number.isNaN(Float) ? "NaN" : hex(0) + hex(4));
@@ -16,7 +16,7 @@ const say = ({ Kind, Int, Float, Text, Bool }) => {
 
 export const run = async (load) => {
 	const result = { Notes: [], Stopped: "" };
-	const stop = (e) => { result.Stopped = e?.constructor == Error ? e.message || "stopped" : "JavaScript: " + e; };
+	const stop = (e) => { e?.say?.(); result.Stopped = e?.constructor == Error ? e.message || "stopped" : "JavaScript: " + e; };
 	const later = {}; // the modules that load later, by the names of their packages
 	let state;
 	globalThis["a module"] = (name, module) => (later[name] = { module });

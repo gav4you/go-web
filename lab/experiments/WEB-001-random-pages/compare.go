@@ -179,6 +179,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 	"unicode/utf8"
 
 	"example.test/note"
@@ -188,6 +189,22 @@ import (
 type result struct {
 	Notes   []string
 	Stopped string
+}
+
+// broken returns s with every byte that is no part of a letter as a number. JSON would write both
+// such a byte and U+FFFD as U+FFFD.
+func broken(s string) string {
+	var out strings.Builder
+	for len(s) > 0 {
+		r, n := utf8.DecodeRuneInString(s)
+		if r == utf8.RuneError && n == 1 {
+			fmt.Fprintf(&out, "⟪%02x⟫", s[0])
+		} else {
+			out.WriteString(s[:n])
+		}
+		s = s[n:]
+	}
+	return out.String()
 }
 
 func main() {
@@ -216,9 +233,8 @@ func main() {
 					text = "float NaN"
 				}
 			case 2:
-				// JSON would write both a broken letter and U+FFFD as U+FFFD.
 				if text = "text " + n.Text; !utf8.ValidString(n.Text) {
-					text = fmt.Sprintf("broken text %q", n.Text)
+					text = "broken text " + broken(n.Text)
 				}
 			case 3:
 				text = fmt.Sprint(n.Bool)
