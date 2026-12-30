@@ -70,6 +70,9 @@ func (c *Card) Next() *Card {
 // Addr returns a pointer to a new variable with v.
 func Addr[T any](v T) *T { return &v }
 
+// Kind gives the name of the type that p leads to.
+func Kind[T any](p *T) string { return fmt.Sprintf("%T", *p) }
+
 // Seconds returns a pointer to a field.
 func (t *Two[A, B]) Seconds() *B { return &t.Second }
 

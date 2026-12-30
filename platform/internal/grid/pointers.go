@@ -275,6 +275,60 @@ var missing = []string{
 	"var l []TYPE\na := ([0]TYPE)(l)\ns.I(len(a))",
 }
 
+// What uses *n without a look into the value. Go looks at what n leads to all the same. The
+// ones in unlike are for types whose values can be compared.
+var (
+	unread = []string{
+		"_ = *n",
+		"_ = any(*n)",
+		"var _ any = *n",
+		"_, _ = *n, 1",
+		"x, _ := 1, *n\ns.I(x)",
+		"s.T(fmt.Sprintf(\"%T\", *n))",
+		"s.T(fmt.Sprintf(\"%T\", (TYPE)(*n)))",
+		"s.T(fmt.Sprintf(\"%[2]v\", *n, 5))",
+		"s.B(fmt.Sprint(*n) == \"\")",
+		"s.B(fmt.Sprintf(\"%v\", *n) == \"\")",
+		"s.B(fmt.Sprintln(5, *n) == \"\")",
+		"s.T(Kind(n))",
+		"s.I(len([]any{*n}))",
+		"s.I(len([]TYPE{1: *n}))",
+		"s.I(len(append([]any{}, *n)))",
+		"s.I(len(map[int]TYPE{1: *n}))",
+		"_ = struct { F TYPE }{*n}",
+		"_ = struct { F any }{*n}",
+		"func(TYPE) {}(*n)",
+		"func(any) {}(*n)",
+		"func(...any) {}(*n)",
+		"s.B(func() any { return *n }() == nil)",
+		"_, x := func() (TYPE, int) { return *n, 1 }()\ns.I(x)",
+		"defer func(TYPE) {}(*n)",
+		"defer func(any) {}(*n)",
+		"switch any(*n).(type) {\ncase nil:\ns.I(2)\n}",
+		"_, ok := any(*n).(error)\ns.B(ok)",
+	}
+	unlike = []string{
+		"s.B(any(\"5\") == *n)",
+		"s.B(*n != any(\"5\"))",
+		"s.B(any(\"5\") == (TYPE)(*n))",
+		"s.B(*n == *new(TYPE))",
+		"s.B(*new(TYPE) == *n)",
+		"s.B(any(*n) == any(*n))",
+		"switch any(\"5\") {\ncase *n:\ns.I(2)\n}",
+		"switch any(\"5\") {\ncase *n, \"5\":\ns.I(2)\n}",
+		"switch any(\"5\") {\ncase \"5\", *n:\ns.I(2)\n}",
+		"switch *n {\ncase *new(TYPE):\ns.I(2)\n}",
+		"switch *new(TYPE) {\ncase *n:\ns.I(2)\n}",
+	}
+	// Types that have nothing to look at.
+	bare = []kind{
+		{name: "[0]int", value: "[0]int{}"},
+		{name: "[2]None", value: "[2]None{}"},
+		{name: "struct{ _ int }", value: "struct{ _ int }{}"},
+		{name: "struct{ A [0]string; B None }", value: "struct{ A [0]string; B None }{}"},
+	}
+)
+
 // listPointers lists functions with pointers to every type of value, in every place.
 func listPointers() {
 	for i, k := range kinds {
@@ -308,6 +362,31 @@ func listPointers() {
 		}
 		add("points_"+number, []string{"i", "2"}, k.fill("var v, w TYPE = VALUE, OTHER\nif i == 1 {\nv, w = w, v\n}\nPoints(s, v, w, func(w TYPE) TYPE {\nCHANGE(w)\nreturn w\n})", "", ""))
 	}
+	for i, k := range slices.Concat(kinds, bare) {
+		list := unread
+		if !k.incomparable {
+			list = slices.Concat(list, unlike)
+		}
+		if slices.Contains(haveJSON, k.name) || i >= len(kinds) {
+			list = append(slices.Clip(list), "data, err := json.Marshal(*n)\ns.All(string(data), err == nil)")
+		}
+		var bodies []string
+		for _, do := range list {
+			bodies = append(bodies, k.fill("var v TYPE = VALUE\nfor _, n := range []*TYPE{&v, nil} {\ns.I(1)\n"+do+"\n}", "", ""))
+		}
+		addEach(fmt.Sprintf("unread_%02d", i), nil, bodies)
+	}
+	addEach("unread_as", nil, []string{
+		"var n *Pair\ns.B(any(5) == struct { X int; Y string }(*n))",
+		"var n *Pair\ns.T(fmt.Sprintf(\"%T\", struct { X int; Y string }(*n)))",
+		"var n *Few\ns.B(any(5) == [2]int(*n))",
+		"var n *struct { *Pair }\ns.B(any(5) == *n.Pair)",
+		"n := &struct { *Pair }{}\ns.B(any(5) == *n.Pair)",
+		"n := map[int]*Pair{}\ns.B(any(5) == *n[1])",
+		"n := func() *Pair { s.I(1); return nil }\ns.B(any(5) == *n())",
+		"var n **Pair\ns.B(any(5) == **n)",
+		"n := new(*Pair)\ns.B(any(5) == **n)",
+	})
 	for _, o := range owns {
 		var bodies []string
 		puts, args, _ := strings.Cut(strings.TrimSuffix(o.put, ")"), "(")

@@ -760,7 +760,7 @@ func (f *fn) boxed(e ast.Expr, own bool) js {
 	if own || tv.Value != nil {
 		value = f.value(e, t)
 	} else {
-		value = f.expr(e).at(precAssign)
+		value = f.looked(e).at(precAssign)
 	}
 	f.b.now = e.Pos()
 	return f.box(value, t)

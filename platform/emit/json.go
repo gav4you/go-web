@@ -420,5 +420,9 @@ func (f *fn) marshal(x *ast.CallExpr) js {
 	if bad := f.b.prog.badType(t); bad != "" {
 		return f.unsupported(x, "%s", bad)
 	}
-	return call(f.use("$write") + "(" + f.writer(x, f.d, t, true) + "," + f.operand(x.Args[0], t).at(precAssign) + ")")
+	value := f.operand(x.Args[0], t)
+	if owned(t) {
+		value = f.looked(x.Args[0]) // JSON has only the fields that have a name there
+	}
+	return call(f.use("$write") + "(" + f.writer(x, f.d, t, true) + "," + value.at(precAssign) + ")")
 }

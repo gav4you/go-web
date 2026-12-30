@@ -451,6 +451,9 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 			h = b.add(helperDecl, "array$equal")
 			b.byKey[key] = h
 			h.code = "function " + b.ref(h, h) + "(a,b){return a.every((x,i)=>" + b.comparing(h, elem, "x", "b[i]") + ")}"
+			if types.Unalias(t).Underlying().(*types.Array).Len() == 0 {
+				h.code = "function " + b.ref(h, h) + "(a,b){return a.$,b.$,true}"
+			}
 		}
 		return b.ref(d, h) + "(" + x + "," + y + ")"
 	}

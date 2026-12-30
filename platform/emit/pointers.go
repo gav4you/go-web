@@ -129,6 +129,34 @@ func load(p js, t types.Type) js {
 	return call(p.at(precCall) + ".$")
 }
 
+// nonNil translates the pointer p for somebody who may never look at the value that it
+// leads to. Go does so in every *p, also in &*p, so that fails if p is nil.
+func (f *fn) nonNil(p ast.Expr) js {
+	code := f.expr(p).at(precAssign)
+	if _, name := f.inner(p).(*ast.Ident); name || f.inner(p) == nil {
+		return call("(" + code + ".$," + code + ")")
+	}
+	return call("(p=>" + f.own("(p.$,p)") + ")(" + code + ")")
+}
+
+// looked translates e for somebody who may never look into a struct or an array: a
+// comparison with a value of another type, for example, or %T.
+func (f *fn) looked(e ast.Expr) js {
+	if owned(f.typeOf(e)) {
+		switch x := f.inner(e).(type) {
+		case *ast.StarExpr:
+			if f.nothing(x) == nil {
+				return f.from(spot(x), func() js { return f.nonNil(x.X) })
+			}
+		case *ast.CallExpr:
+			if f.p.info.Types[x.Fun].IsType() && owned(f.typeOf(x.Args[0])) {
+				return f.looked(x.Args[0]) // in another type of struct with the same fields
+			}
+		}
+	}
+	return f.expr(e)
+}
+
 // put makes a place for a value of type t that belongs to nobody yet, and returns a pointer
 // to it.
 func put(value string, t types.Type) js {
@@ -155,8 +183,7 @@ func (f *fn) address(e ast.Expr) js {
 	case *ast.CompositeLit:
 		return put(f.composite(x, t).at(precAssign), t)
 	case *ast.StarExpr:
-		// Go looks at what p points to also in &*p, so that fails if p is nil.
-		return call("(p=>" + f.own("(p.$,p)") + ")(" + f.expr(x.X).at(precAssign) + ")")
+		return f.nonNil(x.X)
 	}
 	if owned(t) {
 		return f.expr(e)

@@ -244,7 +244,7 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 		if d.verb != 0 {
 			o := operands[d.operand]
 			if o.code.s == "" {
-				o.code = f.expr(o.e)
+				o.code = f.looked(o.e)
 			}
 			quiet = quiet && f.settled(o, d)
 			f.b.now = o.e.Pos()
