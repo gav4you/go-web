@@ -54,6 +54,11 @@ page with a form that the browser and the server check with the same Go code.
 2. Write the code of a page in a package of its own, here `landing`, in a variable `Page`. The next
    part shows what that looks like.
 
+   Every visitor can read this code, and what it uses from your other packages. Of a struct or a map,
+   that is always all of it, also a password that stands beside the name of your shop. The line
+   `//go:build !js` at the top of each file of a package keeps it on the server: `goweb build` refuses
+   page code that uses it.
+
 3. Write this comment into your server, and run `go generate` after each change of the page code. It
    puts JavaScript into the directory `static`, which you commit like any other generated code:
 
@@ -105,8 +110,10 @@ page with a form that the browser and the server check with the same Go code.
    ```
 
 When someone forgets step 3, a server that runs beside its source writes into its log which files have
-changed, and `go tool goweb build --check` tells a test or a build server. The translator is not part
-of the finished server.
+changed, and `go tool goweb build --check` tells a test or a build server. Page code gives the answers
+of the Go that translated it, and Go 1.27 knows more letters than Go 1.26, for example. So with
+another version of Go, the check only looks whether the sources are the same. The translator is not
+part of the finished server.
 
 ## Page code
 

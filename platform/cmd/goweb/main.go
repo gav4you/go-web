@@ -137,6 +137,9 @@ func run(args []string, out io.Writer) error {
 		if n := len(list.Earlier); n > 0 {
 			fmt.Fprintf(out, "kept for pages that are still open: %d of earlier versions\n", n)
 		}
+		for _, place := range build.Secrets(all) {
+			fmt.Fprintf(os.Stderr, "warning: every visitor can read the password or the private key in %s, because page code uses it\n", place)
+		}
 		return nil
 	case "where":
 		dir := flags.String("out", "", "directory that goweb build wrote to")

@@ -125,6 +125,9 @@ type List struct {
 	Version int              `json:"version"`
 	Pages   map[string]Names `json:"pages"` // the code of each page, by the page's name
 	Hints   string           `json:"hints"` // names usual mistakes on the maker's computer
+	// Go is the version of Go that made goweb, such as go1.27. Page code gives the
+	// same answers as this one, for example about new letters.
+	Go string `json:"go,omitempty"`
 	// Module is the module that the pages are in, and Sources has the digests of the
 	// files there that they were made from. See Source.
 	Module  string            `json:"module"`

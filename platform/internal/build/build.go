@@ -9,13 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/version"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -96,7 +99,7 @@ var comments = regexp.MustCompile(`(?m)^\s*(//.*)?\n`)
 func Files(pages []Page) (map[string][]byte, *asset.List) {
 	f := asset.New("hints.js", "text/javascript", []byte(comments.ReplaceAllString(hints, "")), "").Fix()
 	files := map[string][]byte{f.Path: f.Data}
-	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}, Hints: f.Path}
+	list := &asset.List{Version: asset.Version, Pages: map[string]asset.Names{}, Hints: f.Path, Go: version.Lang(runtime.Version())}
 	var from *emit.Program
 	for _, p := range pages {
 		add := func(name string, m *emit.Module) string {
@@ -142,6 +145,9 @@ func Write(dir string, pages []Page, days int) (*asset.List, error) {
 		return nil, err
 	}
 	files, list := Files(pages)
+	if here.Go != "" && reflect.DeepEqual(here.Pages, list.Pages) {
+		list.Go = here.Go // another version of Go makes the same files
+	}
 	released := committed(dir)
 	if len(released) == 0 {
 		released = []*asset.List{here}
@@ -213,7 +219,8 @@ func Write(dir string, pages []Page, days int) (*asset.List, error) {
 }
 
 // Check returns an error if the directory doesn't have the code of the pages, or
-// not all the files of earlier versions that it lists.
+// not all the files of earlier versions that it lists. If another version of Go made
+// it, Check only looks whether the sources are still the same.
 func Check(dir string, pages []Page) error {
 	here, err := last(dir)
 	if err != nil {
@@ -235,9 +242,21 @@ func Check(dir string, pages []Page) error {
 			wrong = append(wrong, name)
 		}
 	}
+	if here.Go != "" && here.Go != list.Go && here.Version == list.Version && here.Module == list.Module && maps.Equal(here.Sources, list.Sources) {
+		// Another version of Go can make other files from the same sources. These are
+		// as good, if they are there.
+		wrong = nil
+		for _, p := range here.Pages {
+			for _, name := range append(p.Files(), slices.Collect(maps.Keys(here.Earlier))...) {
+				if _, err := asset.Read(os.DirFS(dir), name); err != nil {
+					wrong = append(wrong, name)
+				}
+			}
+		}
+	}
 	if len(wrong) > 0 {
 		slices.Sort(wrong)
-		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(wrong, ", "))
+		return fmt.Errorf("%s doesn't fit the page code any more (%s). Run goweb build", dir, strings.Join(slices.Compact(wrong), ", "))
 	}
 	return nil
 }

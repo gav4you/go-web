@@ -7,7 +7,24 @@ import { NotHere } from "./page.mjs";
 import { sleep } from "./server.mjs";
 
 const chrome = "com.android.chrome";
-const adb = async (...args) => (await promisify(execFile)("adb", args)).stdout.trim();
+const ask = promisify(execFile);
+// A phone can give no answer at all, and neither adb nor Playwright ever stop waiting for
+// one. All of this can be asked for twice.
+const within = async (seconds, what, start) => {
+	for (let last = false; ; last = true) {
+		let timer;
+		const late = new Promise((_, no) => (timer = setTimeout(() => no(Object.assign(Error(`${what} got no answer from the phone within ${seconds} seconds`), { late: true })), seconds * 1000)));
+		try {
+			return await Promise.race([start(), late]);
+		} catch (e) {
+			if (last || !e.late) throw e;
+			console.log("once more: " + e.message);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+};
+const adb = (...args) => within(60, "adb " + args.join(" "), async () => (await ask("adb", args, { timeout: 61000 })).stdout.trim());
 let device;
 let current; // what holds the browser
 
@@ -40,7 +57,7 @@ export async function launchAndroid(android, args = []) {
 				await adb("shell", "pm", "clear", chrome); // forgets everything
 				// Otherwise, Chrome asks for this in a window that takes all taps.
 				await adb("shell", "pm", "grant", chrome, "android.permission.POST_NOTIFICATIONS").catch(() => {}); // new in Android 13
-				const context = await device.launchBrowser({ ...options, hasTouch: true, args });
+				const context = await within(120, "starting Chrome", () => device.launchBrowser({ ...options, hasTouch: true, args }));
 				context.on("close", free);
 				const open = context.newPage.bind(context);
 				context.newPage = async () => {
