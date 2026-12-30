@@ -80,6 +80,7 @@ export default [
 		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words. So do functions whose statements jump to each other with goto, break and continue by chance"],
 		["times", "times/", "Every function and method of package time does the same as in native Go, with times, layouts and durations by chance, in time zones that change their clocks in different ways"],
 		["numbers", "numbers/", "Every function of package math gives the same digits as in Go as WebAssembly, with the numbers at which it takes another way and with others, and so do the packages for numbers by chance after the same seed"],
+		["json", "json/", "Package encoding/json reads and writes the same as in native Go, with types of every kind, names and texts by chance, broken ones and those that come in parts, and its errors have the same words and places"],
 		["letters", "letters/", "Texts without a byte that is no letter do the same as in native Go, in every function and operation for texts. A page that has no others gets shorter code for them"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,

@@ -214,7 +214,7 @@ func listInteger(t integer) {
 		for i := range TYPE(i) {
 			s.I(int(i))
 		}`, name)
-	add("marshal_"+name, one(name), marshal, name)
+	add("marshal_"+name, one(name), toJSON, name)
 	body := strings.NewReplacer("NOTE", "s.I(int", "END", ")").Replace(unmarshal)
 	if t.bits == 8 && !t.signed {
 		body = strings.Replace(body, "B []TYPE", "B []int", 1) // page code can't use []byte in JSON
@@ -232,7 +232,7 @@ const keys = `
 	_, ok := m[y]
 	s.B(ok)`
 
-const marshal = `
+const toJSON = `
 	data, err := json.Marshal(struct {
 		A TYPE
 		B *struct{ C TYPE } ` + "`json:\",omitempty\"`" + `
@@ -343,7 +343,7 @@ func listFloat(t string) {
 		s.I(int(short))
 		s.F(float64(math.Float32frombits(short)))`)
 	if t == "float64" {
-		add("marshal_"+t, one(t), marshal, t)
+		add("marshal_"+t, one(t), toJSON, t)
 		add("unmarshal_"+t, []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.F", "END", "").Replace(unmarshal), t)
 	}
 }
@@ -410,7 +410,7 @@ func listText(t string) {
 		add(name+"_"+t, []string{"x", "X" + t, "i", "Places"}, body)
 	}
 	add("part_"+t, []string{"x", "X" + t, "i", "Places", "j", "Places"}, `s.T(string(x[i:j]))`)
-	add("marshal_"+t, one(t), marshal, t)
+	add("marshal_"+t, one(t), toJSON, t)
 	add("unmarshal_"+t, []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.T(string", "END", ")").Replace(unmarshal), t)
 }
 
