@@ -9,6 +9,7 @@ import (
 	"go/types"
 	"io"
 	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,16 @@ func init() {
 		"$unpacked": `const $unpacked=s=>$list(Array.from(atob(s),c=>c.charCodeAt()))`,
 		"$padded":   `const $padded=(x,w)=>(x<0?"-":"")+(""+(x<0?-x:x)).padStart(w,"0")`,
 		"$decimal":  `const $decimal=(n,k)=>{const t=(""+n).padStart(k+1,"0"),i=t.length-k;return(t.slice(0,i)+"."+t.slice(i)).replace(/\.?0*$/,"")}`,
+		"$hexed":    `const $hexed=s=>'"'+s.replace(/["\\]|[^ -\x7f]/gu,c=>c=='"'||c=="\\"?"\\"+c:$bytes(c).map(x=>"\\x"+(x+256).toString(16).slice(1)).join(""))+'"'`,
 		"$fraction": `const $fraction=(n,k,p,z)=>{let t=$padded(n,9).slice(0,k-9||void 0);if(!z)t=t.replace(/0+$/,"");return t&&p+t}`,
+		// For reading, with a part of the layout in c. r.rest is what is left of the text.
+		"$take":       `const $take=(r,p)=>{const[t]=r.rest.match(p)||[""];r.rest=r.rest.slice(t.length);return t}`,
+		"$figure":     `const $figure=t=>+t+0`,
+		"$billionths": `const $billionths=t=>+t.slice(1,10).padEnd(9,0)+0`,
+		"$readText":   `const $readText=(r,c)=>{let s=r.rest;for(const x of c.replace(/ +/g," ")){if(x==" "?s&&s[0]!=x:s[0]!=x){r.bad=true;r.before=s;return}s=x==" "?s.replace(/^ +/,""):s.slice(1)}r.rest=s}`,
+		"$named":      `const $named=(r,l,n)=>{const i=$items(l).findIndex(x=>r.rest.slice(0,(x=x.slice(0,n)).length).toLowerCase()==x.toLowerCase());i<0?r.bad=true:r.rest=r.rest.slice(Math.min(n,l.a[l.o+i].length));return i}`,
+		"$offset":     `const $offset=(r,p,o)=>{let s=r.rest,b;if(/^[^]{0,8}[^\0-\x7f]/.test(s)){b=$bytes(s);s=String.fromCharCode(...b.slice(0,9).map(c=>c<128?c:c+56320))}const m=s.match(p);if(!m)return r.bad=true,0;const[t,g,...l]=m;let n=0;r.rest=b?$decode(b.slice(t.length),o):s.slice(t.length);r.bad=g!="+"&&g!="-";for(const[i,x]of l.entries()){if(/\D/.test(x)){r.bad=true;break}if(x>(i?60:24))r.wrong="time zone offset "+["hour","minute","second"][i]+" out of range";n+=x*60**(2-i)}return g=="-"?0-n:n}`,
+		"$cutOffset":  `const $cutOffset=(r,p)=>$offset(r,p,$stray)`,
 	})
 }
 
@@ -165,6 +175,93 @@ func (f *fn) layout(x *ast.CallExpr) (js, bool) {
 		body = "{const" + strings.Join(names, ",") + ";return " + body + "}"
 	}
 	return call("(" + t + "=>" + body + ")(" + f.receiver(sel, s) + ")"), true
+}
+
+// readers are the functions in library/time/time.go that read the parts of a layout.
+var readers = map[string]string{
+	"January": "readMonthName", "Jan": "readShortMonth", "1": "readMonth", "01": "readMonth",
+	"Monday": "readDayName", "Mon": "readShortDay", "2": "readDay", "_2": "readBlankDay", "02": "readDay",
+	"__2": "readBlankDays", "002": "readDays", "2006": "readYear", "06": "readShortYear",
+	"15": "readHour", "3": "readHour12", "03": "readHour12", "4": "readMinute", "04": "readMinute",
+	"5": "readFullSecond", "05": "readFullSecond", "PM": "readHalf", "pm": "readSmallHalf", "MST": "readZone",
+	"07": "readZoneHours", "0700": "readZoneMinutes", "07:00": "readZoneColon", "070000": "readZoneSeconds", "07:00:00": "readZoneColons",
+}
+
+// parse translates time.Parse and time.ParseInLocation if the layout stands in the code. Go's
+// parser for all layouts is three times as long as what one of them needs.
+func (f *fn) parse(x *ast.CallExpr, callee *types.Func) (js, bool) {
+	fun := map[string]string{"Parse": "parsed", "ParseInLocation": "parsedIn"}[callee.Name()]
+	if fun == "" || callee.Signature().Recv() != nil || f.handsOn(x) {
+		return js{}, false
+	}
+	value := f.p.info.Types[x.Args[0]].Value
+	if value == nil {
+		return js{}, false
+	}
+	parts, ok := f.b.reading(constant.StringVal(value))
+	if !ok {
+		return js{}, false
+	}
+	own := f.b.prog.lib["time"].types.Scope().Lookup(fun).(*types.Func)
+	sig := f.typeOf(x.Fun).Underlying().(*types.Signature)
+	return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + "," + f.ref(parts) + ")"), true
+}
+
+// reading makes the list of functions that read a layout.
+func (b *builder) reading(layout string) (*decl, bool) {
+	key := "layout " + layout
+	if d := b.byKey[key]; d != nil {
+		return d, true
+	}
+	parts, ok := split(layout)
+	if !ok {
+		return nil, false
+	}
+	var list [][2]string
+	half, days := false, false
+	for i, p := range parts {
+		reader := readers[strings.TrimLeft(p.chunk, "Z-")]
+		switch {
+		case p.text != "":
+			// A letter of several bytes can be wrong from its second byte on, and then Go's error
+			// begins there. That needs Go's own parser.
+			if strings.IndexFunc(p.text, func(r rune) bool { return r >= utf8.RuneSelf }) >= 0 {
+				return nil, false
+			}
+			p.chunk, reader = p.text, "readText"
+		case p.chunk[0] == '.' || p.chunk[0] == ',':
+			if len(p.chunk) > 10 {
+				return nil, false
+			}
+			reader = "readFraction"
+			if p.chunk[1] == '0' {
+				reader = "readZeros"
+			}
+		case reader == "readFullSecond":
+			rest := parts[i+1:]
+			if n := slices.IndexFunc(rest, func(p chunk) bool { return p.chunk != "" }); n >= 0 && strings.Contains(".,", rest[n].chunk[:1]) {
+				reader = "readSecond"
+			}
+		}
+		list = append(list, [2]string{p.chunk, reader})
+		half = half || strings.HasSuffix(reader, "Half")
+		days = days || strings.HasSuffix(reader, "Days")
+	}
+	if half {
+		list = append(list, [2]string{"", "useHalf"})
+	}
+	if days {
+		list = append(list, [2]string{"", "useDays"})
+	}
+	d := b.add(helperDecl, "time$layout")
+	b.byKey[key] = d
+	own := b.prog.lib["time"].types.Scope()
+	var code []string
+	for _, p := range list {
+		code = append(code, "{chunk:"+quote(p[0])+",read:"+b.ref(d, b.function(own.Lookup(p[1]).(*types.Func)))+"}")
+	}
+	d.code = "const " + b.ref(d, d) + "=" + b.use(d, "$list") + "([" + strings.Join(code, ",") + "])"
+	return d, true
 }
 
 // A chunk is a part of a layout: text, or something that Format replaces.

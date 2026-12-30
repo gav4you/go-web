@@ -1810,6 +1810,9 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		if code, ok := f.zone(x, callee); ok {
 			return code
 		}
+		if code, ok := f.parse(x, callee); ok {
+			return code
+		}
 	}
 	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
 		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")

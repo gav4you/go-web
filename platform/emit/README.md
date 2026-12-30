@@ -77,7 +77,8 @@ b.SetText("begins", time.UnixMilli(s.Begins).Format("Monday, 2 January at 15:04"
 An event knows when it happened: `time.UnixMilli(int64(e.Time))`. Use this rather than `time.Now`
 where you can, because a test can then compare the page with native Go. The first date that a page
 writes adds 2 KB to it after compression if the layout stands in the call, and 6 KB if not. Reading
-one with `time.Parse` adds 9 KB, and the text for a `time.Duration` half a KB. The first
+one with `time.Parse` adds 3 to 4 KB if the layout stands in the call, and 8 KB if not, and the text
+for a `time.Duration` half a KB. The first
 `time.LoadLocation` adds 6 KB, and each further one less than 1 KB, because what Go knows about a time
 zone comes with the page.
 

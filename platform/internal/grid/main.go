@@ -158,7 +158,7 @@ func ask(source, dir string) error {
 // imports lists the packages of Go that the code needs.
 func imports(code string) string {
 	var list strings.Builder
-	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "html", "io", "maps", "math", "math/bits", "math/rand/v2", "net/url", "path", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf16", "unicode/utf8"} {
+	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "html", "io", "maps", "math", "math/bits", "math/rand/v2", "net/url", "path", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf16", "unicode/utf8"} {
 		if regexp.MustCompile(`\b` + path.Base(strings.TrimSuffix(p, "/v2")) + `\.`).MatchString(code) {
 			fmt.Fprintf(&list, "%q\n", p)
 		}

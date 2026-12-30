@@ -170,14 +170,41 @@ func Written(s *State, roll func(int) int) {
 	}
 	read(layout, text)
 	for range 3 {
-		at := roll(len(text) + 1)
-		rest := text[at:]
-		if rest != "" && roll(3) > 0 {
-			rest = rest[1:]
-		}
-		read(layout, text[:at]+[]string{"", "0", "1", "3", "9", " ", ":", ".", ",", "-", "+", "Z", "a", "M", "é", "GMT+3", "\xff"}[roll(17)]+rest)
+		read(layout, spoiled(text, roll))
 	}
 	read(layout, layout)
+}
+
+// spoiled returns a text with a small mistake.
+func spoiled(text string, roll func(int) int) string {
+	at := roll(len(text) + 1)
+	rest := text[at:]
+	switch {
+	case roll(12) == 0:
+		return text[:at]
+	case roll(12) == 0:
+		return strings.ToUpper(text)
+	case rest != "" && roll(3) > 0:
+		rest = rest[1:]
+	}
+	return text[:at] + []string{"", "0", "1", "3", "9", " ", ":", ".", ",", "-", "+", "Z", "a", "M", "é", "GMT+3", "\xff"}[roll(17)] + rest
+}
+
+// ReadAgain writes a time in a layout and reads it again, also with mistakes. The function
+// parse has the same layout in its code, and a page has only what this one needs.
+func ReadAgain(s *State, roll func(int) int, layout string, parse func(text string) (time.Time, error)) {
+	text := Moment(roll).Format(layout)
+	for range 3 {
+		t, err := parse(text)
+		if t.Location() == time.Local {
+			t = t.UTC()
+		}
+		s.Show(text, t.String(), t.UnixNano(), err)
+		if bad, ok := err.(*time.ParseError); ok {
+			s.Show(bad.Layout, bad.Value, bad.LayoutElem, bad.ValueElem, bad.Message)
+		}
+		text = spoiled(text, roll)
+	}
 }
 
 // Spans makes durations, writes them and reads them.

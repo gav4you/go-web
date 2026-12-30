@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -428,6 +429,9 @@ func (b *builder) finds(name string, what func(f *fn, n ast.Node) bool) bool {
 	return b.found[name]
 }
 
+// sharp finds formats that print a value as Go code, such as %#v.
+var sharp = regexp.MustCompile(`%[-+ 0]*#`)
+
 // facts are functions without a body in the directory library that say what the page's
 // code does, or what a type parameter is. They stand alone as the condition of an if, and
 // only one side of it becomes a part of the page.
@@ -458,6 +462,19 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 			}
 			o, ok := f.p.info.Uses[id].(*types.TypeName)
 			return ok && o.Pkg() != nil && o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter")
+		})
+	},
+	// shown: the page can look into a time.ParseError. For that, it has to name its type or
+	// to print something with all its fields. JSON has no bytes that belong to no character.
+	"time.shown": func(b *builder, args []types.Type) bool {
+		return b.finds("shown", func(f *fn, n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				o, ok := f.p.info.Uses[id].(*types.TypeName)
+				return ok && o.Pkg() != nil && o.Pkg().Path() == "time" && o.Name() == "ParseError"
+			}
+			e, ok := n.(ast.Expr)
+			v := f.p.info.Types[e].Value
+			return ok && v != nil && v.Kind() == constant.String && sharp.MatchString(constant.StringVal(v))
 		})
 	},
 	// loose: a text can have bytes that are no letter, see loose.go.

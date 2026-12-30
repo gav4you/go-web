@@ -135,7 +135,7 @@ func listTimes() {
 	add("Written", []string{"seed", "20000"}, "Written(s, Dice(seed))")
 	add("Spans", []string{"seed", "20000"}, "Spans(s, Dice(seed))")
 	add("Clocks", []string{"one", "1"}, "Clocks(s)\n_ = one")
-	// A page has no Format for layouts that stand in its code, only what they need.
+	// A page has no Format or Parse for layouts that stand in its code, only what they need.
 	layouts, roll := slices.Concat(values.Layouts, values.LayoutParts), values.Dice(1)
 	for range 400 {
 		layouts = append(layouts, values.LayoutOf(roll))
@@ -146,6 +146,15 @@ func listTimes() {
 			body += "\ns.T(t.Format(" + strconv.Quote(layout) + "))"
 		}
 		add("Dates_"+strconv.Itoa(i/40), []string{"seed", "500"}, body)
+		body = "roll := Dice(seed)\nzone := Moment(roll).Location()"
+		for n, layout := range layouts[i:min(i+40, len(layouts))] {
+			parse := "time.Parse(%[1]s, text)"
+			if n%2 == 0 {
+				parse = "time.ParseInLocation(%[1]s, text, zone)"
+			}
+			body += fmt.Sprintf("\nReadAgain(s, roll, %[1]s, func(text string) (time.Time, error) { return "+parse+" })", strconv.Quote(layout))
+		}
+		add("Reads_"+strconv.Itoa(i/40), []string{"seed", "100"}, body)
 	}
 }
 

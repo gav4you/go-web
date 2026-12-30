@@ -4,7 +4,10 @@
 // Go's own code, without timers: nothing in page code can wait.
 package time
 
-import "errors"
+import (
+	"errors"
+	"internal/stringslite"
+)
 
 // clock gives the milliseconds since the start of 1970, and ticks those since the page began to
 // load, on a clock that nobody sets.
@@ -238,4 +241,312 @@ func namedZone(name string) (*Location, error) {
 		return nil, errLocation
 	}
 	return nil, errors.New("unknown time zone " + name)
+}
+
+// These read a time by a layout that stands in the code of a page, as parse in Go's format.go
+// does. There is a function for each part that a layout can have, and a page gets only those that
+// its layouts need, see parse in times.go. Dates in JSON go the same way.
+
+// A reading is what has been read so far. If a part doesn't fit, bad is set. If it is out of
+// range, wrong says so, and that counts more.
+type reading struct {
+	rest, before         string // what is left, and what was left before this part
+	bad                  bool
+	wrong                string
+	year, month, day     int // day is -1 and month 0 if nobody said anything
+	hour, min, sec, nsec int
+	days                 int    // of the year
+	half                 string // AM or PM
+	utc                  bool
+	offset               int
+	zone                 string
+	zoned                func(r *reading, t Time, local *Location) Time // makes a time in UTC one with offset or zone
+}
+
+type part struct {
+	chunk string // of the layout
+	read  func(r *reading, chunk string)
+}
+
+func readTime(layout, value string, zone, local *Location, parts []part) (Time, error) {
+	r := &reading{rest: value, day: -1}
+	wrong := func(chunk, rest, message string) (Time, error) {
+		return Time{}, newParseError(layout, value, chunk, rest, message)
+	}
+	for _, p := range parts {
+		r.before = r.rest
+		p.read(r, p.chunk)
+		if r.wrong != "" {
+			return wrong(p.chunk, r.rest, ": "+r.wrong)
+		}
+		if r.bad {
+			return wrong(p.chunk, r.before, "")
+		}
+	}
+	if r.rest != "" {
+		return wrong("", r.rest, ": extra text: "+quote(r.rest))
+	}
+	month, day := Month(max(r.month, 1)), r.day
+	if day < 0 {
+		day = 1
+	}
+	if day < 1 || day > daysIn(month, r.year) {
+		return wrong("", "", ": day out of range")
+	}
+	if r.utc || r.zoned != nil {
+		zone = UTC
+	}
+	t := Date(r.year, month, day, r.hour, r.min, r.sec, r.nsec, zone)
+	if r.zoned != nil && !r.utc {
+		t = r.zoned(r, t, local)
+	}
+	return t, nil
+}
+
+// parsed and parsedIn stand for Parse and ParseInLocation.
+func parsed(layout, value string, parts []part) (Time, error) {
+	return readTime(layout, value, UTC, Local, parts)
+}
+
+func parsedIn(layout, value string, loc *Location, parts []part) (Time, error) {
+	return readTime(layout, value, loc, loc, parts)
+}
+
+// The methods UnmarshalText and UnmarshalJSON use this one.
+func parseStrictRFC3339(b []byte) (Time, error) { return readRFC3339(string(b)) }
+
+func readRFC3339(text string) (Time, error) {
+	return parsed(RFC3339, text, []part{
+		{"2006", readYear}, {"-", readText}, {"01", readMonth}, {"-", readText}, {"02", readDay}, {"T", readText},
+		{"15", readHour}, {":", readText}, {"04", readMinute}, {":", readText}, {"05", readFullSecond}, {"Z07:00", readZoneColon},
+	})
+}
+
+// strict writes a time for JSON.
+func strict(t Time) ([]byte, error) { return t.appendStrictRFC3339(nil) }
+
+// quote is for errors. It writes bytes that aren't in ASCII as numbers.
+func quote(s string) string { return hexed(s) }
+
+func hexed(s string) string
+
+// take finds a regular expression at the beginning of the rest, and takes that out of there.
+func take(r *reading, pattern string) string
+
+// figure returns the number that a text stands for. It can have a sign, or be empty.
+func figure(text string) int
+
+// readText passes over a text of the layout. Any number of blanks is as good as any other.
+func readText(r *reading, chunk string)
+
+// figures reads a number with one or two digits, or with exactly two if the layout has a 0.
+func (r *reading) figures(chunk, name string, least, most int) int {
+	pattern := `^\d\d?`
+	if stringslite.HasPrefix(chunk, "0") {
+		pattern = `^\d\d`
+	}
+	text := take(r, pattern)
+	n := figure(text)
+	if text == "" {
+		r.bad = true
+	} else if n < least || most < n {
+		r.wrong = name + " out of range"
+	}
+	return n
+}
+
+func readYear(r *reading, chunk string) {
+	text := take(r, `^\d{4}`)
+	r.year, r.bad = figure(text), text == ""
+}
+
+func readShortYear(r *reading, chunk string) {
+	text := take(r, `^[-+\d]\d`) // Go takes a sign for part of the number
+	r.year, r.bad = 2000+figure(text), text == ""
+	if r.year >= 2069 {
+		r.year -= 100
+	}
+}
+
+func readMonth(r *reading, chunk string)  { r.month = r.figures(chunk, "month", 1, 12) }
+func readDay(r *reading, chunk string)    { r.day = r.figures(chunk, "", 0, 99) }
+func readHour(r *reading, chunk string)   { r.hour = r.figures("", "hour", 0, 23) }
+func readHour12(r *reading, chunk string) { r.hour = r.figures(chunk, "hour", 0, 12) }
+func readMinute(r *reading, chunk string) { r.min = r.figures(chunk, "minute", 0, 59) }
+func readSecond(r *reading, chunk string) { r.sec = r.figures(chunk, "second", 0, 59) }
+
+func readBlankDay(r *reading, chunk string) {
+	take(r, "^ ")
+	readDay(r, chunk)
+}
+
+// readFullSecond is for a layout that says nothing about a fraction. Then there can be one.
+func readFullSecond(r *reading, chunk string) {
+	readSecond(r, chunk)
+	if !r.bad && r.wrong == "" {
+		readFraction(r, chunk)
+	}
+}
+
+// readFraction leaves alone what another part of the layout has read, if there is nothing here.
+func readFraction(r *reading, chunk string) {
+	if text := take(r, `^[.,]\d+`); text != "" {
+		r.nsec = billionths(text)
+	}
+}
+
+// readZeros reads as many digits as the layout has zeros. The first can be a sign for Go.
+func readZeros(r *reading, chunk string) {
+	text := take(r, `^[.,][-+\d]\d{`+padded(len(chunk)-2, 0)+"}")
+	r.nsec, r.bad = billionths(text), text == ""
+	if r.nsec < 0 {
+		r.wrong = "fractional second out of range"
+	}
+}
+
+// billionths returns the number behind the point.
+func billionths(text string) int
+
+// named looks for one of the names at the beginning of the rest, or for the first letters of one.
+func named(r *reading, names []string, letters int) int
+
+func readMonthName(r *reading, chunk string)  { r.month = named(r, longMonthNames, 9) + 1 }
+func readShortMonth(r *reading, chunk string) { r.month = named(r, longMonthNames, 3) + 1 }
+func readDayName(r *reading, chunk string)    { named(r, longDayNames, 9) }
+func readShortDay(r *reading, chunk string)   { named(r, longDayNames, 3) }
+
+func readHalf(r *reading, chunk string) {
+	r.half = take(r, "^[AP]M")
+	r.bad = r.half == ""
+}
+
+func readSmallHalf(r *reading, chunk string) {
+	r.half = take(r, "^[ap]m")
+	r.bad = r.half == ""
+}
+
+// useHalf comes after everything else, because the hour can stand behind it.
+func useHalf(r *reading, chunk string) {
+	if (r.half == "PM" || r.half == "pm") && r.hour < 12 {
+		r.hour += 12
+	} else if (r.half == "AM" || r.half == "am") && r.hour == 12 {
+		r.hour = 0
+	}
+}
+
+func readDays(r *reading, chunk string)      { r.daysLike(`^\d{3}`) }
+func readBlankDays(r *reading, chunk string) { r.daysLike(`^ ? ?\d\d?\d?`) }
+
+func (r *reading) daysLike(pattern string) {
+	text := take(r, pattern)
+	r.days, r.bad = figure(text), text == ""
+}
+
+// useDays comes after everything else, too. If there is a month or a day as well, that has to be
+// the same.
+func useDays(r *reading, chunk string) {
+	if r.rest != "" {
+		return // and Go says that first
+	}
+	days, month, day := r.days, 0, 0
+	if isLeap(r.year) {
+		if days == 31+29 {
+			month, day = 2, 29
+		} else if days > 31+29 {
+			days--
+		}
+	}
+	if days < 1 || days > 365 {
+		r.wrong = "day-of-year out of range"
+		return
+	}
+	if month == 0 {
+		month = (days-1)/31 + 1
+		if daysBefore(Month(month+1)) < days {
+			month++
+		}
+		day = days - daysBefore(Month(month))
+	}
+	if r.month > 0 && r.month != month {
+		r.wrong = "day-of-year does not match month"
+	} else if r.day >= 0 && r.day != day {
+		r.wrong = "day-of-year does not match day"
+	}
+	r.month, r.day = month, day
+}
+
+// How far a clock is ahead of UTC. If something else than digits stands in the place of the
+// minutes or seconds, Go still looks at the hours first. Each [^] is one byte of the text.
+const (
+	hours = `^([^])(\d\d)`
+	more  = `([^]{2})`
+)
+
+func readZoneHours(r *reading, chunk string)   { r.ahead(chunk, hours) }
+func readZoneMinutes(r *reading, chunk string) { r.ahead(chunk, hours+more) }
+func readZoneColon(r *reading, chunk string)   { r.ahead(chunk, hours+":"+more) }
+func readZoneSeconds(r *reading, chunk string) { r.ahead(chunk, hours+more+more) }
+func readZoneColons(r *reading, chunk string)  { r.ahead(chunk, hours+":"+more+":"+more) }
+
+func (r *reading) ahead(chunk, pattern string) {
+	if stringslite.HasPrefix(chunk, "Z") && take(r, "^Z") != "" {
+		r.utc = true
+		return
+	}
+	if shown() {
+		r.offset = cutOffset(r, pattern)
+	} else {
+		r.offset = offset(r, pattern)
+	}
+	if r.offset != -1 { // which is what Go has as long as there is no offset
+		r.zoned = atOffset
+	}
+}
+
+// offset reads the sign, the hours and maybe more, and returns the seconds. It ends behind a
+// number of bytes, which can be in the middle of a character when the text is wrong. Then
+// cutOffset leaves the other bytes of it, and offset only has whole characters.
+func offset(r *reading, pattern string) int
+func cutOffset(r *reading, pattern string) int
+
+// shown reports whether the page can see what was left of a text, in the field ValueElem.
+func shown() bool
+
+func atOffset(r *reading, t Time, local *Location) Time {
+	t.addSec(-int64(r.offset))
+	if name, offset, _, _, _ := local.lookup(t.unixSec()); offset == r.offset && (r.zone == "" || name == r.zone) {
+		t.setLoc(local)
+	} else {
+		t.setLoc(FixedZone(r.zone, r.offset))
+	}
+	return t
+}
+
+// readZone reads a name such as CET, which Go takes for one if it has three to five capital
+// letters, and some exceptions.
+func readZone(r *reading, chunk string) {
+	if take(r, "^UTC") != "" {
+		r.utc = true
+		return
+	}
+	const few = `[-+]0*(?:1?\d|2[0-3])(?!\d)`
+	r.zone = take(r, `^(?:ChST|MeST|GMT(?:`+few+`)?|(?=...)`+few+`|(?:[A-Z]{3}T?|WITA|[A-Z]{4}T)(?![A-Z]))`)
+	r.bad = r.zone == ""
+	if r.zoned == nil {
+		r.zoned = atZone
+	}
+}
+
+func atZone(r *reading, t Time, local *Location) Time {
+	offset, ok := local.lookupName(r.zone, t.unixSec())
+	if ok {
+		t.addSec(-int64(offset))
+		t.setLoc(local)
+		return t
+	}
+	if hours, ok := stringslite.CutPrefix(r.zone, "GMT"); ok {
+		offset = figure(hours) * 3600
+	}
+	t.setLoc(FixedZone(r.zone, offset))
+	return t
 }
