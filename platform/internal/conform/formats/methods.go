@@ -81,6 +81,68 @@ func Changes(s *conform.State, b *web.Browser, e web.Event) {
 	s.Bool(errors.Is(fmt.Errorf("%5w|", gone), gone), errors.Unwrap(fmt.Errorf("%+w|", gone)) == gone)
 }
 
+// editor is a value whose method changes what stands around it.
+type editor struct{ edit func() }
+
+func (e *editor) String() string { e.edit(); return "edited" }
+
+type line struct {
+	By *editor
+	N  int
+	L  []int
+}
+
+// Turns prints lists and structs whose later parts change while the first one is printed.
+// Go looks at each part when its turn comes, but copies a struct, an array and the order
+// of a map before.
+func Turns(s *conform.State, b *web.Browser, e web.Event) {
+	show := func(x any) {
+		s.Text(fmt.Sprint(x), fmt.Sprintf("%v", x), fmt.Sprintf("%+v", x))
+	}
+	var list []line
+	edit := &editor{func() { list[0].N, list[0].L, list[1].N = 7, []int{8}, list[1].N+1 }}
+	list = []line{{edit, 1, nil}, {nil, 2, nil}}
+	show(list)
+	s.Text(fmt.Sprintf("%v %d", list, list[1].N))
+
+	p := &line{N: 1}
+	p.By = &editor{func() { p.N, p.L = p.N+1, append(p.L, 8) }}
+	show(p)
+	show(*p)
+	show([]any{*p, p.N, *p})
+
+	var row [2]line
+	row = [2]line{{&editor{func() { row[0].N, row[1].N = 7, row[1].N+1 }}, 1, nil}, {nil, 2, nil}}
+	show(row)
+	show(&row)
+	show(row[:])
+
+	m := map[string]line{}
+	m["a"] = line{&editor{func() { m["a"], m["b"] = line{nil, 5, nil}, line{nil, 6, nil} }}, 1, nil}
+	m["b"] = line{nil, 2, nil}
+	s.Text(fmt.Sprint(m), fmt.Sprint(m))
+	many := map[string][]line{"a": {{nil, 1, nil}}, "b": {{nil, 2, nil}}}
+	many["a"][0].By = &editor{func() { many["a"][0].N, many["b"][0].N = 5, many["b"][0].N+1 }}
+	show(many)
+
+	var in struct {
+		L []line
+		P *line
+		N int
+	}
+	in.L = []line{{&editor{func() { in.L[0].N, in.L[1].N, in.N = 5, 6, in.N+1 }}, 1, nil}, {nil, 2, nil}}
+	show(in)
+	show(&in)
+
+	var things []any
+	things = []any{&editor{func() { things[1], things[2] = 7, "x" }}, 1, 2}
+	show(things)
+	things[1], things[2] = 1, 2
+	s.Text(fmt.Sprint(things...), fmt.Sprintln(things...))
+	things = []any{&editor{func() { things = append(things[:1], 4, 5, 6) }}, 1, 2}
+	show(things)
+}
+
 type keyError string
 
 func (k keyError) Error() string { return "no key " + string(k) }

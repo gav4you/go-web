@@ -390,9 +390,9 @@ func (p *pp) value(x any, verb rune, deep bool, access int32) {
 		p.text(x, asText(x), verb)
 	case aPointer:
 		if !deep && !isNilPointer(x) {
-			if to := partsOf(x); len(to) > 0 {
+			if to := leadsTo(x); to != nil {
 				p.buf += "&"
-				p.value(to[0], verb, true, access)
+				p.value(to, verb, true, access)
 				return
 			}
 		}

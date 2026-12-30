@@ -43,10 +43,14 @@ const (
 // kindOf gives the kind of the type of x.
 func kindOf(x any) int32
 
-// partsOf gives what is in x: the fields of a struct, the elements of a list, the keys and
-// elements of a map, each key before its element and in order, and what a pointer leads to
-// if that has parts itself.
-func partsOf(x any) []any
+// partsOf gives what is in x: the fields of a struct, the elements of a list, or the keys
+// and elements of a map, each key before its element and in order. It only looks at the next
+// one when it is asked for that. So like in Go, a method that prints one part can change
+// those that come after it, in a list or behind a pointer.
+func partsOf(x any) func(yield func(i int, part any) bool)
+
+// leadsTo gives what the pointer x leads to if that has parts, and nil otherwise.
+func leadsTo(x any) any
 
 // accessTo says whether another package could use field i of the struct x.
 func accessTo(x any, i int) int32
@@ -127,8 +131,8 @@ func plain(x any, verb rune, label func(x any, i int) string, deep bool, access 
 			return "<nil>"
 		}
 		if !deep && kind == aPointer {
-			if to := partsOf(x); len(to) > 0 {
-				return "&" + plain(to[0], verb, label, true, access, again)
+			if to := leadsTo(x); to != nil {
+				return "&" + plain(to, verb, label, true, access, again)
 			}
 		}
 		return "0x" + based(at, 16)

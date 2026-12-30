@@ -278,7 +278,7 @@ func (f *fn) assign(x *ast.AssignStmt) []string {
 		}
 		tmp := f.temp()
 		out = append(out, "let "+tmp+"="+f.value(r, f.typeOf(x.Lhs[i])))
-		stores = append(stores, f.store(x.Lhs[i], tmp))
+		stores = append(stores, f.put(x.Lhs[i], tmp))
 	}
 	return append(out, stores...)
 }
@@ -302,32 +302,65 @@ func (f *fn) hold(lhs []ast.Expr, changed places) []string {
 			f.kept[e] = name
 		}
 	}
-	var place func(l ast.Expr)
-	place = func(l ast.Expr) {
-		switch x := ast.Unparen(l).(type) {
+	// place reports whether l belongs to a struct or array that nobody else has, such
+	// as the result of a call. Only a pointer in it can lead to a place.
+	var place, within func(l ast.Expr) bool
+	place = func(l ast.Expr) bool {
+		l = ast.Unparen(l)
+		switch x := l.(type) {
+		case *ast.Ident:
+			return false
 		case *ast.StarExpr:
 			keep(x.X)
+			return false
 		case *ast.SelectorExpr:
 			s := f.p.info.Selections[x]
 			if s == nil {
-				return // a variable of another package
+				return false // a variable of another package
 			}
+			own := false
 			if classOf(s.Recv()) == pointer {
 				keep(x.X)
 			} else {
-				place(x.X)
+				own = within(x.X)
 			}
-			if embedded(s).meets(changed) {
+			ptrs := places{}
+			for _, v := range between(s) {
+				if classOf(v.Type()) != pointer {
+					continue
+				}
+				if !own {
+					ptrs[v] = true
+				}
+				own = false // what is behind the pointer can belong to others
+			}
+			if ptrs.meets(changed) {
 				f.unsupported(l, "a left side that depends on another one: use separate statements")
 			}
+			return own
 		case *ast.IndexExpr:
+			own := false
 			if classOf(f.typeOf(x.X)) == array {
-				place(x.X)
+				own = within(x.X)
 			} else {
 				keep(x.X)
 			}
 			keep(x.Index)
+			return own
+		case *ast.CallExpr:
+			if f.p.info.Types[x.Fun].IsType() {
+				return within(x.Args[0])
+			}
 		}
+		keep(l)
+		return true
+	}
+	within = func(e ast.Expr) bool {
+		if x, ok := ast.Unparen(e).(*ast.IndexExpr); ok && classOf(f.typeOf(x.X)) == table {
+			keep(x)
+			return true
+		}
+		return place(e)
 	}
 	for _, l := range lhs {
 		place(l)
@@ -372,7 +405,7 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 		code = append(code, "let "+name+"="+value)
 		value = name
 	}
-	return append(code, f.store(l, value))
+	return append(code, f.put(l, value))
 }
 
 // replaces reports whether a call in r may replace a struct or array that l is a
@@ -408,6 +441,9 @@ func (f *fn) inPlace(l ast.Expr, t types.Type) bool {
 	}
 	return f.b.pointed(t)
 }
+
+// put returns the statement that puts a value into l.
+func (f *fn) put(l ast.Expr, value string) string { return f.start(f.store(l, value)) }
 
 // store returns the expression that puts a value into l.
 func (f *fn) store(l ast.Expr, value string) string {
@@ -482,7 +518,7 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 			// of the right side is evaluated.
 			tmp := f.temp()
 			out = append(out, "let "+tmp+"="+f.value(rhs[i], f.typeOf(l)))
-			stores = append(stores, f.store(l, tmp))
+			stores = append(stores, f.put(l, tmp))
 			continue
 		}
 		if bad := f.b.prog.badType(v.Type()); bad != "" {
@@ -530,7 +566,7 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 			if isNew {
 				after = append(after, f.let(v, value))
 			} else {
-				after = append(after, f.store(l, value))
+				after = append(after, f.put(l, value))
 			}
 		case isNew && f.b.prog.boxed(v):
 			names[i] = f.temp()
@@ -546,7 +582,7 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 			tmp := f.temp()
 			names[i] = tmp
 			declared = append(declared, tmp)
-			after = append(after, f.store(l, tmp))
+			after = append(after, f.put(l, tmp))
 		}
 		simple = false
 	}
@@ -627,9 +663,9 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 		right = f.valueJS(r, t)
 	}
 	if c := classOf(t); (c == text && op == token.ADD || c == floating && !isFloat32(t)) && f.plainTarget(l) {
-		return append(code, left.s+op.String()+"="+right.at(precAssign))
+		return append(code, f.start(left.s+op.String()+"="+right.at(precAssign)))
 	}
-	return append(code, f.store(l, f.arith(n, op, t, left, right, f.known(r)).at(precAssign)))
+	return append(code, f.put(l, f.arith(n, op, t, left, right, f.known(r)).at(precAssign)))
 }
 
 // plainTarget reports whether l is written as a JavaScript name or property.
@@ -653,7 +689,7 @@ func (f *fn) incDec(x *ast.IncDecStmt) []string {
 		op = token.SUB
 	}
 	code := f.hold([]ast.Expr{x.X}, nil)
-	return append(code, f.store(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
+	return append(code, f.put(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
 }
 
 func (f *fn) ret(x *ast.ReturnStmt) {
@@ -1214,7 +1250,7 @@ func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
 	for i, l := range []ast.Expr{x.Key, x.Value} {
 		if v := list[i]; v != nil {
 			f.b.now = l.Pos()
-			f.line(f.store(l, f.into(f.local(v), v.Type(), f.typeOf(l))) + ";")
+			f.line(f.put(l, f.into(f.local(v), v.Type(), f.typeOf(l))) + ";")
 		}
 	}
 }

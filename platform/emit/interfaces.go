@@ -374,7 +374,8 @@ func init() {
 	}
 	// The parts of a value, each in an interface. Of a map that are its keys and elements,
 	// one after the other, and of a pointer that is what it points to, if that has parts.
-	// Of any other pointer, Go only prints the address.
+	// Of any other pointer, Go only prints the address. The parts of a struct, an array or a
+	// slice come one by one, as they are then. A map is copied before, as in Go.
 	special["$parts"] = func(b *builder) *wish {
 		return &wish{
 			fits: func(t types.Type) bool {
@@ -394,12 +395,6 @@ func init() {
 					}
 					return "new " + b.make(g, t) + "(" + v + ")"
 				}
-				each := func(list string, elem types.Type) string {
-					if classOf(elem) != dynamic {
-						list += ".map(x=>" + part(elem, "x") + ")"
-					}
-					return "function(){return " + list + "}"
-				}
 				switch u := types.Unalias(t).Underlying().(type) {
 				case *types.Struct:
 					var parts []string
@@ -408,13 +403,13 @@ func init() {
 						if f.Name() == "_" {
 							v = b.zero(g, f.Type())
 						}
-						parts = append(parts, part(f.Type(), v))
+						parts = append(parts, "yield "+part(f.Type(), v))
 					}
-					return "function(){const v=this.$;return[" + strings.Join(parts, ",") + "]}"
+					return "function*(){const v=this.$;" + strings.Join(parts, ";") + "}"
 				case *types.Array:
-					return each("this.$", u.Elem())
+					return "function*(){for(const x of this.$)yield " + part(u.Elem(), "x") + "}"
 				case *types.Slice:
-					return each(b.use(g, "$items")+"(this.$)", u.Elem())
+					return "function*(){const s=this.$;for(let i=0;i<s.n;i++)yield " + part(u.Elem(), "s.a[s.o+i]") + "}"
 				case *types.Map:
 					list := b.use(g, "$entries") + "(this.$"
 					if classOf(u.Key()) == text {
