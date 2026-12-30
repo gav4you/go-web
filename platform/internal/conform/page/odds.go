@@ -54,6 +54,13 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(g.B)
 	h := gaps{B: "c"}
 	s.Bool(g == h, h == gaps{B: "c"}, gaps{1, 9, "b", [2]int{}} == g)
+	// A function in a comparison that changes a place which it also reads.
+	s.Bool(func() conform.Point {
+		points[0].X = 3*points[0].X + 5
+		points[0].Y = 2 * points[0].Y
+		return points[0]
+	}() == conform.Point{X: say("", 5), Y: 2 * at})
+	s.Int(points[0].X, points[0].Y)
 	_ = gaps{A: 1}
 	_ = [3]int{}
 	_, _ = 5, say("j", 1)

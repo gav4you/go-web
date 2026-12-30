@@ -1093,10 +1093,13 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		}
 		return call(v)
 	}
-	l, r := f.operand(x.X, t), f.operand(x.Y, t)
+	var l js // translated only once, because the names in f.kept for what is in a function literal are only good once
 	if owned(t) && f.acting(x.Y) {
 		l = f.looked(x.X)
+	} else {
+		l = f.operand(x.X, t)
 	}
+	r := f.operand(x.Y, t)
 	if e := f.lenOf(x.X); e != nil && rt.Value != nil && constant.Sign(rt.Value) == 0 {
 		l = call(f.expr(e).at(precCall) + ".length") // whether a text is empty needs no look at its letters
 	}
