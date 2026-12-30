@@ -194,11 +194,6 @@ func many(list ...int) int { return len(list) }
 
 func statements(s *State, b *web.Browser, e web.Event) {
 	i := 0
-again: // refused: a label here
-	i++
-	if i < 3 {
-		goto again // refused: goto
-	}
 	for i = range 3 {
 	}
 	for i, s.List[i] = range s.List {

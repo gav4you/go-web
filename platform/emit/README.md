@@ -10,7 +10,7 @@ around it. When anything is refused, no file is written.
 | | |
 |---|---|
 | Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, slices, arrays, pointers to all of these and to each other, maps whose keys are strings, integers, booleans or pointers, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
-| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break` and `continue`, with labels where needed, `return`, `defer` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break`, `continue` and `goto`, with labels where needed, `return`, `defer` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, `recover`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
@@ -96,7 +96,6 @@ than a page can use.
   `time.Duration` in an interface, if something calls `String` on such an interface.
 * **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
   types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
-* **Statements:** `goto`, and labels on anything but loops and `switch`.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
   places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the

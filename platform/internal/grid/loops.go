@@ -128,6 +128,7 @@ func listLoops() {
 		add(fmt.Sprintf("rounds_%02d", i), []string{"i", "2"}, strings.NewReplacer("TYPE", k.name, "VALUE", k.value, "OTHER", other, "CHANGE", change).Replace(body))
 	}
 	listExisting()
+	listJumps()
 }
 
 // addLoops adds a function with these loops. leave is what its innermost loop does.

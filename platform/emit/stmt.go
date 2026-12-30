@@ -110,12 +110,6 @@ func (f *fn) leave() {
 	f.named = f.named[:len(f.named)-1]
 }
 
-func (f *fn) block(list []ast.Stmt) {
-	for _, s := range list {
-		f.stmt(s)
-	}
-}
-
 // braces writes a block after head, such as "if(x)".
 func (f *fn) braces(head string, list []ast.Stmt) {
 	f.out.WriteString(head + "{")
@@ -165,28 +159,22 @@ func (f *fn) stmt(s ast.Stmt) {
 		f.lines(f.before(x.Cond))
 		f.line("")
 		f.ifStmt(x)
-	case *ast.ForStmt:
-		f.forStmt(x, "")
-	case *ast.RangeStmt:
-		f.rangeStmt(x, "")
-	case *ast.SwitchStmt:
-		f.switchStmt(x, "")
-	case *ast.LabeledStmt:
+	case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
 		label := ""
-		if o := f.p.info.Defs[x.Label]; o != nil { // nothing can jump to _
-			label = f.name(o) + ":"
+		if f.needsName(s) {
+			label = f.temp() + ":"
 		}
-		switch y := x.Stmt.(type) {
-		case *ast.ForStmt:
-			f.forStmt(y, label)
-		case *ast.RangeStmt:
-			f.rangeStmt(y, label)
-		case *ast.SwitchStmt:
-			f.switchStmt(y, label)
-		case *ast.TypeSwitchStmt:
-			f.typeSwitch(y, label)
+		f.looped(s, label)
+	case *ast.LabeledStmt:
+		switch x.Stmt.(type) {
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt, *ast.TypeSwitchStmt:
+			label := ""
+			if o := f.p.info.Defs[x.Label]; o != nil { // nothing can jump to _
+				label = f.name(o) + ":"
+			}
+			f.looped(x.Stmt, label)
 		default:
-			f.unsupported(x, "a label here")
+			f.stmt(x.Stmt) // a goto may lead here, see block
 		}
 	case *ast.BranchStmt:
 		f.branch(x)
@@ -196,10 +184,22 @@ func (f *fn) stmt(s ast.Stmt) {
 		f.unsupported(x, "go: ask the Browser for something and handle the event instead")
 	case *ast.SelectStmt, *ast.SendStmt:
 		f.unsupported(x, "channels")
-	case *ast.TypeSwitchStmt:
-		f.typeSwitch(x, "")
 	default:
 		f.unsupported(x, "this statement (%T)", s)
+	}
+}
+
+// looped translates a loop or a switch. label is its name with a colon, or "".
+func (f *fn) looped(s ast.Stmt, label string) {
+	switch x := s.(type) {
+	case *ast.ForStmt:
+		f.forStmt(x, label)
+	case *ast.RangeStmt:
+		f.rangeStmt(x, label)
+	case *ast.SwitchStmt:
+		f.switchStmt(x, label)
+	case *ast.TypeSwitchStmt:
+		f.typeSwitch(x, label)
 	}
 }
 
@@ -1701,12 +1701,7 @@ func (f *fn) cases(body *ast.BlockStmt, label, tag string, test func(ast.Expr) j
 		f.line(head.String())
 		f.indent++
 		list := body.List
-		body, through := c.Body, false
-		if n := len(body); n > 0 {
-			if b, ok := body[n-1].(*ast.BranchStmt); ok && b.Tok == token.FALLTHROUGH {
-				body, through = body[:n-1], true
-			}
-		}
+		body, through := falls(c.Body)
 		inside(c, body)
 		if !through && i < len(list)-1 && !leaves(body) {
 			f.line("break;")
@@ -1714,6 +1709,33 @@ func (f *fn) cases(body *ast.BlockStmt, label, tag string, test func(ast.Expr) j
 		f.indent--
 	}
 	f.line("}")
+}
+
+// falls reports whether the statements of a case end with fallthrough, and returns them
+// without it. The labels before it stay.
+func falls(body []ast.Stmt) ([]ast.Stmt, bool) {
+	n := len(body) - 1
+	for ; n >= 0; n-- {
+		if _, ok := body[n].(*ast.EmptyStmt); !ok {
+			break
+		}
+	}
+	if n < 0 {
+		return body, false
+	}
+	var labels []*ast.LabeledStmt
+	last := body[n]
+	for l, ok := last.(*ast.LabeledStmt); ok; l, ok = last.(*ast.LabeledStmt) {
+		labels, last = append(labels, l), l.Stmt
+	}
+	if b, ok := last.(*ast.BranchStmt); !ok || b.Tok != token.FALLTHROUGH {
+		return body, false
+	}
+	last = &ast.EmptyStmt{Semicolon: last.Pos()}
+	for _, l := range slices.Backward(labels) {
+		last = &ast.LabeledStmt{Label: l.Label, Colon: l.Colon, Stmt: last}
+	}
+	return append(body[:n:n], last), true
 }
 
 // leaves reports whether the last statement always goes somewhere else.
@@ -1725,7 +1747,7 @@ func leaves(body []ast.Stmt) bool {
 	case *ast.ReturnStmt:
 		return true
 	case *ast.BranchStmt:
-		return x.Tok == token.CONTINUE || x.Tok == token.BREAK
+		return x.Tok != token.FALLTHROUGH
 	}
 	return false
 }

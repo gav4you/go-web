@@ -22,7 +22,9 @@ import (
 type frame struct {
 	label string // with a colon, or ""
 	loop  bool
-	over  *over // for a loop over a function
+	over  *over        // for a loop over a function
+	to    types.Object // the label for which there is a block or loop that isn't in the Go code, see goto.go
+	on    string       // the variable to set before a jump out of this block
 }
 
 // over is what the body of a loop over a function returns apart from nothing and 0.
@@ -65,22 +67,24 @@ func (f *fn) over(than int) *over {
 }
 
 func (f *fn) branch(x *ast.BranchStmt) {
-	if x.Tok != token.BREAK && x.Tok != token.CONTINUE {
-		f.unsupported(x, "%s here", x.Tok)
+	if x.Tok == token.GOTO {
+		f.jumpTo(x)
 		return
 	}
 	at := len(f.around) - 1
-	if x.Label != nil {
+	named := x.Label != nil
+	if named {
 		label := f.name(f.p.info.Uses[x.Label]) + ":"
 		for f.around[at].label != label {
 			at--
 		}
 	} else {
-		for !f.around[at].loop && x.Tok == token.CONTINUE {
+		for a := f.around[at]; a.to != nil || !a.loop && x.Tok == token.CONTINUE; a = f.around[at] {
+			named = named || a.loop // JavaScript would take the loop for a goto
 			at--
 		}
 	}
-	f.line(f.jump(jump{at, x.Tok}, x.Label != nil) + ";")
+	f.line(f.jump(jump{at, x.Tok}, named) + ";")
 }
 
 // jump returns the statement for a jump from the current code.
@@ -136,7 +140,7 @@ func (f *fn) rangeOver(x *ast.RangeStmt, key, value *types.Var, label string) {
 	before := f.out.String()
 	f.out.Reset()
 	o := &over{}
-	end := f.enclose(&frame{label, true, o})
+	end := f.enclose(&frame{label: label, loop: true, over: o})
 	f.starts = append(f.starts, x.Pos())
 	f.indent++
 	f.begin()
