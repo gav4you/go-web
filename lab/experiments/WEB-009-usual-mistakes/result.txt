@@ -96,10 +96,11 @@ In what everybody can read
   a key for another service, in page code                   NOBODY, and every visitor can read it
   the same settings, in a package that is only for servers  goweb build
 
-When an older Go is there, too
-  the build server has it, and looks whether the files fit  goweb build --check, but not what it is
-  goweb was installed with it, and Go is a newer one now    goweb build, but not what it is
+On another computer
+  an older Go looks whether the files fit                   goweb build --check, but not what it is
+  goweb was installed with an older Go than the one there   goweb build, but not what it is
+  git gives a text of the page other line ends on Windows   goweb build --check, but not what it is
 
-Of 87 mistakes, the maker hears of 76. Of 2 they hear something, but not what it is. 5 make no difference, and nobody tells them of 4.
+Of 88 mistakes, the maker hears of 76. Of 3 they hear something, but not what it is. 5 make no difference, and nobody tells them of 4.
 
 ~ Chrome 159.0.8154.112

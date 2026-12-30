@@ -2,7 +2,7 @@
 // has to name. If the project works in spite of its mistake, does says whether it also does what its maker
 // wanted, or what is wrong. before is what happens before somebody presses the button. A change from "" makes a new file.
 // With checked, somebody with Go 1.26 looks whether the files are those of the page's code. With installed, goweb
-// comes from Go 1.26.
+// comes from Go 1.26. With windows, somebody looks where git has written all files as it does on Windows.
 const go = "list/list.go", html = "page.html", server = "main.go";
 const imports = (name) => [go, "import (\n", `import (\n	"${name}"\n`];
 const asks = `func ask(s *State, b *web.Browser, e web.Event) { b.Fetch("answer", "/price", 5000) }`;
@@ -123,8 +123,12 @@ export const mistakes = {
 		"a key for another service, in page code": { changes: [[go, `"/price"`, `"/price?key=swordfish"`]], names: /key|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
 		"the same settings, in a package that is only for servers": { changes: settings("//go:build !js\n\n"), names: /build constraints exclude all Go files in \S*settings/ },
 	},
-	"When an older Go is there, too": {
-		"the build server has it, and looks whether the files fit": { changes: [show(`b.SetText("status", strings.ToUpper(p.Price))`)], checked: true, names: /versions? of Go|go1\.\d/i },
-		"goweb was installed with it, and Go is a newer one now": { changes: [], installed: true, names: /goweb.*(versions? of Go|go1\.\d)/i },
+	"On another computer": {
+		"an older Go looks whether the files fit": { changes: [show(`b.SetText("status", strings.ToUpper(p.Price))`)], checked: true, names: /versions? of Go|go1\.\d/i },
+		"goweb was installed with an older Go than the one there": { changes: [], installed: true, names: /goweb.*(versions? of Go|go1\.\d)/i },
+		"git gives a text of the page other line ends on Windows": {
+			changes: [["list/help.txt", "", "Write what you need.\nThen press the button.\n"], [go, "import (\n", `import (\n	_ "embed"\n`], [go, "type State", "//go:embed help.txt\nvar help string\n\ntype State"], show(`b.SetText("status", help)`)],
+			windows: true, names: /line ends|line endings|\.gitattributes/i,
+		},
 	},
 };

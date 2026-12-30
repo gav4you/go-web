@@ -29,6 +29,15 @@ const older = async (dir) => {
 	return file;
 };
 
+// windows lets git write all files again, as it does on Windows, where it changes the ends of their lines.
+const windows = async (dir) => {
+	const settings = ["user.name=Test", "user.email=test@example.test", "commit.gpgsign=false", "core.autocrlf=true", "core.safecrlf=false"].flatMap((s) => ["-c", s]);
+	for (const args of ["init -q", "add .", "commit -q -m All", "rm -r -q --cached .", "reset -q --hard"]) {
+		const wrong = await command(dir, "git", ...settings, ...args.split(" "));
+		if (wrong) throw Error(wrong);
+	}
+};
+
 const change = (dir, list) => {
 	for (const [file, from, to] of list) {
 		const place = join(dir, file);
@@ -48,7 +57,7 @@ const project = (dir, changes) => {
 };
 
 // makes makes the mistake, and gives [who tells its maker, what they say], or how the page goes on without a word.
-const makes = async (browser, { changes, later = [], checked, installed, before, presses = "document.querySelector('#price, #prise')", does, names }) => {
+const makes = async (browser, { changes, later = [], checked, installed, windows: other, before, presses = "document.querySelector('#price, #prise')", does, names }) => {
 	const dir = mkdtempSync(join(tmpdir(), "WEB-009-"));
 	let child, warning = "";
 	try {
@@ -58,6 +67,7 @@ const makes = async (browser, { changes, later = [], checked, installed, before,
 		let wrong = await run({ cwd: dir }, installed ? await older(dir) : goweb, ["build", ...comment], (text) => (warning = text));
 		if (wrong) return ["goweb build", wrong];
 		if (checked) wrong = await run({ cwd: dir, env: before127 }, await older(dir), ["build", "--check", ...comment]);
+		if (other) await windows(dir), (wrong = await command(dir, goweb, "build", "--check", ...comment));
 		if (wrong) return ["goweb build --check", wrong];
 		change(dir, later);
 		wrong = await command(dir, "go", "build", "-o", "site" + exe, ".");

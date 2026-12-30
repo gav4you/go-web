@@ -47,13 +47,15 @@ export const walk = async (browser, base, steps, right) => {
 	const goes = (address) => (history.splice(++at), history.push(address));
 	const title = () => history[at].replace("?for=", " for ");
 	// leave marks the page that somebody leaves, because the next one can have the same name and address. On a slow
-	// computer, that page can still be on its way when somebody goes back twice.
+	// computer, that page can still be on its way when somebody goes back twice, so this waits for it, and marks it in
+	// the same moment.
 	let left = 0;
-	const leave = async () => {
-		await t.until("!!document.getElementById('here')", 10000);
-		await t.run(`void (document.getElementById("here").left = ${++left})`);
-	};
 	const there = () => t.until(`document.getElementById("here")?.textContent == ${JSON.stringify(title())} && document.getElementById("here").left != ${left} && !document.querySelector("[data-turbo-preview], .htmx-swapping, .htmx-settling")`);
+	const leave = async () => {
+		const marks = (which) => t.until(`(() => { const here = document.getElementById("here"); return !!here && ${which} && !!(here.left = ${left + 1}); })()`);
+		(await marks(`here.textContent == ${JSON.stringify(title())} && here.left != ${left}`)) || (await marks(true));
+		left++;
+	};
 	// settled waits until the page is there, and nothing changes any more. Another page counts when it has stayed for
 	// three seconds.
 	const settled = async () => {
@@ -70,13 +72,13 @@ export const walk = async (browser, base, steps, right) => {
 	};
 	// The page goes away a moment later, so that the driver gets its answer before.
 	const later = async (what) => {
-		await leave();
 		await t.run(`void setTimeout(() => ${what}, 50)`);
 		await sleep(350); // an old copy of the page can be there for a moment
 	};
-	const away = (n) => {
+	const away = async (n) => {
+		await leave();
 		at += n;
-		return later(`history.go(${n})`);
+		await later(`history.go(${n})`);
 	};
 	const does = {
 		open: async (page) => {
@@ -84,8 +86,8 @@ export const walk = async (browser, base, steps, right) => {
 			await t.go(`${base}pages/${page}/?for=Ada`);
 		},
 		go: async (page) => {
-			goes(page == "shop2" ? "shop?for=Bob" : page + "?for=Ada");
 			await leave();
+			goes(page == "shop2" ? "shop?for=Bob" : page + "?for=Ada");
 			await t.click("to-" + page);
 		},
 		back: () => away(-1),
@@ -93,12 +95,12 @@ export const walk = async (browser, base, steps, right) => {
 		// a script, the document stays the same, so it does both itself: Chrome gives no answer from outside while a page
 		// is on its way.
 		hurry: async (what, id, text) => {
-			if (base.endsWith("/browser/")) return await away(-1), does[what](id, text);
+			if (base.endsWith("/browser/")) return await away(-1), await there(), does[what](id, text);
+			await leave();
 			at--;
 			const page = title();
 			if (what == "back") at--;
 			if (what == "go") goes(id + "?for=Ada");
-			await leave();
 			await t.run(`void setTimeout(async () => {
 				const id = ${JSON.stringify(what == "go" ? "to-" + id : id)}, find = (id) => document.getElementById(id);
 				const moment = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -126,7 +128,7 @@ export const walk = async (browser, base, steps, right) => {
 		},
 		wait: (ms) => sleep(ms),
 		reload: async () => {
-			await there();
+			await leave();
 			await later("location.reload()");
 		},
 		slow: () => server("slow"),
