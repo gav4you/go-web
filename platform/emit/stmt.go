@@ -42,11 +42,29 @@ func (f *fn) declaration(src *ast.FuncDecl) string {
 	return "function " + f.ref(f.d) + "(" + recv + params + "){" + f.out.String() + "\n}"
 }
 
+// param returns the name of a parameter.
 func (f *fn) param(v *types.Var) string {
 	if v.Name() == "" || v.Name() == "_" {
 		return f.temp()
 	}
-	return f.local(v)
+	return f.given(v)
+}
+
+// given returns the name of a variable that comes as a parameter. If something points to
+// it, the body has to make the object for its value first.
+func (f *fn) given(v *types.Var) string {
+	if f.b.prog.boxed(v) {
+		f.first = append(f.first, f.name(v)+"="+put(f.name(v), v.Type()).s)
+	}
+	return f.name(v)
+}
+
+// begin writes what the parameters need at the beginning of a body.
+func (f *fn) begin() {
+	for _, code := range f.first {
+		f.line(code + ";")
+	}
+	f.first = nil
 }
 
 // enter starts the body of a function and returns its parameters.
@@ -61,6 +79,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 	}
 	var named []*types.Var
 	f.indent++
+	f.begin()
 	for i := range sig.Results().Len() {
 		v := sig.Results().At(i)
 		if bad := f.b.prog.badType(v.Type()); bad != "" {
@@ -69,7 +88,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 		}
 		if v.Name() != "" {
 			named = append(named, v)
-			f.line("let " + f.local(v) + "=" + f.b.zero(f.d, v.Type()) + ";")
+			f.line(f.let(v, f.b.zero(f.d, v.Type())) + ";")
 		}
 	}
 	f.sigs = append(f.sigs, sig)
@@ -115,12 +134,12 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.AssignStmt:
 		f.at = x.TokPos
 		for _, code := range f.assign(x) {
-			f.line(code + ";")
+			f.line(f.start(code) + ";")
 		}
 	case *ast.IncDecStmt:
 		f.at = x.TokPos
 		for _, code := range f.incDec(x) {
-			f.line(code + ";")
+			f.line(f.start(code) + ";")
 		}
 	case *ast.ReturnStmt:
 		f.ret(x)
@@ -147,7 +166,7 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.LabeledStmt:
 		label := ""
 		if o := f.p.info.Defs[x.Label]; o != nil { // nothing can jump to _
-			label = f.local(o) + ":"
+			label = f.name(o) + ":"
 		}
 		switch y := x.Stmt.(type) {
 		case *ast.ForStmt:
@@ -210,7 +229,7 @@ func (f *fn) declare(d *ast.GenDecl) {
 				f.unsupported(n, "%s", bad)
 				continue
 			}
-			f.line("let " + f.local(v) + "=" + f.b.zero(f.d, v.Type()) + ";")
+			f.line(f.let(v, f.b.zero(f.d, v.Type())) + ";")
 		}
 	}
 }
@@ -319,11 +338,17 @@ func (f *fn) hold(lhs []ast.Expr, changed places) []string {
 func (f *fn) assignOne(l, r ast.Expr) []string {
 	if blank(l) {
 		// Even without a call, reading a value can fail.
-		switch ast.Unparen(r).(type) {
+		switch x := ast.Unparen(r).(type) {
 		case *ast.Ident:
 			return nil
 		case *ast.StarExpr:
 			return []string{f.value(r, f.typeOf(r))}
+		case *ast.CallExpr:
+			// A conversion of a struct does nothing by itself, also if what it converts is
+			// behind a nil pointer. A copy reads it.
+			if t := f.typeOf(r); f.p.info.Types[x.Fun].IsType() && owned(t) {
+				return []string{f.start(f.value(r, t))}
+			}
 		}
 		if f.p.info.Types[r].Value != nil {
 			return nil
@@ -354,12 +379,11 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 // part of. JavaScript must not look for l before that. Any function of a page may
 // do it.
 func (f *fn) replaces(l, r ast.Expr) bool {
-	in := around(f.p, l)
+	o := &order{b: f.b}
+	in := o.firsts(o.around(f.p, l))
 	if len(in) == 0 {
 		return false
 	}
-	o := &order{b: f.b}
-	in = o.firsts(in)
 	found := false
 	ast.Inspect(r, func(n ast.Node) bool {
 		if x, ok := n.(*ast.CallExpr); ok {
@@ -378,7 +402,7 @@ func (f *fn) replaces(l, r ast.Expr) bool {
 func (f *fn) inPlace(l ast.Expr, t types.Type) bool {
 	switch x := ast.Unparen(l).(type) {
 	case *ast.StarExpr:
-		return classOf(t) == object
+		return owned(t)
 	case *ast.IndexExpr:
 		return classOf(f.typeOf(x.X)) != table && f.b.pointed(t)
 	}
@@ -398,16 +422,13 @@ func (f *fn) store(l ast.Expr, value string) string {
 				f.unsupported(l, "the variable %s.%s", v.Pkg().Name(), v.Name())
 				return ""
 			}
-			d := f.b.variable(v)
-			d.assigned = true
-			return f.ref(d) + "=" + value
+			return f.setVariable(v, value)
 		}
 		return f.local(v) + "=" + value
 	}
 	switch x := l.(type) {
 	case *ast.StarExpr:
-		f.unsupported(x, "a pointer to a %s: only pointers to structs work", typeName(t))
-		return ""
+		return load(f.expr(x.X), t).s + "=" + value // f.expr(x) has only the value of *new(T)
 	case *ast.SelectorExpr:
 		return f.expr(x).s + "=" + value
 	case *ast.IndexExpr:
@@ -417,7 +438,7 @@ func (f *fn) store(l ast.Expr, value string) string {
 		switch classOf(at) {
 		case slice:
 			name, i = "$set", f.expr(x.Index).at(precAssign)
-		case array:
+		case array, pointer: // to an array
 			if f.p.info.Types[x.Index].Value != nil {
 				return f.expr(x).s + "=" + value
 			}
@@ -432,6 +453,16 @@ func (f *fn) store(l ast.Expr, value string) string {
 	}
 	f.unsupported(l, "an assignment to this")
 	return ""
+}
+
+// setVariable returns the expression that gives the package variable v a value.
+func (f *fn) setVariable(v *types.Var, value string) string {
+	d := f.b.variable(v)
+	if f.b.prog.boxed(v) {
+		return f.ref(d) + ".$=" + value
+	}
+	d.assigned = true
+	return f.ref(d) + "=" + value
 }
 
 // define translates := and var with values.
@@ -458,8 +489,7 @@ func (f *fn) define(n ast.Node, lhs, rhs []ast.Expr) []string {
 			f.unsupported(rhs[i], "%s", bad)
 			continue
 		}
-		value := f.value(rhs[i], v.Type())
-		out = append(out, "let "+f.local(v)+"="+value)
+		out = append(out, f.let(v, f.value(rhs[i], v.Type())))
 	}
 	return append(out, stores...)
 }
@@ -498,10 +528,14 @@ func (f *fn) unpack(n ast.Node, lhs []ast.Expr, r ast.Expr, define bool) []strin
 			f.b.now = r.Pos()
 			value = f.into(value, from, to)
 			if isNew {
-				after = append(after, "let "+f.local(v)+"="+value)
+				after = append(after, f.let(v, value))
 			} else {
 				after = append(after, f.store(l, value))
 			}
+		case isNew && f.b.prog.boxed(v):
+			names[i] = f.temp()
+			declared = append(declared, names[i])
+			after = append(after, f.let(v, names[i]))
 		case isNew:
 			names[i] = f.local(v)
 			declared = append(declared, names[i])
@@ -601,13 +635,16 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 // plainTarget reports whether l is written as a JavaScript name or property.
 func (f *fn) plainTarget(l ast.Expr) bool {
 	if v := f.target(l); v != nil {
-		if v.Parent() == v.Pkg().Scope() {
+		if v.Parent() == v.Pkg().Scope() && !f.b.prog.boxed(v) {
 			f.b.variable(v).assigned = true
 		}
 		return true
 	}
-	_, field := ast.Unparen(l).(*ast.SelectorExpr)
-	return field
+	switch ast.Unparen(l).(type) {
+	case *ast.SelectorExpr, *ast.StarExpr:
+		return true
+	}
+	return false
 }
 
 func (f *fn) incDec(x *ast.IncDecStmt) []string {
@@ -735,7 +772,7 @@ func stay(x js) string {
 // the function returned: a function literal, or a pointer.
 func (f *fn) outlives(results *types.Tuple) bool {
 	for v := range results.Variables() {
-		if v.Name() != "" && (f.closures || f.b.pointed(v.Type())) {
+		if v.Name() != "" && (f.closures || f.b.pointed(v.Type()) || f.b.prog.boxed(v)) {
 			return true
 		}
 	}
@@ -829,9 +866,10 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 		for _, l := range a.Lhs {
 			v := f.target(l)
 			f.oneForAll(x, v)
-			// Go copies structs and arrays for the next round, too.
-			if v != nil && owned(v.Type()) && (f.closures || f.b.pointed(v.Type())) {
-				post = append(post, f.local(v)+"="+f.b.copying(f.d, v.Type(), f.local(v)))
+			// Go copies structs and arrays for the next round, too, and what something
+			// points to.
+			if v != nil && (f.b.prog.boxed(v) || owned(v.Type()) && (f.closures || f.b.pointed(v.Type()))) {
+				post = append(post, f.name(v)+"="+put(f.b.copying(f.d, v.Type(), f.local(v)), v.Type()).s)
 			}
 		}
 	} else if x.Init != nil {
@@ -895,7 +933,7 @@ func (f *fn) counting(x *ast.ForStmt) string {
 	}
 	v := f.target(inc.X)
 	cond, ok := x.Cond.(*ast.BinaryExpr)
-	if !ok || v == nil || classOf(v.Type()) != integer || !kindOf(v.Type()).wide() || f.target(cond.X) != v || f.modifies(x.Body, v) {
+	if !ok || v == nil || classOf(v.Type()) != integer || !kindOf(v.Type()).wide() || f.target(cond.X) != v || f.modifies(x.Body, v) || f.b.prog.boxed(v) {
 		return ""
 	}
 	init, ok := x.Init.(*ast.AssignStmt)
@@ -1018,11 +1056,11 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		if key == nil {
 			return f.temp()
 		}
-		if !f.modifies(x.Body, key) {
-			return f.local(key)
+		if !f.modifies(x.Body, key) && !f.b.prog.boxed(key) {
+			return f.name(key)
 		}
 		n := f.temp()
-		first = append(first, "let "+f.local(key)+"="+n)
+		first = append(first, f.let(key, n))
 		return n
 	}
 	element := func(elem types.Type, code string) {
@@ -1036,7 +1074,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 				f.lent[value] = true // nothing changes it, so it needs no copy here
 			}
 		}
-		first = append(first, "let "+f.local(value)+"="+code)
+		first = append(first, f.let(value, code))
 	}
 	switch classOf(t) {
 	case integer:
@@ -1055,20 +1093,26 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		list, i := f.temp(), counter()
 		head = "for(let " + i + "=0," + list + "=" + f.expr(x.X).at(precAssign) + ";" + i + "<" + list + ".n;" + i + "++)"
 		element(elemOf(t), list+".a["+list+".o+"+i+"]")
-	case array:
+	case array, pointer: // to an array
+		size := fmt.Sprint(arrayIn(t).Len())
 		if value == nil && !f.hasCall(x.X) { // then Go doesn't look at the array
 			i := counter()
-			head = "for(let " + i + "=0;" + i + "<" + fmt.Sprint(types.Unalias(t).Underlying().(*types.Array).Len()) + ";" + i + "++)"
+			head = "for(let " + i + "=0;" + i + "<" + size + ";" + i + "++)"
 			break
 		}
 		list, i := f.temp(), counter()
+		if classOf(t) == pointer { // the body can change what the next rounds get
+			head = "for(let " + i + "=0," + list + "=" + f.expr(x.X).at(precAssign) + ";" + i + "<" + size + ";" + i + "++)"
+			element(elemIn(t), list+"["+i+"]")
+			break
+		}
 		from := f.expr(x.X).at(precCall)
 		if value != nil && !f.fresh(x.X) {
 			from = f.b.copying(f.d, t, from)
 		}
 		head = "for(let " + i + "=0," + list + "=" + from + ";" + i + "<" + list + ".length;" + i + "++)"
 		if value != nil { // the elements were copied with the array
-			first = append(first, "let "+f.local(value)+"="+list+"["+i+"]")
+			first = append(first, f.let(value, list+"["+i+"]"))
 		}
 	case text:
 		list, k := f.temp(), f.temp()
@@ -1076,14 +1120,14 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		if key == nil {
 			head = "for(let " + k + " of " + src + ")"
 			if value != nil {
-				first = append(first, "let "+f.local(value)+"="+k+".codePointAt(0)")
+				first = append(first, f.let(value, k+".codePointAt(0)"))
 			}
 			break
 		}
 		i := counter()
 		head = "for(let " + i + "=0," + k + "=0," + list + "=[..." + src + "];" + k + "<" + list + ".length;" + i + "+=" + f.use("$width") + "(" + list + "[" + k + "++]))"
 		if value != nil {
-			first = append(first, "let "+f.local(value)+"="+list+"["+k+"].codePointAt(0)")
+			first = append(first, f.let(value, list+"["+k+"].codePointAt(0)"))
 		}
 	case table:
 		m := f.expr(x.X)
@@ -1093,8 +1137,11 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		}
 		elem := types.Unalias(t).Underlying().(*types.Map).Elem()
 		k, v := "", ""
-		if key != nil {
-			k = f.local(key)
+		if key != nil && f.b.prog.boxed(key) {
+			k = f.temp()
+			first = append(first, f.let(key, k))
+		} else if key != nil {
+			k = f.name(key)
 		}
 		if value != nil {
 			v = f.temp()
@@ -1186,7 +1233,7 @@ func (f *fn) targets(x *ast.RangeStmt) places {
 func (f *fn) grows(n ast.Node, t types.Type) bool {
 	found := false
 	adds := func(l ast.Expr) {
-		if x, ok := ast.Unparen(l).(*ast.IndexExpr); ok && elements(f.typeOf(x.X)) == elements(t) {
+		if x, ok := ast.Unparen(l).(*ast.IndexExpr); ok && f.b.prog.elements(f.typeOf(x.X)) == f.b.prog.elements(t) {
 			found = true
 		}
 	}
@@ -1213,7 +1260,7 @@ func (f *fn) grows(n ast.Node, t types.Type) bool {
 				break
 			}
 			fn := named(f.p, x.Fun)
-			if fn == nil || !f.b.prog.standard(fn.Pkg()) || f.b.prog.callsBack(fn) || (&order{b: f.b}).builtin(f.p, x)[elements(t)] {
+			if fn == nil || !f.b.prog.standard(fn.Pkg()) || f.b.prog.callsBack(fn) || (&order{b: f.b}).builtin(f.p, x)[f.b.prog.elements(t)] {
 				found = true
 			}
 		}

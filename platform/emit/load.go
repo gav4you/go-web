@@ -25,6 +25,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 )
@@ -42,6 +43,12 @@ type Program struct {
 	// through a pointer, a slice element or a map. See copying. filled holds
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
+	// arrays are the array types that something points to or that a slice looks into,
+	// by arrayKey, and sliced the types of the elements of the latter. aimed has the
+	// other places that something points to, see pointers.go.
+	arrays, sliced map[string]bool
+	aimed          map[place]bool
+	asks           bool        // a type has a method As(any) bool, see simpleAs
 	sizes          types.Sizes // of values in native Go on a computer with 64 bits
 	// nameless are the struct types without a name, each one once. first leads from
 	// the fields of the same type at another place in the source to its fields.
@@ -179,11 +186,32 @@ func Find(dir string, patterns ...string) ([]string, error) {
 	return paths, nil
 }
 
-// goList runs go list for the system for which page code is built, see Load.
-func goList(dir string, args ...string) ([]*listed, error) {
-	cmd := exec.Command("go", append([]string{"list"}, args...)...)
+// goCommand is the go command in dir, for the system for which page code is built,
+// see Load.
+func goCommand(dir string, args ...string) *exec.Cmd {
+	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0") // Environ also says that Dir is where we are, so that symbolic links stay
+	return cmd
+}
+
+// tooOld returns an error if goweb comes from an older version of Go than the go
+// command. Its type checker can't read what a newer one writes then, and doesn't
+// know newer code.
+func tooOld(goweb, command string) error {
+	lang := func(v string) string {
+		v, _, _ = strings.Cut(strings.TrimSpace(v), " ") // experiments stand after it
+		return version.Lang(v)
+	}
+	if from, now := lang(goweb), lang(command); from != "" && now != "" && version.Compare(from, now) < 0 {
+		return fmt.Errorf("this goweb was made with %s, and can't work with %s. Run it with \"go tool goweb\", or install it again", from, now)
+	}
+	return nil
+}
+
+// goList runs go list.
+func goList(dir string, args ...string) ([]*listed, error) {
+	cmd := goCommand(dir, append([]string{"list"}, args...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -225,6 +253,11 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if err != nil {
 		return nil, err
 	}
+	if out, err := goCommand(root, "env", "GOVERSION").Output(); err == nil {
+		if err := tooOld(goruntime.Version(), string(out)); err != nil {
+			return nil, err
+		}
+	}
 	list, err := goList(root, append([]string{"-deps", "-export", "-json=ImportPath,Name,Dir,Export,Standard,DepOnly,GoFiles,SFiles,Imports,Module", "--"}, patterns...)...)
 	if err != nil {
 		return nil, err
@@ -234,6 +267,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root,
 		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
+		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},
 		sources: map[string][]byte{},
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
 		inside: map[types.Object]*instance{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
@@ -269,6 +303,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		}
 	}
 	prog.expand()
+	prog.asks = slices.ContainsFunc(prog.all(), (*pkg).asks)
 	for _, p := range prog.all() {
 		prog.findShared(p)
 	}

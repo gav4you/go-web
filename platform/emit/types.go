@@ -22,7 +22,7 @@ const (
 	array          // [N]T: an Array that belongs to one variable
 	slice          // []T: a $Slice, which shares its elements like in Go
 	table          // map[K]V: a Map or null
-	pointer        // *struct: the object it points to, or null
+	pointer        // *T: null, a struct or an array itself, or an object that has another value in its property $, see pointers.go
 	function       // a function or null
 	dynamic        // an interface: null, or an object that has a value with its type, see interfaces.go
 )
@@ -48,13 +48,11 @@ func classOf(t types.Type) class {
 		return slice
 	case *types.Map:
 		switch classOf(u.Key()) {
-		case boolean, integer, text:
+		case boolean, integer, text, pointer:
 			return table
 		}
 	case *types.Pointer:
-		if _, ok := u.Elem().Underlying().(*types.Struct); ok {
-			return pointer
-		}
+		return pointer
 	case *types.Signature:
 		return function
 	case *types.Interface:
@@ -123,10 +121,8 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 	switch classOf(t) {
 	case noClass:
 		switch u := t.Underlying().(type) {
-		case *types.Pointer:
-			return typeName(t) + " (only pointers to structs work)"
 		case *types.Map:
-			return typeName(t) + " (map keys have to be strings, integers or booleans)"
+			return typeName(t) + " (map keys have to be strings, integers, booleans or pointers)"
 		case *types.Basic:
 			if u.Kind() == types.UntypedNil {
 				return ""
@@ -151,7 +147,11 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 	case slice:
 		return prog.badTypeIn(t.Underlying().(*types.Slice).Elem(), seen)
 	case table:
-		return prog.badTypeIn(t.Underlying().(*types.Map).Elem(), seen)
+		m := t.Underlying().(*types.Map)
+		if bad := prog.badTypeIn(m.Key(), seen); bad != "" {
+			return bad
+		}
+		return prog.badTypeIn(m.Elem(), seen)
 	case pointer:
 		return prog.badTypeIn(t.Underlying().(*types.Pointer).Elem(), seen)
 	}
@@ -165,7 +165,9 @@ func (prog *Program) standard(p *types.Package) bool { return prog.of[p] == nil 
 // findShared marks the struct types whose values can be changed through more
 // than one name: when the address of a variable, field or element is taken, or
 // when a field of an element is assigned, or when JSON is read into it. Values of
-// other struct types can be replaced instead of being changed in place.
+// other struct types can be replaced instead of being changed in place. It does the
+// same for array types that something points to, or a slice looks into. And it notes
+// the places with other values that something points to, see pointers.go.
 func (prog *Program) findShared(p *pkg) {
 	var fill func(t types.Type)
 	fill = func(t types.Type) {
@@ -202,11 +204,18 @@ func (prog *Program) findShared(p *pkg) {
 			}
 		}
 	}
-	mark := func(e ast.Expr) {
+	// mark does so for e and what it is a part of. If something points to e, arrays count.
+	mark := func(e ast.Expr, pointed bool) {
+		if pointed && !owned(p.info.TypeOf(e)) {
+			prog.aim(p, e)
+		}
 		for {
 			e = ast.Unparen(e)
 			if n, ok := types.Unalias(p.info.TypeOf(e)).(*types.Named); ok && classOf(n) == object {
 				prog.shared[prog.unique(n)] = true
+			}
+			if t := p.info.TypeOf(e); pointed && classOf(t) == array {
+				prog.arrays[arrayKey(t)] = true
 			}
 			switch x := e.(type) {
 			case *ast.SelectorExpr:
@@ -239,7 +248,7 @@ func (prog *Program) findShared(p *pkg) {
 					return
 				}
 				if _, ok := ast.Unparen(x.X).(*ast.IndexExpr); ok {
-					mark(x.X)
+					mark(x.X, false)
 				}
 				e = x.X
 			case *ast.IndexExpr:
@@ -249,27 +258,48 @@ func (prog *Program) findShared(p *pkg) {
 			}
 		}
 	}
+	simple := map[ast.Expr]bool{} // see simpleAs
 	for _, n := range p.code() {
 		ast.Inspect(n, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.UnaryExpr:
-				if x.Op == token.AND {
+				if x.Op == token.AND && !simple[x.X] {
 					if _, ok := ast.Unparen(x.X).(*ast.CompositeLit); !ok {
-						mark(x.X)
+						mark(x.X, true)
 					}
 				}
+			case *ast.SliceExpr:
+				if t := p.info.TypeOf(x.X); classOf(t) == array {
+					mark(x.X, true)
+					prog.sliced[types.TypeString(t.Underlying().(*types.Array).Elem(), nil)] = true
+				} else if classOf(t) == pointer {
+					prog.sliced[types.TypeString(pointee(t).Underlying().(*types.Array).Elem(), nil)] = true
+				}
 			case *ast.SelectorExpr:
-				// x.M() with a pointer receiver takes the address of x.
+				// x.M() with a pointer receiver takes the address of x, or of what is
+				// embedded in it.
 				if s := p.info.Selections[x]; s != nil && s.Kind() != types.FieldVal {
 					recv := s.Obj().(*types.Func).Signature().Recv().Type()
 					if classOf(recv) == pointer {
 						embedded(s)
-						if classOf(p.info.TypeOf(x.X)) == object {
-							mark(x.X)
+						if in := between(s); len(in) > 0 {
+							switch f := in[len(in)-1]; {
+							case classOf(f.Type()) == array:
+								prog.arrays[arrayKey(f.Type())] = true
+							case classOf(f.Type()) != object:
+								prog.aimed[prog.field(f)] = true
+							}
+						}
+						if t := p.info.TypeOf(x.X); classOf(t) != pointer {
+							mark(x.X, true)
 						}
 					}
 				}
 			case *ast.CallExpr:
+				if to := prog.simpleAs(p, x); to != nil {
+					simple[to] = true
+					changed(to)
+				}
 				if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && len(x.Args) == 2 {
 					if fn, ok := p.info.Uses[s.Sel].(*types.Func); ok && fn.FullName() == "encoding/json.Unmarshal" {
 						fill(p.info.TypeOf(x.Args[1]))
@@ -294,6 +324,10 @@ func (prog *Program) findShared(p *pkg) {
 	}
 }
 
+// arrayKey stands for an array type and all others that a pointer to it can be converted
+// to.
+func arrayKey(t types.Type) string { return types.TypeString(types.Unalias(t).Underlying(), nil) }
+
 // sharedStruct reports whether values of the struct type t have to be changed
 // in place.
 func (b *builder) sharedStruct(t types.Type) bool {
@@ -312,7 +346,7 @@ func (b *builder) pointed(t types.Type) bool {
 	case object:
 		return b.sharedStruct(t)
 	case array:
-		return b.pointed(types.Unalias(t).Underlying().(*types.Array).Elem())
+		return b.prog.arrays[arrayKey(t)] || b.pointed(types.Unalias(t).Underlying().(*types.Array).Elem())
 	}
 	return false
 }
@@ -329,7 +363,11 @@ func (b *builder) setting(d *decl, t types.Type) string {
 		h = b.add(helperDecl, "array$set")
 		b.byKey[key] = h
 		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
-		h.code = "function " + b.ref(h, h) + "(a,b){a.forEach((x,i)=>" + b.setting(h, elem) + "(x,b[i]))}"
+		one := "a[i]=" + b.copying(h, elem, "b[i]")
+		if b.pointed(elem) {
+			one = b.setting(h, elem) + "(a[i],b[i])"
+		}
+		h.code = "function " + b.ref(h, h) + "(a,b){for(let i=a.length&b.length;i--;)" + one + "}"
 	}
 	return b.ref(d, h)
 }

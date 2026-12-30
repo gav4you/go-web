@@ -169,7 +169,7 @@ func (b *builder) method(user *decl, m *types.Func) string {
 // arguments in args. The method may belong to something that is embedded in x.
 func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) string {
 	m := s.Obj().(*types.Func)
-	x, _ = promoted(x, s)
+	x = b.bearer(user, x, s)
 	want := m.Signature().Recv().Type()
 	if types.IsInterface(want) {
 		return x.at(precCall) + "." + b.method(user, m) + "(" + args + ")"
@@ -341,21 +341,22 @@ func init() {
 				},
 			}
 		},
-		// Methods that errors.As would have to call with a pointer to a pointer.
-		"$deep": func(b *builder) *wish {
+		// What errors.As does with a pointer and an error: it sets what the pointer leads
+		// to, if the error fits there. 1 says that no error ever does.
+		"$aim": func(b *builder) *wish {
 			return &wish{
-				fits: func(t types.Type) bool {
-					s := types.NewMethodSet(t).Lookup(nil, "As")
-					if s == nil {
-						return false
-					}
-					sig := s.Obj().(*types.Func).Signature()
-					return sig.TypeParams().Len() == 0 && sig.Params().Len() == 1 && sig.Results().Len() == 1 && !sig.Variadic() &&
-						types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("any").Type()) && types.Identical(sig.Results().At(0).Type(), types.Typ[types.Bool])
-				},
+				fits: func(t types.Type) bool { return classOf(t) == pointer },
 				grant: func(t types.Type, g *decl) string {
-					b.fail(g.pos, "page code can't have errors.As and %s as an error: it has a method As of its own, which would get a pointer to a pointer", typeName(t))
-					return "1"
+					to := pointee(t)
+					switch {
+					case !isError(to):
+						return "1"
+					case owned(to):
+						return "function(e){return " + b.is(g, "e", to).at(precAnd) + "&&(" + b.setting(g, to) + "(this.$,e.$),true)}"
+					case classOf(to) == dynamic:
+						return "function(e){return " + b.is(g, "e", to).at(precAnd) + "&&(this.$.$=e,true)}"
+					}
+					return "function(e){return " + b.is(g, "e", to).at(precAnd) + "&&(this.$.$=e.$,true)}"
 				},
 			}
 		},
@@ -420,7 +421,7 @@ func init() {
 					}
 					return "function(){return " + list + ").flatMap(([k,x])=>[" + part(u.Key(), "k") + "," + part(u.Elem(), "x") + "])}"
 				case *types.Pointer:
-					return "function(){return[" + part(u.Elem(), "this.$") + "]}"
+					return "function(){return[" + part(u.Elem(), load(call("this.$"), u.Elem()).s) + "]}"
 				}
 				return "null"
 			},
@@ -802,14 +803,9 @@ func through(p *pkg, e ast.Expr) *types.Func {
 func (f *fn) dynamicValue(x *ast.SelectorExpr, s *types.Selection) js {
 	m := s.Obj().(*types.Func)
 	if s.Kind() == types.MethodExpr {
-		return js{"(r,...a)=>" + f.own(mustPromoted(call("r"), s).at(precCall)+"."+f.b.method(f.d, m)+"(...a)"), precAssign}
+		return js{"(r,...a)=>" + f.own(f.b.bearer(f.d, call("r"), s).at(precCall)+"."+f.b.method(f.d, m)+"(...a)"), precAssign}
 	}
-	return call(f.use("$bind") + "(" + mustPromoted(f.expr(x.X), s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
-}
-
-func mustPromoted(x js, s *types.Selection) js {
-	x, _ = promoted(x, s)
-	return x
+	return call(f.use("$bind") + "(" + f.b.bearer(f.d, f.expr(x.X), s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
 }
 
 // assertion translates x.(T).
@@ -850,19 +846,81 @@ func (f *fn) assertion2(x *ast.TypeAssertExpr) string {
 	return f.use("$fits") + "(" + v + name + ")"
 }
 
-// as translates errors.As(err, &x).
-func (f *fn) as(x *ast.CallExpr) js {
+// isError reports whether errors.As can look for a t, which is an error or an interface.
+func isError(t types.Type) bool {
+	return types.IsInterface(t) || types.Implements(t, types.Universe.Lookup("error").Type().Underlying().(*types.Interface))
+}
+
+// asks reports whether code of p has a method As(any) bool, which errors.As calls.
+func (p *pkg) asks() bool {
+	for fn := range p.funcs {
+		sig := fn.Signature()
+		if fn.Name() == "As" && sig.Recv() != nil && sig.Params().Len() == 1 && sig.Results().Len() == 1 && !sig.Variadic() &&
+			types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("any").Type()) && types.Identical(sig.Results().At(0).Type(), types.Typ[types.Bool]) {
+			return true
+		}
+	}
+	return false
+}
+
+// simpleAs returns the variable x of errors.As(err, &x) if that needs no pointer: x or the
+// variable that it is a field of is there in any case, and no error has a method As.
+func (prog *Program) simpleAs(p *pkg, x *ast.CallExpr) ast.Expr {
+	if fn := named(p, x.Fun); prog.asks || fn == nil || fn.FullName() != "errors.As" || len(x.Args) != 2 {
+		return nil
+	}
 	addr, ok := ast.Unparen(x.Args[1]).(*ast.UnaryExpr)
-	if !ok || addr.Op != token.AND || !f.steady(addr.X) {
-		return f.unsupported(x.Args[1], "this in errors.As, which needs the address of a variable")
+	if !ok || addr.Op != token.AND {
+		return nil
 	}
-	t := f.typeOf(addr.X)
-	v := f.temp()
-	found, value := f.found(x, t), v
-	if classOf(t) != dynamic {
-		value = f.b.copying(f.d, t, v+".$")
+	for e := addr.X; ; {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			return addr.X
+		case *ast.SelectorExpr:
+			s := p.info.Selections[x]
+			if s == nil {
+				return addr.X
+			}
+			if s.Indirect() {
+				return nil
+			}
+			e = x.X
+		default:
+			return nil
+		}
 	}
-	return call("(" + v + "=>" + f.own(v+"?("+f.store(addr.X, value)+",true):false") + ")(" + found + ")")
+}
+
+// finding translates errors.As and errors.AsType in a short way that is enough for most
+// pages. The other calls get what stands in library/errors.
+func (f *fn) finding(x *ast.CallExpr, callee *types.Func) (js, bool) {
+	switch callee.Name() {
+	case "AsType":
+		if !f.b.prog.asks {
+			return f.asType(x, f.typeOf(x.Fun).Underlying().(*types.Signature).Results().At(0).Type()), true
+		}
+	case "As":
+		if len(x.Args) != 2 {
+			break // errors.As(f())
+		}
+		switch t := f.typeOf(x.Args[1]); {
+		case f.p.info.Types[x.Args[1]].IsNil(), types.IsInterface(t):
+		case classOf(t) != pointer:
+			return f.unsupported(x, "this: Go would panic, because %s is not a pointer", typeName(t)), true
+		case !isError(pointee(t)):
+			return f.unsupported(x, "this: Go would panic, because %s is not an error", typeName(pointee(t))), true
+		}
+		if to := f.b.prog.simpleAs(f.p, x); to != nil {
+			t, v := f.typeOf(to), f.temp()
+			found, value := f.found(x, t), v
+			if classOf(t) != dynamic {
+				value = f.b.copying(f.d, t, v+".$")
+			}
+			return call("(" + v + "=>" + f.own(v+"?("+f.store(to, value)+",true):false") + ")(" + found + ")"), true
+		}
+	}
+	return js{}, false
 }
 
 // asType translates errors.AsType[T](err), which gives a T and whether there is one.
@@ -880,29 +938,26 @@ func (f *fn) asType(x *ast.CallExpr, t types.Type) js {
 
 // found returns the code that looks for an error of type t in the first argument of x.
 func (f *fn) found(x *ast.CallExpr, t types.Type) string {
-	err := types.Universe.Lookup("error").Type()
 	if bad := f.b.prog.badType(t); bad != "" {
 		return f.unsupported(x, "%s", bad).s
 	}
-	if !types.IsInterface(t) && !types.Implements(t, err.Underlying().(*types.Interface)) {
-		return f.unsupported(x, "this: Go would panic, because %s is not an error", typeName(t)).s
-	}
-	from := f.value(x.Args[0], err)
+	from := f.value(x.Args[0], types.Universe.Lookup("error").Type())
 	f.b.now = x.Pos()
-	f.b.special(f.d, "$deep")
 	return f.ref(f.b.function(f.b.prog.libraryFunction("errors.find"))) + "(" + from + ",e=>" + f.own(f.is("e", t).at(precAssign)) + ")"
 }
 
+func (f *fn) is(v string, t types.Type) js { return f.b.is(f.d, v, t) }
+
 // is returns the test whether the value in the variable v has the type t.
-func (f *fn) is(v string, t types.Type) js {
+func (b *builder) is(user *decl, v string, t types.Type) js {
 	i, ok := types.Unalias(t).Underlying().(*types.Interface)
 	switch {
 	case !ok:
-		return js{v + " instanceof " + f.ref(f.b.class(t)), precCompare}
+		return js{v + " instanceof " + b.ref(user, b.class(t)), precCompare}
 	case i.Empty():
 		return js{v + "!==null", precEqual}
 	}
-	return js{v + "?." + f.b.implements(f.d, i, false) + "===1", precEqual}
+	return js{v + "?." + b.implements(user, i, false) + "===1", precEqual}
 }
 
 // typeSwitch translates switch v := x.(type).
@@ -963,7 +1018,7 @@ func (f *fn) typeSwitch(x *ast.TypeSwitchStmt, label string) {
 				}
 			}
 		}
-		f.line("let " + f.local(o) + "=" + code + ";")
+		f.line(f.let(o, code) + ";")
 	})
 }
 

@@ -497,6 +497,9 @@ func Shows[T any]() bool {
 // Length works for whatever has one.
 func Length[T ~string | ~[]byte | ~[]rune | ~[3]int | ~map[string]int](x T) int { return len(x) }
 
+// Size asks for what it measures, although all of them have the same length.
+func Size[T ~[2]int | ~[3]int](ask func() T) int { return len(ask()) }
+
 // Bytes goes through a text or its bytes.
 func Bytes[T ~string | ~[]byte](x T) (sum int) {
 	for i := 0; i < len(x); i++ {

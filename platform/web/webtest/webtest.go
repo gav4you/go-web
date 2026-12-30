@@ -241,6 +241,21 @@ func compare(at string, a, b any) string {
 			}
 			return compare(at, x["$"], y["$"])
 		}
+		if list, ok := x["$keys"].([]any); ok { // a map with pointers as keys, in any order
+			rest, _ := y["$keys"].([]any)
+			rest = slices.Clone(rest)
+			for _, v := range list {
+				i := slices.IndexFunc(rest, func(w any) bool { return compare("", v, w) == "" })
+				if i < 0 {
+					return fmt.Sprintf("%s has %.200s only in the browser", at, show(v))
+				}
+				rest = slices.Delete(rest, i, i+1)
+			}
+			if len(rest) > 0 {
+				return fmt.Sprintf("%s has %.200s only in Go", at, show(rest[0]))
+			}
+			return ""
+		}
 		for k, v := range x {
 			w, ok := y[k]
 			if !ok {
@@ -330,6 +345,22 @@ func dump(b *strings.Builder, v reflect.Value) {
 	case reflect.Map:
 		if v.IsNil() {
 			b.WriteString("null")
+			return
+		}
+		if v.Type().Key().Kind() == reflect.Pointer && v.Len() > 0 {
+			// Several keys can lead to the same value.
+			b.WriteString(`{"$keys":[`)
+			for i, k := range v.MapKeys() {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				b.WriteByte('[')
+				dump(b, k)
+				b.WriteByte(',')
+				dump(b, v.MapIndex(k))
+				b.WriteByte(']')
+			}
+			b.WriteString("]}")
 			return
 		}
 		b.WriteByte('{')

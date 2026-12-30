@@ -533,9 +533,7 @@ func (f *fn) startValue(i *types.Initializer) {
 			f.line(f.start(f.expr(i.Rhs).s) + ";")
 			return
 		}
-		d := b.variable(v)
-		d.assigned = true
-		f.line(f.ref(d) + "=" + f.value(i.Rhs, v.Type()) + ";")
+		f.line(f.setVariable(v, f.value(i.Rhs, v.Type())) + ";")
 		return
 	}
 	code, first := f.several(i.Rhs)
@@ -548,12 +546,10 @@ func (f *fn) startValue(i *types.Initializer) {
 		t := f.temp()
 		names = append(names, t)
 		if v.Name() != "_" {
-			d := b.variable(v)
-			d.assigned = true
 			if k == 0 && first != nil {
 				t = b.copying(f.d, first, t)
 			}
-			stores = append(stores, f.ref(d)+"="+f.into(t, have.At(k).Type(), v.Type()))
+			stores = append(stores, f.setVariable(v, f.into(t, have.At(k).Type(), v.Type())))
 		}
 	}
 	f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")

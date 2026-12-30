@@ -287,7 +287,10 @@ func (b *builder) variable(v *types.Var) *decl {
 			// Start-up code sets it. Until then it is the zero value, which other
 			// start-up code can see.
 			d.value = b.zero(d, v.Type())
-			d.assigned = true
+			d.assigned = !b.prog.boxed(v)
+		}
+		if b.prog.boxed(v) {
+			d.value = put(d.value, v.Type()).s
 		}
 	})
 	return d

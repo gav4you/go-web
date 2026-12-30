@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing wraps console orders writers generic stores kits rules typenames chosen another newer sequences exits kits rules echo both late again both started".split(" ");
-const stops = 69;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing wraps console orders writers changes fails changes generic stores kits rules typenames chosen another newer sequences exits links found windows holds moves moves kits rules echo both late again both started".split(" ");
+const stops = 79;
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
@@ -73,6 +73,7 @@ export default [
 		["interfaces", "interfaces/", "Values of every kind of type do the same in interfaces as in native Go: they are kept, compared, asked for their type and methods, and changed, and what Go stops with stops the page with the same words"],
 		["printing", "printing/", "Package fmt prints the same as in native Go: every verb with every flag, width and precision, for values of every kind, also when a verb doesn't fit, and numbers and texts turned into each other in every way that package strconv has"],
 		["generic", "generic/", "Generic functions and types do the same as in native Go with every kind of type: every operation on a T, values of generic types, their methods, and their names"],
+		["pointers", "pointers/", "Pointers to values of every type do the same as in native Go, wherever these have their place, and so do slices of arrays and lists, up to the end of their room, and what Go stops with stops the page with the same words"],
 		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,

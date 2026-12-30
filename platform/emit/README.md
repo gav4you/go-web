@@ -9,17 +9,17 @@ around it. When anything is refused, no file is written.
 
 | | |
 |---|---|
-| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
+| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, slices, arrays, pointers to all of these and to each other, maps whose keys are strings, integers, booleans or pointers, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break` and `continue`, with labels where needed, `return` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
-| Built in | `append`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
+| Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
-| `strconv` | `Atoi`, `Itoa`, everything that begins with `Format`, `Append` or `Quote` except for complex numbers, `CanBackquote`, `IsGraphic`, `IsPrint`, `NumError`, `ErrRange`, `ErrSyntax` |
+| `strconv` | `Atoi`, `Itoa`, everything that begins with `Format`, `Append` or `Quote` except for complex numbers and `QuotedPrefix`, `CanBackquote`, `IsGraphic`, `IsPrint`, `NumError`, `ErrRange`, `ErrSyntax` |
 | `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
-| `encoding/json` | `Marshal`, and `Unmarshal` into a struct. `Number`, without `Float64` and `Int64`. The types of the errors, without the fields |
+| `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, without `Float64` and `Int64`. The types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `io`, `iter`, `unicode/utf8` | the errors of `io`, such as `io.EOF`, `iter.Seq` and `iter.Seq2`, `utf8.RuneCountInString` |
 | `sync` | `OnceFunc`, `OnceValue`, `OnceValues` |
@@ -27,6 +27,10 @@ around it. When anything is refused, no file is written.
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
 gives the zero value, and an index out of range is an error: what you know from Go stays true.
+
+A pointer can lead to everything that has a place in Go: to a variable, a field, an element of a slice
+or an array, and to another pointer. A slice can look into an array, can go on behind its length,
+and can have less room than its list (`s[:n:n]`).
 
 The same goes for interfaces. A value keeps its type in one, a nil pointer in an interface isn't nil,
 and an assertion that fails stops the page with Go's message, or gives `false`. A page downloads the
@@ -61,14 +65,13 @@ than a page can use.
 
 * **Waiting:** `go`, channels, `select`, `defer`, `recover`. Ask the `Browser` for something and
   handle the event that follows.
-* **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, pointers to anything but structs, maps with
-  other keys, and types from the standard library, except interfaces, plain numbers such as
-  `time.Duration`, and those in the table. A pointer also can't be converted to one for another struct
-  type, because then one struct would have two types. Converting the struct itself makes a copy, and
-  that works.
+* **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, maps with other keys, and types from the
+  standard library, except interfaces, plain numbers such as `time.Duration`, and those in the table.
+  A pointer also can't be converted to one for another struct type, because then one struct would have
+  two types. Converting the struct itself makes a copy, and that works. So does a conversion of a
+  slice to an array, but not to a pointer to one.
 * **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
-  `time.Duration` in an interface, if something calls `String` on such an interface. `errors.As` needs
-  the address of a variable or a field, and an error type can't have an `As` method of its own.
+  `time.Duration` in an interface, if something calls `String` on such an interface.
 * **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
   types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
 * **Statements:** `goto`, and labels on anything but loops and `switch`.
@@ -76,7 +79,6 @@ than a page can use.
   places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the
   start that the other can get to. Go doesn't say which of them starts first. An import does.
-* **Slices:** `cap`, slices of arrays (`a[:]`), three-index slices.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
 * **JSON:** embedded fields, the option `string`, types with their own JSON methods, `[]byte`,
@@ -119,7 +121,9 @@ A JavaScript string can't hold every byte, and a browser has less room than Go. 
 an error in these cases. It never goes on with a different answer:
 
 * a string cut in the middle of a character, or made from bytes that are not valid UTF-8,
-* a slice extended past its length,
+* the capacity of a slice, and a slice that goes on behind everything that was written to its list, if
+  `append` or a conversion such as `[]byte(s)` has made this list, because Go doesn't promise how much
+  room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
 * calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
@@ -139,6 +143,8 @@ These differences remain:
   round twice, as Go does on Intel and AMD.
 * When an assertion fails between two types with the same name, from two functions, Go's message adds
   that they are different types.
+* When an interface holds a nil pointer, and the method that is called takes a value and no pointer, Go's
+  message names this method. Page code says that a pointer is nil.
 * The words of errors from `encoding/json` differ. Whether there is an error is the same. When a
   text in the JSON is no number and belongs into a `json.Number`, page code reads the rest as Go 1.27
   does. Go 1.26 stops there.

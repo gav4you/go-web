@@ -71,6 +71,25 @@ func TestOtherModule(t *testing.T) {
 	}
 }
 
+// Somebody can have installed goweb before they updated Go.
+func TestTooOld(t *testing.T) {
+	for _, c := range []struct {
+		goweb, command string
+		old            bool
+	}{
+		{"go1.26.0", "go1.27.5\n", true},
+		{"go1.26.0", "go1.27.5 X:jsonv2\n", true},
+		{"go1.27.0", "go1.27.5\n", false},
+		{"go1.27.5", "go1.26.0\n", false},
+		{"go1.26.0", "devel go1.28-0123456789 Thu Jan 1 00:00:00 2026 +0000\n", false},
+		{"devel go1.28-0123456789 Thu Jan 1 00:00:00 2026 +0000", "go1.27.5\n", false},
+	} {
+		if err := tooOld(c.goweb, c.command); (err != nil) != c.old {
+			t.Errorf("goweb from %s and %q: %v", c.goweb, c.command, err)
+		}
+	}
+}
+
 func TestBadPages(t *testing.T) {
 	for _, c := range []struct{ name, page, want string }{
 		{"no Open", `var Page = web.Page[S]{}`, "page.go:10:12: the page has no Open function"},

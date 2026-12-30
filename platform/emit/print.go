@@ -197,13 +197,18 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 		}
 	}
 
-	// Go evaluates all operands before it prints the first one. That matters if a call
-	// in one of them can change what another one shows, and for an error that is used twice.
+	// Go evaluates and copies all operands before it prints the first one. That matters
+	// if a call in one of them can change what another one shows, or a method that prints
+	// one, and for an error that is used twice.
 	first := wraps >= 0
-	for i := range operands {
-		first = first || slices.ContainsFunc(args[i+1:], f.acts) && slices.ContainsFunc(list, func(d directive) bool {
-			return d.verb != 0 && d.operand == i && !f.settled(operands[i], d)
-		})
+	talks := make([]bool, len(operands)) // a method of the page can print it, or a part of it
+	for i, o := range operands {
+		if slices.ContainsFunc(list, func(d directive) bool { return d.verb != 0 && d.operand == i && !f.settled(o, d) }) {
+			talks[i] = f.talks(o.t)
+			first = first || slices.ContainsFunc(args[i+1:], f.acts) || talks[i] && slices.ContainsFunc(operands[i+1:], func(o printed) bool {
+				return !o.none && o.v == nil
+			})
+		}
 	}
 	var names, values []string
 	param := func(value string) string {
@@ -227,6 +232,8 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			o.code = f.constant(o.e, o.v, o.t)
 		case first:
 			o.code = call(param(f.value(o.e, o.t)))
+		case talks[i]:
+			o.code = f.valueJS(o.e, o.t)
 		}
 	}
 
@@ -353,6 +360,42 @@ func (f *fn) fits(t types.Type, face string) bool {
 // tells reports whether values of type t have a method that prints them.
 func (f *fn) tells(t types.Type) bool {
 	return f.fits(t, "error") || f.fits(t, "Stringer") || f.fits(t, "Formatter")
+}
+
+// talks reports whether printing a value of type t can call a method of the page's code.
+func (f *fn) talks(t types.Type) bool {
+	if !f.b.finds("talks", func(f *fn, n ast.Node) bool {
+		d, ok := n.(*ast.FuncDecl)
+		return ok && d.Recv != nil && slices.Contains([]string{"Error", "String", "GoString", "Format"}, d.Name.Name)
+	}) {
+		return false
+	}
+	seen := map[types.Type]bool{}
+	var look func(t types.Type) bool
+	look = func(t types.Type) bool {
+		t = types.Unalias(t)
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		if types.IsInterface(t) || f.tells(t) || f.fits(t, "GoStringer") {
+			return true
+		}
+		switch u := t.Underlying().(type) {
+		case *types.Map:
+			return look(u.Key()) || look(u.Elem())
+		case interface{ Elem() types.Type }: // a pointer, slice or array
+			return look(u.Elem())
+		case *types.Struct:
+			for f := range u.Fields() {
+				if look(f.Type()) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return look(t)
 }
 
 // finds reports whether what is true for a part of the page's code, with the packages

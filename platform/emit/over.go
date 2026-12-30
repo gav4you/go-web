@@ -71,7 +71,7 @@ func (f *fn) branch(x *ast.BranchStmt) {
 	}
 	at := len(f.around) - 1
 	if x.Label != nil {
-		label := f.local(f.p.info.Uses[x.Label]) + ":"
+		label := f.name(f.p.info.Uses[x.Label]) + ":"
 		for f.around[at].label != label {
 			at--
 		}
@@ -122,22 +122,23 @@ func (f *fn) rangeOver(x *ast.RangeStmt, key, value *types.Var, label string) {
 			return
 		}
 	}
+	from := f.expr(x.X).at(precAssign)
 	var params []string
 	for i, v := range []*types.Var{key, value} {
 		switch {
 		case i >= yield.Params().Len():
 		case v != nil:
-			params = append(params, f.local(v))
+			params = append(params, f.given(v))
 		case i == 0 && value != nil:
 			params = append(params, f.temp())
 		}
 	}
-	from := f.expr(x.X).at(precAssign)
 	before := f.out.String()
 	f.out.Reset()
 	o := &over{}
 	end := f.enclose(&frame{label, true, o})
 	f.indent++
+	f.begin()
 	f.round(x, [2]*types.Var{key, value})
 	f.block(x.Body.List)
 	f.indent--

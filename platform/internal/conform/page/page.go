@@ -9,6 +9,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/formats"
 	"github.com/gav4you/go-web/platform/internal/conform/generics"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
+	"github.com/gav4you/go-web/platform/internal/conform/links"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	"github.com/gav4you/go-web/platform/web"
 )
@@ -78,6 +79,8 @@ var Page = web.Page[conform.State]{
 		{Name: "console", On: "console", Custom: true, Do: formats.Console},
 		{Name: "orders", On: "orders", Custom: true, Do: formats.Orders},
 		{Name: "writers", On: "writers", Custom: true, Do: formats.Writers},
+		{Name: "changes", On: "changes", Custom: true, Do: formats.Changes},
+		{Name: "fails", On: "fails", Custom: true, Do: formats.Fails},
 		{Name: "generic", On: "generic", Custom: true, Do: generics.Lists},
 		{Name: "stores", On: "stores", Custom: true, Do: generics.Stores},
 		{Name: "rules", On: "rules", Custom: true, Do: generics.Rules},
@@ -87,6 +90,11 @@ var Page = web.Page[conform.State]{
 		{Name: "newer", On: "newer", Custom: true, Do: generics.Newer},
 		{Name: "sequences", On: "sequences", Custom: true, Do: generics.Sequences},
 		{Name: "exits", On: "exits", Custom: true, Do: generics.Exits},
+		{Name: "links", On: "links", Custom: true, Do: links.Links},
+		{Name: "found", On: "found", Custom: true, Do: links.Found},
+		{Name: "windows", On: "windows", Custom: true, Do: links.Windows},
+		{Name: "holds", On: "holds", Custom: true, Do: links.Holds},
+		{Name: "moves", On: "moves", Custom: true, Do: links.Moves},
 		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},

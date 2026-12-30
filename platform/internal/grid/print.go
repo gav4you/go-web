@@ -10,7 +10,7 @@ import (
 var prints = []string{
 	"bool", "int", "int8", "Num", "int16", "int32", "int64", "uint8", "uint16", "uint32", "Word", "uint64", "uint", "Long", "float64", "float32", "Deg", "string", "Tag",
 	"error", "Pair", "pPair", "Text", "pText", "Point", "pPoint", "Code", "Form", "pForm", "Echo", "Both2", "Wrong", "Sides", "Hold", "Names", "Bytes", "Table", "Make", "Shape",
-	"ints", "texts", "bytes", "three", "map", "rows", "anys", "errors", "func", "empty", "deep",
+	"ints", "texts", "bytes", "three", "map", "rows", "anys", "errors", "func", "empty", "deep", "pints", "pmap", "ptwo", "pNames",
 }
 
 // how and verbs are the same as in package values.
@@ -68,6 +68,8 @@ func listPrint() {
 		s.E(fmt.Errorf("%w %[1]w %v", x, y))
 		s.B(errors.Is(fmt.Errorf("%w %w", x, y), y))
 		s.B(errors.Is(fmt.Errorf("%v %w", x, y), x))
+		s.E(fmt.Errorf("%5w|%-5w|%05w|%+w|% w|%.1w|%8.3w", x, y, x, y, x, y, x))
+		s.B(errors.Is(fmt.Errorf("%5w|", x), x))
 		s.E(errors.Unwrap(fmt.Errorf("%5.1w", x)))`)
 	add("write", []string{"x", "Show", "room", "12"}, `
 		p := &Sheet{Room: room}

@@ -85,7 +85,7 @@ func nameOf(x any) string {
 
 // format prints x with one verb of a format that is known, but not simple.
 func format(x any, verb rune, f, w, prec int32) string {
-	p := &pp{f: f, w: w, p: prec}
+	p := &pp{f: f, w: w, p: prec, wrapping: true} // of others than Errorf, w is no known format
 	p.arg(x, verb)
 	return p.buf
 }

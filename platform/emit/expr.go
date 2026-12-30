@@ -74,6 +74,7 @@ type fn struct {
 	looks    map[string]string   // numbers for the texts that are looked into, see look
 	at       token.Pos           // the code that is being translated, see from
 	unused   ast.Expr            // a call whose results nobody needs
+	first    []string            // what the parameters need at the beginning of a body, see param
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -144,9 +145,17 @@ func (f *fn) temp() string {
 	}
 }
 
-// local returns the name of a local variable. No two variables of a function
-// share a name, so the code needs no extra scopes.
-func (f *fn) local(o types.Object) string {
+// local returns the code for the value of a local variable, also to change it.
+func (f *fn) local(v *types.Var) string {
+	if f.b.prog.boxed(v) {
+		return f.name(v) + ".$"
+	}
+	return f.name(v)
+}
+
+// name returns the name of a local variable or a label. No two of a function share a
+// name, so the code needs no extra scopes.
+func (f *fn) name(o types.Object) string {
 	n := f.names[o]
 	if n != "" {
 		return n
@@ -239,7 +248,7 @@ func (f *fn) fresh(e ast.Expr) bool {
 		return true
 	case *ast.CallExpr:
 		if f.p.info.Types[x.Fun].IsType() {
-			return f.fresh(x.Args[0])
+			return f.fresh(x.Args[0]) || classOf(f.typeOf(x.Args[0])) == slice
 		}
 		return true
 	case *ast.StarExpr:
@@ -291,7 +300,7 @@ func (f *fn) operation(e ast.Expr) js {
 		if t := f.nothing(x); t != nil {
 			return call(f.b.zero(f.d, t))
 		}
-		return f.expr(x.X)
+		return load(f.expr(x.X), f.typeOf(x))
 	case *ast.UnaryExpr:
 		return f.unary(x)
 	case *ast.BinaryExpr:
@@ -317,7 +326,11 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 			if f.b.prog.standard(o.Pkg()) {
 				return f.unsupported(x, "the variable %s.%s", o.Pkg().Name(), o.Name())
 			}
-			return call(f.ref(f.b.variable(o)))
+			code := call(f.ref(f.b.variable(o)))
+			if f.b.prog.boxed(o) {
+				code = load(code, o.Type())
+			}
+			return code
 		}
 		return call(f.local(o))
 	case *types.Func:
@@ -337,7 +350,7 @@ func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
 
 func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 	if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
-		t = p.Elem() // &T left out inside another literal
+		return put(f.composite(x, p.Elem()).at(precAssign), p.Elem()) // &T left out inside another literal
 	}
 	if bad := f.b.prog.badType(t); bad != "" {
 		return f.unsupported(x, "%s", bad)
@@ -607,7 +620,11 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	}
 	switch s.Kind() {
 	case types.FieldVal:
-		return f.field(x, s)
+		in, name := f.field(x, s)
+		if name == "" {
+			return in
+		}
+		return call(in.at(precCall) + "." + name)
 	case types.MethodVal:
 		// The receiver is evaluated once, when the method value is made. Each call gets
 		// a copy of its own.
@@ -637,17 +654,18 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	if len(s.Index()) == 1 && (classOf(s.Recv()) != pointer || classOf(want) == pointer) {
 		return call(f.ref(f.b.function(m)))
 	}
-	r, _ := promoted(call("r"), s)
-	recv := r.s
-	if classOf(want) != pointer && owned(want) {
+	r := f.b.bearer(f.d, call("r"), s)
+	recv := r.at(precAssign)
+	if owned(want) {
 		recv = f.b.copying(f.d, want, r.at(precCall))
 	}
 	return js{"(r,...a)=>" + f.own(f.ref(f.b.function(m))+"("+recv+",...a)"), precAssign}
 }
 
-// field translates x.f, also when f belongs to a struct inside x.
-func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
-	code := f.expr(x.X).at(precCall)
+// field gives the struct that has the field x.f, which can be one inside of x, and the
+// name of the field. The name is "" if page code can't use it.
+func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) (in js, name string) {
+	code := f.expr(x.X)
 	t := s.Recv()
 	for _, i := range s.Index() {
 		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
@@ -655,48 +673,34 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
 		}
 		st, ok := types.Unalias(t).Underlying().(*types.Struct)
 		if !ok {
-			return f.unsupported(x, "this field")
+			return f.unsupported(x, "this field"), ""
 		}
 		if n, ok := types.Unalias(f.b.prog.canon(t)).(*types.Named); ok && f.b.prog.standard(n.Obj().Pkg()) {
-			return f.unsupported(x, "the standard library type %s", typeName(t))
+			return f.unsupported(x, "the standard library type %s", typeName(t)), ""
 		} else if ok && fieldIndex(n.Underlying().(*types.Struct), st.Field(i).Name()) < 0 {
-			return f.unsupported(x, "the field %s of %s", st.Field(i).Name(), typeName(t))
+			return f.unsupported(x, "the field %s of %s", st.Field(i).Name(), typeName(t)), ""
 		}
-		code += "." + st.Field(i).Name()
+		if name != "" {
+			code = call(code.at(precCall) + "." + name)
+		}
+		name = st.Field(i).Name()
 		t = st.Field(i).Type()
 	}
-	return call(code)
+	return code, name
 }
 
 // receiver translates x in the method call x.m().
 func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 	want := s.Obj().(*types.Func).Signature().Recv().Type()
-	index := s.Index()
-	if classOf(want) == pointer && len(index) == 1 {
+	own := len(s.Index()) == 1 // and not of something that is embedded in x
+	if own && classOf(want) == pointer && classOf(s.Recv()) != pointer {
 		return f.address(x.X).at(precAssign)
 	}
-	code, t := promoted(f.expr(x.X), s)
-	if classOf(want) == pointer || !owned(want) {
-		return code.at(precAssign)
-	}
-	if classOf(t) != pointer && len(index) == 1 && f.fresh(x.X) {
+	code := f.b.bearer(f.d, f.expr(x.X), s)
+	if !owned(want) || own && classOf(s.Recv()) != pointer && f.fresh(x.X) {
 		return code.at(precAssign)
 	}
 	return f.b.copying(f.d, want, code.at(precCall))
-}
-
-// promoted goes from a value to the embedded one that has the method of s.
-func promoted(code js, s *types.Selection) (js, types.Type) {
-	t := s.Recv()
-	for _, i := range s.Index()[:len(s.Index())-1] {
-		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
-			t = p.Elem()
-		}
-		field := types.Unalias(t).Underlying().(*types.Struct).Field(i)
-		code = call(code.at(precCall) + "." + field.Name())
-		t = field.Type()
-	}
-	return code, t
 }
 
 func (f *fn) index(x *ast.IndexExpr) js {
@@ -704,7 +708,7 @@ func (f *fn) index(x *ast.IndexExpr) js {
 	switch classOf(t) {
 	case slice:
 		return call(f.use("$at") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
-	case array:
+	case array, pointer: // to an array
 		if f.p.info.Types[x.Index].Value != nil {
 			return call(f.expr(x.X).at(precCall) + "[" + f.expr(x.Index).s + "]")
 		}
@@ -730,50 +734,53 @@ func (f *fn) look(e ast.Expr) string {
 }
 
 func (f *fn) slicing(x *ast.SliceExpr) js {
-	from := ""
-	switch classOf(f.typeOf(x.X)) {
+	name, from, zero := "$cut", "", ""
+	switch t := f.typeOf(x.X); classOf(t) {
 	case slice:
-		from = f.use("$cut") + "(" + f.expr(x.X).at(precAssign)
+		from = f.expr(x.X).at(precAssign)
+		// Between the length and the capacity, elements can be missing in the Array.
+		if x.High != nil && !isZero(f.p.info.Types[x.High].Value) {
+			zero = f.b.zero(f.d, elemOf(t))
+			if owned(elemOf(t)) {
+				zero = "()=>" + zero
+			}
+		}
 	case text:
-		from = f.use("$sub") + "(" + f.look(x.X)
+		name, from = "$sub", f.look(x.X)
+	case array, pointer: // to an array
+		from = f.expr(x.X).at(precAssign)
+		if x.Low == nil && x.High == nil {
+			return call(f.use("$list") + "(" + from + ")")
+		}
+		name = "$part"
 	default:
 		return f.unsupported(x, "a slice of %s", typeName(f.typeOf(x.X)))
 	}
-	if x.Slice3 {
-		return f.unsupported(x, "a slice expression with a capacity")
-	}
-	low := "0"
+	list := []string{from, "0"}
 	if x.Low != nil {
-		low = f.expr(x.Low).at(precAssign)
+		list[1] = f.expr(x.Low).at(precAssign)
 	}
-	code := from + "," + low
 	if x.High != nil {
-		code += "," + f.expr(x.High).at(precAssign)
+		list = append(list, f.expr(x.High).at(precAssign))
 	}
-	return call(code + ")")
+	if x.Slice3 {
+		name += "3"
+		list = append(list, f.expr(x.Max).at(precAssign))
+	}
+	if zero != "" {
+		list = append(list, zero)
+	}
+	return call(f.use(name) + "(" + strings.Join(list, ",") + ")")
 }
 
-// address translates &e for a struct e, and p for a pointer p. Go also looks at
-// the struct in &*p, so that fails if p is nil.
-func (f *fn) address(e ast.Expr) js {
-	if _, ok := ast.Unparen(e).(*ast.StarExpr); ok {
-		return call("(p=>" + f.own("(p.$,p)") + ")(" + f.expr(e).at(precAssign) + ")")
-	}
-	return f.expr(e)
-}
+func isZero(v constant.Value) bool { return v != nil && constant.Sign(v) == 0 }
 
 func (f *fn) unary(x *ast.UnaryExpr) js {
 	t := f.typeOf(x)
 	switch x.Op {
 	case token.AND:
-		if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok {
-			if classOf(f.typeOf(lit)) != object {
-				return f.unsupported(x, "a pointer to %s", typeName(f.typeOf(lit)))
-			}
-			return f.composite(lit, f.typeOf(lit))
-		}
-		if classOf(f.typeOf(x.X)) != object {
-			return f.unsupported(x, "a pointer to a %s: only pointers to structs work", typeName(f.typeOf(x.X)))
+		if bad := f.b.prog.badType(t); bad != "" {
+			return f.unsupported(x, "%s", bad)
 		}
 		return f.address(x.X)
 	case token.NOT:
@@ -1093,7 +1100,12 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 			return call(f.use("$list") + "(" + list + ")") // Go leaves no room after a constant
 		}
 		return call(f.use("$wide") + "(" + list + size)
-	case to == pointer && src == pointer && !types.Identical(pointee(from), pointee(t)):
+	case to == array && src == slice:
+		a := arrayIn(t)
+		return call(f.use("$arrayOf") + "(" + f.expr(e).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + f.b.duplicate(f.d, a.Elem()) + ")")
+	case to == pointer && src == slice:
+		return f.unsupported(x, "a conversion from %s to %s: a browser has no array that is a part of a slice", typeName(from), typeName(t))
+	case to == pointer && src == pointer && classOf(pointee(t)) == object && !types.Identical(pointee(from), pointee(t)):
 		// The check of the order could not tell any more what changes what.
 		return f.unsupported(x, "a conversion from %s to %s: one struct would have two types. Without a pointer, it is a copy", typeName(from), typeName(t))
 	case to == src && types.ConvertibleTo(from, t):
@@ -1128,7 +1140,7 @@ func (f *fn) call(x *ast.CallExpr) js {
 		callee, _ = f.p.info.Uses[y.Sel].(*types.Func)
 		if s := f.p.info.Selections[y]; s != nil && s.Kind() == types.MethodVal {
 			if m := through(f.p, y); m != nil {
-				v := mustPromoted(f.expr(y.X), s)
+				v := f.b.bearer(f.d, f.expr(y.X), s)
 				if slices.ContainsFunc(x.Args, f.hasCall) {
 					v = call("(" + v.at(precUnary) + "??" + f.use("$none") + ")")
 				}
@@ -1320,14 +1332,18 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	}
 	arg := func(i int) js { return f.expr(x.Args[i]) }
 	switch name {
-	case "len":
+	case "len", "cap":
+		if a := arrayIn(f.typeOf(x.Args[0])); a != nil { // that a call gives, or it would be a constant
+			return call("(" + arg(0).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + ")")
+		}
+		if name == "cap" {
+			return call(f.use("$cap") + "(" + arg(0).at(precAssign) + ")")
+		}
 		switch classOf(f.typeOf(x.Args[0])) {
 		case text:
 			return call(f.use("$len") + "(" + f.look(x.Args[0]) + ")")
 		case slice:
 			return call(arg(0).at(precCall) + ".n")
-		case array:
-			return call(arg(0).at(precCall) + ".length")
 		case table:
 			return js{"(" + arg(0).at(precCall) + "?.size??0)", precCall}
 		}
@@ -1382,12 +1398,14 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			return call(f.use("$make") + "(" + n + "," + c + ",()=>" + f.b.zero(f.d, elemOf(t)) + ")")
 		}
 	case "new":
-		if t := f.typeOf(x.Args[0]); classOf(t) == object {
-			if f.p.info.Types[x.Args[0]].IsType() {
-				return call(f.b.zero(f.d, t))
-			}
-			return call(f.value(x.Args[0], t))
+		t := pointee(f.typeOf(x))
+		if bad := f.b.prog.badType(t); bad != "" {
+			return f.unsupported(x, "%s", bad)
 		}
+		if f.p.info.Types[x.Args[0]].IsType() {
+			return put(f.b.zero(f.d, t), t)
+		}
+		return put(f.value(x.Args[0], t), t)
 	case "clear":
 		t := f.typeOf(x.Args[0])
 		// Some maps have keys that page code can't have, and then it is refused already.
@@ -1461,6 +1479,10 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		if code, ok := f.formatting(x, callee); ok {
 			return code
 		}
+	case "errors":
+		if code, ok := f.finding(x, callee); ok {
+			return code
+		}
 	}
 	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
 		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
@@ -1473,10 +1495,6 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return f.unmarshal(x)
 	case "encoding/json.Marshal":
 		return f.marshal(x)
-	case "errors.As":
-		return f.as(x)
-	case "errors.AsType":
-		return f.asType(x, sig.Results().At(0).Type())
 	case "sync.OnceFunc", "sync.OnceValue", "sync.OnceValues":
 		return f.once(x)
 	}
@@ -1542,7 +1560,7 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 	case "strings.HasSuffix":
 		return method("endsWith")
 	case "strings.Repeat":
-		return method("repeat")
+		return plain(f.use("$repeat"))
 	case "strings.Index":
 		return plain(f.use("$index"))
 	case "strings.TrimSpace":

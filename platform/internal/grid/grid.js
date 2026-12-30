@@ -3,7 +3,7 @@
 export default async (page) => {
 	// Where page code may stop earlier than Go, or stop at all. The guide in package
 	// emit says why.
-	const limits = ["doesn't fit the integer type", "not valid UTF-8", "slicing past the length", "the bits of NaN"];
+	const limits = ["doesn't fit the integer type", "not valid UTF-8", "how much room there is", "the bits of NaN"];
 	const found = { functions: 0, cases: 0, stops: 0, limits: {}, differences: [], different: 0 };
 	const bits = new DataView(new ArrayBuffer(8));
 	let full; // whether go.json has long texts, and not only their sums
@@ -48,12 +48,14 @@ export default async (page) => {
 			found.functions++;
 			for (const [number, [stops, ...want]] of cases[name].entries()) {
 				found.cases++;
-				let why;
+				let why, words;
 				state.Notes = none;
 				try {
 					run(state, browser, Object.assign(event(), { Name: name, Num: number }));
 				} catch (e) {
-					why = String(e.message ?? e);
+					// JavaScript has words of its own for a nil pointer.
+					why = words = String(e.message ?? e);
+					if (e instanceof TypeError) why = "invalid memory address or nil pointer dereference";
 				}
 				const { a, o, n } = state.Notes;
 				const got = Array.from({ length: n }, (_, i) => note(a[o + i]));
@@ -67,7 +69,7 @@ export default async (page) => {
 				} else {
 					found.different++;
 					if (full) lines(want, got);
-					if (found.differences.length < 50) found.differences.push(`${name} ${number}: Go ${JSON.stringify(want)}${stops === false ? "" : " and stops " + stops}, here ${JSON.stringify(got)}${stopped ? " and stops " + why : ""}`);
+					if (found.differences.length < 50) found.differences.push(`${name} ${number}: Go ${JSON.stringify(want)}${stops === false ? "" : " and stops " + stops}, here ${JSON.stringify(got)}${stopped ? " and stops " + words : ""}`);
 				}
 			}
 			if (performance.now() - rest > 100) {

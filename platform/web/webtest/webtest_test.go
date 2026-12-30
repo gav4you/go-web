@@ -87,3 +87,41 @@ func TestReplay(t *testing.T) {
 		}
 	}
 }
+
+type place struct{ X, Y int }
+
+// A map with pointers as keys has no order and no names: a recording lists its keys with
+// the values that they lead to, and several can lead to the same one.
+func TestPointersAsKeys(t *testing.T) {
+	type state struct {
+		Places map[*place]string
+		Counts map[*int]int
+		None   map[*place]string
+	}
+	page := web.Page[state]{Open: func(s *state, b *web.Browser, start web.Start) {
+		one := 1
+		s.Places = map[*place]string{{1, 2}: "a", {1, 2}: "b", nil: "c"}
+		s.Counts = map[*int]int{&one: 5}
+		s.None = map[*place]string{}
+	}}
+	step := func(places, counts, none string) []json.RawMessage {
+		return []json.RawMessage{json.RawMessage(`["open",` + webtest.Dump(web.Start{}) + `,[],{"Places":` + places + `,"Counts":` + counts + `,"None":` + none + `}]`)}
+	}
+	const (
+		places = `{"$keys":[[null,"c"],[{"X":1,"Y":2},"b"],[{"X":1,"Y":2},"a"]]}`
+		counts = `{"$keys":[[1,5]]}`
+	)
+	if err := webtest.Replay(page, step(places, counts, `{}`)); err != nil {
+		t.Error(err)
+	}
+	for want, list := range map[string][]json.RawMessage{
+		`step 0 (open): the state differs: .Places has [{"X":1,"Y":2},"a"] only in the browser`: step(strings.Replace(places, `"b"`, `"a"`, 1), counts, `{}`),
+		`step 0 (open): the state differs: .Places has [null,"c"] only in Go`:                   step(strings.Replace(places, `[null,"c"],`, "", 1), counts, `{}`),
+		`step 0 (open): the state differs: .Counts has [1,6] only in the browser`:               step(places, `{"$keys":[[1,6]]}`, `{}`),
+		`step 0 (open): the state differs: .None has [{"X":0,"Y":0},"x"] only in the browser`:   step(places, counts, `{"$keys":[[{"X":0,"Y":0},"x"]]}`),
+	} {
+		if err := webtest.Replay(page, list); err == nil || err.Error() != want {
+			t.Errorf("got  %v\nwant %s", err, want)
+		}
+	}
+}

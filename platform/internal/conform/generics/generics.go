@@ -82,6 +82,9 @@ func Lists(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(kit.Index([]string{"a", "b"}, "b"), kit.Index([]any{1, "1", 1.0}, any(1.0)), kit.Index([]conform.Point{{X: 1}, {Y: 1}}, conform.Point{Y: 1}), kit.Index([]error{errors.New("a")}, errors.New("a")), kit.Index([]*person{&all[0], &all[1]}, &all[1]))
 	s.Keep(kit.Zip([]int{1, 2, 3}, all[1:3]), kit.Zip[int, any](nil, nil), kit.MakePair(cents(5), all).Swap())
 	s.Int(kit.Length("né"), kit.Length([]byte("né")), kit.Length([]rune("né")), kit.Length([3]int{}), kit.Length(map[string]int{"a": 1}))
+	asked := 0
+	s.Int(kit.Size(func() [3]int { asked++; return [3]int{} }))
+	s.Int(asked)
 	s.Int(kit.Bytes("hallo né"), kit.Bytes([]byte{1, 2, 125}), kit.Bytes(name("x")))
 	s.Keep(kit.Whole[uint8](200.9), kit.Whole[int8](200), kit.Whole[float32](1<<24+1), kit.Whole[uint64](-1), kit.Whole[int](-2.9), kit.Whole[cents](int64(1<<40+5)))
 	s.Bool(kit.Even(10), kit.Odd(uint8(7)), kit.Even(2.5-.5), kit.Find(all, person{Name: "Cy"}) == 2, kit.Find(all, person{}) < 0)

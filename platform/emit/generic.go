@@ -565,7 +565,16 @@ func (c *copier) copy(v reflect.Value) reflect.Value {
 			return reflect.ValueOf(c.ident(x))
 		case *ast.CallExpr:
 			if id := c.value(x); id != nil {
-				return reflect.ValueOf(id)
+				return reflect.ValueOf(c.after(x.Args[0], id))
+			}
+		case *ast.RangeStmt:
+			// Without a second variable, only the length of an array counts, too.
+			if t := c.array(x.X); t != nil && x.Value == nil {
+				y := *x
+				y.X = nil
+				to := copyOf(c, &y)
+				to.X = c.after(x.X, nil)
+				return reflect.ValueOf(to)
 			}
 		}
 		to := reflect.New(v.Type().Elem())
@@ -654,6 +663,74 @@ func (c *copier) value(x *ast.CallExpr) *ast.Ident {
 	c.p.types.Scope().Insert(o)
 	c.prog.values[o] = v
 	return &ast.Ident{NamePos: x.Pos(), Name: o.Name()}
+}
+
+// array returns the type of e if that is a type parameter that stands for arrays here,
+// or for pointers to some, or nil.
+func (c *copier) array(e ast.Expr) *types.TypeParam {
+	t, _ := types.Unalias(c.p.info.TypeOf(e)).(*types.TypeParam)
+	if c.args[t] == nil {
+		return nil
+	}
+	u := types.Unalias(c.args[t]).Underlying()
+	if to, ok := u.(*types.Pointer); ok {
+		u = types.Unalias(to.Elem()).Underlying()
+	}
+	if _, ok := u.(*types.Array); !ok {
+		return nil
+	}
+	return t
+}
+
+// after returns id, the value of a call with e, as an expression that also evaluates e.
+// Without id, it is the value of e. Go evaluates an array whose type is a type parameter
+// also where only its length counts, so list[i].array can stop the program there. For
+// other arrays, it doesn't.
+func (c *copier) after(e ast.Expr, id *ast.Ident) ast.Expr {
+	t := c.array(e)
+	if id != nil && t == nil {
+		return id
+	}
+	for x := ast.Unparen(e); ; {
+		if s, ok := x.(*ast.SelectorExpr); ok {
+			if of := c.p.info.Selections[s]; of != nil && !of.Indirect() {
+				x = ast.Unparen(s.X)
+				continue
+			}
+		}
+		if _, ok := x.(*ast.Ident); !ok {
+			break
+		}
+		if id == nil { // a variable, or a field of one
+			return copyOf(c, e)
+		}
+		return id
+	}
+	name := func(end string, t types.Type) *ast.Ident {
+		if c.p.types.Scope().Lookup(c.own+end) == nil {
+			c.p.types.Scope().Insert(types.NewTypeName(e.Pos(), c.p.types, c.own+end, t))
+		}
+		return &ast.Ident{NamePos: e.Pos(), Name: c.own + end}
+	}
+	given := "·" + strconv.Itoa(t.Index()) + t.Obj().Name()
+	x := &ast.Ident{NamePos: e.Pos(), Name: "x"}
+	out, result := name(given, c.args[t]), ast.Expr(&ast.Ident{NamePos: e.Pos(), Name: "x"})
+	if id != nil {
+		out, result = name("·int", types.Typ[types.Int]), id
+	}
+	return &ast.CallExpr{
+		Fun: &ast.FuncLit{
+			Type: &ast.FuncType{
+				Func:    e.Pos(),
+				Params:  &ast.FieldList{List: []*ast.Field{{Names: []*ast.Ident{x}, Type: name(given, c.args[t])}}},
+				Results: &ast.FieldList{List: []*ast.Field{{Type: out}}},
+			},
+			Body: &ast.BlockStmt{Lbrace: e.Pos(), List: []ast.Stmt{&ast.ReturnStmt{Return: e.Pos(), Results: []ast.Expr{result}}}, Rbrace: e.End()},
+		},
+		Lparen: e.Pos(),
+		Args:   []ast.Expr{copyOf(c, e)},
+		Rparen: e.End(),
+	}
 }
 
 // known returns the value of e if that is known when the page is built, or nil. In

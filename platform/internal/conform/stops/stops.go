@@ -15,10 +15,10 @@ import (
 
 // Panics counts the cases in which Go panics, too. They come first. In the last
 // two of them, Go 1.26 goes on.
-const Panics = 59
+const Panics = 69
 
 // Cases counts all cases.
-const Cases = 69
+const Cases = 79
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -202,34 +202,58 @@ func run(s *conform.State, n int) {
 			}
 		}
 	case 58:
+		s.Int((*rows[[2]int])(nil).size())
+	case 59:
+		s.Int((*rows[[2]int])(nil).rounds())
+	case 60:
+		var none *int
+		s.Int(*none)
+	case 61:
+		at := &s.Held.Name
+		s.Text(***at)
+	case 62:
+		s.Held.Row = &[3]int{1, 2, 3}
+		s.Int(s.Held.Row[:three+1]...)
+	case 63:
+		s.Int(list[:1][: 2 : three+1]...)
+	case 64:
+		s.Int(list[zero-1:]...)
+	case 65:
+		last := &list[three]
+		s.Int(*last)
+	case 66:
+		s.Int([4]int(list)[zero])
+	case 67:
+		_ = pair(*(*conform.Point)(nil))
+	case 68:
 		// An element makes the list shorter that it belongs to.
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[{}]},{}]}`), &kids[0]) == nil)
-	case 59:
+	case 69:
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
-	case 60:
+	case 70:
 		s.Text("é"[:1])
-	case 61:
+	case 71:
 		s.Text(string([]byte{0xff}))
-	case 62:
-		s.Int(list[:1][:3]...)
-	case 63:
+	case 72:
+		s.Int(append(list[:0:0], 1, 2, 3, 4, 5)[:6]...)
+	case 73:
 		s.Int(int(1e300 * float64(three)))
-	case 64:
+	case 74:
 		s.Int(int(int8(127.5 + float64(three))))
-	case 65:
+	case 75:
 		s.Int(int(uint32(float64(zero) - 1)))
-	case 66:
+	case 76:
 		s.Int(int(int16(float64(zero) / float64(zero))))
-	case 67:
+	case 77:
 		s.Int(int(uint64(float64(zero) - 1)))
-	case 68:
+	case 78:
 		s.Int(int(-3.1e18 * float64(three)))
-	case 69:
+	case 79:
 		s.Int(depth(1_000_000))
 	}
 }
@@ -284,6 +308,22 @@ func asked[T any](x any) T { return x.(T) }
 type share[T ~int | ~int8] struct{ all, by T }
 
 func (s share[T]) each() T { return s.all / s.by }
+
+// Go knows how long an array is without looking at it, but not in generic code.
+
+type rows[A ~[2]int] struct{ all A }
+
+func (r *rows[A]) size() int { return len(r.all) }
+
+func (r *rows[A]) rounds() (n int) {
+	for range r.all {
+		n++
+	}
+	return n
+}
+
+// pair has the fields of a point.
+type pair conform.Point
 
 func depth(n int) int {
 	if n == 0 {

@@ -33,7 +33,9 @@ var runtime = map[string]string{
 	"$fault": `const $fault=(m,k=0)=>{const e=Error(m);e.$=k;throw e}`,
 	"$limit": `const $limit=m=>$fault(m,null)`,
 	"$throw": `const $throw=x=>$fault(x?x.$say():"panic called with nil argument",x||` + nilPanic + `)`,
-	"$range": `const $range=(i,n)=>$fault("index out of range ["+i+"] with length "+n)`,
+	// What Go says about places outside of a list. Below 0, it doesn't tell the length.
+	"$range":   `const $range=(i,n)=>$fault("index out of range ["+i+"]"+(i<0?"":" with length "+n))`,
+	"$outside": `const $outside=(s,what,n)=>$fault("slice bounds out of range ["+s+"]"+(what?" with "+what+" "+n:""))`,
 
 	// Integers with 64 bits: int, int64, uint and uint64. A number holds them up to
 	// 2^53-1 either way, and a BigInt beyond that, which is slower but has every
@@ -66,8 +68,10 @@ var runtime = map[string]string{
 	"$whole":  `const $whole=(x,u)=>{const n=$fit(Math.trunc(x),u?0:-(2**63),u?18446744073709549568:9223372036854774784);return Number.isSafeInteger(n)?n:BigInt(n)}`,
 	"$single": `const $single=n=>Math.fround(typeof n=="bigint"?Number(n>>11n|(n&2047n?1n:0n))*2048:n)`,
 
-	// Slices. A $Slice is a window on an Array: offset o, length n, capacity c.
-	"$Slice": `class $Slice{constructor(a,o,n,c){this.a=a;this.o=o;this.n=n;this.c=c}toJSON(){return this===$nil?null:this.a.slice(this.o,this.o+this.n)}}`,
+	// Slices. A $Slice is a window on an Array: offset o, length n, capacity c. If the
+	// Array comes from append or a conversion, Go doesn't promise how much room it has,
+	// and u is 1.
+	"$Slice": `class $Slice{constructor(a,o,n,c,u){this.a=a;this.o=o;this.n=n;this.c=c;this.u=u}toJSON(){return this===$nil?null:this.a.slice(this.o,this.o+this.n)}}`,
 	"$nil":   `const $nil=new $Slice([],0,0,0)`,
 	"$list":  `const $list=a=>new $Slice(a,0,a.length,a.length)`,
 	"$make":  `const $make=(n,c,z)=>n<0||c<n?$fault("makeslice: "+(n<0?"len":"cap")+" out of range"):n>=2**32?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
@@ -77,12 +81,18 @@ var runtime = map[string]string{
 	"$set":  `const $set=(s,i,v)=>{i>=0&&i<s.n||$range(i,s.n);s.a[s.o+i]=v}`,
 	"$aat":  `const $aat=(a,i)=>i>=0&&i<a.length?a[i]:$range(i,a.length)`,
 	"$aset": `const $aset=(a,i,v)=>{i>=0&&i<a.length||$range(i,a.length);a[i]=v}`,
-	"$cut":  `const $cut=(s,i,j=s.n)=>j<0||j>s.c?$fault("slice bounds out of range [:"+j+"] with capacity "+s.c):i<0||i>j?$fault("slice bounds out of range ["+i+":"+j+"]"):j>s.n?$limit("slicing past the length of a slice is not supported in a browser"):s===$nil?s:new $Slice(s.a,s.o+i,j-i,s.c-i)`,
+	// A part of a slice, which can go on behind its length. The Array has no elements there
+	// if nobody has made some yet: z is their value, or a function that gives it.
+	"$cut":    `const $cut=(s,i,j=s.n,z,what="capacity")=>{const c=$upto(s,j);j<0?$outside(":"+j):j>c?$outside(":"+j,what,c):i<0?$outside(i+":"):i>j&&$outside(i+":"+j);return $window(s,i,j,c,z,s.u)}`,
+	"$cut3":   `const $cut3=(s,i,j,k,z,what="capacity")=>{const c=$upto(s,k);k<0?$outside("::"+k):k>c?$outside("::"+k,what,c):j<0?$outside(":"+j+":"):j>k?$outside(":"+j+":"+k):i<0?$outside(i+"::"):i>j&&$outside(i+":"+j+":");return $window(s,i,j,k,z)}`,
+	"$window": `const $window=(s,i,j,k,z,u)=>{for(const a=s.a,n=s.o+j;a.length<n;)a.push(typeof z=="function"?z():z);return s===$nil?s:new $Slice(s.a,s.o+i,j-i,k-i,u)}`,
+	"$upto":   `const $upto=(s,j)=>s.u&&s.o+j>s.a.length?$limit("this slice goes on behind everything that was written to its list, and Go doesn't say how much room there is"):s.c`,
+	"$cap":    `const $cap=s=>s.u?$limit("Go doesn't say how much room there is in a list that append or a conversion has made"):s.c`,
 	// $append takes the new elements as an Array, and the size of one, see $room.
 	// dup copies an element when the elements move to a new Array and could be
 	// changed in place. set changes the element that is already in a place, if
 	// something may point to it.
-	"$append": `const $append=(s,v,z,dup,set)=>{const n=s.n+v.length;if(!v.length)return s;if(n<=s.c){for(let i=0,k=s.o+s.n;i<v.length;i++,k++)set&&s.a[k]?set(s.a[k],v[i]):s.a[k]=v[i];return new $Slice(s.a,s.o,n,s.c)}const a=s.a.slice(s.o,s.o+s.n);if(dup)for(let i=0;i<a.length;i++)a[i]=dup(a[i]);for(const x of v)a.push(x);return new $Slice(a,0,n,$room(n,s.c,z))}`,
+	"$append": `const $append=(s,v,z,dup,set)=>{const n=s.n+v.length;if(!v.length)return s;if(n<=s.c){for(let i=0,k=s.o+s.n;i<v.length;i++,k++)set&&s.a[k]?set(s.a[k],v[i]):s.a[k]=v[i];return new $Slice(s.a,s.o,n,s.c,s.u)}const a=s.a.slice(s.o,s.o+s.n);if(dup)for(let i=0;i<a.length;i++)a[i]=dup(a[i]);for(const x of v)a.push(x);return new $Slice(a,0,n,$room(n,s.c,z),1)}`,
 	// Whether two slices share their elements after an append depends on how much
 	// room there was. $room gives the capacity that Go gives a slice with n
 	// elements that had room for c: the next step of its growth, rounded up to one
@@ -90,7 +100,7 @@ var runtime = map[string]string{
 	// bytes, below zero if there are pointers in it.
 	"$room":  `const $room=(n,c,z)=>{let r=n>2*c?n:2*c;if(n<=2*c&&c>255)for(r=c;(r+=r+768>>2)<n;);const w=Math.abs(z),b=r*w,h=z<0&&b>512?8:0;return b?Math.floor((b>32760?Math.ceil(b/8192)*8192:$sizes.find(x=>x>=b+h)-h)/w):n}`,
 	"$sizes": `const $sizes=(()=>{let n=0;const f=(k,s)=>[...s].map(c=>n+=k*parseInt(c,36));return[...f(8,"111122222222222222444444448888"),...f(128,"11111122233125646321aa245ba6gg5bamlbw")]})()`,
-	"$wide":  `const $wide=(a,z)=>new $Slice(a,0,a.length,$room(a.length,0,z))`,
+	"$wide":  `const $wide=(a,z)=>new $Slice(a,0,a.length,$room(a.length,0,z),1)`,
 	"$copy":  `const $copy=(d,s,dup)=>{const n=Math.min(d.n,s.n),v=s.a.slice(s.o,s.o+n);for(let i=0;i<n;i++)d.a[d.o+i]=dup?dup(v[i]):v[i];return n}`,
 	// $move is $copy for elements that something may point to. It starts at the
 	// end where the two overlap, so that nothing is read after it was changed.
@@ -130,7 +140,7 @@ var runtime = map[string]string{
 	"$bytes": `const $bytes=s=>[...new TextEncoder().encode(s)]`,
 	"$text":  `const $text=a=>{try{return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(a))}catch{$half()}}`,
 	"$byte":  `const $byte=(s,k,i)=>{const b=$utf8(s,k).b,n=(b??s).length;return i>=0&&i<n?b?b[i]:s.charCodeAt(i):$range(i,n)}`,
-	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b,n=(b??s).length;j??=n;j<0||j>n?$fault("slice bounds out of range [:"+j+"] with length "+n):(i<0||i>j)&&$fault("slice bounds out of range ["+i+":"+j+"]");if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
+	"$sub":   `const $sub=(s,k,i,j)=>{const t=$utf8(s,k),b=t.b,n=(b??s).length;j??=n;j<0?$outside(":"+j):j>n?$outside(":"+j,"length",n):i<0?$outside(i+":"):i>j&&$outside(i+":"+j);if(i==j)return"";const r=b?s.slice($unit(t,i),$unit(t,j)):s.slice(i,j);if(r.length>64)$utf8(r,"",b&&b.subarray(i,j));return r}`,
 	"$rune":  `const $rune=r=>r>=0&&r<55296||r>57343&&r<1114112?String.fromCodePoint(r):"\ufffd"`,
 	"$less":  `const $less=(a,b)=>{const x=a[Symbol.iterator](),y=b[Symbol.iterator]();for(;;){const p=x.next(),q=y.next();if(q.done)return false;if(p.done)return true;const d=p.value.codePointAt(0)-q.value.codePointAt(0);if(d)return d<0}}`,
 	"$more":  `const $more=(a,b)=>$less(b,a)`,
@@ -221,7 +231,7 @@ var runtime = map[string]string{
 
 	// Package fmt. The numbers of $kindOf, $accessTo and $try are those of show.go in
 	// library/fmt.
-	"$repeat":       `const $repeat=(s,n)=>s.repeat(n)`,
+	"$repeat":       `const $repeat=(s,n)=>n<0?$fault("strings: negative Repeat count",1):s&&s.repeat(Number(n))`,
 	"$letters":      `const $letters=s=>[...s].length`,
 	"$first":        `const $first=(s,n)=>n<0?s:[...s].slice(0,n).join("")`,
 	"$after":        `const $after=(s,n)=>s.slice(n)`,
@@ -242,9 +252,11 @@ var runtime = map[string]string{
 	"$asText":       `const $asText=x=>x.$`,
 	"$asBytes":      `const $asBytes=x=>Array.isArray(x.$)?$list(x.$):x.$`,
 	"$word":         `const $word=x=>""+x.$`,
+	"$target":       `const $target=x=>x.$aim&&x.$!==null?x.$aim===1?1:2:0`,
+	"$reach":        `const $reach=(x,e)=>x.$aim(e)`,
 	"$isNilPointer": `const $isNilPointer=x=>x.$===null&&x.$kind==8`,
 	// Nothing has an address in JavaScript. So each thing gets one when it is asked for.
-	"$addressOf": `const $addressOf=(()=>{const all=new WeakMap;let next=0xc000010000;return({$:v})=>{if(v===null||v===$nil)return 0;const a=v.a||v;if(!all.has(a)){all.set(a,next);next+=4096}return all.get(a)+(v.a?v.o*8:0)}})()`,
+	"$addressOf": `const $addressOf=(()=>{const all=new WeakMap;let next=0xc000010000;return({$:v})=>{if(v===null||v===$nil)return 0;const s=v instanceof $Slice,a=s?v.a:v;if(!all.has(a)){all.set(a,next);next+=4096}return all.get(a)+(s?v.o*8:0)}})()`,
 	"$entries":   `const $entries=(m,f=(a,b)=>a<b)=>[...m||[]].sort((p,q)=>f(p[0],q[0])?-1:1)`,
 	"$try":       `const $try=(f,again)=>{try{return[f(),null,0]}catch(e){if(again)throw e;return $cause(e)}}`,
 	// $cause says what a panic is: its text, or the value in an interface that the page
@@ -257,6 +269,17 @@ var runtime = map[string]string{
 	// Package encoding/json.
 	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd")`,
 	"$print": `const $print=v=>JSON.stringify(v).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"))`,
+}
+
+// addPieces adds pieces to the runtime. Two with the same name would be a mistake that
+// only some pages show.
+func addPieces(list map[string]string) {
+	for name, code := range list {
+		if runtime[name] != "" {
+			panic("emit: two pieces of the runtime have the name " + name)
+		}
+		runtime[name] = strings.TrimSpace(code)
+	}
 }
 
 // printable lists where the letters that Go can print begin and end, after the first

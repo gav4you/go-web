@@ -63,7 +63,7 @@ func (p Point) Area() int { return p.X * p.Y }
 
 type number int
 
-func (n *number) set() { *n = 5 } // refused: only pointers to structs work
+func (n *number) set() int { *n = 5; return 1 }
 
 func Open(s *State, b *web.Browser, start web.Start) {
 	s.Count = other.Total
@@ -88,24 +88,33 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 func types(s *State, b *web.Browser, e web.Event) {
 	var z complex128 = 1 // refused: complex128
 	_ = z
-	var a any = z            // refused: complex128
-	_ = a.(complex128)       // refused: complex128
-	_, _ = a.(*int)          // refused: *int (only pointers to structs work)
-	a = time.Second          // refused: (time.Duration).String, and an interface with this value
-	a = other.List[*int]{}   // refused: *int
-	seen := map[any]int{}    // refused: map[any]int
-	seen[1]++                // refused: map[any]int
-	marks := map[shape]int{} // refused: map[refused.shape]int
-	marks[s.Point] = 1       // refused: map[refused.shape]int
+	var a any = z                   // refused: complex128
+	_ = a.(complex128)              // refused: complex128
+	_, _ = a.(*uintptr)             // refused: uintptr
+	a = time.Second                 // refused: (time.Duration).String, and an interface with this value
+	a = other.List[*error]{}        // fine, as opposed to the next one
+	a = other.List[**map[any]int]{} // refused: map[any]int
+	seen := map[any]int{}           // refused: map[any]int
+	seen[1]++                       // refused: map[any]int
+	marks := map[shape]int{}        // refused: map[refused.shape]int
+	marks[s.Point] = 1              // refused: map[refused.shape]int
+	sizes := map[*uintptr]int{}     // refused: uintptr
+	_ = sizes
 	n := 5
-	p := &n // refused: only pointers to structs work
-	*p = 6  // refused: a pointer to a int: only pointers to structs work
+	p := &n
+	*p = 6
 	var arr [3]int
-	s.List = arr[:]             // refused: a slice of [3]int
-	pa := &arr                  // refused: only pointers to structs work
-	pa[0] = 1                   // refused: *[3]int
-	s.List = s.List[:1:2]       // refused: capacity
-	s.Count = cap(s.List)       // refused: cap here
+	s.List = arr[:]
+	pa := &arr
+	pa[0] = 1
+	pp := &pa
+	(*pp)[1] = len(pa) + len(*pp) + cap(pa)
+	pc := &z // refused: complex128
+	*pc = 1  // refused: complex128
+	s.List = pa[:1:2]
+	pa = (*[3]int)(s.List) // refused: a conversion from []int to *[3]int: a browser has no array that is a part of a slice
+	s.List = s.List[:1:2]
+	s.Count = cap(s.List) + cap(s.List[:1])
 	floats := map[float64]int{} // refused: map[float64]int
 	floats[1] = 1               // refused: map[float64]int
 	clear(floats)
@@ -126,10 +135,10 @@ func types(s *State, b *web.Browser, e web.Event) {
 	v.set()
 }
 
-func generic[T any](x T) T { return x } // refused: *int (only pointers to structs work) (in refused.generic[*int], which testdata/refused/page.go:<f := generic[*int]> needs)
+func generic[T any](x T) T { return x } // refused: uintptr (in refused.generic[*uintptr], which testdata/refused/page.go:<f := generic[*uintptr]> needs)
 
-func address[T any](x T) *T { // refused: *int (only pointers to structs work) (in refused.address[int], which
-	return &x // refused: *int (only pointers to structs work) (in refused.address[int], which
+func address[T any](x T) *T { // refused: complex64 (in refused.address[complex64], which
+	return &x // refused: complex64 (in refused.address[complex64], which
 }
 
 func behind[T any](x T) T {
@@ -152,11 +161,12 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	s.Count = generic(1)
 	_ = address(1)
 	_ = address(s.Point).X
+	_ = address(complex64(1)) // refused: complex64
 	_ = behind("text")
 	_ = couple[int, string]{}.both()
 	_ = couple[int, string].sum
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
-	f := generic[*int]
+	f := generic[*uintptr]
 	_ = f
 	print("x")          // refused: print here: println and fmt.Print write
 	println(1, s.List)  // refused: println for []int: fmt.Println shows everything
@@ -192,7 +202,12 @@ again: // refused: a label here
 	}
 	pull, _ := iter.Pull(none) // refused: iter.Pull
 	_ = pull
-	for range &[3]int{} { // refused: range over *[3]int
+	for range &[3]int{} {
+	}
+	for range &[3]uintptr{} { // nobody looks at these
+	}
+	for _, x := range &[3]uintptr{} { // refused: uintptr
+		_ = x
 	}
 	for range pipe { // refused: range over chan int
 	}
@@ -219,19 +234,14 @@ func library(s *State, b *web.Browser, e web.Event) {
 	_ = strings.Title("x")             // refused: strings.Title
 }
 
-// An error that looks into itself. For that, errors.As calls it with a pointer to a
-// pointer.
-type deep struct{}
-
-func (d *deep) Error() string  { return "deep" }
-func (d *deep) As(to any) bool { return false }
-
 func mistakes(s *State, b *web.Browser, e web.Event) {
 	var err error = &trouble{}
 	var t trouble
 	p := &t
-	_ = errors.As(err, p) // refused: this in errors.As, which needs the address of a variable
-	as := errors.As       // refused: page code can't use errors.As
+	_ = errors.As(err, p)
+	_ = errors.As(err, t)        // refused: this: Go would panic, because refused.trouble is not a pointer
+	_ = errors.As(err, &s.Count) // refused: this: Go would panic, because int is not an error
+	as := errors.As
 	_ = as
 	var syntax *json.SyntaxError
 	if errors.As(err, &syntax) {
@@ -239,7 +249,6 @@ func mistakes(s *State, b *web.Browser, e web.Event) {
 	}
 	_ = json.SyntaxError{Offset: 5} // refused: the field Offset of json.SyntaxError
 	err = &json.MarshalerError{}    // refused: json.MarshalerError
-	err = &deep{}                   // refused: errors.As and *refused.deep as an error
 }
 
 func requests(s *State, b *web.Browser, e web.Event) {
@@ -329,8 +338,11 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	_ = json.Unmarshal(data, &r)  // refused: JSON for []byte
 	_, _ = json.Marshal(own{})    // refused: its own JSON methods
 	_, _ = json.Marshal(broken{}) // refused: JSON for json.SyntaxError, because page code doesn't have its fields
-	_ = json.Unmarshal(data, nil) // refused: only pointers to structs work
-	_ = json.Valid(data)          // refused: json.Valid
+	_ = json.Unmarshal(data, nil) // refused: json.Unmarshal into untyped nil, which has to be a pointer to something with a type of its own
+	var a any
+	_ = json.Unmarshal(data, a)  // refused: json.Unmarshal into any, which has to be a pointer to something with a type of its own
+	_ = json.Unmarshal(data, &a) // refused: JSON for any
+	_ = json.Valid(data)         // refused: json.Valid
 }
 
 func order(s *State, b *web.Browser, e web.Event) {
@@ -413,7 +425,7 @@ var pipe chan int // refused: chan int
 
 // Go runs this when the program starts, although nobody uses the variables.
 var (
-	_ = []*map[int]bool{{one(): true}}    // refused: only pointers to structs work
+	_ = []*map[error]bool{{errs(): true}} // refused: map keys have to be
 	_ = map[any]int{any([]int{1}): 1}     // refused: map keys have to be
 	_ = map[any]int{[1]any{func() {}}: 1} // refused: map keys have to be
 	// These can't go wrong.
@@ -421,7 +433,7 @@ var (
 	_ = map[error]string{nil: "none", &trouble{}: "one"}
 )
 
-func one() int { return 1 }
+func errs() error { return nil }
 
 type trouble struct{}
 
@@ -444,12 +456,14 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = io.Discard // refused: the variable io.Discard
 	f := generic[int]
 	_ = f
-	_ = []int{1 << 17: 1}       // refused: elements left out
-	_ = []*[2]int{}             // refused: only pointers to structs work
+	_ = []int{1 << 17: 1} // refused: elements left out
+	_ = []*[2]int{}
+	_ = []*[2]uintptr{}         // refused: uintptr
 	_ = strings.Repeat(words()) // refused: several results as the arguments
 	valid := json.Valid         // refused: json.Valid as a value
 	_ = valid
-	_ = [2]int(s.List)               // refused: a conversion from
+	_ = [2]int(s.List)
+	_ = (*[2]int)(s.List)            // refused: a conversion from
 	_ = hole{1, next(s)}             // refused: for a field called _
 	for n, _ := 0, next(s); n < 0; { // refused: this start of a for statement
 	}
@@ -518,7 +532,67 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	twins := (*twin)(q)            // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
 	twins.X = 1
 	take(twin(*q).X, q.Move()) // refused: next to the call on line
+	// What pointers to other things lead to, and slices of arrays.
+	count := &s.Count
+	take(*count, next(s))             // refused: next to the call on line
+	take(s.Count, set5(count))        // refused: next to the call on line
+	take(s.List[0], set5(count))      // refused: next to the call on line
+	take(all(s)[0], set5(&s.List[0])) // refused: next to the call on line
+	var steps number
+	take(int(steps), steps.set()) // refused: next to the call on line
+	var row [3]int
+	rows, part := &row, row[:]
+	take(row[0], set5(&row[1]))  // refused: next to the call on line
+	take(rows[0], set5(&row[1])) // refused: next to the call on line
+	take(row[0], poke2(part))    // refused: next to the call on line
+	take(part[0], poke3(rows))   // refused: next to the call on line
+	sheet := &[2][2]int{}
+	cell := &sheet[1][1]
+	take(*cell, wipe2(sheet)) // refused: next to the call on line
+	name, names := "a", new([]string)
+	pn := &name
+	take(len(*pn), rename(pn))        // refused: next to the call on line
+	take(len(*names), addName(names)) // refused: next to the call on line
+	pq := &q
+	take((*pq).X, repoint(pq)) // refused: next to the call on line
+	// Which function a variable stands for is known if it never gets another one.
+	quiet := func() int { return len(s.List) }
+	loud := func() int { s.Count++; return 1 }
+	take(s.Count, loud()) // refused: next to the call on line
+	either := quiet
+	take(s.Count, either()) // refused: next to the call on line
+	var other1 func() int
+	other1 = func() int { return 2 }
+	other1 = loud
+	take(s.Count, other1()) // refused: next to the call on line
+	other2 := func() int { return 2 }
+	hidden := &other2
+	*hidden = loud
+	take(s.Count, other2()) // refused: next to the call on line
+	func(given func() int, n int) {
+		if given == nil {
+			given = func() int { return 1 }
+		}
+		take(s.Count, given()) // refused: next to the call on line
+	}(loud, 1)
+	var over func() int
+	for _, over = range []func() int{loud} {
+	}
+	take(s.Count, over()) // refused: next to the call on line
+	both := func() int { return quiet() + loud() }
+	take(s.Count, both()) // refused: next to the call on line
 	// These are fine.
+	take(s.Count, quiet())
+	var known func() int
+	known = func() int { return quiet() }
+	take(s.Count, known(), s.Count)
+	take(s.Count, func() int { return 1 }())
+	pf := &set
+	take((*pf)(1), refunc(pf))
+	take(loose, set5(count))
+	take(len(row), set5(&row[1]), len(rows))
+	take(*count, addName(names))
+	take(s.Map["a"], set5(count))
 	take(twin(*q).X, next(s))
 	take(made(s).X, next(s), pairs(s)[1], next(s))
 	take(i.Set(5), i.X)
@@ -534,7 +608,16 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	s.List = append(s.List)
 }
 
-var bumps int
+var bumps, loose int
+
+func set5(p *int) int             { *p = 5; return 1 }
+func poke2(l []int) int           { l[0]++; return 1 }
+func poke3(l *[3]int) int         { l[0]++; return 1 }
+func wipe2(p *[2][2]int) int      { *p = [2][2]int{}; return 1 }
+func rename(p *string) int        { *p += "b"; return 1 }
+func addName(p *[]string) int     { *p = append(*p, "x"); return 1 }
+func repoint(p **Point) int       { *p = &Point{}; return 1 }
+func refunc(p *func(int) int) int { *p = nil; return 1 }
 
 func at(s *State) *Point            { return &s.Point }
 func all(s *State) []int            { return s.List }
@@ -567,11 +650,12 @@ func both() (a, b []int) { return []int{1}, []int{2} }
 
 // The translator failed on these once.
 func crashes(s *State, b *web.Browser, e web.Event) {
-	s.List = append(pair())       // refused: several results as the arguments of append
-	_ = copy(both())              // refused: several results as the arguments of copy
-	time.Local = time.UTC         // refused: the variable time.Local
-	var p endless                 // refused: refused.endless
-	_ = p == nil                  // refused: refused.endless
+	s.List = append(pair()) // refused: several results as the arguments of append
+	_ = copy(both())        // refused: several results as the arguments of copy
+	time.Local = time.UTC   // refused: the variable time.Local
+	var p endless
+	_ = p == nil
+	p = &p
 	_, _ = json.Marshal(nested{}) // refused: its own JSON methods
 }
 
@@ -627,7 +711,8 @@ var (
 	ratio   = 10 / len(title)
 	waited  = <-room                          // refused: the operator <-
 	quoted  = map[any]string{any(title): "a"} // refused: map[any]string
-	short   = [2]int([]int{1})                // refused: a conversion from []int to [2]int
+	short   = [2]int([]int{1})
+	view    = (*[2]int)([]int{1, 2}) // refused: a conversion from []int to *[2]int
 	_       = 1 << len(title)
 	letter  = title[0]
 	sorted  = sort.SearchInts([]int{1}, 1) // refused: sort.SearchInts

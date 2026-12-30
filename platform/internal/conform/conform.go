@@ -18,6 +18,19 @@ type State struct {
 	Grid   [2][3]int
 	Any    []any
 	Shape  Shape
+	Held   Held
+}
+
+// Held has pointers to other things than structs.
+type Held struct {
+	Count, Same, Place *int
+	Name               **string
+	List               *[]int
+	Row                *[3]int
+	Table              *map[string]int
+	Any                *any
+	Do                 *func(int) int
+	By                 map[*Point]string
 }
 
 // Shape is anything that has a size.

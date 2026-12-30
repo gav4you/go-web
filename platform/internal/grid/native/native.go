@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"reflect"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -64,13 +65,16 @@ func stops(f func()) (stopped any) {
 			return
 		}
 		stopped = true
-		if err, ok := x.(error); ok {
-			text := strings.TrimPrefix(err.Error(), "runtime error: ")
-			for _, same := range []string{"interface conversion: ", "comparing uncomparable ", "hash of unhashable ", "range function "} {
-				if strings.HasPrefix(text, same) {
-					stopped = text
-				}
+		switch x := x.(type) {
+		case runtime.Error:
+			text := strings.TrimPrefix(x.Error(), "runtime error: ")
+			if strings.HasPrefix(text, "value method ") {
+				// Page code doesn't name the method, see README.md in package emit.
+				text = "invalid memory address or nil pointer dereference"
 			}
+			stopped = text
+		case string:
+			stopped = x
 		}
 	}()
 	f()

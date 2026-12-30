@@ -1,7 +1,6 @@
 //go:build goweb
 
 // Package errors is what page code gets for package errors of the standard library.
-// As and AsType are made of find, see ../../interfaces.go.
 package errors
 
 type errorString struct{ s string }
@@ -54,7 +53,9 @@ func is(err, target error, compare bool) bool {
 	return false
 }
 
-// find returns the first error in the tree of err that fits, or nil.
+// find returns the first error in the tree of err that fits, or nil. Most calls of As and
+// AsType become one of find, see finding in ../../interfaces.go. The others get As and
+// AsType from here, which do the same.
 func find(err error, fits func(error) bool) error {
 	for err != nil {
 		if fits(err) {
@@ -75,6 +76,89 @@ func find(err error, fits func(error) bool) error {
 		}
 	}
 	return nil
+}
+
+func As(err error, to any) bool {
+	if err == nil {
+		return false
+	}
+	if to == nil {
+		panic("errors: target cannot be nil")
+	}
+	switch target(to) {
+	case 0:
+		panic("errors: target must be a non-nil pointer")
+	case 1:
+		panic("errors: *target must be interface or implement error")
+	}
+	return as(err, to)
+}
+
+// target says what x is for As: 2 for a pointer to an error or an interface, 1 for one to
+// something else, and 0 for all others.
+func target(x any) int
+
+// reach sets what the pointer in x leads to, if err fits there.
+func reach(x any, err error) bool
+
+func as(err error, to any) bool {
+	for err != nil {
+		if reach(to, err) {
+			return true
+		}
+		if x, ok := err.(interface{ As(any) bool }); ok && x.As(to) {
+			return true
+		}
+		switch x := err.(type) {
+		case interface{ Unwrap() error }:
+			err = x.Unwrap()
+		case interface{ Unwrap() []error }:
+			for _, err := range x.Unwrap() {
+				if as(err, to) {
+					return true
+				}
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func AsType[E error](err error) (E, bool) {
+	var to *E // for methods As, and there is one for all of them
+	return asType(err, &to)
+}
+
+func asType[E error](err error, to **E) (_ E, _ bool) {
+	for err != nil {
+		if e, ok := err.(E); ok {
+			return e, true
+		}
+		if x, ok := err.(interface{ As(any) bool }); ok {
+			if *to == nil {
+				*to = new(E)
+			}
+			if x.As(*to) {
+				return **to, true
+			}
+		}
+		switch x := err.(type) {
+		case interface{ Unwrap() error }:
+			err = x.Unwrap()
+		case interface{ Unwrap() []error }:
+			for _, err := range x.Unwrap() {
+				if e, ok := asType(err, to); ok {
+					return e, true
+				}
+			}
+			return
+		default:
+			return
+		}
+	}
+	return
 }
 
 type joinError struct{ errs []error }

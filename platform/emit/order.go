@@ -26,7 +26,8 @@ import (
 // the other. starts refuses start-up code for which that would matter.
 
 // A place is something that can be read and changed: a variable, a field of a
-// struct type, or the elements of a type of slice, array or map.
+// struct type, the elements of a type of slice, array or map, or all values of a type
+// that something points to.
 type place any
 
 // places is a set of them.
@@ -78,12 +79,14 @@ type order struct {
 	open   map[*types.Var]bool // variables that can be changed through a pointer, or nil for all
 
 	// Functions that are used as values.
-	literals []body              // those without a name
-	outer    map[*types.Var]bool // variables that they use, but don't declare
-	named    []*decl             // the others, and the functions that literals call
-	kinds    map[string]*decl    // all with one signature, see kind
-	methods  places              // what all methods change that are called through interfaces
-	printers map[[2]bool]*decl   // see printer
+	local    map[*types.Var][]*ast.FuncLit // what a variable of a function is set to, with nil for anything else
+	lits     map[*ast.FuncLit]*decl        // see literal
+	literals []body                        // those without a name
+	outer    map[*types.Var]bool           // variables that they use, but don't declare
+	named    []*decl                       // the others, and the functions that literals call
+	kinds    map[string]*decl              // all with one signature, see kind
+	methods  places                        // what all methods change that are called through interfaces
+	printers map[[2]bool]*decl             // see printer
 }
 
 func (o *order) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
@@ -95,10 +98,12 @@ type body struct {
 }
 
 func (b *builder) checkOrder(parts []*decl) {
-	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{}}
+	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
+		local: map[*types.Var][]*ast.FuncLit{}, lits: map[*ast.FuncLit]*decl{}}
 	for _, d := range b.decls {
 		for _, x := range d.bodies() {
 			o.pointers(x)
+			o.locals(x)
 		}
 	}
 	for _, d := range b.decls {
@@ -160,9 +165,54 @@ func (o *order) pointers(x body) {
 			if n.Op == token.AND {
 				mark(n.X)
 			}
+		case *ast.SliceExpr:
+			if classOf(x.p.info.TypeOf(n.X)) == array {
+				mark(n.X)
+			}
 		case *ast.SelectorExpr:
 			if onPointer(x.p, n) {
 				mark(n.X)
+			}
+		}
+		return true
+	})
+}
+
+// locals finds the functions that variables are set to.
+func (o *order) locals(x body) {
+	set := func(e, value ast.Expr) {
+		if id, ok := e.(*ast.Ident); ok {
+			if v, ok := x.p.info.ObjectOf(id).(*types.Var); ok {
+				lit, _ := ast.Unparen(value).(*ast.FuncLit)
+				if _, born := x.p.info.Defs[id]; !born && o.local[v] == nil {
+					lit = nil // a parameter has a value from outside, too
+				}
+				o.local[v] = append(o.local[v], lit)
+			}
+		}
+	}
+	ast.Inspect(x.node, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			for i, l := range n.Lhs {
+				var value ast.Expr
+				if len(n.Lhs) == len(n.Rhs) {
+					value = n.Rhs[i]
+				}
+				set(l, value)
+			}
+		case *ast.RangeStmt:
+			set(n.Key, nil)
+			set(n.Value, nil)
+		case *ast.ValueSpec:
+			for i, id := range n.Names {
+				if len(n.Values) == 0 {
+					o.local[x.p.info.Defs[id].(*types.Var)] = []*ast.FuncLit{} // a call fails until there is another value
+				} else if len(n.Values) == len(n.Names) {
+					set(id, n.Values[i])
+				} else {
+					set(id, nil)
+				}
 			}
 		}
 		return true
@@ -206,6 +256,30 @@ func root(p *pkg, e ast.Expr) *types.Var {
 	return nil
 }
 
+// leads stands for the functions that a call of the value e can go to. Of a variable that
+// has only one, that is this one.
+func (o *order) leads(p *pkg, e ast.Expr) *decl {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.FuncLit:
+		return o.literal(x)
+	case *ast.Ident:
+		if v, ok := p.info.Uses[x].(*types.Var); ok && !o.pointed(v) {
+			if list := o.local[v]; len(list) == 1 && list[0] != nil {
+				return o.literal(list[0])
+			}
+		}
+	}
+	return o.kind(p.info.TypeOf(e))
+}
+
+// literal stands for a function without a name.
+func (o *order) literal(n *ast.FuncLit) *decl {
+	if o.lits[n] == nil {
+		o.lits[n] = &decl{}
+	}
+	return o.lits[n]
+}
+
 // kind stands for all functions with the signature of t that are used as values. A
 // call of a value can only go to one of them.
 func (o *order) kind(t types.Type) *decl {
@@ -235,6 +309,9 @@ func (o *order) functions(d *decl, x body) {
 	literal := func(n ast.Node, code *ast.BlockStmt, t types.Type) {
 		o.literals = append(o.literals, body{x.p, code})
 		lit := &decl{}
+		if n, ok := n.(*ast.FuncLit); ok {
+			lit = o.literal(n)
+		}
 		inside := func(v *types.Var) bool { return n.Pos() <= v.Pos() && v.Pos() < n.End() }
 		set := o.changes(x.p, n, inside)
 		if _, loop := n.(*ast.RangeStmt); loop {
@@ -255,8 +332,8 @@ func (o *order) functions(d *decl, x body) {
 				if d := o.callee(x.p, m.Fun); d != nil {
 					o.named = append(o.named, d)
 					o.more[lit] = append(o.more[lit], d)
-				} else if o.value(x.p, m) {
-					o.more[lit] = append(o.more[lit], o.kind(x.p.info.TypeOf(m.Fun)))
+				} else if o.unknown(x.p, m) {
+					o.more[lit] = append(o.more[lit], o.leads(x.p, m.Fun))
 				}
 			case *ast.RangeStmt:
 				if t := x.p.info.TypeOf(m.X); classOf(t) == function {
@@ -274,8 +351,8 @@ func (o *order) functions(d *decl, x body) {
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			calls[ast.Unparen(n.Fun)] = true
-			if o.value(x.p, n) {
-				o.more[d] = append(o.more[d], o.kind(x.p.info.TypeOf(n.Fun)))
+			if o.unknown(x.p, n) {
+				o.more[d] = append(o.more[d], o.leads(x.p, n.Fun))
 			}
 		case *ast.RangeStmt:
 			// The loop calls the function, and that calls the body of the loop.
@@ -335,11 +412,12 @@ func (o *order) callee(p *pkg, e ast.Expr) *decl {
 		}
 		return nil
 	}
-	if name := fn.FullName(); name == "errors.As" || name == "errors.AsType" {
-		fn = o.b.prog.libraryFunction("errors.find")
-	} else if own := o.b.prog.callee(p, e); own != nil {
+	if own := o.b.prog.callee(p, e); own != nil {
 		if fn.Pkg().Path() == "fmt" && fn.Signature().Variadic() {
 			return o.printer(strings.HasPrefix(fn.Name(), "F"), o.b.quiet[ast.Unparen(e)])
+		}
+		if name := fn.FullName(); (name == "errors.As" || name == "errors.AsType") && o.b.byObj[own] == nil {
+			own = o.b.prog.libraryFunction("errors.find") // see finding
 		}
 		fn = own
 	}
@@ -387,21 +465,40 @@ func (o *order) reach(d *decl) places {
 }
 
 // parts adds the fields of a struct type, and those inside them.
-func parts(set places, t types.Type) {
+func (o *order) parts(set places, t types.Type) {
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Struct:
-		for i := range u.NumFields() {
-			set[u.Field(i)] = true
-			parts(set, u.Field(i).Type())
+		for f := range u.Fields() {
+			set[f] = true
+			o.value(set, f.Type(), o.b.prog.aimed[o.b.prog.field(f)])
 		}
 	case *types.Array:
-		set[elements(t)] = true
-		parts(set, u.Elem())
+		set[o.b.prog.elements(t)] = true
+		o.value(set, u.Elem(), o.b.prog.aimed[anElement(u.Elem())])
 	}
 }
 
-// elements stands for the elements of all slices, arrays or maps of one type.
-func elements(t types.Type) place {
+// value adds what belongs to a value of type t: the parts of a struct or an array, and all
+// values of other types that pointers lead to, if one of them may lead to this value.
+func (o *order) value(set places, t types.Type, pointed bool) {
+	if owned(t) {
+		o.parts(set, t)
+	} else if pointed {
+		set[values(t)] = true
+	}
+}
+
+// elements stands for the elements of all slices, arrays or maps of one type. An array
+// counts as a slice if there is a slice that looks into any with the same elements. t can
+// also be a pointer to an array.
+func (prog *Program) elements(t types.Type) place {
+	if a := arrayIn(t); a != nil {
+		if prog.sliced[types.TypeString(a.Elem(), nil)] {
+			t = types.NewSlice(a.Elem())
+		} else {
+			t = a
+		}
+	}
 	return "elements of " + types.TypeString(types.Unalias(t).Underlying(), nil)
 }
 
@@ -468,15 +565,14 @@ func (o *order) target(p *pkg, e ast.Expr, set places, own func(*types.Var) bool
 			set[s.Obj()] = true
 		}
 	case *ast.IndexExpr:
-		set[elements(p.info.TypeOf(x.X))] = true
+		set[o.b.prog.elements(p.info.TypeOf(x.X))] = true
 	}
-	parts(set, p.info.TypeOf(e))
+	o.value(set, p.info.TypeOf(e), o.b.prog.pointedTo(p, e))
 }
 
-// builtin returns what a call to a built-in or library function changes. Of the
-// library functions that page code can use, only Unmarshal and errors.As change
-// something that the page has. One that sorts a list has to be named here, too. For
-// those that call methods of the page, see callee.
+// builtin returns what a call to a built-in or library function without Go code changes. Of
+// the latter, only Unmarshal and errors.As change something that the page has. For those
+// that call methods of the page, see callee.
 func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	set := places{}
 	if p.info.Types[x.Fun].IsBuiltin() {
@@ -484,12 +580,12 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 			switch id.Name {
 			case "append", "copy", "delete", "clear":
 				t := p.info.TypeOf(x.Args[0])
-				set[elements(t)] = true
+				set[o.b.prog.elements(t)] = true
 				switch u := types.Unalias(t).Underlying().(type) {
 				case *types.Slice:
-					parts(set, u.Elem())
+					o.value(set, u.Elem(), o.b.prog.aimed[anElement(u.Elem())])
 				case *types.Map:
-					parts(set, u.Elem()) // those of a missing element are zero
+					o.parts(set, u.Elem()) // those of a missing element are zero
 				}
 			}
 		}
@@ -500,8 +596,12 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 		case "encoding/json.Unmarshal":
 			o.inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
 		case "errors.As":
-			if addr, ok := ast.Unparen(x.Args[1]).(*ast.UnaryExpr); ok {
-				o.target(p, addr.X, set, nil)
+			o.target(p, o.b.prog.simpleAs(p, x), set, nil)
+		case "errors.reach": // with a pointer that is in an interface
+			for _, d := range o.b.made {
+				if classOf(d.t) == pointer && isError(pointee(d.t)) {
+					o.value(set, pointee(d.t), true)
+				}
 			}
 		}
 	}
@@ -515,22 +615,30 @@ func (o *order) inside(set places, t types.Type, seen map[types.Type]bool) {
 		return
 	}
 	seen[t] = true
+	// a value of type t that something may point to
+	pointed := func(t types.Type, yes bool) {
+		if yes && !owned(t) {
+			set[values(t)] = true
+		}
+		o.inside(set, t, seen)
+	}
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Pointer:
-		o.inside(set, u.Elem(), seen)
+		pointed(u.Elem(), true)
 	case *types.Slice:
-		set[elements(t)] = true
-		o.inside(set, u.Elem(), seen)
+		set[o.b.prog.elements(t)] = true
+		pointed(u.Elem(), o.b.prog.aimed[anElement(u.Elem())])
 	case *types.Array:
-		set[elements(t)] = true
-		o.inside(set, u.Elem(), seen)
+		set[o.b.prog.elements(t)] = true
+		pointed(u.Elem(), o.b.prog.aimed[anElement(u.Elem())])
 	case *types.Map:
-		set[elements(t)] = true
+		set[o.b.prog.elements(t)] = true
+		o.inside(set, u.Key(), seen)
 		o.inside(set, u.Elem(), seen)
 	case *types.Struct:
-		for i := range u.NumFields() {
-			set[u.Field(i)] = true
-			o.inside(set, u.Field(i).Type(), seen)
+		for f := range u.Fields() {
+			set[f] = true
+			pointed(f.Type(), o.b.prog.aimed[o.b.prog.field(f)])
 		}
 	case *types.Signature:
 		set[anyFunction] = true
@@ -567,8 +675,8 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 			set.add(o.builtin(p, x))
 			if d := o.callee(p, x.Fun); d != nil {
 				set.add(o.reach(d))
-			} else if o.value(p, x) {
-				set.add(o.reach(o.kind(p.info.TypeOf(x.Fun))))
+			} else if o.unknown(p, x) {
+				set.add(o.reach(o.leads(p, x.Fun)))
 			}
 		}
 		return true
@@ -592,9 +700,9 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 	return set, first
 }
 
-// value reports whether a call goes to a function that is only known when the
+// unknown reports whether a call goes to a function that is only known when the
 // page runs.
-func (o *order) value(p *pkg, x *ast.CallExpr) bool {
+func (o *order) unknown(p *pkg, x *ast.CallExpr) bool {
 	tv := p.info.Types[x.Fun]
 	return !tv.IsBuiltin() && !tv.IsType() && named(p, x.Fun) == nil
 }
@@ -636,9 +744,9 @@ func (o *order) check(p *pkg, n ast.Node) {
 			}
 		case *ast.CallExpr:
 			var list []operand
-			if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && p.info.Selections[s] != nil && !o.value(p, x) {
+			if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && p.info.Selections[s] != nil && !o.unknown(p, x) {
 				list = append(list, operand{s, onPointer(p, s)})
-			} else if o.value(p, x) {
+			} else if o.unknown(p, x) {
 				list = append(list, operand{x.Fun, false})
 			}
 			o.sequence(p, append(list, whole(x.Args)...))
@@ -761,21 +869,25 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 					for _, f := range between(sel) {
 						set[f] = true
 					}
-					parts(set, recv)
+					o.value(set, recv, true)
 				}
 				return
 			}
 			set[p.info.Selections[s].Obj()] = true
 		}
 		if i, ok := e.(*ast.IndexExpr); ok {
-			set[elements(p.info.TypeOf(i.X))] = true
+			set[o.b.prog.elements(p.info.TypeOf(i.X))] = true
 		}
 		// The value of a struct or array is all of its parts.
-		if t := p.info.TypeOf(e); t != nil && owned(t) {
-			parts(set, t)
+		if t := p.info.TypeOf(e); t != nil {
+			o.value(set, t, o.b.prog.pointedTo(p, e))
 		}
 	case *ast.SliceExpr:
-		o.reads(p, x.X, set)
+		if classOf(p.info.TypeOf(x.X)) == array { // only its address
+			o.way(p, x.X, set)
+		} else {
+			o.reads(p, x.X, set)
+		}
 		for _, i := range []ast.Expr{x.Low, x.High} {
 			if i != nil {
 				o.reads(p, i, set)
@@ -805,14 +917,15 @@ func (o *order) reads(p *pkg, e ast.Expr, set places) {
 		if p.info.Types[x.Fun].IsType() {
 			o.reads(p, x.Args[0], set)
 			if t := p.info.TypeOf(x.Args[0]); classOf(t) == slice {
-				set[elements(t)] = true // a text gets all of them
+				set[o.b.prog.elements(t)] = true // a text gets all of them, and an array
+				o.value(set, elemIn(t), o.b.prog.aimed[anElement(elemIn(t))])
 			}
 		} else if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && p.info.Types[x.Fun].IsBuiltin() && (id.Name == "len" || id.Name == "min" || id.Name == "max") {
 			for _, a := range x.Args {
 				o.reads(p, a, set)
 			}
 			if _, ok := types.Unalias(p.info.TypeOf(x.Args[0])).Underlying().(*types.Map); ok {
-				set[elements(p.info.TypeOf(x.Args[0]))] = true
+				set[o.b.prog.elements(p.info.TypeOf(x.Args[0]))] = true
 			}
 		}
 	}
@@ -899,7 +1012,7 @@ func between(s *types.Selection) []*types.Var {
 // around returns the structs and arrays that the place e is a part of. In Go,
 // nothing is read to find it there. But JavaScript has to read them, and a value
 // that replaces one of them is another object.
-func around(p *pkg, e ast.Expr) places {
+func (o *order) around(p *pkg, e ast.Expr) places {
 	set := places{}
 	for {
 		var in ast.Expr
@@ -923,7 +1036,7 @@ func around(p *pkg, e ast.Expr) places {
 		case *ast.SelectorExpr:
 			set[p.info.ObjectOf(x.Sel)] = true
 		case *ast.IndexExpr:
-			set[elements(p.info.TypeOf(x.X))] = true
+			set[o.b.prog.elements(p.info.TypeOf(x.X))] = true
 		}
 		e = in
 	}
@@ -964,6 +1077,7 @@ func (o *order) starts(parts []*decl) {
 	holds := func(v *decl) places {
 		if held[v] == nil {
 			set := places{v.v: true}
+			o.value(set, v.v.Type(), o.b.prog.boxed(v.v))
 			o.inside(set, v.v.Type(), map[types.Type]bool{})
 			if set[anyFunction] || set[anyMethod] {
 				o.functionsUse(set)

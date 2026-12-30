@@ -18,9 +18,16 @@
 			case "object":
 				if (v === null) return null;
 				if (Array.isArray(v)) return v.map(show);
-				if (v instanceof Map) return Object.fromEntries([...v].map(([k, x]) => [String(k), show(x)]));
+				if (v instanceof Map) {
+					const all = [...v];
+					// Several pointers can lead to the same value.
+					if (all.some(([k]) => typeof k == "object")) return { $keys: all.map(([k, x]) => [show(k), show(x)]) };
+					return Object.fromEntries(all.map(([k, x]) => [String(k), show(x)]));
+				}
 				// A Go slice knows whether it is nil.
 				if (v.toJSON) return v.toJSON()?.map(show) ?? null;
+				// A pointer to what is neither a struct nor an array leads to it by its property $.
+				if ("$" in v && (v.constructor === Object || !Object.keys(v).includes("$"))) return show(v.$);
 				if ("$" in v) {
 					// What an interface holds. The page only knows the name of its type if it
 					// was built for this.

@@ -141,6 +141,7 @@ var Show = []any{
 		X int
 		Y string
 	}{1, "a"}, &struct{ X any }{nil}, struct{ E error }{}, struct{ F func() }{}, struct{ P *Text }{},
+	&[]int{1, -2}, new([]string), (*[]int)(nil), &[]any{1, "a"}, &map[string]int{"z": 1, "a": 2}, new(map[int]bool), &[2]bool{true}, &Names{"q"}, &Table{"a": 1}, &[]*Pair{nil},
 	Loose{1, []int{2}}, None{}, Pair{1, "a"}, &Pair{1, "a"}, (*Pair)(nil), Boxed{In: 1, Two: [2]any{"a", nil}}, Outer{Pair{2, "b"}, 1.5},
 	Text{1, 2}, &Text{1, 2}, (*Text)(nil), Point{1, 2}, &Point{1, 2}, (*Point)(nil), Code{7}, &Code{7}, Form{3}, &Form{3}, Form{13}, (*Form)(nil), Echo{5}, Echo{"a"}, Echo{Echo{1.5}}, Echo{nil}, Both2{1},
 	Sides{}, Sides{Text: Text{1, 2}, inner: inner{Text{3, 4}, "i", "j"}, quiet: Word(5), T: Text{5, 6}, t: Text{7, 8}, P: "p", p: "q", A: Text{9, 10}, a: Text{11, 12}, L: []Text{{1, 1}}, l: []Text{{2, 2}}, M: map[Tag]Text{"a": {3, 3}}, m: map[Tag]Text{"b": {4, 4}}, N: [2]Tag{"c"}, n: [2]Tag{"", "d"}},
@@ -179,6 +180,10 @@ var (
 	XBytes  = []Bytes{nil, {}, Bytes("a\"é\n")}
 	XTable  = []Table{nil, {}, {"b": 1, "a": 2}}
 	XMake   = []Make{nil}
+	Xpints  = []*[]int{nil, {}, {1, -2, 3}}
+	Xpmap   = []*map[string]int{nil, {}, {"b": 1, "a": 2}}
+	Xptwo   = []*[2]string{nil, {"a\"", ""}}
+	XpNames = []*Names{nil, {"a", ""}}
 	XShape  = []Shape{nil, Num(2), Pair{2, "ab"}, pair, (*Pair)(nil), Few{2, 3}, Table{"a": 1}, Table(nil), Make(nil), None{}}
 	Xints   = [][]int{nil, {}, {1, -2, 3}}
 	Xtexts  = [][]string{nil, {}, {"a", "b c", ""}}
