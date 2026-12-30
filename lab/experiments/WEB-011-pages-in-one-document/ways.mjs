@@ -32,6 +32,7 @@ export const ways = [
 	way("right after Back, somebody presses a button", "go shop", "look", "go basket", "look", "slow", "hurry press apple", "wait 300", "look"),
 	way("right after Back, somebody types", "go notes", "look", "go basket", "look", "slow", "hurry type note milk", "wait 700", "look"),
 	way("what was typed is there after Back", "go search", "look", "type q milk", "look", "go shop", "look", "back", "look"),
+	way("what was typed before the code was there, after Back", "hold", "go search", "there", "type q tea", "go plain", "there", "release", "wait 300", "back", "look"),
 ];
 
 const buttons = { shop: ["press apple", "press pear"], shop2: ["press apple", "press pear"], basket: ["press remove"], notes: ["type note a", "type note bc"], search: ["enter q milk", "type q tea"], clock: ["wait 200", "key k"], help: ["press ask", "press ask", "press wrong"], plain: ["enter name Ada", "type name Bob"], ordered: ["type name Bob"] };
