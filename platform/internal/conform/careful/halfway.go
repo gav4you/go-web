@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/spare"
 	"github.com/gav4you/go-web/platform/web"
 )
 
@@ -148,5 +149,20 @@ func Halfway(s *conform.State, b *web.Browser, e web.Event) {
 
 	type mark struct{ n int }
 	s.Text(fmt.Sprint(safely("mark", func() { s.Int(marked().(mark).n) })))
+	// So can types without a name: the hidden field of each belongs to its package.
+	hidden, listed, both := spare.Hidden()
+	s.Text(
+		fmt.Sprint(safely("hidden", func() { s.Int(hidden.(struct{ n int }).n) })),
+		fmt.Sprint(safely("listed", func() { s.Int(len(listed.([]struct{ n int }))) })),
+		fmt.Sprint(safely("with a method", func() {
+			s.Int(both.(struct {
+				error
+				n int
+			}).n)
+		})),
+		fmt.Sprint(safely("another field", func() { s.Int(hidden.(struct{ m int }).m) })),
+	)
+	_, same := hidden.(struct{ n int })
+	s.Bool(same)
 	s.Text(slices.Clone(l.lines)...)
 }

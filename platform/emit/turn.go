@@ -788,13 +788,12 @@ func (t *turns) walk(o part) {
 	case *ast.IndexExpr:
 		each(list, t.walk)
 		if t.kind(x.X) == table {
-			each(list, t.late)
-			t.done[e] = true
+			t.passed(list)
 		}
 	case *ast.CallExpr: // all but conversions are done
 		each(list, t.walk)
 		if t.kind(x) == text && t.kind(x.Args[0]) != text {
-			each(list, t.late)
+			t.passed(list)
 		}
 	default:
 		each(list, t.walk)
@@ -924,11 +923,7 @@ func (t *turns) call(x *ast.CallExpr, list []part) {
 	t.walk(fun)
 	each(args[:rest], t.walk)
 	each(args[rest:], t.finish)
-	for _, o := range args {
-		if t.mayCall(o) {
-			t.late(o)
-		}
-	}
+	t.passed(args)
 	t.late(fun)
 	each(args, t.late)
 	t.add(x, asValue)
@@ -971,14 +966,33 @@ func (t *turns) builtin(x *ast.CallExpr, list []part) {
 	each(list, t.late)
 }
 
+// passed evaluates those of the arguments of a call that Go keeps in variables before it.
+func (t *turns) passed(args []part) {
+	for _, o := range args {
+		if t.mayCall(o) {
+			t.late(o)
+		}
+	}
+}
+
 // mayCall reports whether Go evaluates the argument o of a call before all others that only
-// calculate: something in it can fail, or needs a function. A shift doesn't count.
+// calculate: something in it can fail, or needs a function, as reading a map and string(97)
+// do. A shift doesn't count.
 func (t *turns) mayCall(o part) bool {
 	e := t.open(o.e)
 	if e == nil {
 		return false
 	}
-	if x, ok := e.(*ast.BinaryExpr); ok {
+	switch x := e.(type) {
+	case *ast.IndexExpr:
+		if t.kind(x.X) == table {
+			return true
+		}
+	case *ast.CallExpr:
+		if t.f.p.info.Types[x.Fun].IsType() && t.kind(x) == text && t.kind(x.Args[0]) != text {
+			return true
+		}
+	case *ast.BinaryExpr:
 		switch x.Op {
 		case token.SHL, token.SHR:
 			return slices.ContainsFunc(t.operands(e), t.mayCall)

@@ -358,6 +358,28 @@ nomap[#1], _ = #2, #3 = 0
 nomap[#1], n = two(#2, #3) = n
 ms[t[#1:]] += #2 = len(ms)
 ms[string(bs[#1:])] = #2 = len(ms)
+x = m[#1] + m[#2] = x
+x = l[#1] + m[#2] = x
+x = m[#1] * l[#2] + m[#3] = x
+x = m[#1] + m[m[#2]+l[#3]] = x
+x = mm[#1][#2] + mm[#2][#1] = x
+x = add(m[#1], l[#2]) = x
+x = add(m[#1], m[#2]) + m[#3] = x
+x = m[#1] + len(string(rune(97+l[#2])) + t) = x
+x, n = m[#1], m[#2] = x, n
+x, n = m[#1] + l[#2], m[#3] = x, n
+b = m[#1] > m[#2] = b
+b = m[#1] > 0 == (any(l[#2]) == box) = b
+b = m[#1] > 0 == (string(rune(97+l[#2])) < t) = b
+t = string(rune(97+#1)) + string(rune(97+#2)) = t
+t = string(rune(97+m[#1])) + string(rune(97+m[#2])) = t
+q = Line{m[#1], string(rune(97+#2))} = q.X
+l[m[#1]] = m[#2] = l[0], l[1], l[2]
+m[m[#1]] = m[#2] = len(m), m[1], m[2]
+m[m[#1]] += m[#2] = len(m), m[1], m[2]
+if x = m[#1]; m[#2] > 0 { x++ } = x
+c = []any{m[#1], l[#2], m[#3]} = c
+println2(m[#1], m[#2]) = 0
 lists[#1] = append(lists[#1], Num(#2), Num(#3)) = len(lists[1])
 lists[#1] = append(lists[#2], Num(#3)) = len(lists[1])
 lists[#1][#2] = Num(#3) = lists[1][0]

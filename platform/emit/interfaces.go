@@ -714,7 +714,8 @@ func (prog *Program) nameOf(t types.Type, whole bool) string {
 }
 
 // namesakes reports whether the program can have another type with the name of t: one that is
-// in a function or in a package of the same name.
+// in a function or in a package of the same name, or one without a name that has a hidden
+// field and is in another package.
 func (prog *Program) namesakes(t types.Type) bool {
 	if prog.names == nil {
 		prog.names = map[string]int{}
@@ -724,12 +725,32 @@ func (prog *Program) namesakes(t types.Type) bool {
 					prog.names[p.types.Name()+"."+o.Name()]++
 				}
 			}
+			here := map[string]bool{}
+			for e, tv := range p.info.Types {
+				if _, ok := e.(*ast.StructType); ok && hides(tv.Type) {
+					here[prog.goName(tv.Type)] = true
+				}
+			}
+			for name := range here {
+				prog.names[name]++
+			}
 		}
 	}
 	return contains(t, func(t types.Type) bool {
-		n, ok := t.(*types.Named)
-		return ok && n.Obj().Pkg() != nil && prog.names[n.Obj().Pkg().Name()+"."+n.Obj().Name()] > 1
+		switch u := t.(type) {
+		case *types.Named:
+			return u.Obj().Pkg() != nil && prog.names[u.Obj().Pkg().Name()+"."+u.Obj().Name()] > 1
+		case *types.Struct:
+			return hides(u) && prog.names[prog.goName(u)] > 1
+		}
+		return false
 	})
+}
+
+// hides reports whether the struct type t has a field that other packages can't see. Then
+// one that they write in the same way is another type.
+func hides(t types.Type) bool {
+	return slices.ContainsFunc(slices.Collect(t.Underlying().(*types.Struct).Fields()), func(f *types.Var) bool { return !f.Exported() })
 }
 
 // pathOf returns the package that Go's runtime knows for the type t: of a pointer only if it

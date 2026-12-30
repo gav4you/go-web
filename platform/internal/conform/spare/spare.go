@@ -40,6 +40,14 @@ var (
 // there before that.
 var Sums = struct{ First, Second int }{first, second}
 
+// Hidden gives values of types without a name that no other package can write.
+func Hidden() (one, list, both any) {
+	return struct{ n int }{1}, []struct{ n int }{{1}, {2}}, struct {
+		error
+		n int
+	}{n: 3}
+}
+
 // Second needs a value that nothing else needs.
 func Second() int { return second }
 
