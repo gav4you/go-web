@@ -83,9 +83,15 @@ export const chrome = async (path, { memory = true, apart = false } = {}) => {
 		// inside is what can be done in the page, and in a frame of it. from says where the frame starts.
 		const inside = (session, from = async () => [0, 0]) => {
 			const t = {
-				// run gives what a line of JavaScript is in the page.
+				// run gives what a line of JavaScript is in the page. With apart, it waits for the next page itself when
+				// that is on its way. Without, the browser does.
 				run: async (expression) => {
-					const { result, exceptionDetails } = await command(session, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true, uniqueContextId: session == sessionId ? world() : undefined });
+					let answer;
+					for (const end = Date.now() + 10000; ; await sleep(20)) {
+						answer = await command(session, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true, uniqueContextId: session == sessionId ? world() : undefined });
+						if (answer.failed != "uniqueContextId not found" || Date.now() > end) break;
+					}
+					const { result, exceptionDetails } = answer;
 					return exceptionDetails ? "error: " + exceptionDetails.exception?.description?.split("\n")[0] : result?.value;
 				},
 				now: (expression) => t.run(expression), // the same as in webdriver.mjs

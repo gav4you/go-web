@@ -14,9 +14,9 @@ const hostile = [
 	`data:text/html,<script>${run}</script>`, `<svg/onload=${run}>`, `\0<b>`, `</title><script>${run}</script>`, `</textarea><script>${run}</script>`, `&lt;script&gt;${run}&lt;/script&gt;`,
 ];
 
-// told says whether the page shows one of the two messages that the guide asks for.
-const told = (t) =>
-	t.until(`["goweb-waiting", "goweb-stopped"].some((id) => { const e = document.getElementById(id); return e?.offsetHeight > 0 && getComputedStyle(e).visibility == "visible"; })`, 6000);
+// says is true when the page shows one of the two messages that the guide asks for, and told waits for that.
+const says = `["goweb-waiting", "goweb-stopped"].some((id) => { const e = document.getElementById(id); return e?.offsetHeight > 0 && getComputedStyle(e).visibility == "visible"; })`;
+const told = (t) => t.until(says, 6000);
 
 // away does something that opens another page. The driver gets its answer first, because Safari's driver can
 // wait forever for one from a page that has gone.
@@ -33,8 +33,12 @@ const andBack = async (t, site, id) => {
 	await sleep(500);
 };
 
-// pressed says what came of a button that the visitor has pressed.
-const pressed = async (t) => (await t.text("out")) || `the button does nothing, ${(await told(t)) ? "and the page says so" : "without a message"}`;
+// pressed says what came of a button that the visitor has pressed. When the page has just come back, its code can
+// still be on the way.
+const pressed = async (t) => {
+	await t.until(`!!document.getElementById("out")?.textContent || ${says}`, 6000);
+	return (await t.text("out")) || `the button does nothing, ${(await told(t)) ? "and the page says so" : "without a message"}`;
+};
 
 // counted presses the button of the counter.
 const counted = async (t) => { await t.click("count"); return pressed(t); };
