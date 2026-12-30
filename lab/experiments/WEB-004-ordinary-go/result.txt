@@ -117,6 +117,24 @@ The library: the 150 functions that most of the 64 modules call
   page code can use errors.New, strings.Join, strings.Split, strings.ToLower, strings.HasPrefix, strconv.Itoa, strings.TrimSpace, strings.Index, strings.Contains, strings.HasSuffix, strconv.Atoi, strings.Repeat, strings.ReplaceAll, unicode/utf8.RuneCountInString, math.Abs, math.Floor, math.IsNaN, math.IsInf, strings.ToUpper, math.Sqrt, math.Ceil, math.Inf, strings.Fields, math.Max, math.Min, math.Float64bits, math.Round, math.Copysign, math.Float64frombits, math.NaN, math.Signbit
   the most used of the others: fmt.Sprintf, fmt.Errorf, regexp.MustCompile, strconv.ParseUint, time.Now, fmt.Fprintf, strconv.ParseFloat, strings.Replace, unicode/utf8.DecodeRuneInString, strconv.ParseInt, strconv.FormatInt, sort.Sort, bytes.Equal, strings.LastIndex, sort.Slice, unicode.IsLetter, unicode.IsDigit, strings.SplitN, bytes.IndexByte, unicode/utf8.DecodeRune, strings.IndexByte, strconv.FormatUint, strings.TrimPrefix, strconv.FormatFloat, strings.Count, time.Parse, encoding/json.Unmarshal, strconv.AppendInt, sort.Strings, time.ParseDuration, encoding/json.Marshal, strings.TrimRight, unicode/utf8.EncodeRune, strings.ContainsAny, strconv.ParseBool, math.Pow, math.Log, strings.Trim, strings.TrimSuffix, errors.Is
 
+Every name in Go's library: 177 packages
+                       asked  page code can use
+  functions             1889     43
+  functions as values   1889     38
+  methods               3686      0
+  variables              483      0
+  types                 1131    203
+  constants             3076   3076
+  functions that page code can use, but the guide doesn't name: none
+  functions that the guide names, but page code can't use: none
+  all of these constants have the same value as in Go
+  JSON with these types, but for those of syscall:
+   153  right
+    46  refused
+     1  WRONG
+    WRONG      JSON with encoding/json.Number
+               Go says "{\"X\":0,\"L\":null}\nerror\ncan't read \n{\"X\":0,\"L\":null}\n{\"X\":300,\"L\":null}\n{\"X\":-1,\"L\":null}\n{\"X\":1.5,\"L\":null}\n{\"X\":1e2,\"L\":null}\n{\"X\":0,\"L\":null}\ncan't read {\"X\":true}\ncan't read {\"X\":\"\"}\n{\"X\":12,\"L\":null}\ncan't read {\"X\":\"x\"}\ncan't read {\"X\":[1]}\ncan't read {\"X\":[null]}\ncan't read {\"X\":{\"a\":1}}\ncan't read {\"X\":{\"a\":[\"x\"]}}\n", Go Web says "{\"X\":\"\",\"L\":null}\n{\"X\":\"a\\u003cb é\",\"L\":[\"a\\u003cb é\"]}\n{\"X\":\"a\\u003cb é\",\"L\":[\"a\\u003cb é\"]}\ncan't read {\"X\":0}\ncan't read {\"X\":300}\ncan't read {\"X\":-1}\ncan't read {\"X\":1.5}\ncan't read {\"X\":1e2}\n{\"X\":\"\",\"L\":null}\ncan't read {\"X\":true}\n{\"X\":\"\",\"L\":null}\n{\"X\":\"12\",\"L\":null}\n{\"X\":\"x\",\"L\":null}\ncan't read {\"X\":[1]}\ncan't read {\"X\":[null]}\ncan't read {\"X\":{\"a\":1}}\ncan't read {\"X\":{\"a\":[\"x\"]}}\n"
+
 Examples that people copy: 942 programs
     87  right
    843  refused

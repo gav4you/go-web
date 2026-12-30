@@ -245,6 +245,251 @@ refused  library | strconv.FormatBool
 refused  library | fmt.Sprintln
 refused  library | strings.IndexFunc
 refused  library | net/url.ParseRequestURI
+right    names | encoding/json.Marshal
+right    names | encoding/json.Unmarshal
+right    names | errors.New
+right    names | math.Abs
+right    names | math.Ceil
+right    names | math.Copysign
+right    names | math.Dim
+right    names | math.Float32bits
+right    names | math.Float32frombits
+right    names | math.Float64bits
+right    names | math.Float64frombits
+right    names | math.Floor
+right    names | math.Inf
+right    names | math.IsInf
+right    names | math.IsNaN
+right    names | math.Max
+right    names | math.Min
+right    names | math.Mod
+right    names | math.Modf
+right    names | math.NaN
+right    names | math.Round
+right    names | math.RoundToEven
+right    names | math.Signbit
+right    names | math.Sqrt
+right    names | math.Trunc
+right    names | strconv.Atoi
+right    names | strconv.Itoa
+right    names | strings.Contains
+right    names | strings.Fields
+right    names | strings.HasPrefix
+right    names | strings.HasSuffix
+right    names | strings.Index
+right    names | strings.Join
+right    names | strings.Repeat
+right    names | strings.ReplaceAll
+right    names | strings.Split
+right    names | strings.ToLower
+right    names | strings.ToUpper
+right    names | strings.TrimSpace
+right    names | sync.OnceFunc
+right    names | sync.OnceValue
+right    names | sync.OnceValues
+right    names | unicode/utf8.RuneCountInString
+right    names | what the guide says about functions
+right    names | the values of all constants
+right    names | JSON with archive/tar.Format
+refused  names | JSON with archive/zip.Compressor
+refused  names | JSON with archive/zip.Decompressor
+refused  names | JSON with bufio.SplitFunc
+right    names | JSON with compress/bzip2.StructuralError
+right    names | JSON with compress/flate.CorruptInputError
+right    names | JSON with compress/flate.InternalError
+right    names | JSON with compress/lzw.Order
+refused  names | JSON with context.CancelCauseFunc
+refused  names | JSON with context.CancelFunc
+right    names | JSON with crypto.Hash
+right    names | JSON with crypto/aes.KeySizeError
+right    names | JSON with crypto/des.KeySizeError
+right    names | JSON with crypto/dsa.ParameterSizes
+refused  names | JSON with crypto/ed25519.PrivateKey
+refused  names | JSON with crypto/ed25519.PublicKey
+right    names | JSON with crypto/rc4.KeySizeError
+refused  names | JSON with crypto/tls.AlertError
+right    names | JSON with crypto/tls.ClientAuthType
+right    names | JSON with crypto/tls.CurveID
+right    names | JSON with crypto/tls.QUICEncryptionLevel
+right    names | JSON with crypto/tls.QUICEventKind
+right    names | JSON with crypto/tls.RenegotiationSupport
+right    names | JSON with crypto/tls.SignatureScheme
+right    names | JSON with crypto/x509.ExtKeyUsage
+right    names | JSON with crypto/x509.InsecureAlgorithmError
+right    names | JSON with crypto/x509.InvalidReason
+right    names | JSON with crypto/x509.KeyUsage
+right    names | JSON with crypto/x509.PEMCipher
+right    names | JSON with crypto/x509.PublicKeyAlgorithm
+right    names | JSON with crypto/x509.SignatureAlgorithm
+right    names | JSON with database/sql.IsolationLevel
+refused  names | JSON with database/sql.RawBytes
+right    names | JSON with database/sql/driver.IsolationLevel
+right    names | JSON with database/sql/driver.RowsAffected
+right    names | JSON with debug/dwarf.Attr
+right    names | JSON with debug/dwarf.Class
+right    names | JSON with debug/dwarf.Offset
+right    names | JSON with debug/dwarf.Tag
+refused  names | JSON with debug/elf.Class
+right    names | JSON with debug/elf.CompressionType
+refused  names | JSON with debug/elf.Data
+right    names | JSON with debug/elf.DynFlag
+right    names | JSON with debug/elf.DynFlag1
+right    names | JSON with debug/elf.DynTag
+right    names | JSON with debug/elf.DynamicVersionFlag
+right    names | JSON with debug/elf.Machine
+right    names | JSON with debug/elf.NType
+refused  names | JSON with debug/elf.OSABI
+right    names | JSON with debug/elf.ProgFlag
+right    names | JSON with debug/elf.ProgType
+right    names | JSON with debug/elf.R_386
+right    names | JSON with debug/elf.R_390
+right    names | JSON with debug/elf.R_AARCH64
+right    names | JSON with debug/elf.R_ALPHA
+right    names | JSON with debug/elf.R_ARM
+right    names | JSON with debug/elf.R_LARCH
+right    names | JSON with debug/elf.R_MIPS
+right    names | JSON with debug/elf.R_PPC
+right    names | JSON with debug/elf.R_PPC64
+right    names | JSON with debug/elf.R_RISCV
+right    names | JSON with debug/elf.R_SPARC
+right    names | JSON with debug/elf.R_X86_64
+right    names | JSON with debug/elf.SectionFlag
+right    names | JSON with debug/elf.SectionIndex
+right    names | JSON with debug/elf.SectionType
+right    names | JSON with debug/elf.SymBind
+right    names | JSON with debug/elf.SymType
+right    names | JSON with debug/elf.SymVis
+right    names | JSON with debug/elf.Type
+refused  names | JSON with debug/elf.Version
+right    names | JSON with debug/elf.VersionIndex
+right    names | JSON with debug/gosym.UnknownFileError
+right    names | JSON with debug/macho.Cpu
+refused  names | JSON with debug/macho.LoadBytes
+right    names | JSON with debug/macho.LoadCmd
+right    names | JSON with debug/macho.RelocTypeARM
+right    names | JSON with debug/macho.RelocTypeARM64
+right    names | JSON with debug/macho.RelocTypeGeneric
+right    names | JSON with debug/macho.RelocTypeX86_64
+right    names | JSON with debug/macho.Type
+refused  names | JSON with debug/pe.StringTable
+right    names | JSON with encoding/ascii85.CorruptInputError
+right    names | JSON with encoding/asn1.Enumerated
+right    names | JSON with encoding/asn1.Flag
+right    names | JSON with encoding/asn1.ObjectIdentifier
+refused  names | JSON with encoding/asn1.RawContent
+right    names | JSON with encoding/base32.CorruptInputError
+right    names | JSON with encoding/base64.CorruptInputError
+refused  names | JSON with encoding/hex.InvalidByteError
+right    names | JSON with encoding/json.Delim
+WRONG    names | JSON with encoding/json.Number
+refused  names | JSON with encoding/json.RawMessage
+refused  names | JSON with encoding/json/jsontext.Kind
+right    names | JSON with encoding/json/jsontext.Pointer
+refused  names | JSON with encoding/json/jsontext.Value
+refused  names | JSON with encoding/xml.CharData
+refused  names | JSON with encoding/xml.Comment
+refused  names | JSON with encoding/xml.Directive
+right    names | JSON with encoding/xml.UnmarshalError
+refused  names | JSON with expvar.Func
+right    names | JSON with flag.ErrorHandling
+right    names | JSON with go/ast.ChanDir
+refused  names | JSON with go/ast.FieldFilter
+refused  names | JSON with go/ast.Filter
+refused  names | JSON with go/ast.Importer
+right    names | JSON with go/ast.MergeMode
+right    names | JSON with go/ast.ObjKind
+right    names | JSON with go/build.ImportMode
+right    names | JSON with go/constant.Kind
+refused  names | JSON with go/doc.Filter
+right    names | JSON with go/doc.Mode
+right    names | JSON with go/doc/comment.Italic
+right    names | JSON with go/doc/comment.Plain
+refused  names | JSON with go/importer.Lookup
+right    names | JSON with go/parser.Mode
+right    names | JSON with go/printer.Mode
+refused  names | JSON with go/scanner.ErrorHandler
+right    names | JSON with go/scanner.Mode
+right    names | JSON with go/token.Pos
+right    names | JSON with go/token.Token
+right    names | JSON with go/types.BasicInfo
+right    names | JSON with go/types.BasicKind
+right    names | JSON with go/types.ChanDir
+right    names | JSON with go/types.ImportMode
+refused  names | JSON with go/types.Qualifier
+right    names | JSON with go/types.SelectionKind
+refused  names | JSON with go/types.VarKind
+right    names | JSON with hash/crc32.Table
+right    names | JSON with hash/crc64.Table
+right    names | JSON with html/template.CSS
+right    names | JSON with html/template.ErrorCode
+right    names | JSON with html/template.HTML
+right    names | JSON with html/template.HTMLAttr
+right    names | JSON with html/template.JS
+right    names | JSON with html/template.JSStr
+right    names | JSON with html/template.Srcset
+right    names | JSON with html/template.URL
+right    names | JSON with image.YCbCrSubsampleRatio
+right    names | JSON with image/draw.Op
+right    names | JSON with image/jpeg.FormatError
+right    names | JSON with image/jpeg.UnsupportedError
+right    names | JSON with image/png.CompressionLevel
+right    names | JSON with image/png.FormatError
+right    names | JSON with image/png.UnsupportedError
+right    names | JSON with io/fs.FileMode
+refused  names | JSON with io/fs.WalkDirFunc
+right    names | JSON with log/slog.Kind
+refused  names | JSON with log/slog.Level
+right    names | JSON with log/syslog.Priority
+right    names | JSON with math/big.Accuracy
+refused  names | JSON with math/big.RoundingMode
+right    names | JSON with math/big.Word
+refused  names | JSON with mime.WordEncoder
+refused  names | JSON with net.Buffers
+right    names | JSON with net.Flags
+refused  names | JSON with net.HardwareAddr
+refused  names | JSON with net.IP
+refused  names | JSON with net.IPMask
+right    names | JSON with net.InvalidAddrError
+right    names | JSON with net.UnknownNetworkError
+right    names | JSON with net/http.ConnState
+right    names | JSON with net/http.Dir
+refused  names | JSON with net/http.HandlerFunc
+right    names | JSON with net/http.Header
+right    names | JSON with net/http.SameSite
+right    names | JSON with net/mail.Header
+right    names | JSON with net/rpc.ServerError
+right    names | JSON with net/textproto.MIMEHeader
+right    names | JSON with net/textproto.ProtocolError
+right    names | JSON with net/url.EscapeError
+right    names | JSON with net/url.InvalidHostError
+right    names | JSON with net/url.Values
+right    names | JSON with os.FileMode
+right    names | JSON with os/user.UnknownGroupError
+right    names | JSON with os/user.UnknownGroupIdError
+right    names | JSON with os/user.UnknownUserError
+right    names | JSON with os/user.UnknownUserIdError
+refused  names | JSON with path/filepath.WalkFunc
+right    names | JSON with reflect.ChanDir
+right    names | JSON with reflect.Kind
+right    names | JSON with reflect.SelectDir
+right    names | JSON with reflect.StructTag
+refused  names | JSON with regexp/syntax.EmptyOp
+right    names | JSON with regexp/syntax.ErrorCode
+right    names | JSON with regexp/syntax.Flags
+refused  names | JSON with regexp/syntax.InstOp
+refused  names | JSON with regexp/syntax.Op
+right    names | JSON with runtime/metrics.ValueKind
+right    names | JSON with sort.Float64Slice
+right    names | JSON with sort.IntSlice
+right    names | JSON with sort.StringSlice
+right    names | JSON with testing/quick.SetupError
+right    names | JSON with text/template/parse.Mode
+right    names | JSON with text/template/parse.NodeType
+right    names | JSON with text/template/parse.Pos
+right    names | JSON with time.Duration
+right    names | JSON with time.Month
+right    names | JSON with time.Weekday
+refused  names | JSON with uuid.UUID
 refused  examples | archive/tar Example_minimal
 refused  examples | archive/zip ExampleReader
 refused  examples | bufio ExampleScanner_Bytes

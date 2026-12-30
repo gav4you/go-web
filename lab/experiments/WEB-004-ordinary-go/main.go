@@ -4,7 +4,7 @@
 //
 //	go run .                 fail if more is wrong than in programs.txt, or if page code can do less
 //	go run . -update         write programs.txt and result.txt
-//	go run . -only language  only one part: language, library, examples, tests, packages, folders, loops, modules, functions or older
+//	go run . -only language  only one part: language, library, names, examples, tests, packages, folders, loops, modules, functions or older
 //	go run . -v              also name each refused program and the reasons
 //	go run . -goweb DIR      ask the platform in DIR, such as another copy of the repository
 package main
@@ -21,7 +21,7 @@ import (
 
 func main() {
 	update := flag.Bool("update", false, "write the results instead of comparing with them")
-	only := flag.String("only", "", "only this part: language, library, examples, tests, packages, folders, loops, modules, functions or older")
+	only := flag.String("only", "", "only this part: language, library, names, examples, tests, packages, folders, loops, modules, functions or older")
 	all := flag.Bool("v", false, "name each refused program and the reasons")
 	goweb := flag.String("goweb", filepath.Join("..", "..", ".."), "the Go Web Platform's repository")
 	flag.Parse()
@@ -69,6 +69,7 @@ func (r *result) run(goweb, only string) error {
 	}{
 		{"language", r.language},
 		{"library", r.library},
+		{"names", r.names},
 		{"examples", r.examples},
 		{"tests", r.tests},
 		{"packages", r.libraryTests},
@@ -315,7 +316,7 @@ func (r *result) compare() error {
 	for k, old := range before {
 		switch {
 		case !parts[k.part]:
-		case k.part == "modules" && old == right:
+		case (k.part == "modules" || k.part == "names") && old == right:
 			fmt.Printf("WORSE: %s, page code can't use %s any more\n", k.part, k.name)
 			bad++
 		case k.part == "functions":
