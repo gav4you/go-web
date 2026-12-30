@@ -1,19 +1,20 @@
 // Puts mistakes into the JavaScript that connects page code with the page, one at a time, and sees whether a
 // test notices it in Chrome. It prints a line for each: the test, and the place with the mistake in brackets.
 //
-//	node --expose-internals run.mjs COPY PART/OF KNOWN.txt BROWSER PROGRAM [new]
+//	node --expose-internals run.mjs COPY PART/OF KNOWN.txt BROWSER PROGRAM ""|new|all [TESTS]
 //
 // COPY is a copy of this repository, and gets changed. KNOWN.txt has lines from an earlier run: what a test
 // noticed then is tried with this test first, and what none did is left out. With "new", it is the other way
-// round: only mistakes that no test noticed, or that KNOWN.txt doesn't have. BROWSER is chrome, or chromium for
-// the one that Playwright brings. PROGRAM is the browser for the experiments of the lab, or "".
+// round: only mistakes that no test noticed, or that KNOWN.txt doesn't have. With "all", none is left out.
+// BROWSER is chrome, or chromium for the one that Playwright brings. PROGRAM is the browser for the experiments of
+// the lab, or "". TESTS is one of the groups below, such as WEB-017, and then only this one looks for the mistakes.
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { mistakes } from "./mistakes.mjs";
 
-const [, , copy, share, known, browser, program, fresh] = process.argv;
+const [, , copy, share, known, browser, program, which, tests] = process.argv;
 const [part, of] = share.split("/").map(Number);
 
 // The platform's own checks. Those that measure how long something takes don't look at mistakes, and nor do
@@ -32,7 +33,9 @@ const groups = {
 	"WEB-005": lab("WEB-005"),
 	"other checks": own(checks.filter((id) => !quick.test(id) && !measures.test(id))),
 	"WEB-003": lab("WEB-003"),
+	"WEB-017": lab("WEB-017"),
 };
+if (tests && !groups[tests]) throw Error(`there are no tests called ${tests}, only ${Object.keys(groups).join(", ")}`);
 
 // fails runs a group, and returns the name of the test that failed first, or nothing.
 const fails = (name, [folder, command, args, failed]) =>
@@ -68,6 +71,7 @@ const noticed = async (name, group) => {
 };
 
 const all = async (first) => {
+	if (tests) return noticed(tests, groups[tests]);
 	if (checks.includes(first)) {
 		if (await noticed(first, own([first]))) return first;
 	} else if (groups[first] && (await noticed(first, groups[first]))) return first;
@@ -100,12 +104,12 @@ const before = new Map(
 
 const wrong = await all();
 if (wrong) throw Error(`${wrong} fails without a mistake`);
-const chosen = jobs.filter((j) => (fresh ? (before.get(j.key) ?? "NOTHING") == "NOTHING" : before.get(j.key) != "NOTHING"));
+const chosen = jobs.filter((j) => which == "all" || (which == "new" ? (before.get(j.key) ?? "NOTHING") == "NOTHING" : before.get(j.key) != "NOTHING"));
 for (const j of chosen.filter((_, i) => i % of == part - 1)) {
 	const first = before.get(j.key);
 	writeFileSync(j.file, j.now);
 	const by = (await all(first)) || "NOTHING";
 	writeFileSync(j.file, j.code);
-	console.log(`${by.padEnd(22)}  ${j.line}${first && by == "NOTHING" ? `\nWORSE: ${first} noticed this before` : ""}`);
+	console.log(`${by.padEnd(22)}  ${j.line}${first && first != "NOTHING" && by == "NOTHING" ? `\nWORSE: ${first} noticed this before` : ""}`);
 }
 process.exit(0);

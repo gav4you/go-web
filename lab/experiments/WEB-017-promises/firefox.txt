@@ -1,0 +1,63 @@
+What a page asks the server for
+  kept     no answer in time: the page hears it, and why
+  kept     a connection that breaks isn't an answer
+  kept     an address that is none
+  kept     Cancel ends the request, also for the server
+  kept     a text of more than 64 KB arrives while the page is open
+  kept     two at once that have more than 64 KB together
+  kept     a long text that a page sends while it closes, after two others
+
+Forms
+  kept     with Native, and its code is there: the page gets it
+  kept     with Native, and its code is gone: the browser sends it, with the button
+  kept     the same, and the page stays: it gets the next one
+  kept     with Native, and the server is gone: nothing is lost
+  kept     with Native, after the page has stopped: the browser sends it
+  kept     without Native, after the page has stopped: nothing is lost
+  kept     a page that hears of a reset doesn't keep the form from it
+  kept     a form that the page doesn't have
+
+Code that comes later
+  BROKEN   Loading hears of each step, and starts anew after an error
+             starts, slow, failed, slow, read 3, instead of: starts, slow, failed, starts, read 3
+  BROKEN   Loading asks for it once more by itself, as soon as it failed
+             starts, failed, starts, instead of: starts, failed, starts, read 3
+  kept     a server that says 410 doesn't have the file any more
+  kept     a server that says nothing for 20 seconds: the page says so then
+  BROKEN   the same, and then it is gone: that is no error of the page
+             starts, slow, failed, and nobody handles: TypeError, instead of: starts, slow, failed
+
+While a page opens
+  kept     an error that comes once costs less than a second
+  kept     what somebody types before the code is there is heard once
+  kept     and once when the browser takes the page out of its memory
+  kept     a press while the page is still on its way
+  kept     a press that another script keeps to itself
+  kept     the first line of a list that shows two
+  kept     the browser's storage is full
+  kept     a page whose .Body is missing says so
+  BROKEN   the hints for whoever builds the page don't come
+             nothing, and the page says that it stopped, instead of: pressed
+
+What a page does
+  kept     SetValue in a field for numbers while somebody is in it
+  kept     keys with Ctrl, Alt, Cmd or Shift are none of the page's
+  kept     SetText with the same text again
+  kept     Cancel with a name that no action has
+  kept     Fire with a name that no action has
+  kept     where a video is in its first second
+  kept     an adapter tells something that no action asks for
+
+When another script takes the page away
+  kept     and it stops while it leaves: the next page doesn't say so
+  kept     and an adapter hears of it
+
+What the server hears
+  kept     nothing of a page that works, also after 20 seconds
+  BROKEN   once of a field that another script has broken
+             0 message, and the page says that it stopped, instead of: 1 message, and the page says that it stopped
+  kept     once of code that is gone, after three attempts
+  kept     nothing of code that comes at the third attempt
+
+37 of 42 promises are kept.
+~ Firefox 162.0.2

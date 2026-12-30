@@ -1,8 +1,8 @@
-# Repeats ten experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
+# Repeats eleven experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
 # ordinary Go, random forms, large websites, the usual mistakes of somebody who starts, old libraries on the same page,
-# websites that put their pages into one document, other programs that change a page, and a new version that reaches one
-# server after the other. They fail if anything does less than before. When the experiments themselves change, lab.yml
-# repeats them, and also every week on Linux.
+# websites that put their pages into one document, other programs that change a page, a new version that reaches one
+# server after the other, and what the guide promises in rare moments. They fail if anything does less than before.
+# When the experiments themselves change, lab.yml repeats them, and also every week on Linux.
 name: Ordinary pages and code
 
 on:
@@ -36,7 +36,7 @@ jobs:
       fail-fast: false
       max-parallel: 3 # the platform's own tests need computers, too
       matrix:
-        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010, WEB-011, WEB-013, WEB-015]
+        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010, WEB-011, WEB-013, WEB-015, WEB-017]
     steps: &steps
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        experiment: [WEB-002, WEB-003, WEB-005, WEB-011]
+        experiment: [WEB-002, WEB-003, WEB-005, WEB-011, WEB-017]
         include:
           - experiment: WEB-011
             flags: -random 0 # this driver opens one page at a time, so the random ways would take much longer

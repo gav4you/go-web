@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Promises</title>
+<style>
+#goweb-waiting { height: 0; margin: 0; overflow: hidden; visibility: hidden; animation: waiting 0s 4s forwards }
+@keyframes waiting { to { height: auto; visibility: visible } }
+</style>
+{{.Head}}
+</head>
+<body>
+<p id="goweb-waiting">A part of this page is missing.</p>
+<p id="goweb-stopped" hidden>This page stopped.</p>
+<p id="out"></p>
+<p><input id="text" aria-label="Text"> <span id="typed"></span></p>
+<p><button id="ask">Ask</button> <button id="stop">Stop</button> <button id="long">Long</button> <button id="two">Two</button>
+<button id="cancel">Cancel</button> <button id="fire">Fire</button> <button id="read">Read</button> <button id="ring">Ring</button>
+<button id="wrong">Wrong</button> <button id="again">Again</button> <span id="same"></span></p>
+<p><button id="later">Later</button> <input id="amount" type="number" aria-label="Amount"></p>
+<p id="box"><button id="press">Press</button></p>
+<p><select id="line" size="2" aria-label="Line"><option>one<option>two<option>three</select></p>
+<p id="clip"></p>
+<form id="letter" method="post" action="letter"><input id="name" name="name" value="Dana" aria-label="Name">
+<button id="fast" name="how" value="fast">Fast</button> <button id="slow" name="how" value="slow">Slow</button></form>
+<form id="order"><input id="thing" name="thing" value="milk" aria-label="Thing">
+<button id="send">Order</button> <button id="clear" type="reset">Clear</button></form>
+{{.Body}}
+</body>
+</html>

@@ -6,6 +6,8 @@
 //	go run . -part 7/100        this part
 //	go run . -part 1/1          all of them, which takes hours
 //	go run . -part 1/1 -new     only those that no test noticed, or that are new
+//	go run . -part 1/1 -all     also those that no test noticed. The others leave them out
+//	go run . -tests WEB-017     only these tests look for the mistakes, such as new ones
 //	go run . -update            write what comes out into result.txt
 //	go run . -browser chromium  the browser that Playwright brings, and not the released one
 //	go run . -program FILE      this program is the browser of the lab's own tests
@@ -30,13 +32,21 @@ import (
 func main() {
 	part := flag.String("part", fmt.Sprintf("%d/100", 1+rand.IntN(100)), "which part of the mistakes, and of how many")
 	fresh := flag.Bool("new", false, "only the mistakes that no test noticed, or that aren't in result.txt")
+	all := flag.Bool("all", false, "also the mistakes that no test noticed")
+	tests := flag.String("tests", "", "only these tests, such as WEB-017")
 	update := flag.Bool("update", false, "write what comes out into result.txt")
 	browser := flag.String("browser", "chrome", "chrome or chromium")
 	program := flag.String("program", "", "the browser's file, for the lab's own tests")
 	flag.Parse()
 	work, err := os.MkdirTemp("", "WEB-008")
 	if err == nil {
-		err = run(work, *part, *browser, *program, *fresh, *update)
+		which := ""
+		if *fresh {
+			which = "new"
+		} else if *all {
+			which = "all"
+		}
+		err = run(work, *part, *browser, *program, which, *tests, *update)
 	}
 	os.RemoveAll(work)
 	if err != nil {
@@ -45,7 +55,7 @@ func main() {
 	}
 }
 
-func run(work, part, browser, program string, fresh, update bool) error {
+func run(work, part, browser, program, which, tests string, update bool) error {
 	if err := copyTo(work, filepath.Join("..", "..", "..")); err != nil {
 		return err
 	}
@@ -60,10 +70,7 @@ func run(work, part, browser, program string, fresh, update bool) error {
 		}
 	}
 	fmt.Printf("part %s of the mistakes\n\n", part)
-	cmd := exec.Command("node", "--expose-internals", "run.mjs", work, part, "result.txt", browser, program)
-	if fresh {
-		cmd.Args = append(cmd.Args, "new")
-	}
+	cmd := exec.Command("node", "--expose-internals", "run.mjs", work, part, "result.txt", browser, program, which, tests)
 	cmd.Stderr = os.Stderr
 	out, err := cmd.StdoutPipe()
 	if err != nil {

@@ -2,7 +2,7 @@
 
 The goal is full coverage: whatever Go code somebody writes and whatever a website does, a page made with
 Go Web gets it right, or says clearly that it can't. This page asks where that isn't so. Every answer was
-tried with the real thing on 29 December 2026, with commit
+tried with the real thing on 29 or 30 December 2026, with commit
 [6d62660](https://github.com/gav4you/go-web/commit/6d62660) of
 [pull request 2](https://github.com/gav4you/go-web/pull/2), or with a version of 25 December where the
 page says "measured once".
@@ -22,11 +22,13 @@ page says "measured once".
 - **Pages:** known test apps nearly all work. Of 78 small things that we suspected, 49 work, 26 fail and 3 are
   refused. The most important ones that fail are the address with the Back button, signing in with a token,
   prices and dates.
-- **When something gets lost on the way,** the visitor hears about it within five seconds, in all 60 cases.
+- **When something gets lost on the way,** the visitor hears about it within five seconds, in all 60 cases. Only a
+  page that asks by itself, once more, for code that didn't come waits forever.
 - **When somebody makes a mistake** in their page, they hear of it in 75 of 82 usual cases. 5 more make no difference,
   and nobody tells the last 2.
-- **Next to other scripts** it works, also next to old libraries that change the browser's own functions, and on
-  websites that put their pages into one document, as Turbo and HTMX do.
+- **Next to other scripts** it works, also next to old libraries that change the browser's own functions. On websites
+  that put their pages into one document, as Turbo and HTMX do, it works for everybody who waits for the page. What
+  somebody presses or types right after Back is lost there, and nobody is told.
 - **When other programs change a page,** such as extensions or a host, it works, or the visitor is told.
 - **People's browsers:** Chrome, Firefox and Safari agree in all but one of the things that we could test. It works in
   browsers from 2020 on. About 1 in 100 visitors has an older one, and is told.
@@ -44,7 +46,9 @@ their numbers.
 | | Gap | Why now | It's closed when |
 |---|---|---|---|
 | 23 | **Numbers that Go keeps as text.** Page code takes `json.Number` for an ordinary text. So it sends the price 12.50 as `"12.50"`, no number as `""` instead of `0`, and a word where Go would stop with an error. When it reads a number into one, it gets an error | What it sends is wrong, and nobody is told. Such a price is a good reason to use `json.Number`, because page code can't show decimals in another way yet (gap 6). Two of the tests that Go has for its own packages found it | Both tests pass in [WEB-004](experiments/WEB-004-ordinary-go), or `json.Number` is refused |
+| 24 | **The moment after Back, on websites with Turbo or HTMX.** Both show their own copy of the page at once. The copy has no variables, so Go Web asks the server for the page again. What somebody presses or types until it has come is lost, also a press on a link | Nobody is told. Over a slow connection, the moment lasts for seconds. Without these scripts there is no such moment. HTMX is popular with people who write servers in Go. A repair is tested, and it also keeps what somebody typed before, which HTMX forgets | All ways of [WEB-011](experiments/WEB-011-pages-in-one-document) are the same |
 | 19 | **Rare wrong answers.** The build leaves out start-up code that nobody uses. It does so in two cases where Go would notice: a call for the key of a map in a list, when the `&` of that map is left out, as in `[]*map[string]int{{next(): 1}}`, and a key that can't be compared, as in `map[any]int{any([]int{1}): 1}`. Go calls `next`, and stops at the second. The page goes on | They are silent. Hardly anybody writes such code, but the goal is 100% right. A repair for the first is tested | Both are refused, or do the same as in Go |
+| 25 | **Five promises that aren't kept in rare moments.** The worst one: when the code for a button didn't come, page code can ask for it once more by itself, with `Fire` in `Loading`. Then it never comes. The others: after a slow attempt, the next one counts as slow at once. A page stops on its maker's own computer when the file with the hints for makers doesn't come. When a server stays silent, an error is left over that nobody handles. And in Firefox, `Report` doesn't tell the server of a mistake that began in another script | The worst one is silent: the page waits until somebody presses again. The guide says that the next event tries again, and such a page wants to help its visitors. A repair of about ten lines for all five is tested | All promises of [WEB-017](experiments/WEB-017-promises) are kept |
 | 8 | **Interfaces**, with type switches and own error types, then generic code and more of the standard library | They open the most Go code, and `fmt` needs them, because it takes values of any type. Of 100 functions in popular modules, page code could use 8 now, 15 with interfaces, and 36 with generic code, `regexp`, `fmt` and all of `strings` and `strconv` | [WEB-004](experiments/WEB-004-ordinary-go) again, with nothing wrong |
 | 21 | **What people copy first.** None of 930 examples from the documentation of Go's packages, A Tour of Go and Go by Example works as it stands, not even "Hello, World", because all of them print with `fmt` | It decides the first minutes with Go Web. With `println` instead, as the message says, 35 work. With `fmt.Print`, `Println` and `Printf` for the browser's console, it would be 87, and 42 of the Tour's 79. After that, more of `strings`, `strconv`, `bytes`, `slices` and `sort` helps most | The first chapter of the Tour works as it stands in [WEB-004](experiments/WEB-004-ordinary-go) |
 | 4 | **The address and Back.** Page code can't read or change the address, so a link can't lead to a filter, a search or page 2, and Back leaves the page | 96% read it, and 40% change it | Both scenarios work, and TodoMVC passes completely |
@@ -56,8 +60,9 @@ their numbers.
 | 10 | **Drawing and long work:** a canvas, and calculations that don't stop the page | 37% draw on a canvas, 21% use a worker | Both scenarios work |
 | 13 | **Smaller things that pages do:** HTML from the server, news that the server sends by itself, more rows at the end of a list, scrolling to something, the clipboard, a picture or another file that isn't text in `//go:embed` | 56% notice when something is scrolled into view, and 11% keep a connection open for news | Their scenarios work |
 
-Gaps 23 and 19 are mistakes in what Go Web already has. The others decide who can use it, and for what. Every new ability can
-bring new mistakes, so each needs its comparison with Go, or with a page made by hand, before it counts as closed.
+Gaps 23, 24, 19 and 25 are mistakes in what Go Web already has. The others decide who can use it, and for what. Every
+new ability can bring new mistakes, so each needs its comparison with Go, or with a page made by hand, before it counts
+as closed.
 
 Of the 29 scenarios of WEB-002 that fail or are refused, 27 belong to one of these gaps. The other two stay as they
 are: browsers don't run such code from the disk, or in a frame with `sandbox`, and the page says so.
@@ -73,7 +78,7 @@ way to `main` with pull request 2, and so has most of gap 11:
 | 2 | **Silence.** A page did nothing and said nothing if its code didn't arrive, if it was opened from the disk, or if the browser was too old. And nothing led from a visitor's mistake to its line in Go | [WEB-003](experiments/WEB-003-missing-code): 57 cases in three browsers, and three about what the maker hears |
 | 3 | **A command for any website.** It built only its own demo | WEB-003, WEB-005 and WEB-006 build their websites with it. Whether a stranger can is Q-04 |
 | 12 | **Servers that only trust scripts with a nonce.** A page never worked there, because the tags that Go Web writes had none | [WEB-003](experiments/WEB-003-missing-code): four cases with a nonce |
-| 11 | **Pages that other scripts put into one document**, as [Turbo](https://turbo.hotwired.dev) and [HTMX](https://htmx.org) do. Page code didn't start again. Later it did, but what a page sent when somebody left it could go to the next page's address, so note 7 was stored as note 8. A page could open with old data, and what somebody had typed was gone after Back. Nobody was told | [WEB-011](experiments/WEB-011-pages-in-one-document): 49 ways through a small shop are the same as without these scripts, but for one thing that HTMX does by itself. What is left has the same number above |
+| 11 | **Pages that other scripts put into one document**, as [Turbo](https://turbo.hotwired.dev) and [HTMX](https://htmx.org) do. Page code didn't start again. Later it did, but what a page sent when somebody left it could go to the next page's address, so note 7 was stored as note 8. A page could open with old data, and what somebody had typed was gone after Back. Nobody was told | [WEB-011](experiments/WEB-011-pages-in-one-document): 49 ways through a small shop are the same as without these scripts, but for one thing that HTMX does by itself. Two parts of one page have the same number above, and the moment after Back is gap 24 |
 | 14 | **Mistakes that nobody tells.** An event called `clik`, a key called `Esc`, a time limit in seconds, `SetText` for a field, `Form` with the id of a button: the page did nothing, and said nothing to its maker. And page code couldn't print anything | [WEB-009](experiments/WEB-009-usual-mistakes): of 28 such mistakes, 2 are left. In both, nothing of Go Web is in the page, so nothing of it can speak. The guide names that |
 | 15 | **Libraries that change the browser's own functions.** Next to [Prototype](http://prototypejs.org), no form worked. Next to Prototype and older versions of [MooTools](https://mootools.net), a new list from `make` held `undefined` instead of zeros. Nobody was told. About 7 of 1,000 websites have one of the two ([W3Techs](https://w3techs.com/technologies/overview/javascript_library), September 2026) | [WEB-010](experiments/WEB-010-old-libraries): next to eleven libraries, nothing goes wrong |
 | 20 | **A form that is sent early, when another program has changed the address of the scripts.** Some services give out a website's files from computers of their own, and write that into its pages. Then nothing kept a form that somebody sent before the page's code was there. The page loaded again, the text was gone, and nobody was told | [WEB-013](experiments/WEB-013-other-programs): 24 ways through a shop with each of five changes on the way, and no way is silent |
@@ -90,7 +95,7 @@ way to `main` with pull request 2, and so has most of gap 11:
 | Does accepted code always give the same answer as Go? | Nearly always | Yes for all 228 of Go's own tests that it accepts, 22 with several packages and 274 programs in a module for an older Go: [WEB-004](experiments/WEB-004-ordinary-go). Random programs such as those of [WEB-001](experiments/WEB-001-random-pages) found six rare kinds of code that gave another answer in the version before, and all six are repaired. Two rare kinds of start-up code are left, gap 19, and numbers that Go keeps as text, gap 23 |
 | Is everything else refused with a reason? | **Yes** | All 824 of Go's own tests that it refuses get a reason. Of 11,592 functions, none makes the translator fail. [WEB-004](experiments/WEB-004-ordinary-go) |
 | How much of the language works? | Half | 52 of 97 features. Missing are interfaces, generic code, `defer`, goroutines, pointers to numbers and texts, and others. [WEB-004](experiments/WEB-004-ordinary-go) |
-| How much of the standard library? | Little | 31 of the 150 most used functions. The tests that Go has for its own packages can check each new one. 29 of 1,991 can run now: 26 pass, one stops at a known limit, and two found gap 23. [WEB-004](experiments/WEB-004-ordinary-go) |
+| How much of the standard library? | Little | 31 of the 150 most used functions, and 43 of all 1,889. They are exactly those that the guide names. All 3,076 constants have the same value as in Go, and 203 of 1,131 types work. The tests that Go has for its own packages can check each new one. 29 of 1,991 can run now: 26 pass, one stops at a known limit, and two found gap 23. [WEB-004](experiments/WEB-004-ordinary-go) |
 | The examples that people copy first? | Not as they stand | None of 930, because they print with `fmt`: gap 21. When the page shows the results itself, 87 work, and give the same as Go. [WEB-004](experiments/WEB-004-ordinary-go) |
 | Other people's modules? | Hardly | 444 of 6,222 functions of 64 popular modules. [WEB-004](experiments/WEB-004-ordinary-go) |
 | Texts from files, with `//go:embed`? | **Yes** | The same as in Go, also with Windows line ends, a byte order mark, signs of every language and 1 MB. A file that isn't text is refused, and the message says so. Measured once |
@@ -123,7 +128,7 @@ way to `main` with pull request 2, and so has most of gap 11:
 | Can it show 1,000 or 10,000 rows? | **Yes** | Measured on 29 December: 1,000 rows are there after 68 ms and 10,000 after 745, and made by hand after 50 and 435. A version of 25 December took 630 ms for 10,000, because it didn't watch the page for elements that other scripts replace. A row in the middle can only be hidden, not taken out |
 | Can people drag, draw, choose files, write bold text? | **No** | [WEB-002](experiments/WEB-002-ordinary-pages) |
 | Can other scripts work on the same page? | **Yes** | HTMX, web components and scripts that bring or replace elements. [WEB-002](experiments/WEB-002-ordinary-pages) |
-| Can Turbo or HTMX open the next page, in the same document? | **Yes** | 49 ways through a small shop are the same as when the browser loads each page. Only what somebody typed is gone after Back with HTMX, which it does by itself. [WEB-011](experiments/WEB-011-pages-in-one-document) |
+| Can Turbo or HTMX open the next page, in the same document? | Mostly | When somebody waits for each page, 49 ways through a small shop are the same as when the browser loads it. Only what somebody typed is gone after Back with HTMX, which it does by itself. What somebody presses or types right after Back is lost with both: gap 24. [WEB-011](experiments/WEB-011-pages-in-one-document) |
 | And libraries that change the browser's own functions? | **Yes** | Next to jQuery, core-js, zone.js, Sentry, Prototype, MooTools and three others, nothing goes wrong. [WEB-010](experiments/WEB-010-old-libraries) |
 | Is its text there for search engines, and for people whose browser runs no code? | **Yes** | The demo's pages have all of their text and links in the HTML, and say what needs JavaScript |
 | Can people print it? | **Yes** | The paper has the same text as the screen. Measured once |
@@ -156,9 +161,10 @@ way to `main` with pull request 2, and so has most of gap 11:
 | The connection breaks, data is damaged, the storage is full, a new release comes? | **Yes** | Its own checks. No work is lost |
 | The page's code or data doesn't arrive? | **Yes** | The visitor hears about it within five seconds, in all 60 cases, and it works when they try again. [WEB-003](experiments/WEB-003-missing-code) |
 | Somebody clicks, types or sends a form before the code is there? | **Yes** | Nothing is lost, also when another program has changed the address of the scripts. [WEB-002](experiments/WEB-002-ordinary-pages), [WEB-013](experiments/WEB-013-other-programs) |
+| A request, a form's code or the browser's storage fails, or somebody leaves in the middle of it? | Nearly always | Of 42 promises that no test had asked about, 38 are kept in Chrome and 37 in Firefox. The others are gap 25, and one of them is silent. [WEB-017](experiments/WEB-017-promises) |
 | Page code has a mistake? | **Yes** | The page stops and tells the visitor, and programs that collect errors. [WEB-002](experiments/WEB-002-ordinary-pages) |
 | Somebody leaves and comes back, opens two tabs, uses it for hours? | **Yes** | 100,000 clicks don't lose memory, and a stopwatch is right after its tab was hidden. [WEB-002](experiments/WEB-002-ordinary-pages) |
-| Another script takes the page away and puts it back? | **Yes** | The page is loaded again, because a copy has no variables. What somebody typed is still there, if the copy has it. [WEB-002](experiments/WEB-002-ordinary-pages), [WEB-011](experiments/WEB-011-pages-in-one-document) |
+| Another script takes the page away and puts it back? | Mostly | The page is loaded again, because a copy has no variables. What somebody typed before is still there, if the copy has it. What they do until the page has come is lost: gap 24. [WEB-002](experiments/WEB-002-ordinary-pages), [WEB-011](experiments/WEB-011-pages-in-one-document) |
 | Texts from strangers try to run code? | **Yes** | None of 16 runs. A link that starts with `javascript:` leads nowhere, as with Go's own `html/template`. [WEB-002](experiments/WEB-002-ordinary-pages) |
 
 ### Its own tests
@@ -166,7 +172,7 @@ way to `main` with pull request 2, and so has most of gap 11:
 | Question | | What we know |
 |---|---|---|
 | Would they notice a mistake? | Mostly | In the part that calculates, they notice 796 of 901 small mistakes that a program put in, and none of the others can make an answer wrong. [EXP-055](https://github.com/gav4you/Golang-Development-Project/blob/13ea66d59b2831c6bc03db0542b65753c5cb5c21/lab/experiments/EXP-055-deliberate-mistakes) again, with [d8710c3](https://github.com/gav4you/go-web/commit/d8710c3). For the part that connects the code with the page, [WEB-008](experiments/WEB-008-deliberate-mistakes) tries 672 more |
-| Do they ask about more than the demo? | **Yes** | WEB-002 to WEB-006, WEB-009 to WEB-011, WEB-013 and WEB-015 run whenever the platform changes, and fail if anything does less than before |
+| Do they ask about more than the demo? | **Yes** | WEB-002 to WEB-006, WEB-009 to WEB-011, WEB-013, WEB-015 and WEB-017 run whenever the platform changes, and fail if anything does less than before |
 | How often do they fail? | Unknown | Q-02 |
 
 ## How we looked
@@ -177,7 +183,7 @@ of Go Web:
 | For | The list |
 |---|---|
 | The language | The chapters of [Go's specification](https://go.dev/ref/spec), and the 1,082 programs with which Go tests itself |
-| The library and modules | 64 popular modules, the 150 standard functions that most of them call, and 1,991 tests that Go has for its own packages |
+| The library and modules | 64 popular modules, the 150 standard functions that most of them call, all 10,265 names in Go's library, and 1,991 tests that Go has for its own packages |
 | Pages | [7GUIs](https://7guis.github.io/7guis/), [TodoMVC](https://todomvc.com/), the [W3C's 30 patterns](https://www.w3.org/WAI/ARIA/apg/patterns/), the [RealWorld app](https://docs.realworld.show/), and Chrome's statistics about what websites use |
 | Browsers | The shares of [caniuse](https://caniuse.com/) |
 | The tests | Small mistakes that a program puts in, one at a time |
