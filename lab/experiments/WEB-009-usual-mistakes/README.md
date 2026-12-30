@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | **Question** | When somebody who starts with Go Web makes a usual mistake, does anybody tell them what it is? |
-| **Answer** | For 75 of 82 mistakes, yes. Nobody tells two, and the other five make no difference. On the first day, nobody told 28 |
+| **Answer** | For 76 of 85 mistakes, yes. Nobody tells four, and the other five make no difference. On the first day, nobody told 28. Two of the four are new here: a password in page code, which every visitor can read |
 | **Evidence** | Level 2: a small project with one mistake at a time, in Chrome 159 on Linux. Without a mistake it has to work, and does |
-| **Decision** | Nothing more to repair. This was gap 14 of the [coverage page](../../COVERAGE.md#what-has-closed), and it runs whenever the platform changes |
+| **Decision** | The guide has to say that everybody can read what page code uses, and which line keeps a package on the server: gap 27 of the [coverage page](../../COVERAGE.md#what-to-close-first). The first 82 were gap 14, which has closed. All of them run whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
-| **Date** | 29 December 2026 |
+| **Date** | 30 December 2026 |
 | **Next** | Q-04 |
 
 People who write Go are used to a compiler that finds a misspelled name. In a page, much of what can be misspelled
@@ -16,7 +16,8 @@ is a text: the id of an element, an event, a key. This asks who notices then.
 ## Prediction
 
 Nobody wrote one down before the first look, which was at 90 mistakes by hand. The mistakes here are those, and
-what they should name was written before this program ran.
+what they should name was written before this program ran. The last three came on 30 December, with the question
+whether visitors can read what only the server should know.
 
 ## Test
 
@@ -27,9 +28,10 @@ is at least one for each step of the guide, for each part of an action, and for 
 Then it does what the maker would do: it runs `goweb build` and `go build`, starts the server, opens the page in
 Chrome, writes something into the list, and asks for the price. It looks for the first one who says something:
 `goweb build`, Go, the browser's console or the server. The message has to name the mistake, such as the misspelled
-word. If nobody says anything, and the page doesn't do what its maker wanted, that counts as **nobody**.
+word. If nobody says anything, and the page doesn't do what its maker wanted, that counts as **nobody**. So does a
+page that has the password in one of the files that it asks for.
 
-It needs Go 1.26 or newer, Node.js 24 and Chrome, and takes 45 seconds.
+It needs Go 1.26 or newer, Node.js 24 and Chrome, and takes 50 seconds.
 
 ## Result
 
@@ -42,17 +44,22 @@ With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 | In the list of actions | 20 | 20 | | |
 | In what page code asks for | 22 | 22 | | |
 | In Go | 16 | 15 | | 1 |
+| In what everybody can read | 3 | 1 | 2 | |
 
 [result.txt](result.txt) has all of them, and `go run . -v` prints what is said.
 
 - **Nobody tells that `.Head` is forgotten,** because then nothing of Go Web is in the page. The guide does: when the
   message about the missing part appears and the console is empty, `.Head` isn't there.
+- **Nobody tells that visitors can read a password.** The server and the page can use the same packages, and that is
+  what Go Web is for. But when page code uses the shop's name, and that stands in one struct with the address of the
+  database, the whole struct is in the page's JavaScript, with the password. The same is true for a map. Variables and
+  constants that page code doesn't use stay out of it.
 
 ### What changed
 
-On 25 December, with [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), 45 were told, 4 not clearly, and
-28 by nobody. A browser by itself tells none of those 28, so a page made by hand isn't better there. But somebody
-could know them, and since [8d13957](https://github.com/gav4you/go-web/commit/8d13957) somebody tells:
+On 25 December, with [36ab7f7](https://github.com/gav4you/go-web/commit/36ab7f7), 45 of the first 82 were told, 4 not
+clearly, and 28 by nobody. A browser by itself tells none of those 28, so a page made by hand isn't better there. But
+somebody could know them, and since [8d13957](https://github.com/gav4you/go-web/commit/8d13957) somebody tells:
 
 | Who | What, for example |
 |---|---|
@@ -61,6 +68,15 @@ could know them, and since [8d13957](https://github.com/gav4you/go-web/commit/8d
 | The server | Page code that was changed after the last `go generate`, and data with a field that JSON leaves out |
 
 And `println` works now. It writes into the browser's console, which is how most people look for their first mistake.
+
+### How others keep a secret on the server
+
+| | |
+|---|---|
+| [Next.js](https://nextjs.org/docs/app/guides/environment-variables) | "Non-`NEXT_PUBLIC_` environment variables are only available in the Node.js environment, meaning they aren't accessible to the browser" |
+| [Vite](https://vite.dev/guide/env-and-mode) | "`VITE_*` variables should not contain sensitive information such as API keys" |
+| [SvelteKit](https://svelte.dev/docs/kit/server-only-modules) | A file or a folder has `server` in its name. Code for the browser that needs it, also indirectly, is an error |
+| Go Web | The line `//go:build !js` at the top of a package's files does the same. When page code uses such a package, `goweb build` refuses and names it. The guide doesn't say so |
 
 ## What this doesn't show
 

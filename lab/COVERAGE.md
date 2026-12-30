@@ -24,8 +24,8 @@ page says "measured once".
   prices and dates.
 - **When something gets lost on the way,** the visitor hears about it within five seconds, in all 60 cases. Only a
   page that asks by itself, once more, for code that didn't come waits forever.
-- **When somebody makes a mistake** in their page, they hear of it in 75 of 82 usual cases. 5 more make no difference,
-  and nobody tells the last 2.
+- **When somebody makes a mistake** in their page, they hear of it in 76 of 85 usual cases. 5 more make no difference,
+  and nobody tells the last 4. Two of these bring a password to every visitor.
 - **Next to other scripts** it works, also next to old libraries that change the browser's own functions. On websites
   that put their pages into one document, as Turbo and HTMX do, it works for everybody who waits for the page. What
   somebody presses or types right after Back is lost there, and nobody is told.
@@ -51,6 +51,7 @@ their numbers.
 | 19 | **Rare wrong answers.** `_ = Q(*p)`, where `Q` is a type, does nothing when `p` is nil, and Go stops there. The build also leaves out start-up code that nobody uses. It does so in two cases where Go would notice: a call for the key of a map in a list, when the `&` of that map is left out, as in `[]*map[string]int{{next(): 1}}`, and a key that can't be compared, as in `map[any]int{any([]int{1}): 1}`. Go calls `next`, and stops at the second. The page goes on | They are silent. Hardly anybody writes such code, but the goal is 100% right. Repairs for two of them are tested | All three are refused, or do the same as in Go |
 | 25 | **Five promises that aren't kept in rare moments.** The worst one: when the code for a button didn't come, page code can ask for it once more by itself, with `Fire` in `Loading`. Then it never comes. The others: after a slow attempt, the next one counts as slow at once. A page stops on its maker's own computer when the file with the hints for makers doesn't come. When a server stays silent, an error is left over that nobody handles. And in Firefox, `Report` doesn't tell the server of a mistake that began in another script | The worst one is silent: the page waits until somebody presses again. The guide says that the next event tries again, and such a page wants to help its visitors. A repair of about ten lines for all five is tested | All promises of [WEB-017](experiments/WEB-017-promises) are kept |
 | 26 | **A list of films, and films that aren't there.** When somebody has chosen a place in one film, and then another one is loaded before the first has begun, that one starts at the same place. A page also hears two or three times that a film isn't there, or not why, or not where the film stands when the browser wants another press, or not that somebody switched the captions off after `Load` | The first is silent, and a page that goes to the place where somebody stopped last time does it. A repair for all is tested | The promises about films in [WEB-017](experiments/WEB-017-promises) are kept |
+| 27 | **Secrets that reach the browser.** The server and the page can use the same packages. When page code uses the shop's name, and that stands in one struct or map with the address of the database, all of it is in the page's JavaScript, with the password | Nobody is told, and every visitor can read it. The line `//go:build !js` at the top of a file already keeps a package on the server, but the guide says neither. [SvelteKit](https://svelte.dev/docs/kit/server-only-modules) refuses such code, and [Next.js](https://nextjs.org/docs/app/guides/environment-variables) only gives the browser what has `NEXT_PUBLIC_` in its name | The guide says both, and `goweb build` tells of the password in [WEB-009](experiments/WEB-009-usual-mistakes) |
 | 8 | **Interfaces**, with type switches and own error types, then generic code and more of the standard library | They open the most Go code, and `fmt` needs them, because it takes values of any type. Of 100 functions in popular modules, page code could use 8 now, 15 with interfaces, and 36 with generic code, `regexp`, `fmt` and all of `strings` and `strconv` | [WEB-004](experiments/WEB-004-ordinary-go) again, with nothing wrong |
 | 21 | **What people copy first.** None of 930 examples from the documentation of Go's packages, A Tour of Go and Go by Example works as it stands, not even "Hello, World", because all of them print with `fmt` | It decides the first minutes with Go Web. With `println` instead, as the message says, 35 work. With `fmt.Print`, `Println` and `Printf` for the browser's console, it would be 87, and 42 of the Tour's 79. After that, more of `strings`, `strconv`, `bytes`, `slices` and `sort` helps most | The first chapter of the Tour works as it stands in [WEB-004](experiments/WEB-004-ordinary-go) |
 | 4 | **The address and Back.** Page code can't read or change the address, so a link can't lead to a filter, a search or page 2, and Back leaves the page | 96% read it, and 40% change it | Both scenarios work, and TodoMVC passes completely |
@@ -62,9 +63,9 @@ their numbers.
 | 10 | **Drawing and long work:** a canvas, and calculations that don't stop the page | 37% draw on a canvas, 21% use a worker | Both scenarios work |
 | 13 | **Smaller things that pages do:** HTML from the server, news that the server sends by itself, more rows at the end of a list, scrolling to something, the clipboard, a picture or another file that isn't text in `//go:embed` | 56% notice when something is scrolled into view, and 11% keep a connection open for news | Their scenarios work |
 
-Gaps 23, 24, 19, 25 and 26 are mistakes in what Go Web already has. The others decide who can use it, and for what. Every
-new ability can bring new mistakes, so each needs its comparison with Go, or with a page made by hand, before it counts
-as closed.
+Gaps 23, 24, 19, 25 and 26 are mistakes in what Go Web already has, and gap 27 is one that it lets its users make. The
+others decide who can use it, and for what. Every new ability can bring new mistakes, so each needs its comparison with
+Go, or with a page made by hand, before it counts as closed.
 
 Of the 29 scenarios of WEB-002 that fail or are refused, 27 belong to one of these gaps. The other two stay as they
 are: browsers don't run such code from the disk, or in a frame with `sandbox`, and the page says so.
@@ -110,7 +111,8 @@ way to `main` with pull request 2, and so has most of gap 11:
 | Can somebody build a website of their own? | **Yes** | `goweb build` made the websites of three experiments here. Whether a stranger can do it with the guide is Q-04 |
 | Does a page stay small in a large website? | **Yes** | The same page is the same file in a website with 10 and with 1,000 pages. All 1,000 are built in 16 seconds. [WEB-006](experiments/WEB-006-large-websites) |
 | Can its maker find a mistake that a visitor had? | **Yes** | The server hears of it, with the line in Go, if the page names an address for that. So do programs that collect errors. Not when the page's code never comes and the connection stays open. [WEB-003](experiments/WEB-003-missing-code) |
-| Does its maker hear of their own mistakes? | **Yes**, nearly always | Of 82 usual ones, 75 are told. 5 make no difference, and nobody tells 2. [WEB-009](experiments/WEB-009-usual-mistakes) |
+| Does its maker hear of their own mistakes? | **Yes**, nearly always | Of 85 usual ones, 76 are told. 5 make no difference, and nobody tells 4. [WEB-009](experiments/WEB-009-usual-mistakes) |
+| Does the server keep its secrets? | Not by itself | What page code doesn't use stays on the server. But a password that stands in one struct with something that page code uses goes to every visitor, and nobody tells: gap 27. [WEB-009](experiments/WEB-009-usual-mistakes) |
 | Is a new release safe for people who have the old page open? | **Yes** | A new release while somebody fills in its form: [WEB-002](experiments/WEB-002-ordinary-pages), and its own checks |
 | And while a new release reaches one server after the other? | Mostly | Nobody is left without a word, and it works when they try again. But a visitor can read that a part is missing. Behind a service that remembers missing files, such as Cloudflare, all of them read it for some minutes: gap 22. [WEB-015](experiments/WEB-015-release-on-two-servers) |
 | Does it work on somebody else's server, such as GitHub Pages? | Unknown | Q-06 |
@@ -134,7 +136,7 @@ way to `main` with pull request 2, and so has most of gap 11:
 | And libraries that change the browser's own functions? | **Yes** | Next to jQuery, core-js, zone.js, Sentry, Prototype, MooTools and three others, nothing goes wrong. [WEB-010](experiments/WEB-010-old-libraries) |
 | Is its text there for search engines, and for people whose browser runs no code? | **Yes** | The demo's pages have all of their text and links in the HTML, and say what needs JavaScript |
 | Can people print it? | **Yes** | The paper has the same text as the screen. Measured once |
-| Sound, film, captions, 3D? | **Yes** | Its own checks. How it does in 4K and 8K is Q-09 |
+| Sound, film, captions, 3D? | Mostly | Its own checks, and the page hears of every step. But in a list of films, one can start at the place that was chosen in another: gap 26. How it does in 4K and 8K is Q-09. [WEB-017](experiments/WEB-017-promises) |
 
 ### The people who use it
 

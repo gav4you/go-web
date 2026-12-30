@@ -5,9 +5,9 @@
 //
 // PLATFORM is the platform's module, and GOWEB its command.
 import { execFile, spawn } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { chrome, Missing, sleep } from "../WEB-002-ordinary-pages/chrome.mjs";
 import { share } from "../WEB-002-ordinary-pages/share.mjs";
 import { mistakes } from "./mistakes.mjs";
@@ -21,7 +21,9 @@ const command = (dir, name, ...args) => new Promise((yes) => execFile(name, args
 
 const change = (dir, list) => {
 	for (const [file, from, to] of list) {
-		const place = join(dir, file), text = readFileSync(place, "utf8");
+		const place = join(dir, file);
+		if (!from) mkdirSync(dirname(place), { recursive: true }), writeFileSync(place, "");
+		const text = readFileSync(place, "utf8");
 		if (!text.includes(from)) throw Error(`${file} doesn't have ${from}`);
 		writeFileSync(place, text.replaceAll(from, to));
 	}
@@ -68,7 +70,8 @@ const makes = async (browser, { changes, later = [], before, presses = "document
 		await (typeof presses == "string" ? t.run(`${presses}?.click()`) : presses(t));
 		const fine = "document.getElementById('list')?.textContent.endsWith('milk') && document.getElementById('thing')?.value == '' && document.getElementById('cost')?.textContent.includes('1.50')";
 		let works = await t.until(fine, 1000);
-		works &&= !does || (await does(t)) === true;
+		const did = !works || !does || (await does(t));
+		works &&= did === true;
 		// The message about code that is missing comes after a second here, and the one about two pages in one
 		// document after two.
 		const wait = () => Date.now() - start < (said().length || err ? 2000 : 3500);
@@ -79,7 +82,7 @@ const makes = async (browser, { changes, later = [], before, presses = "document
 		const told = [["the console", [...new Set(said())].join("\n")], ["the server", err]].filter(([, text]) => text);
 		if (told.length) return told.find(([, text]) => names?.test(text)) || told[0];
 		if (works) return ["", "it works"];
-		return ["", stopped ? "the page stops" : missing ? "the page says that something is missing" : "the page does something else"];
+		return ["", stopped ? "the page stops" : missing ? "the page says that something is missing" : typeof did == "string" ? did : "the page does something else"];
 	} finally {
 		child?.kill();
 		await sleep(50);

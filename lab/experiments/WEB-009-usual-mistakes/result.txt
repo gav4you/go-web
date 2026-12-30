@@ -91,6 +91,11 @@ In Go
   any in the state                                          goweb build
   the Browser is kept for later                             it makes no difference
 
-Of 82 mistakes, the maker hears of 75. Of 0 they hear something, but not what it is. 5 make no difference, and nobody tells them of 2.
+In what everybody can read
+  a password beside a setting that page code uses           NOBODY, and every visitor can read it
+  a key for another service, in page code                   NOBODY, and every visitor can read it
+  the same settings, in a package that is only for servers  goweb build
+
+Of 85 mistakes, the maker hears of 76. Of 0 they hear something, but not what it is. 5 make no difference, and nobody tells them of 4.
 
 ~ Chrome 159.0.8154.112

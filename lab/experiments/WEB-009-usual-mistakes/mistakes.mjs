@@ -1,6 +1,6 @@
 // The mistakes. Each has changes, [file, from, to], in the project of _site. names is what a helpful message
 // has to name. If the project works in spite of its mistake, does says whether it also does what its maker
-// wanted. before is what happens before somebody presses the button.
+// wanted, or what is wrong. before is what happens before somebody presses the button. A change from "" makes a new file.
 const go = "list/list.go", html = "page.html", server = "main.go";
 const imports = (name) => [go, "import (\n", `import (\n	"${name}"\n`];
 const asks = `func ask(s *State, b *web.Browser, e web.Event) { b.Fetch("answer", "/price", 5000) }`;
@@ -11,6 +11,13 @@ const button = `{Name: "ask", On: "click", ID: "price"`;
 const more = (text) => [html, `<ul id="list">`, `${text}\n<ul id="list">`];
 const is = (expression) => (t) => t.run(expression);
 const key = (name) => async (t) => { await t.run("document.activeElement.blur()"); await t.press(name); };
+// keeps says whether a text stays on the server, and looks for it in every file that the page has asked for.
+const keeps = (text) => async (t) => (await t.run(`Promise.all(performance.getEntriesByType("resource").map((e) => fetch(e.name).then((r) => r.text()))).then((all) => !all.join().includes("${text}"))`)) || "every visitor can read it";
+const settings = (first = "") => [
+	["settings/settings.go", "", `${first}// Package settings is for the whole program.\npackage settings\n\n// Shop has what can change.\nvar Shop = struct{ Name, Database string }{"My shop", "postgres://shop:swordfish@localhost/shop"}\n`],
+	imports("example.test/site/settings"),
+	show(`b.SetText("status", settings.Shop.Name)`),
+];
 const mark = async (t) => { await t.click("thing"); await t.type("tea"); await t.press("Enter"); };
 
 export const mistakes = {
@@ -108,5 +115,10 @@ export const mistakes = {
 		"a function in the state": { changes: [[go, "Things []string }", "Things []string; F func() }"]], names: /func/ },
 		"any in the state": { changes: [[go, "Things []string }", "Things []string; F any }"]], names: /interface|JSON for any/ },
 		"the Browser is kept for later": { changes: [[go, "type price", "var kept *web.Browser\n\ntype price"], [go, "	if json.Unmarshal([]byte(start.Saved)", "	kept = b\n	if json.Unmarshal([]byte(start.Saved)"], [go, shows, shows.replace("b.", "kept.")]], names: /kept|Browser/ },
+	},
+	"In what everybody can read": {
+		"a password beside a setting that page code uses": { changes: settings(), names: /settings\.go|password|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
+		"a key for another service, in page code": { changes: [[go, `"/price"`, `"/price?key=swordfish"`]], names: /key|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
+		"the same settings, in a package that is only for servers": { changes: settings("//go:build !js\n\n"), names: /build constraints exclude all Go files in \S*settings/ },
 	},
 };
