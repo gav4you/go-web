@@ -20,7 +20,7 @@ import (
 
 // packages are those that page code takes from the source of the installed Go. The first ones,
 // as many as simple says, have functions for plain values.
-var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "math/bits", "path", "html", "net/url", "cmp", "slices", "maps", "sort", "container/heap", "container/list", "container/ring", "io", "sync", "sync/atomic", "strconv", "net/netip", "unique", "time"}
+var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "math/bits", "path", "html", "net/url", "cmp", "slices", "maps", "sort", "container/heap", "container/list", "container/ring", "io", "sync", "sync/atomic", "strconv", "net/netip", "unique", "encoding/base64", "time"}
 
 const simple = 9
 
@@ -30,7 +30,7 @@ var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.Wri
 // The files that ask what listPackages doesn't. The first two are for the page of package fmt,
 // which also asks package strconv.
 //
-//go:embed print.go parse.go packages.go values/addresses.go values/atomic.go values/packages.go values/parsing.go values/sorting.go values/times.go
+//go:embed print.go parse.go packages.go values/addresses.go values/atomic.go values/encodings.go values/packages.go values/parsing.go values/sorting.go values/times.go
 var byHand embed.FS
 
 // Where the values for a parameter come from. A function with several texts gets short ones
@@ -98,10 +98,13 @@ s.Show(v.String(), (*url.URL)(nil).Clone() == nil, q.Encode(), w.Encode(), url.V
 	add("Atoms", []string{"seed", "5000"}, "Atoms(s, Dice(seed))")
 	add("Reasons", []string{"which", "5"}, "Reasons(s, which)")
 	add("Handles", []string{"one", "1"}, "Handles(s)\n_ = one")
+	add("Encodings", []string{"seed", "20000"}, "Encodings(s, Dice(seed))")
+	add("WithAlphabet", []string{"letters", "Alphabets", "padding", "Paddings"}, "WithAlphabet(s, letters, padding)")
 	add("HandedOn", []string{"one", "1"}, "HandedOn(s)\ns.Show(fmt.Sprintf(Formatted()), fmt.Errorf(Formatted()))\n_ = one")
 	add("path_shapes", []string{"shape", "Globs()", "name", "Matched"}, "got, err := path.Match(shape, name)\ns.Show(got, err, err == path.ErrBadPattern)")
 	add("html_entities", []string{"after", "[]string{``, `;`, `=`, `a`, `é`}"}, "text := ``\nfor _, name := range strings.Fields(`"+entities()+"`) {\ntext += html.UnescapeString(`&`+name+after)\n}\ns.L(text)")
 	add("Locks", []string{"which", "10"}, "Locks(s, which)")
+	add("LocksPrinted", []string{"seed", "2000"}, "LocksPrinted(s, Dice(seed))")
 	for _, t := range ordered() {
 		add("Compares_"+t, []string{"x", "X" + t, "y", "X" + t}, "Compares(s, x, y)")
 		add("Ordered_"+t, []string{"seed", "300"}, "Ordered(s, Dice(seed), X"+t+")")

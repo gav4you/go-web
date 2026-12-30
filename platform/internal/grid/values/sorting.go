@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 )
 
 // Entry is something to sort. Entries with the same key can be told apart.
@@ -674,5 +675,66 @@ func Locks(s *State, n int) {
 	case 9:
 		f := sync.OnceFunc(func() { panic("no") })
 		f()
+	}
+}
+
+// guarded has all locks that package fmt can print.
+type guarded struct {
+	sync.Mutex
+	rw   sync.RWMutex
+	once sync.Once
+	wait sync.WaitGroup
+	n    atomic.Int64
+	ok   atomic.Bool
+}
+
+// LocksPrinted prints locks after each of some steps.
+func LocksPrinted(s *State, roll func(int) int) {
+	g, readers := new(guarded), 0
+	show := func() {
+		s.T(fmt.Sprintf("%v", g))
+		s.T(fmt.Sprintf("%+v", g))
+		s.T(fmt.Sprintf("%#v", g))
+	}
+	show()
+	for range 12 {
+		safely(s, func() {
+			switch roll(9) {
+			case 0:
+				if !g.TryLock() {
+					g.Unlock()
+				}
+			case 1:
+				if g.rw.TryRLock() {
+					readers++
+				}
+			case 2:
+				if readers > 0 {
+					g.rw.RUnlock()
+					readers--
+				}
+			case 3:
+				if g.rw.TryLock() {
+					show()
+					g.rw.Unlock()
+				}
+			case 4:
+				g.once.Do(func() {
+					show()
+					if roll(2) == 0 {
+						panic("no")
+					}
+				})
+			case 5:
+				g.wait.Add(roll(1<<31) - 1<<20)
+			case 6:
+				g.wait.Done()
+			case 7:
+				g.n.Add(int64(roll(100)))
+			case 8:
+				g.ok.Store(roll(2) == 0)
+			}
+		})
+		show()
 	}
 }

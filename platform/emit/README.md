@@ -261,6 +261,10 @@ These differences remain:
   notice.
 * The verb `%p`, and `%v` for a pointer inside of something else, print an address. JavaScript has
   none, so page code makes one up for each thing and keeps it as long as the page is open.
+* `fmt` can't print the fields of a `strings.Builder`, a `strings.Replacer`, a `sync.Pool`, an
+  `atomic.Pointer`, a `unique.Handle`, or of what `encoding/json` has, because these have other fields
+  in page code. The page stops there with a message that names the type. The text of an error isn't
+  one of its fields.
 * Go 1.27 knows more letters than Go 1.26. If `goweb` itself was built with a newer Go than the one
   that builds the page, it refuses a page that would notice. `go tool goweb` always fits.
 * A browser doesn't say what people call their time, so the visitor's time zone gets names such as
