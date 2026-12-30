@@ -128,6 +128,8 @@ func TestBadPages(t *testing.T) {
 			var Page = web.Page[S]{Open: Open, Actions: list}`, "Actions has to be written as a literal"},
 		{"name", `var n = "x"
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: n, Do: Do}}}`, "Name has to be a constant"},
+		{"the first of several", `var n, yes = "x", true
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Links: yes, Keys: n, ID: n, Form: n, On: n, Name: n, Do: Do}}}`, "Name has to be a constant"},
 		{"no name", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Do: Do}}}`, "the action has no Name"},
 		{"no function", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a"}}}`, `the action "a" has no Do function`},
 		{"twice", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}, {Name: "a", Do: Do}}}`, `there are two actions called "a"`},
@@ -359,163 +361,6 @@ func TestLargePages(t *testing.T) {
 			t.Errorf("%s: translating it took %v", name, d)
 		} else {
 			t.Logf("%s: %v", name, d)
-		}
-	}
-}
-
-// Two packages that don't import each other may start in any order, so nothing
-// may depend on it.
-func TestStartUpOrder(t *testing.T) {
-	const page = `package site
-
-import (
-	_ "site/a"
-	_ "site/b"
-
-	"` + WebPath + `"
-)
-
-type S struct{ N int }
-
-func Open(s *S, b *web.Browser, start web.Start) {}
-
-var Page = web.Page[S]{Open: Open}
-`
-	for _, c := range []struct{ name, shared, a, b, want string }{
-		{"a variable", "var N = 1", "func init() { shared.N++ }", "func init() { shared.N *= 2 }", "can't use N in"},
-		{"a map", `var table = map[string]string{"x": "none"}
-			func Set(n string) { table["x"] = n }`, `func init() { shared.Set("a") }`, `func init() { shared.Set("b") }`, "can't use table in"},
-		{"deleting", `var Table = map[string]string{"x": "none"}`, `func init() { delete(shared.Table, "x") }`, `var n = len(shared.Table)
-			func init() { println(n) }`, "can't use Table in"},
-		{"a slice", "var List = []int{0}", "func init() { shared.List[0] = 1 }", "func init() { shared.List[0] = 2 }", "can't use List in"},
-		{"an array", "var List [2]int", "func init() { shared.List[0] = 1 }", "func init() { shared.List[0] = 2 }", "can't use List in"},
-		{"a pointer", "type T struct{ N int }\nvar P = &T{}", "func init() { shared.P.N = 1 }", "func init() { shared.P.N = 2 }", "can't use P in"},
-		{"a struct", "type T struct{ N int }\nvar V T", "func init() { shared.V.N = 1 }", "func init() { shared.V.N = 2 }", "can't use V in"},
-		{"a method", "type T struct{ n int }\nfunc (t *T) Set(n int) { t.n = n }\nvar V T", "func init() { shared.V.Set(1) }", "func init() { shared.V.Set(2) }", "can't use V in"},
-		{"copy", "var List = []int{0}", "func init() { copy(shared.List, []int{1}) }", "func init() { copy(shared.List, []int{2}) }", "can't use List in"},
-		{"append", "type T struct{ List []int }\nvar V T", "func init() { v := &shared.V; v.List = append(v.List, 1) }", "func init() { v := &shared.V; v.List = append(v.List, 2) }", "can't use V in"},
-		{"the first counts", `var Name = ""
-			func Set(n string) { if Name == "" { Name = n } }`, `func init() { shared.Set("a") }`, `func init() { shared.Set("b") }`, "can't use Name in"},
-		{"a map of functions", "var Do = map[string]func() int{}", `func init() { shared.Do["x"] = func() int { return 1 } }`, `func init() { shared.Do["x"] = func() int { return 2 } }`, "can't use Do in"},
-		{"JSON", "type T struct{ N int }\nvar V T", `func init() { json.Unmarshal([]byte("{}"), &shared.V) }`, "var n = shared.V.N\nfunc init() { println(n) }", "can't use V in"},
-		{"only one changes it", "var Table = map[string]int{}", `func init() { shared.Table["x"] = 1 }`, `var n = shared.Table["x"]
-			func init() { println(n) }`, "can't use Table in"},
-		{"two names", `type T struct{ N int }
-			var P = &T{}
-			var Q = P`, "func init() { shared.P.N = 1 }", "var n = shared.Q.N", "can't use P in the start-up code of both"},
-		{"two names from elsewhere", "type T struct{ N int }\nvar P, Q = &T{}, &T{}", `import _ "site/extra"
-			func init() { shared.P.N = 1 }`, `import _ "site/extra"
-			var n = shared.Q.N`, "can't use P in the start-up code of site/a and Q in that of site/b"},
-		{"a counter", `func counter() func() int { n := 0; return func() int { n++; return n } }
-			var Next = counter()`, "var n = shared.Next()", "var n = shared.Next()", "can't use Next in"},
-		{"a function without a name", `var table = map[string]int{}
-			var Set = func(n int) { table["x"] = n }`, "func init() { shared.Set(1) }", "func init() { shared.Set(2) }", "can't use table in"},
-		{"a named function as a value", `var table = map[string]int{}
-			func set(n int) { table["x"] = n }
-			var Do = set`, "func init() { shared.Do(1) }", "func init() { shared.Do(2) }", "can't use table in"},
-		{"a function that only one can change", `var Do = func() int { return 1 }`, "func init() { shared.Do = func() int { return 2 } }", "var n = shared.Do()", "can't use Do in"},
-		{"a name of its own", "type T struct{ N int }\nvar P, Q = &T{}, &T{}", `import "site/extra"
-			func init() { extra.Mine.N = 1 }`, "var n = shared.P.N", "can't use P in"},
-
-		{"only reading", `var Table = map[string]int{}
-			func init() { Table["x"] = 1 }`, `var n = shared.Table["x"]
-			func init() { println(n) }`, `var n = shared.Table["x"]
-			func init() { println(n) }`, ""},
-		{"a value that nobody uses", "var Table = map[string]int{}", `func init() { shared.Table["x"] = 1 }`, `var n = shared.Table["x"]`, ""},
-		{"a map each", "var N = 1", `var table = map[string]int{}
-			func init() { table["x"] = shared.N }`, `var table = map[string]int{}
-			func init() { table["x"] = shared.N }`, ""},
-		{"an import says it", "var N = 1", "import _ \"site/b\"\nfunc init() { shared.N++ }", "func init() { shared.N *= 2 }", ""},
-		{"an error", `var Bad = errors.New("bad")`, `var bad = shared.Bad; var list []int; func init() { list = append(list, 1); list[0]++ }`, "var bad = shared.Bad", ""},
-		{"a function without a state", `var Twice = func(n int) int { for i := 0; i < 1; i++ { n *= 2 }; return n }`, `var n = func() int { n := 0; add := func() { n++ }; add(); m := shared.Twice(1); return n + m }()`, "var n = shared.Twice(2)", ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			source := func(name, code string) string {
-				head := "package " + name + "\n"
-				for path, use := range map[string]string{"site/shared": "shared.", "encoding/json": "json.", "errors": "errors."} {
-					if strings.Contains(code, use) {
-						head += "import \"" + path + "\"\n"
-					}
-				}
-				return head + code
-			}
-			_, err := build(module(t, "1.26",
-				"page.go", page,
-				"shared/shared.go", source("shared", c.shared),
-				"extra/extra.go", source("extra", map[bool]string{true: "var Mine = shared.P\nfunc init() { shared.Q = shared.P }"}[strings.Contains(c.a, "extra")]),
-				"a/a.go", source("a", c.a),
-				"b/b.go", source("b", c.b),
-			))
-			switch {
-			case c.want == "" && err != nil:
-				t.Errorf("got %v", err)
-			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "the order is not certain")):
-				t.Errorf("got %v, want %q", err, c.want)
-			}
-		})
-	}
-}
-
-// The start-up code of two packages can lead from one to the other and back. A page
-// is refused each time then, and not only now and then.
-func TestStartUpOrderAgain(t *testing.T) {
-	prog, err := Load(module(t, "1.26",
-		"page.go", `package site
-
-import (
-	_ "site/a"
-	_ "site/b"
-
-	"`+WebPath+`"
-)
-
-type S struct{}
-
-func Open(s *S, b *web.Browser, start web.Start) {}
-
-var Page = web.Page[S]{Open: Open}
-`,
-		"shared/shared.go", "package shared\n\ntype T struct{ N int }\n\nvar P = &T{}\n",
-		"extra/extra.go", `package extra
-
-import "site/shared"
-
-type Namer interface{ Name() string }
-
-func Call(n Namer) string { return n.Name() }
-
-type own struct{}
-
-func (own) Name() string { return "own" }
-
-var Mine = shared.P
-
-var name = Call(own{})
-`,
-		"a/a.go", `package a
-
-import "site/extra"
-
-type own struct{}
-
-func (own) Name() string { return name }
-
-var name = "a"
-
-func init() {
-	name += extra.Call(own{})
-	extra.Mine.N = 1
-}
-`,
-		"b/b.go", "package b\n\nimport \"site/shared\"\n\nfunc init() { println(shared.P.N) }\n",
-	), ".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range 30 {
-		if _, err := prog.Page("site", "Page", Options{}); err == nil || !strings.Contains(err.Error(), "can't use P in the start-up code of both site/a and site/b") {
-			t.Fatalf("the %dth time, got %v", i+1, err)
 		}
 	}
 }
@@ -1240,18 +1085,18 @@ func Do(s *S, b *web.Browser, e web.Event) {}
 func Open(s *S, b *web.Browser, start web.Start) { `
 	const end = " }\n\nvar Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: \"a\", Do: Do}}}\n"
 	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1", "logo.png", "\x89PNG", "terms[a].txt", "The name of this one is a pattern", "termsa.txt", "for this one"}
-	out, err := build(module(t, "1.26", append(files, "page.go", page+`b.SetText("x", terms); s.N = len(raw)`+end)...))
+	out, err := build(module(t, "1.26", append(files, "page.go", page+`b.SetText("x", terms); s.N = len(raw) + len(logo)`+end)...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code := out.Modules[0].Code; !strings.Contains(code, `'Free for "10" days\r\n'`) || !strings.Contains(code, `"a\\é"`) {
+	if code := out.Modules[0].Code; !strings.Contains(code, `'Free for "10" days\r\n'`) || !strings.Contains(code, `"a\\é"`) || !strings.Contains(code, `"\udc89PNG"`) {
 		t.Errorf("the texts of the files are missing: %s", code[:min(len(code), 2000)])
 	}
 	for use, want := range map[string]string{
 		"x := many; _ = x":                "page.go:44:57: page code can't use the standard library type embed.FS",
 		`b.SetText("x", star)`:            "page.go:25:2: page code can't use the variable star: go:embed only works for one file",
 		`b.SetText("x", string(named))`:   "page.go:28:2: page code can't use the variable named: go:embed only works for one file",
-		"s.N = len(logo)":                 "page.go:31:2: page code can't use the variable logo: go:embed only works for text, and logo.png is not",
+		"s.N = len(logo)":                 "",
 		"s.N = int(linked)":               "page.go:34:2: page code can't use the variable linked: go:linkname",
 		`b.SetText("x", pattern)`:         "page.go:37:2: page code can't use the variable pattern: go:embed only works for one file",
 		`terms = "new"; s.N = len(terms)`: "",

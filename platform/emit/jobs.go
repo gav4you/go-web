@@ -97,7 +97,7 @@ func (l *layout) work(j job) {
 	l.root(j.fn, "the job "+j.name)
 	l.startup()
 	b.drain()
-	l.order = b.checkOrder(l.starts)
+	l.order = b.checkOrder()
 }
 
 // program writes it.

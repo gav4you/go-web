@@ -247,23 +247,27 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 		}
 		a := action{pos: entry.Pos()}
 		form := ""
-		for field, to := range map[string]*string{"Name": &a.name, "On": &a.on, "ID": &a.id, "Keys": &a.keys, "Form": &form} {
-			if e := fields[field]; e != nil {
-				value := p.info.Types[e].Value
-				if value == nil {
-					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
-				}
-				*to = constant.StringVal(value)
-			}
-		}
 		custom := false
-		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Prevent": &a.prevent, "Links": &a.links, "Custom": &custom} {
-			if e := fields[field]; e != nil {
-				value := p.info.Types[e].Value
-				if value == nil {
-					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
-				}
-				*to = constant.BoolVal(value)
+		for _, f := range []struct {
+			name string
+			text *string
+			yes  *bool
+		}{
+			{"Name", &a.name, nil}, {"On", &a.on, nil}, {"ID", &a.id, nil}, {"Form", &form, nil}, {"Keys", &a.keys, nil},
+			{"Native", nil, &a.native}, {"Optional", nil, &a.optional}, {"Prevent", nil, &a.prevent}, {"Links", nil, &a.links}, {"Custom", nil, &custom},
+		} {
+			e := fields[f.name]
+			if e == nil {
+				continue
+			}
+			value := p.info.Types[e].Value
+			switch {
+			case value == nil:
+				return nil, prog.errorf(e.Pos(), "%s has to be a constant", f.name)
+			case f.text != nil:
+				*f.text = constant.StringVal(value)
+			default:
+				*f.yes = constant.BoolVal(value)
 			}
 		}
 		if a.fn, err = prog.named(p, entry, fields["Do"]); err != nil {
@@ -448,7 +452,7 @@ func (l *layout) collect() {
 	b.drain()
 	l.look(named("Event"))
 	b.drain()
-	l.order = b.checkOrder(l.starts)
+	l.order = b.checkOrder()
 	for _, a := range t.actions {
 		if a.links && !l.looks["Address"] {
 			b.fail(a.pos, "the action %q has Links, and no code of the page looks at the Address in the web.Event, which says where a link leads", a.name)
@@ -712,6 +716,7 @@ func (l *layout) startup() {
 		order = append(order, p)
 	}
 	visit(l.t.pkg)
+	b.prog.inTurn(order)
 	l.begun = seen
 
 	starts := map[*pkg]*fn{}
@@ -880,16 +885,6 @@ func returns(body *ast.BlockStmt) bool {
 		return !found
 	})
 	return found
-}
-
-// imports reports whether p imports q, directly or not.
-func imports(prog *Program, p, q *pkg) bool {
-	for _, path := range p.imports {
-		if i := prog.find(path); i != nil && (i == q || imports(prog, i, q)) {
-			return true
-		}
-	}
-	return false
 }
 
 // build chooses which features are downloaded on demand and writes the modules.

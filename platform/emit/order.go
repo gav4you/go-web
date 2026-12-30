@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -82,11 +81,8 @@ type order struct {
 	local    map[*types.Var][]*ast.FuncLit // what a variable of a function is set to, with nil for anything else
 	given    map[*types.Var]bool           // variables of functions that are used for something else than a call
 	lits     map[*ast.FuncLit]*decl        // see literal
-	literals []body                        // those without a name
 	outer    map[*types.Var]bool           // variables that they use, but don't declare
-	named    []*decl                       // the others, and the functions that literals call
 	kinds    map[string]*decl              // all with one signature, see kind
-	methods  places                        // what all methods change that are called through interfaces
 	printers map[[2]bool]*decl             // see printer
 }
 
@@ -98,8 +94,8 @@ type body struct {
 	node ast.Node
 }
 
-func (b *builder) checkOrder(parts []*decl) *order {
-	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
+func (b *builder) checkOrder() *order {
+	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
 		local: map[*types.Var][]*ast.FuncLit{}, given: map[*types.Var]bool{}, lits: map[*ast.FuncLit]*decl{}}
 	for _, d := range b.decls {
 		for _, x := range d.bodies() {
@@ -118,9 +114,6 @@ func (b *builder) checkOrder(parts []*decl) *order {
 			o.functions(d, x)
 		}
 	}
-	for _, w := range b.wishes {
-		o.methods.add(o.reach(w))
-	}
 	for _, d := range b.decls {
 		done := b.looksAt(d)
 		for _, x := range d.bodies() {
@@ -129,7 +122,6 @@ func (b *builder) checkOrder(parts []*decl) *order {
 		}
 		done()
 	}
-	o.starts(parts)
 	return o
 }
 
@@ -341,7 +333,6 @@ func (o *order) functions(d *decl, x body) {
 	}
 	// literal looks at a function without a name, of type t.
 	literal := func(n ast.Node, code *ast.BlockStmt, t types.Type) {
-		o.literals = append(o.literals, body{x.p, code})
 		lit := &decl{}
 		if n, ok := n.(*ast.FuncLit); ok {
 			lit = o.literal(n)
@@ -369,7 +360,6 @@ func (o *order) functions(d *decl, x body) {
 					o.more[lit] = append(o.more[lit], d)
 				}
 				if d := o.callee(x.p, m.Fun); d != nil {
-					o.named = append(o.named, d)
 					o.more[lit] = append(o.more[lit], d)
 				} else if o.unknown(x.p, m) {
 					o.more[lit] = append(o.more[lit], o.leads(x.p, m.Fun))
@@ -421,7 +411,6 @@ func (o *order) functions(d *decl, x body) {
 		case *ast.Ident, *ast.SelectorExpr:
 			e := n.(ast.Expr)
 			if d := o.callee(x.p, e); d != nil && !calls[e] {
-				o.named = append(o.named, d)
 				k := o.kind(x.p.info.TypeOf(e))
 				o.more[k] = append(o.more[k], d)
 			}
@@ -721,19 +710,14 @@ func (o *order) inside(set places, t types.Type, seen map[types.Type]bool) {
 	case *types.Signature:
 		set[anyFunction] = true
 	case *types.Interface:
-		set[anyMethod] = true
 		for _, m := range o.b.made {
 			o.inside(set, m.t, seen)
 		}
 	}
 }
 
-// anyFunction is a place in which there can be any function that is used as a
-// value, and anyMethod one with a value whose methods an interface can call.
-const (
-	anyFunction = "a function"
-	anyMethod   = "a method"
-)
+// anyFunction is a place in which there can be any function that is used as a value.
+const anyFunction = "a function"
 
 // called returns what the calls inside e change, and the first of them.
 func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
@@ -1148,134 +1132,5 @@ func (o *order) around(p *pkg, e ast.Expr) places {
 			set[o.b.prog.elements(p.info.TypeOf(x.X))] = true
 		}
 		e = in
-	}
-}
-
-// starts looks for two packages of which neither imports the other, and whose
-// start-up code gets to the same thing and changes it. Which of them Go starts
-// first follows from the names of all packages in the program, and from what
-// the compiler could compute before.
-func (o *order) starts(parts []*decl) {
-	of := map[*pkg]*decl{}
-	for _, d := range parts {
-		of[d.pkg] = d
-	}
-
-	// uses returns the package variables that start-up code gets to. A variable of
-	// a package may hold what that package got from others when it started. Two packages
-	// can lead to each other this way, because a call through an interface can go to a
-	// method of any package.
-	used := map[*decl]map[*decl]bool{}
-	uses := func(d *decl) map[*decl]bool {
-		if used[d] == nil {
-			set, seen := map[*decl]bool{}, map[*decl]bool{d: true}
-			for todo := []*decl{d}; len(todo) > 0; todo = todo[1:] {
-				for v := range reachAny(todo[:1], nil) {
-					if v.kind != varDecl {
-						continue
-					}
-					set[v] = true
-					if s := of[v.pkg]; s != nil && !seen[s] {
-						seen[s] = true
-						todo = append(todo, s)
-					}
-				}
-			}
-			used[d] = set
-		}
-		return used[d]
-	}
-
-	// holds returns what code can get to through a variable.
-	held := map[*decl]places{}
-	holds := func(v *decl) places {
-		if held[v] == nil {
-			set := places{v.v: true}
-			o.value(set, v.v.Type(), o.b.prog.boxed(v.v))
-			o.inside(set, v.v.Type(), map[types.Type]bool{})
-			if set[anyFunction] || set[anyMethod] {
-				o.functionsUse(set)
-			}
-			held[v] = o.firsts(set)
-		}
-		return held[v]
-	}
-
-	values := places{} // what all functions change that are used as values
-	for _, k := range o.kinds {
-		values.add(o.reach(k))
-	}
-	changed := map[*decl]places{}
-	for _, d := range parts {
-		changed[d] = maps.Clone(o.reach(d))
-		for v := range uses(d) {
-			if holds(v)[anyFunction] {
-				changed[d].add(values)
-			}
-			if holds(v)[anyMethod] {
-				changed[d].add(o.methods)
-			}
-		}
-		changed[d] = o.firsts(changed[d])
-	}
-
-	prog := o.b.prog
-	for i, x := range parts {
-		for _, y := range parts[i+1:] {
-			if imports(prog, y.pkg, x.pkg) {
-				continue
-			}
-			// What only one of the packages imports can't be known to the other.
-			both := func(v *decl) bool { return imports(prog, x.pkg, v.pkg) && imports(prog, y.pkg, v.pkg) }
-			open := func(v, w *decl) bool {
-				for k := range holds(v) {
-					local, ok := k.(*types.Var)
-					if ok && (local.Pkg() == x.pkg.types || local.Pkg() == y.pkg.types) && !local.IsField() {
-						continue
-					}
-					if holds(w)[k] && (changed[x][k] || changed[y][k]) {
-						return true
-					}
-				}
-				return false
-			}
-			const settle = "neither imports the other, so the order is not certain. An import in one of them settles it"
-			mine, theirs := ordered(uses(x)), ordered(uses(y))
-			if i := slices.IndexFunc(mine, func(v *decl) bool { return uses(y)[v] && both(v) && open(v, v) }); i >= 0 {
-				o.b.fail(mine[i].pos, "page code can't use %s in the start-up code of both %s and %s, because one of them changes it: %s", mine[i].v.Name(), x.pkg.path, y.pkg.path, settle)
-				continue
-			}
-			for _, v := range mine {
-				if i := slices.IndexFunc(theirs, func(w *decl) bool { return both(v) && both(w) && open(v, w) }); i >= 0 {
-					o.b.fail(v.pos, "page code can't use %s in the start-up code of %s and %s in that of %s, because one of them changes what can be the same in both: %s", v.v.Name(), x.pkg.path, theirs[i].v.Name(), y.pkg.path, settle)
-					break
-				}
-			}
-		}
-	}
-}
-
-// functionsUse adds what functions get to that are used as values, and methods that
-// interfaces call.
-func (o *order) functionsUse(set places) {
-	list := slices.Clone(o.literals)
-	for d := range reachAny(append(slices.Clip(o.named), o.b.wishes...), nil) {
-		list = append(list, d.bodies()...)
-	}
-	seen := map[types.Type]bool{}
-	for _, x := range list {
-		ast.Inspect(x.node, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				if v, ok := x.p.info.Uses[id].(*types.Var); ok && (o.outer[v] || v.IsField() || v.Parent() == v.Pkg().Scope()) {
-					set[v] = true
-				}
-			}
-			if e, ok := n.(ast.Expr); ok {
-				if t := x.p.info.TypeOf(e); t != nil {
-					o.inside(set, t, seen)
-				}
-			}
-			return true
-		})
 	}
 }

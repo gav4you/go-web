@@ -14,7 +14,7 @@ around it. When anything is refused, no file is written.
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, `recover`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
-| Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
+| Packages | your own packages and other modules, their variables, and `init` functions, one package after the other as Go starts them |
 | `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `encoding/base64`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
 | `time` | everything except for what waits: `Sleep`, `After`, `AfterFunc`, `Tick`, `NewTicker` and `NewTimer`. The name for `LoadLocation` has to stand in the code |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
@@ -27,7 +27,7 @@ around it. When anything is refused, no file is written.
 | `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
 | `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
 | `sync/atomic` | everything except for `uintptr` and `unsafe.Pointer` |
-| `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
+| `embed` | `//go:embed` for one file in a `string` or `[]byte`. For a picture, its address in an element `img` is better: in page code it is two to three times as large |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
 gives the zero value, and an index out of range is an error: what you know from Go stays true. That
@@ -147,12 +147,10 @@ than a page can use.
   types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
   places if one of them decides where another one is. Separate statements work.
-* **Start-up code:** two packages that don't import each other, if one changes something at the
-  start that the other can get to. Go doesn't say which of them starts first. An import does. Also a
-  package variable that a method can come to when Go has only a part of its first value ready, such as
-  the length of a list whose elements are computed. Go orders these variables by the names in their
-  values, and doesn't see a method that is called through an interface, as `fmt.Sprint(x)` does with
-  `String`. Declaring the variable first helps.
+* **Start-up code:** a package variable that a method can come to when Go has only a part of its first
+  value ready, such as the length of a list whose elements are computed. Go orders these variables by
+  the names in their values, and doesn't see a method that is called through an interface, as
+  `fmt.Sprint(x)` does with `String`. Declaring the variable first helps.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
 * **JSON:** structs of the standard library whose fields page code doesn't have, such as a
@@ -165,8 +163,8 @@ than a page can use.
 * **Names:** those with the letter U+2E2F (ⸯ), the only one that Go allows in names and JavaScript
   doesn't. A page whose names have letters that Unicode has got since 2020 doesn't start in browsers
   from that year.
-* **Values from outside of the source:** `embed.FS`, `//go:embed` with several files, with `*`, `?` or
-  `[`, or with a file that isn't text, functions without a body, and variables with `//go:linkname`.
+* **Values from outside of the source:** `embed.FS`, `//go:embed` with several files or with `*`, `?`
+  or `[`, functions without a body, and variables with `//go:linkname`.
 * **Sending twice:** an action for `input` or `change` that sends something to the server, unless its
   code looks at `Restored` in the `web.Event`. When someone comes back to a page, the browser fills in
   the fields again, and page code hears about that without anybody choosing anything.

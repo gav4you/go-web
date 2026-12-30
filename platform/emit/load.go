@@ -82,6 +82,7 @@ type Program struct {
 	libs      []*pkg                   // the same in the order in which they import each other
 	other     map[*types.TypeName]bool // types there that have other fields than those of Go
 	short     map[*types.TypeName]bool // types there that lack a field which JSON has
+	begins    map[string]int           // the order in which Go starts the packages, see begins
 }
 
 // Package names a package.
@@ -389,6 +390,17 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	if prog.fillAll {
 		for _, p := range prog.all() {
 			prog.fillPointed(p)
+		}
+	}
+	starting := 0
+	for _, p := range prog.pkgs {
+		if len(p.inits) > 0 || slices.ContainsFunc(p.info.InitOrder, func(i *types.Initializer) bool { return !p.plain(i.Rhs) }) {
+			starting++
+		}
+	}
+	if starting > 1 {
+		if prog.begins, err = begins(list); err != nil {
+			return nil, err
 		}
 	}
 	return prog, nil
