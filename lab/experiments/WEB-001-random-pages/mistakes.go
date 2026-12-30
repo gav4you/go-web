@@ -51,6 +51,7 @@ type question struct {
 	Piece, Code  string
 	Names, Among []string
 	Again, Learn bool
+	Blank        bool // every page gets a blank line at its end
 	Out          string
 }
 
@@ -169,6 +170,9 @@ func answer(q question) (r reply) {
 	}
 	for _, name := range q.Names {
 		code, now := translate(prog, name)
+		if q.Blank && code != "" {
+			code += "\n"
+		}
 		k := right[name]
 		switch {
 		case strings.HasPrefix(now.Refused, "crash: "):
@@ -274,6 +278,7 @@ type question struct {
 	Piece, Code  string
 	Names, Among []string // the pages, and those that are read together with them
 	Again, Learn bool     // read them again, or find out what they need
+	Blank        bool     // put a blank line at the end of each of them
 	Out          string
 }
 
@@ -506,6 +511,10 @@ func mistakes(c *checker, dir, goweb string, seed uint64, pages []sample, nth in
 	}
 	if err := unchanged(first, filepath.Join(dir, "none")); err != nil {
 		return err
+	}
+	// What can't matter may not be noticed, either.
+	if o, after, err := e.ask(first, question{Mistake: -1, Blank: true}, filepath.Join(dir, "none")); err != nil || o != harmless {
+		return fmt.Errorf("with a blank line at the end of every page: %v, on page %d, %v", o, after, err)
 	}
 	first.stop() // it has all pages in its memory
 
@@ -758,11 +767,16 @@ func (e *exam) ask(t *translator, q question, out string) (outcome, int, error) 
 		if len(r.Changed) > 0 {
 			best = max(best, harmless)
 		}
-		answers, err := runChanged(out, r.Changed)
+		// In one package, a page starts in another order than in several, in Go, too. Only the last version is compared.
+		last := slices.DeleteFunc(r.Changed, func(name string) bool {
+			versions := e.lessons[e.names[name]].versions
+			return name != versions[len(versions)-1]
+		})
+		answers, err := runChanged(out, last)
 		if err != nil {
-			return broken, e.names[r.Changed[0]] + 1, nil // it never ends, or it fills the memory
+			return broken, e.names[last[0]] + 1, nil // it never ends, or it fills the memory
 		}
-		for i, name := range r.Changed {
+		for i, name := range last {
 			n := e.names[name]
 			v, _ := judge(e.lessons[n].real, answers[i])
 			if v == limit && !e.lessons[n].limited {
