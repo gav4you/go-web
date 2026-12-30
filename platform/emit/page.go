@@ -575,7 +575,10 @@ func (f *fn) startInit(src *ast.FuncDecl) {
 	}
 	f.at = src.Pos()
 	f.line(f.own("(()=>{"))
-	f.enter(f.p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
+	if caught := f.enter(f.p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body); caught != "" {
+		// Nobody defers this function, so its own calls of recover find nothing.
+		f.line("let " + caught + ";")
+	}
 	f.block(src.Body.List)
 	f.leave()
 	f.line(f.own("})();"))

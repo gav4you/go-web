@@ -303,6 +303,19 @@ func deep(l *log, n int) {
 	deep(l, n+1)
 }
 
+// begun has what the functions init got from recover.
+var begun []any
+
+func init() {
+	defer func() { begun = append(begun, recover()) }()
+	panic("too early")
+}
+
+func init() {
+	// Nobody defers this function, so there is nothing to recover from.
+	defer func(x any) { begun = append(begun, x) }(recover())
+}
+
 // Failing goes on after every kind of mistake.
 func Failing(s *conform.State, b *web.Browser, e web.Event) {
 	var none *conform.Node
@@ -356,4 +369,5 @@ func Failing(s *conform.State, b *web.Browser, e web.Event) {
 		s.Text(fmt.Sprint(safely("once", func() { once() })))
 	}
 	s.Text(l.lines...)
+	s.Text(fmt.Sprint(begun...))
 }
