@@ -390,6 +390,43 @@ Page code is a part of Go, not all of it. What can't be translated exactly is re
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
 
+### What several pages share
+
+A header with a menu, or the number of things in the basket, stands on every page. Its code is a
+package of its own, with a `State` that is a part of each page's `State`:
+
+```go
+package layout
+
+type State struct{ Menu bool }
+
+func Menu(s *State, b *web.Browser, e web.Event) {
+	s.Menu = !s.Menu
+	b.Show("menu", s.Menu)
+}
+```
+
+Each page has a line for each action of the header, and hands over that part:
+
+```go
+package shop
+
+type State struct {
+	layout.State
+	Size string
+}
+
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "menu", On: "click", ID: "menu-button", Do: menu},
+	{Name: "size", On: "change", ID: "size", Do: Size},
+}}
+
+func menu(s *State, b *web.Browser, e web.Event) { layout.Menu(&s.State, b, e) }
+```
+
+One document has one such page at a time. A part that arrives later as HTML brings no page code of its
+own, but the actions of the page can be for its elements.
+
 ### While you make a page
 
 Some mistakes are none for a browser. It does nothing, or something else, and tells nobody. `goweb
