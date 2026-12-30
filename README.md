@@ -84,6 +84,13 @@ page with a form that the browser and the server check with the same Go code.
    body, err := page.Body("landing", data) // data reaches the page's Open function
    ```
 
+   This gives out only what `goweb build` wrote. Another file in the same directory, such as your style
+   sheet, needs a line of its own. Without it, the server's log tells you when somebody asks for the file.
+
+   ```go
+   mux.Handle("GET /static/app.css", http.StripPrefix("/static/", http.FileServerFS(static)))
+   ```
+
    If your server sends a `Content-Security-Policy`, `page.Policy()` is what `script-src` needs
    besides `'self'`. A page also has to reach your server with `connect-src`, for example with
    `'self'`, to ask again when something didn't arrive. If the policy has `trusted-types`, add
@@ -206,6 +213,25 @@ can still save something or send it to the server. One document can have one pag
 * The pages share the small script of the first one. So if one of them has a `Report`, all of them
   need it.
 * If your server sends a policy with `trusted-types`, add `'allow-duplicates'` there.
+
+### Together with Tailwind
+
+[go4wind](https://github.com/gav4you/go-tailwind) is Tailwind in Go, so your styles need no Node.js either.
+Both commands can write into the same directory:
+
+```go
+//go:generate go tool goweb build --out static ./landing
+//go:generate go tool go4wind -i input.css -minify -o static/app.css
+```
+
+* The style sheet needs a line of its own in your server, as step 4 above says.
+* Tailwind also looks for classes in page code. But if your style sheet names the folders to look in,
+  name those of your page code, too, as in `@source "./landing";`. Otherwise a class that only page code
+  has gets no style, and nobody says so.
+* Keep it out of what `goweb build` writes, with `@source not "./static";`. Some words in JavaScript look
+  like classes, and then it matters which command runs first.
+* With Tailwind 3, an element with a class such as `flex` shows even when page code hides it. The line
+  `[hidden] { display: none !important }` in your style sheet prevents that. Tailwind 4 has it already.
 
 ### When something goes wrong
 

@@ -41,6 +41,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf16"
 
 	"github.com/gav4you/go-web/platform/internal/asset"
@@ -203,6 +204,8 @@ type Set struct {
 	prefix string
 	files  map[string]*asset.File
 	pages  map[string]Page
+	dir    fs.FS    // may have files of others, too
+	told   sync.Map // of which the log has a line
 }
 
 // Read reads a directory that goweb build wrote. prefix is the path under which
@@ -228,7 +231,7 @@ func Read(files fs.FS, prefix string) (*Set, error) {
 			log.Printf("the pages don't have the last changes of %s yet. Run go generate, or goweb build", strings.Join(changed, ", "))
 		}
 	}
-	s := &Set{prefix: prefix, files: map[string]*asset.File{}, pages: map[string]Page{}}
+	s := &Set{prefix: prefix, files: map[string]*asset.File{}, pages: map[string]Page{}, dir: files}
 	file := func(name string) (File, error) {
 		code, err := asset.Read(files, name)
 		if err != nil {
@@ -363,14 +366,18 @@ func (s *Set) Where(stack string) string {
 	return out.String()
 }
 
-// ServeHTTP gives out the files of all pages. Their names change with what is in
-// them, so browsers keep them. Nothing keeps the answer that a file isn't there:
-// while a new version reaches one server after the other, the next one can have it.
+// ServeHTTP gives out the files of all pages, and no others that are in the same
+// directory. Their names change with what is in them, so browsers keep them. Nothing
+// keeps the answer that a file isn't there: while a new version reaches one server
+// after the other, the next one can have it.
 func (s *Set) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, _ := strings.CutPrefix(r.URL.Path, s.prefix)
 	f := s.files[name]
 	switch {
 	case f == nil:
+		if s.other(name) {
+			log.Printf("somebody asked for %[1]s%[2]s. That file is in the directory, but goweb build didn't write it, so it isn't given out. If it should be, the server needs a line for it, such as mux.Handle(\"GET %[1]s%[2]s\", ...)", s.prefix, name)
+		}
 		// Without this, services in front of a website remember it for minutes.
 		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
@@ -380,4 +387,14 @@ func (s *Set) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		f.ServeHTTP(w, r)
 	}
+}
+
+// other reports whether the directory has a file that isn't from goweb build, such as
+// a style sheet. It does so only the first time.
+func (s *Set) other(name string) bool {
+	if info, err := fs.Stat(s.dir, name); err != nil || !info.Mode().IsRegular() || name == asset.ListName {
+		return false
+	}
+	_, told := s.told.LoadOrStore(name, true)
+	return !told
 }

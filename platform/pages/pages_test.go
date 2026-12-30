@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
@@ -8,7 +9,9 @@ import (
 	"encoding/json"
 	"html/template"
 	"io"
+	"log"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -182,6 +185,30 @@ func TestSet(t *testing.T) {
 		if keep := w.Header().Get("Cache-Control"); x.status == 404 && keep != "no-store" {
 			t.Errorf("%s %s: services in front may keep this answer: %q", x.method, x.path, keep)
 		}
+	}
+}
+
+// A directory can have files that goweb build didn't write, such as the style sheet
+// of a server. Whoever asks for them gets nothing, and the maker reads why, once.
+func TestOthersInTheDirectory(t *testing.T) {
+	files := built()
+	files["app.css"] = file([]byte("h1 { color: green }"))
+	s, err := Read(files, "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said bytes.Buffer
+	log.SetOutput(&said)
+	defer log.SetOutput(os.Stderr)
+	for _, path := range []string{"app.css", "app.css", "goweb.json", "other.css", "../app.css", ""} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+path, nil))
+		if w.Code != 404 {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	if text := said.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `mux.Handle("GET /static/app.css", ...)`) {
+		t.Errorf("the log says %q", text)
 	}
 }
 
