@@ -373,7 +373,8 @@ func init() {
 		}
 	}
 	// The parts of a value, each in an interface. Of a map that are its keys and elements,
-	// one after the other, and of a pointer that is what it points to.
+	// one after the other, and of a pointer that is what it points to, if that has parts.
+	// Of any other pointer, Go only prints the address.
 	special["$parts"] = func(b *builder) *wish {
 		return &wish{
 			fits: func(t types.Type) bool {
@@ -421,7 +422,11 @@ func init() {
 					}
 					return "function(){return " + list + ").flatMap(([k,x])=>[" + part(u.Key(), "k") + "," + part(u.Elem(), "x") + "])}"
 				case *types.Pointer:
-					return "function(){return[" + part(u.Elem(), load(call("this.$"), u.Elem()).s) + "]}"
+					switch classOf(u.Elem()) {
+					case object, array, slice, table:
+						return "function(){return[" + part(u.Elem(), load(call("this.$"), u.Elem()).s) + "]}"
+					}
+					return "()=>[]"
 				}
 				return "null"
 			},

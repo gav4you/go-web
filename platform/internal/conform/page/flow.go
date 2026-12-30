@@ -41,6 +41,14 @@ func closures(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(fib(15))
 	ops := map[string]func(int, int) int{"add": add, "less": func(a, b int) int { return a - b }}
 	s.Int(ops["add"](2, 3), ops["less"](2, 3))
+	const (
+		one = iota + 1 // the next two have no value of their own
+		two
+		_, three = iota, iota + 1
+	)
+	var sum func() int
+	sum = func() int { return one + two*10 + three*100 }
+	s.Int(sum())
 	p := conform.Point{X: 1, Y: 2}
 	move := p.Moved // keeps the p of now
 	shift := p.Shift

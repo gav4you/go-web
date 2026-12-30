@@ -75,6 +75,7 @@ var Page = web.Page[conform.State]{
 		{Name: "returns", On: "returns", Custom: true, Do: returns},
 		{Name: "tables", On: "tables", Custom: true, Do: formats.Tables},
 		{Name: "printing", On: "printing", Custom: true, Do: formats.Values},
+		{Name: "addresses", On: "addresses", Custom: true, Do: formats.Addresses},
 		{Name: "wraps", On: "wraps", Custom: true, Do: formats.Wraps},
 		{Name: "console", On: "console", Custom: true, Do: formats.Console},
 		{Name: "orders", On: "orders", Custom: true, Do: formats.Orders},

@@ -390,9 +390,11 @@ func (p *pp) value(x any, verb rune, deep bool, access int32) {
 		p.text(x, asText(x), verb)
 	case aPointer:
 		if !deep && !isNilPointer(x) {
-			p.buf += "&"
-			p.value(partsOf(x)[0], verb, true, access)
-			return
+			if to := partsOf(x); len(to) > 0 {
+				p.buf += "&"
+				p.value(to[0], verb, true, access)
+				return
+			}
 		}
 		p.pointer(x, verb)
 	case aFunc:

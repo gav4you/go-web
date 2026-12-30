@@ -44,7 +44,8 @@ const (
 func kindOf(x any) int32
 
 // partsOf gives what is in x: the fields of a struct, the elements of a list, the keys and
-// elements of a map, each key before its element and in order, and what a pointer leads to.
+// elements of a map, each key before its element and in order, and what a pointer leads to
+// if that has parts itself.
 func partsOf(x any) []any
 
 // accessTo says whether another package could use field i of the struct x.
@@ -125,10 +126,12 @@ func plain(x any, verb rune, label func(x any, i int) string, deep bool, access 
 		if at == 0 {
 			return "<nil>"
 		}
-		if deep || kind == aFunc {
-			return "0x" + based(at, 16)
+		if !deep && kind == aPointer {
+			if to := partsOf(x); len(to) > 0 {
+				return "&" + plain(to[0], verb, label, true, access, again)
+			}
 		}
-		return "&" + plain(partsOf(x)[0], verb, label, true, access, again)
+		return "0x" + based(at, 16)
 	}
 	s := ""
 	for i, y := range partsOf(x) {

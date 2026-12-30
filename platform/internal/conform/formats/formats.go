@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
 	"github.com/gav4you/go-web/platform/web"
@@ -279,6 +280,22 @@ func Writers(s *conform.State, b *web.Browser, e web.Event) {
 	line = fmt.Append(line, " and ", 2, 3)
 	line = fmt.Appendln(line, "", monday)
 	s.Text(string(line))
+}
+
+// Addresses prints pointers. What one leads to only shows if that is a struct, a list or a
+// map, and otherwise its address. Page code has other addresses than Go, so this only
+// says where one stands.
+func Addresses(s *conform.State, b *web.Browser, e web.Event) {
+	n, x, t, on := 7, 1.5, "text", true
+	p, filled, err := &n, any(person{}), errors.New("bad")
+	var empty any
+	for _, x := range []any{&n, &x, &t, &on, &p, &filled, &empty, &err, new(*tree), new(func())} {
+		at := fmt.Sprint(x)
+		s.Bool(strings.HasPrefix(at, "0x"), at == fmt.Sprintf("%p", x))
+		s.Text(strings.ReplaceAll(fmt.Sprintf("%v %+v %#v %s %q %t", x, x, x, x, x, x), at, "at"))
+	}
+	s.Bool(fmt.Sprint(&n) == fmt.Sprint(p), fmt.Sprint(&n) == fmt.Sprint(&t), fmt.Sprint([]*int{p}) == "["+fmt.Sprint(p)+"]")
+	s.Text(fmt.Sprint(&[]int{1}, &[2]string{"a", "b"}, &map[string]int{"a": 1}, &person{}, &[]byte{2}, &[]*int{nil}))
 }
 
 type paper struct {
