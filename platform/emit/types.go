@@ -97,6 +97,20 @@ func kindOf(t types.Type) intKind {
 	return intKind{64, true}
 }
 
+// intRange returns the smallest and the largest integer of a type.
+func intRange(k intKind) (string, string) {
+	low, high := int64(0), uint64(1)<<k.bits-1
+	if k.signed {
+		high >>= 1
+		low = -int64(high) - 1
+	}
+	n := ""
+	if k.wide() {
+		n = "n"
+	}
+	return strconv.FormatInt(low, 10) + n, strconv.FormatUint(high, 10) + n
+}
+
 func isFloat32(t types.Type) bool {
 	b, ok := types.Unalias(t).Underlying().(*types.Basic)
 	return ok && b.Kind() == types.Float32
@@ -207,6 +221,8 @@ func (prog *Program) findShared(p *pkg) {
 			for f := range u.Fields() {
 				fill(f.Type())
 			}
+		case *types.Interface: // JSON goes on in what a pointer leads to that is in it
+			prog.fillAll = true
 		}
 	}
 	// x.f can be in a struct that is embedded in x, and then that one counts, too.
@@ -272,6 +288,7 @@ func (prog *Program) findShared(p *pkg) {
 		}
 	}
 	simple := map[ast.Expr]bool{} // see simpleAs
+	called := map[*ast.Ident]bool{}
 	for _, n := range p.code() {
 		ast.Inspect(n, func(n ast.Node) bool {
 			switch x := n.(type) {
@@ -313,10 +330,18 @@ func (prog *Program) findShared(p *pkg) {
 					simple[to] = true
 					changed(to)
 				}
-				if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && len(x.Args) == 2 {
-					if fn, ok := p.info.Uses[s.Sel].(*types.Func); ok && fn.FullName() == "encoding/json.Unmarshal" {
-						fill(p.info.TypeOf(x.Args[1]))
+				if id := nameIn(x.Fun); id != nil && readsJSON(p.info.Uses[id]) {
+					called[id] = true
+					switch t := p.info.TypeOf(x.Args[len(x.Args)-1]).(type) {
+					case *types.Tuple: // of a function with several results
+						fill(t.At(t.Len() - 1).Type())
+					default:
+						fill(t)
 					}
+				}
+			case *ast.Ident:
+				if readsJSON(p.info.Uses[x]) && !called[x] {
+					prog.fillAll = true
 				}
 			case *ast.AssignStmt:
 				for _, l := range x.Lhs {
@@ -334,6 +359,44 @@ func (prog *Program) findShared(p *pkg) {
 			}
 			return true
 		})
+	}
+}
+
+// readsJSON reports whether o is a function that reads JSON into what its last argument, a
+// pointer, leads to.
+func readsJSON(o types.Object) bool {
+	fn, ok := o.(*types.Func)
+	return ok && (fn.FullName() == "encoding/json.Unmarshal" || fn.FullName() == "(*encoding/json.Decoder).Decode")
+}
+
+// fillPointed marks all types that a pointer in the code of p leads to, for JSON that can go on
+// in any of them.
+func (prog *Program) fillPointed(p *pkg) {
+	seen := map[types.Type]bool{}
+	var fill func(t types.Type)
+	fill = func(t types.Type) {
+		if t = types.Unalias(t); seen[t] {
+			return
+		}
+		seen[t] = true
+		if n, ok := t.(*types.Named); ok && classOf(n) == object {
+			prog.shared[prog.unique(n)] = true
+		}
+		switch u := t.Underlying().(type) {
+		case *types.Map:
+			fill(u.Elem())
+		case *types.Struct:
+			for f := range u.Fields() {
+				fill(f.Type())
+			}
+		case interface{ Elem() types.Type }:
+			fill(u.Elem())
+		}
+	}
+	for _, tv := range p.info.Types {
+		if tv.Type != nil && !open(tv.Type) && classOf(tv.Type) == pointer {
+			fill(tv.Type)
+		}
 	}
 }
 

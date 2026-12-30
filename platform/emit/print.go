@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"go/types"
 	"regexp"
 	"slices"
@@ -464,6 +465,8 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 			return ok && o.Pkg() != nil && o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter")
 		})
 	},
+	// refuses: it names errors.ErrUnsupported, or has an error that says itself what it is.
+	"encoding/json.refuses": func(b *builder, args []types.Type) bool { return b.refuses() },
 	// shown: the page can look into a time.ParseError. For that, it has to name its type or
 	// to print something with all its fields. JSON has no bytes that belong to no character.
 	"time.shown": func(b *builder, args []types.Type) bool {
@@ -475,6 +478,23 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 			e, ok := n.(ast.Expr)
 			v := f.p.info.Types[e].Value
 			return ok && v != nil && v.Kind() == constant.String && sharp.MatchString(constant.StringVal(v))
+		})
+	},
+	// odd: the format of a float can be another byte than a letter that stands in the code.
+	"strconv.odd": func(b *builder, args []types.Type) bool {
+		format, known := map[string]int{"strconv.FormatFloat": 1, "strconv.AppendFloat": 2}, map[*ast.Ident]bool{}
+		return b.finds("odd", func(f *fn, n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.CallExpr:
+				if fn := named(f.p, x.Fun); fn != nil && format[fn.FullName()] < len(x.Args) {
+					v := f.p.info.Types[x.Args[format[fn.FullName()]]].Value
+					known[nameIn(x.Fun)] = v != nil && v.Kind() == constant.Int && constant.Compare(v, token.LSS, constant.MakeInt64(utf8.RuneSelf))
+				}
+			case *ast.Ident:
+				fn, _ := f.p.info.Uses[x].(*types.Func)
+				return fn != nil && format[fn.FullName()] > 0 && !known[x]
+			}
+			return false
 		})
 	},
 	// loose: a text can have bytes that are no letter, see loose.go.

@@ -34,7 +34,7 @@ var fromGo = map[string]bool{
 	"strings": true, "bytes": true, "unicode": true, "unicode/utf8": true, "unicode/utf16": true,
 	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
 	"path": true, "net/url": true, "net/netip": true, "html": true, "time": true,
-	"math": true, "math/rand": true, "math/rand/v2": true,
+	"math": true, "math/rand": true, "math/rand/v2": true, "encoding/base64": true,
 	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true,
 }
 
@@ -153,6 +153,7 @@ func (prog *Program) checkLibrary(p *pkg, std types.Importer) error {
 			continue
 		}
 		prog.other[a] = prog.goName(s) != prog.goName(t)
+		prog.short[a] = shown(s) != shown(t)
 		for f := range t.Fields() {
 			if i := fieldIndex(s, f.Name()); i >= 0 {
 				prog.first[f] = s.Field(i)
@@ -322,6 +323,24 @@ func (prog *Program) shortened(t types.Type) bool {
 	}
 	p := prog.lib[n.Obj().Pkg().Path()]
 	return p != nil && p.types == n.Obj().Pkg() && (prog.other[n.Obj()] || p.path == "fmt" && n.Obj().Name() == "pp" || n.Obj().Name() == "boundsError")
+}
+
+// shown names the fields of a struct that JSON can have.
+func shown(s *types.Struct) string {
+	list := ""
+	for i := range s.NumFields() {
+		if f := s.Field(i); f.Exported() || f.Embedded() {
+			list += f.Name() + " " + types.TypeString(f.Type(), (*types.Package).Name) + " " + s.Tag(i) + "\n"
+		}
+	}
+	return list
+}
+
+// fewer reports whether t is a struct type of the directory library that lacks a field which
+// JSON has in Go.
+func (prog *Program) fewer(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && prog.short[n.Obj()]
 }
 
 // canon returns the type of the directory library that stands for t, if t is a type

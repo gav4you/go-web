@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"go/types"
+	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,7 +32,8 @@ import (
 // needs the piece $stray for that, and constants that have some use it, too. So a page is
 // translated without them first. If $stray is a part of it then, it is translated once more, see
 // Page. The second time, builder.loose is set, and the pieces of the runtime have the code
-// that loosened gives.
+// that loosened gives. The same happens if a list of bytes becomes a text and it isn't sure that
+// the list has only whole letters, see cuts.
 func init() {
 	addPieces(map[string]string{
 		// $decode makes a text out of bytes. It takes a letter where there is one in UTF-8: the
@@ -74,8 +78,185 @@ func (l *layout) loosens() bool {
 	for _, f := range l.features {
 		roots = append(roots, f.roots...)
 	}
-	return reach(roots, nil)[l.b.byKey["$stray"]]
+	return reach(roots, nil)[l.b.byKey["$stray"]] || l.b.hopes && l.b.cuts()
 }
+
+// hopeful has the pieces that make a text out of a list of bytes and don't use $stray for it. If
+// that is right depends on the rest of the page's code, see cuts.
+var hopeful = map[string]bool{"$readList": true, "$unmarshalBytes": true, "$wraw": true, "$checked": true}
+
+// cuts reports whether the page's code can have a list of bytes in which a letter isn't whole.
+// The lists come from texts, which have whole letters as long as nothing else makes loose
+// bytes, and from functions of the library. So this looks for code that changes a single byte or
+// takes a part of a list, and for functions that do so or give any bytes.
+func (b *builder) cuts() bool {
+	if b.numbers {
+		return true
+	}
+	for _, d := range b.decls {
+		for _, x := range d.bodies() {
+			if b.prog.lib[x.p.path] != x.p && b.cutsIn(x) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasBytes reports whether t is a list or an array of bytes, or a pointer to such an array.
+func hasBytes(t types.Type) bool {
+	if a := arrayIn(t); a != nil {
+		return isByte(a.Elem())
+	}
+	s, ok := types.Unalias(t).Underlying().(*types.Slice)
+	return ok && isByte(s.Elem())
+}
+
+func (b *builder) cutsIn(in body) (yes bool) {
+	info := in.p.info
+	number := func(e ast.Expr) int64 { // or -1 if nobody knows it
+		if v := info.Types[e].Value; v != nil {
+			if n, ok := constant.Int64Val(constant.ToInt(v)); ok {
+				return n
+			}
+		}
+		return -1
+	}
+	letter := func(e ast.Expr) bool { n := number(e); return n >= 0 && n < utf8.RuneSelf }
+	set := func(e ast.Expr) {
+		if x, ok := ast.Unparen(e).(*ast.IndexExpr); ok && hasBytes(info.TypeOf(x.X)) {
+			yes = true
+		}
+	}
+	fine := map[*ast.Ident]bool{} // the arguments of these calls say that they do no harm
+	ast.Inspect(in.node, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range x.Lhs {
+				set(l)
+			}
+		case *ast.IncDecStmt:
+			set(x.X)
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				set(x.Key)
+				set(x.Value)
+			}
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				set(x.X)
+			}
+		case *ast.CompositeLit:
+			if hasBytes(in.p.literal(x)) {
+				for _, e := range x.Elts {
+					if kv, ok := e.(*ast.KeyValueExpr); ok {
+						e = kv.Value
+					}
+					yes = yes || !letter(e)
+				}
+			}
+		case *ast.SliceExpr:
+			// A part of a text can go into a list without being a text in between, see bytesOf.
+			if t := info.TypeOf(x.X); hasBytes(t) || classOf(t) == text {
+				yes = yes || x.Low != nil && number(x.Low) != 0 || x.High != nil && number(x.High) != 0
+			}
+		case *ast.CallExpr:
+			switch tv := info.Types[x.Fun]; {
+			case tv.IsType():
+				yes = yes || classOf(tv.Type) == array && hasBytes(tv.Type) && classOf(info.TypeOf(x.Args[0])) == slice
+			case tv.IsBuiltin():
+				list := len(x.Args) > 0 && hasBytes(info.TypeOf(x.Args[0]))
+				switch nameIn(x.Fun).Name {
+				case "append":
+					if list && !x.Ellipsis.IsValid() {
+						yes = yes || slices.ContainsFunc(x.Args[1:], func(e ast.Expr) bool { return !letter(e) })
+					}
+				case "copy":
+					yes = yes || list
+				case "make":
+					yes = yes || list && len(x.Args) > 1 && number(x.Args[1]) != 0
+				}
+			default:
+				fn := named(in.p, x.Fun)
+				if fn == nil || len(x.Args) == 0 {
+					break
+				}
+				switch t := info.TypeOf(x.Args[0]); fn.FullName() {
+				case "(*bytes.Buffer).WriteByte", "(*strings.Builder).WriteByte":
+					fine[nameIn(x.Fun)] = letter(x.Args[0])
+				case "sort.Slice", "sort.SliceStable":
+					fine[nameIn(x.Fun)] = len(x.Args) == 2 && classOf(t) != dynamic && !hasBytes(t)
+				}
+			}
+		case *ast.Ident:
+			if fn, ok := info.Uses[x].(*types.Func); ok && !fine[x] {
+				t := fn.Type()
+				if of, ok := info.Instances[x]; ok {
+					t = of.Type
+				}
+				yes = yes || b.cutter(fn, t.(*types.Signature))
+			}
+		}
+		return !yes
+	})
+	return yes
+}
+
+// cutter reports whether a function can give or fill a list of bytes in which a letter isn't
+// whole, although it only gets others. sig is its signature where it is used. Functions of the
+// page aren't meant, but an interface of its own can lead to a type of the library.
+func (b *builder) cutter(fn *types.Func, sig *types.Signature) bool {
+	if fn.Pkg() == nil || !b.prog.standard(fn.Pkg()) {
+		recv := fn.Signature().Recv()
+		return recv != nil && classOf(recv.Type()) == dynamic && cutters.MatchString(fn.Name())
+	}
+	switch fn.FullName() {
+	case "sort.Slice", "sort.SliceStable", "(*strings.Builder).WriteByte":
+		return true // for all that anybody knows here
+	}
+	reads := func(t types.Type) bool { // it is a reader
+		m, _, _ := types.LookupFieldOrMethod(t, false, nil, "Read")
+		return m != nil
+	}
+	hands := func(t types.Type) bool { return contains(t, hasBytes) }
+	touches := slices.Contains([]string{"bytes", "bufio", "io", "encoding/base64"}, fn.Pkg().Path())
+	for v := range sig.Params().Variables() {
+		touches = touches || hands(v.Type())
+	}
+	for v := range sig.Results().Variables() {
+		touches = touches || hands(v.Type()) || reads(v.Type())
+	}
+	if recv := fn.Signature().Recv(); recv != nil {
+		touches = touches || fn.Pkg().Path() == "strings" && reads(recv.Type())
+	}
+	return touches && !wholeBytes.MatchString(fn.Origin().FullName())
+}
+
+// cutters are the names of methods in the library that do.
+var cutters = regexp.MustCompile(`^(Read|Next|Peek|WriteByte$|Encode|Decode|AppendDecode|MarshalBinary$|AppendBinary|GobEncode|AsSlice|Sum)`)
+
+// wholeBytes are the functions of the library that have to do with lists of bytes and only take
+// letters as a whole.
+var wholeBytes = regexp.MustCompile(`^(` + strings.Join([]string{
+	`\(?\*?encoding/json[./].*`, `\(encoding\.Text\w+\)\.\w+`, `\(?\*?fmt\..*`, `strconv\.\w+`, `strings\.\w+`, `bytes\.\w+`, `maps\.\w+`,
+	`\(\*bytes\.Buffer\)\.(Available|AvailableBuffer|Bytes|Cap|Grow|Len|ReadFrom|Reset|String|Write|WriteRune|WriteString|WriteTo)`,
+	`\(\*strings\.Builder\)\.\w+`, `\(\*(bytes|strings)\.Reader\)\.(Len|Reset|Size|WriteTo)`,
+	`io\.(MultiReader|MultiWriter|NopCloser|ReadAll|WriteString)`, `\(io\.\w+\)\.(Close|ReadFrom|Write|WriteString|WriteTo)`,
+	`slices\.(All|Clip|Clone|Compare|Concat|Contains|ContainsFunc|Equal|EqualFunc|Grow|Index|IndexFunc|Values)`,
+	`unicode/utf8\.(AppendRune|DecodeLastRune|DecodeRune|FullRune|RuneCount|Valid)`,
+	`\(\*?encoding/base64\.Encoding\)\.(AppendEncode|DecodedLen|EncodeToString|EncodedLen|Strict|WithPadding)`, `encoding/base64\.NewEncoding`,
+	`\(\*?(time\.Time|net/netip\.\w+)\)\.(AppendFormat|AppendText|AppendTo|MarshalJSON|MarshalText|UnmarshalJSON|UnmarshalText)`,
+}, "|") + `)$`)
+
+// tidy are functions of the library in which every text that they make of bytes has whole letters,
+// if what they get has. Nobody looks into the others, see textOf.
+var tidy = regexp.MustCompile(`^(` + strings.Join([]string{
+	`\(\*bytes\.Buffer\)\.String`, `\(\*strings\.Builder\)\.Write`, `strings\.finish`, `\(\*fmt\.pp\)\.list`,
+	`\(encoding/json/jsontext\.Value\)\.String`, `\(\*encoding/base64\.Encoding\)\.EncodeToString`, `crypto/rand\.Text`,
+	`net/url\.escape`, `path\.Join`, `\(\*path\.lazybuf\)\.string`, `html\.(unescapeEntity|UnescapeString)`,
+	`\(net/netip\.\w+\)\.\w+`, `\(\*net/netip\.\w+\)\.UnmarshalText`,
+	`\(time\.Time\)\.(String|GoString|Format)`, `time\.(byteString|parseStrictRFC3339|LoadLocationFromTZData)`,
+}, "|") + `)$`)
 
 // loosened returns the code of a piece for a page that can have loose bytes in its texts.
 func loosened(name string) string {
@@ -140,6 +321,24 @@ var looseEdits = map[string][]string{
 	// All loose bytes are the same here.
 	"$TrimLeft":  {`{let i=0`, `{c=$str(c);let i=0`, `c.includes(x)`, `c.includes($str(x))`},
 	"$TrimRight": {`{let j=`, `{c=$str(c);let j=`, `c.includes(x)`, `c.includes($str(x))`},
+
+	// Only a Decoder gets a text in parts. h is where $scan can go on: at the place i, which has a
+	// name if key is true, or comes behind a value if on is. A number can go on in the next part.
+	"$scan": {`d=0)=>{const o=[]`, `d=0,h={o:[]})=>{const{o}=h`, `let key,m,j`, `let{key,on}=h,c,m,j`, `for(;;){let c=blank();`, `for(;;on=0){h.i=i;h.key=key;h.on=on;if(!on){c=blank();`,
+		`if(blank()!=c+2)`, `m=blank();if(m!=m)return[0,i];if(m!=c+2)`, `key=false;continue}`, `key=false;continue}}`, `if(!t)return i;`, `if(!t)return i;h.i=i;h.on=1;`,
+		`i=j}`, `if(j==s.length&&o[0])return[0,j];i=j}`},
+	"$readList":       {`$items(b)`, `$items(b),$stray`},
+	"$unmarshalBytes": {`$items(b)`, `$items(b),$stray`},
+	"$wraw":           {`$items(b)`, `$items(b),$stray`},
+	"$checked":        {`$items(b)`, `$items(b),$stray`},
+	// JSON has U+FFFD for each of them. An escape such as \ud83d in front of one must not become
+	// a letter together with it.
+	"$string":    {`$str(JSON.parse('"'+x+'"')):x`, `$str(JSON.parse('"'+$str(x)+'"')):$str(x)`},
+	"$unquoted":  {`JSON.parse(s)`, `JSON.parse($str(s))`},
+	"$unescaped": {`JSON.stringify(v)`, `JSON.stringify($str(v))`},
+	"$wsame":     {`=>k`, `=>$str(k)`},
+	// If a text ends with a part of a letter, Go names the place where that begins.
+	"$syntax": {`if(i==s.length)w=0;`, `if(i==s.length){w=0;i-=(/(?:[\udcc2-\udcf4]|\udce0[\udca0-\udcbf]|[\udce1-\udcec\udcee\udcef][\udc80-\udcbf]|\udced[\udc80-\udc9f]|(?:\udcf0[\udc90-\udcbf]|[\udcf1-\udcf3][\udc80-\udcbf]|\udcf4[\udc80-\udc8f])[\udc80-\udcbf]?)$/u.exec(s)||[""])[0].length}`},
 }
 
 // looseEither has the pieces that only look for the second text in the first one, and give
@@ -272,11 +471,31 @@ func (f *fn) replacer(callee *types.Func, x *ast.CallExpr) {
 
 // textOf translates the conversion of a list of bytes to a text.
 func (f *fn) textOf(e ast.Expr) js {
-	more := ""
-	if !f.isJSON(e) {
+	more, page := "", f.b.prog.lib[f.p.path] != f.p
+	switch {
+	case page && f.isJSON(e):
+	case f.b.loose:
 		more = "," + f.use("$stray")
+	case page || f.tidy():
+		f.b.hopes = true // see cuts
+	default:
+		f.use("$stray") // so the page is translated once more
 	}
 	return call(f.use("$text") + "(" + f.use("$items") + "(" + f.expr(e).s + ")" + more + ")")
+}
+
+func (f *fn) tidy() bool {
+	return f.d.src != nil && tidy.MatchString(f.p.info.Defs[f.d.src.Name].(*types.Func).FullName())
+}
+
+// bytewise looks for a call in the library that writes a letter byte by byte. In the page's code
+// it is cuts that finds it.
+func (f *fn) bytewise(x *ast.CallExpr) {
+	if fn := named(f.p, x.Fun); f.b.prog.lib[f.p.path] == f.p && fn != nil && fn.FullName() == "(*strings.Builder).WriteByte" && !f.tidy() {
+		if v := f.p.info.Types[x.Args[0]].Value; v == nil || !constant.Compare(v, token.LSS, constant.MakeInt64(utf8.RuneSelf)) {
+			f.use("$stray")
+		}
+	}
 }
 
 // isJSON reports whether the list of bytes e has what json.Marshal gave, which has no loose

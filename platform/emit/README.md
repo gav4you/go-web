@@ -15,13 +15,13 @@ around it. When anything is refused, no file is written.
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, `recover`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
-| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
+| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `encoding/base64`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
 | `time` | everything except for what waits: `Sleep`, `After`, `AfterFunc`, `Tick`, `NewTicker` and `NewTimer`. The name for `LoadLocation` has to stand in the code |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
 | `strconv` | everything except for complex numbers |
 | `math`, `math/rand`, `math/rand/v2` | everything |
 | `crypto/rand` | `Read`, `Reader`, `Text` |
-| `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, and the types of the errors, without the fields |
+| `encoding/json` | everything except for what belongs to the new packages behind it in Go 1.27: their options, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, and `Kind`, `IsValid`, `Format`, `Compact`, `Indent` and `Canonicalize` of a `RawMessage`. The errors have no field `Type` |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `iter` | `Seq`, `Seq2` |
 | `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
@@ -101,6 +101,13 @@ because browsers don't agree about it. These add 1 to 2 KB each, and `math.Sqrt`
 `web.Query` and `web.Fragment` add nearly nothing. `html.UnescapeString` knows the names of all
 characters, which takes 16 KB, and `html.EscapeString` needs half a KB.
 
+JSON follows the rules of Go 1.27, with every option in a tag, embedded fields, the methods of your
+own types, and errors with the same words and places. A page downloads the code for its own types:
+1 KB after compression for writing a list of structs, 2.4 KB for reading it, and 3.2 KB for both. The
+words of the errors need 2.3 KB more, if the page asks for them. A `json.Decoder` adds 9 KB, because
+it reads from any `io.Reader`, step by step. What comes with an event is there as a whole, and
+`json.Unmarshal` is enough for that.
+
 Page code does one thing after the other. So nobody else can hold a `sync.Mutex`, and code that locks
 for a server works in a page, too. Where Go would wait for good, the page stops with the words of
 Go's runtime.
@@ -143,11 +150,9 @@ than a page can use.
   `String`. Declaring the variable first helps.
 * **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
   built-in functions.
-* **JSON:** embedded fields, the option `string`, types with their own JSON methods, also as the keys
-  of a map, `[]byte`, `float32`, functions, errors, maps with boolean keys, two fields with the same
-  name, the name `__proto__`, and names with characters other than letters, digits, `_` and `-`. Also
-  what Go leaves out without a word: a name for a field that begins with a small letter, and structs
-  that have no other fields.
+* **JSON:** structs of the standard library whose fields page code doesn't have, such as a
+  `json.UnmarshalTypeError`, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, the option `embed`
+  for a map or a `json.RawMessage`, and the option `format`, which is an error in Go 1.27, too.
 * **Constants:** lists that leave out more than 65,536 elements (`[]int{1 << 17: 1}`). A field
   called `_` can only get a constant, and none can be called `__proto__`.
 * **Libraries:** every standard function that is not in the table, assignments to variables of the
@@ -194,15 +199,16 @@ Go does with strings does the same with them: two halves that meet again are a c
 maps tell the bytes apart, and `range` gives U+FFFD. Only what leaves page code has whole characters.
 So a visitor sees a � for each of these bytes, and the server and the console get one, as with Go's
 JSON. A page whose code can make such a string downloads about 400 bytes more for this. Among others,
-`s[:20]`, `string(bytes)` and `"\xff"` do that, and what `json.Marshal` gives doesn't.
+`s[:20]` and `"\xff"` do that, and `string(bytes)` if something in the page can cut a character in two,
+such as `bytes[:20]`.
 
 There are things that JavaScript doesn't keep, and a browser has less room than Go. Page code stops
 with an error in these cases, also where a `recover` waits for it. It never goes on with a different
 answer:
 
 * the capacity of a slice, and a slice that goes on behind everything that was written to its list, if
-  `append` or a conversion such as `[]byte(s)` has made this list, because Go doesn't promise how much
-  room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,
+  `append`, `encoding/json` or a conversion such as `[]byte(s)` has made this list, because Go doesn't
+  promise how much room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
 * a list with more than 100 million elements. A string can have about 500 million letters. What gets
@@ -228,9 +234,13 @@ These differences remain:
 * When an interface holds a nil pointer, and the method that is called takes a value and no pointer, the
   message names this method. Go's only says that a pointer is nil if its compiler could see which type
   the interface holds.
-* The words of errors from `encoding/json` differ. Whether there is an error is the same. When a
-  text in the JSON is no number and belongs into a `json.Number`, page code reads the rest as Go 1.27
-  does. Go 1.26 stops there.
+* `encoding/json` does what it does in Go 1.27, also if an older Go builds the page. Go 1.26 has other
+  words for some errors. When a text belongs into a `json.Number` and is no number, it stops there,
+  and Go 1.27 reads the rest. Nor does it know some of the options and types.
+* Go hands parts of the whole text to `UnmarshalJSON`, and takes the same variable for all keys of a
+  map and another one for all its elements. In page code, the method gets a list of its own, and each
+  key and element a variable of its own. Only a method that keeps its argument or its receiver can
+  notice.
 * The verb `%p`, and `%v` for a pointer inside of something else, print an address. JavaScript has
   none, so page code makes one up for each thing and keeps it as long as the page is open.
 * Go 1.27 knows more letters than Go 1.26. If `goweb` itself was built with a newer Go than the one
@@ -277,7 +287,7 @@ that it uses:
 | `numbers.go` | Reads numbers and quoted texts. The browser reads the digits of decimal numbers. |
 | `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
 | `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
-| `json.go` | Reads and writes JSON with Go's rules. |
+| `jsonread.go`, `jsonwrite.go` | Read and write JSON with Go's rules. `json.go` puts these pieces together for each type. |
 | `interfaces.go` | Gives each type that goes into an interface a class in JavaScript, with the methods that the page asks for. |
 | `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
 | `../internal/grid/grid.js` | Runs the cases of the first test above. No site contains it. |

@@ -364,6 +364,9 @@ func (o *order) functions(d *decl, x body) {
 		ast.Inspect(code, func(m ast.Node) bool {
 			switch m := m.(type) {
 			case *ast.CallExpr:
+				if d := o.b.forCall[m]; d != nil {
+					o.more[lit] = append(o.more[lit], d)
+				}
 				if d := o.callee(x.p, m.Fun); d != nil {
 					o.named = append(o.named, d)
 					o.more[lit] = append(o.more[lit], d)
@@ -645,9 +648,17 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	}
 	if fn := named(p, x.Fun); fn != nil {
 		switch fn.FullName() {
-		case "encoding/json.Unmarshal":
-			if len(x.Args) == 2 { // otherwise it is refused
-				o.inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
+		case "encoding/json.Unmarshal", "encoding/json.unmarshalBytes", "encoding/json.unmarshal", "(*encoding/json.Decoder).Decode":
+			// It can change all that the pointer leads to. The arguments can also be the results
+			// of another function.
+			for _, e := range x.Args {
+				t := p.info.TypeOf(e)
+				if list, ok := t.(*types.Tuple); ok {
+					t = list.At(list.Len() - 1).Type()
+				}
+				if c := classOf(t); c == pointer || c == dynamic {
+					o.inside(set, t, map[types.Type]bool{})
+				}
 			}
 		case "errors.As":
 			o.target(p, o.b.prog.simpleAs(p, x), set, nil)
@@ -727,6 +738,7 @@ const (
 func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 	set := places{}
 	var first *ast.CallExpr
+	var args []ast.Expr
 	ast.Inspect(e, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncLit:
@@ -735,10 +747,14 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 			if p.info.Types[x.Fun].IsType() {
 				return true
 			}
+			args = append(args, x.Args...)
 			if first == nil {
 				first = x
 			}
 			set.add(o.builtin(p, x))
+			if d := o.b.forCall[x]; d != nil {
+				set.add(o.reach(d))
+			}
 			if d := o.callee(p, x.Fun); d != nil {
 				set.add(o.reach(d))
 			} else if o.unknown(p, x) {
@@ -756,16 +772,18 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 			set[v.v] = true
 		}
 	}
-	// Reading JSON can change a variable through its address.
+	// A call can change a variable through its address.
 	if len(set) > 0 {
-		ast.Inspect(e, func(n ast.Node) bool {
-			if x, ok := n.(*ast.UnaryExpr); ok && x.Op == token.AND {
-				if v := root(p, x.X); v != nil {
-					set[v] = true
+		for _, a := range args {
+			ast.Inspect(a, func(n ast.Node) bool {
+				if x, ok := n.(*ast.UnaryExpr); ok && x.Op == token.AND {
+					if v := root(p, x.X); v != nil {
+						set[v] = true
+					}
 				}
-			}
-			return true
-		})
+				return true
+			})
+		}
 	}
 	return set, first
 }

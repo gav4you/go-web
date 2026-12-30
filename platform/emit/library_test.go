@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	gobuild "go/build"
 	"go/types"
 	"maps"
 	"slices"
@@ -59,6 +60,20 @@ func TestLibraryNames(t *testing.T) {
 		"strconv.FormatComplex": "strconv.FormatComplex", "strconv.ParseComplex": "strconv.ParseComplex",
 		// They need math/big.
 		"secret.Int": "crypto/rand.Int", "secret.Prime": "crypto/rand.Prime",
+		// Its fields are types of package reflect.
+		"json.UnmarshalFieldError.Error": "the method Error",
+	}
+	if slices.Contains(gobuild.Default.ReleaseTags, "go1.27") {
+		// These need the types of encoding/json/jsontext and encoding/json/v2.
+		for _, name := range strings.Fields(`CallMethodsWithLegacySemantics DefaultOptionsV1 FormatByteArrayAsArray FormatBytesWithLegacySemantics
+			FormatDurationAsNano MatchCaseSensitiveDelimiter MergeWithLegacySemantics OmitEmptyWithLegacySemantics ParseBytesWithLooseRFC4648
+			ParseTimeWithLooseRFC3339 ReportErrorsWithLegacySemantics StringifyWithLegacySemantics UnmarshalArrayFromAnyLength`) {
+			refused["json."+name] = "encoding/json." + name
+		}
+		for _, name := range strings.Fields("Number.MarshalJSONTo Number.UnmarshalJSONFrom RawMessage.Canonicalize RawMessage.Compact RawMessage.Format RawMessage.Indent RawMessage.IsValid RawMessage.Kind") {
+			_, method, _ := strings.Cut(name, ".")
+			refused["json."+name] = "the method " + method
+		}
 	}
 	for _, name := range strings.Fields("Clear CompareAndDelete CompareAndSwap Delete Load LoadAndDelete LoadOrStore Range Store Swap") {
 		refused["sync.Map."+name] = "the method " + name // it needs maps whose keys are interfaces
@@ -70,7 +85,7 @@ func TestLibraryNames(t *testing.T) {
 		}
 	}
 	packages := slices.DeleteFunc(slices.Sorted(maps.Keys(fromGo)), func(path string) bool { return strings.HasPrefix(path, "internal/") })
-	packages = append(packages, "crypto/rand", "errors", "strconv", "sync", "sync/atomic", "unique")
+	packages = append(packages, "crypto/rand", "encoding/json", "errors", "strconv", "sync", "sync/atomic", "unique")
 	// Three of them are called rand.
 	others := map[string]string{"math/rand": "rand1", "math/rand/v2": "rand2", "crypto/rand": "secret"}
 	page := func(body string) string {
@@ -155,7 +170,7 @@ func TestLibraryNames(t *testing.T) {
 var uses = map[string]string{
 	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
 	"errors": "errors.New", "io": "io.EOF", "maps": "maps.Clone[map[int]int]", "math/bits": "bits.UintSize", "slices": "slices.Max[[]int]", "sort": "sort.Ints",
-	"crypto/rand": "secret.Text", "html": "html.EscapeString", "math": "math.Sin", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
+	"crypto/rand": "secret.Text", "encoding/base64": "base64.StdEncoding", "encoding/json": "json.Valid", "html": "html.EscapeString", "math": "math.Sin", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
 }
 
 // arguments gives types for the type parameters of a function.

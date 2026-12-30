@@ -255,10 +255,17 @@ func mistakes(s *State, b *web.Browser, e web.Event) {
 	_ = as
 	var syntax *json.SyntaxError
 	if errors.As(err, &syntax) {
-		s.Count = int(syntax.Offset) // refused: the field Offset of json.SyntaxError
+		s.Count = int(syntax.Offset)
 	}
-	_ = json.SyntaxError{Offset: 5} // refused: the field Offset of json.SyntaxError
-	err = &json.MarshalerError{}    // refused: json.MarshalerError
+	_ = json.SyntaxError{Offset: 5}
+	var kind *json.UnmarshalTypeError
+	if errors.As(err, &kind) {
+		s.Count = int(kind.Offset) + len(kind.Value+kind.Struct+kind.Field)
+		_ = kind.Type // refused: the field Type of json.UnmarshalTypeError
+	}
+	err = &json.MarshalerError{Err: err}
+	err = &json.MarshalerError{Type: nil} // refused: the field Type of json.MarshalerError
+	err = &json.UnmarshalFieldError{}     // refused: json.UnmarshalFieldError
 }
 
 func addresses(s *State, b *web.Browser, e web.Event) {
@@ -406,7 +413,18 @@ type raw struct {
 	F float32
 }
 
-type broken struct{ Why json.SyntaxError }
+type broken struct{ Why json.UnmarshalTypeError }
+
+type rest struct {
+	A    int
+	More map[string]int `json:",embed"`
+}
+
+type day struct {
+	At time.Time `json:"at,format:DateOnly"`
+}
+
+type stored struct{ C chan int }
 
 type own struct{ N int }
 
@@ -420,31 +438,40 @@ func (k *key) UnmarshalText([]byte) error  { return nil }
 func jsons(s *State, b *web.Browser, e web.Event) {
 	data := []byte(e.Body)
 	var t tagged
-	_ = json.Unmarshal(data, &t) // refused: the JSON option "string"
+	_ = json.Unmarshal(data, &t)
 	var w twice
-	_ = json.Unmarshal(data, &w) // refused: where two fields are called
+	_ = json.Unmarshal(data, &w)
 	var p spaced
-	_ = json.Unmarshal(data, &p) // refused: the JSON name
+	_ = json.Unmarshal(data, &p)
 	var l small
-	_ = json.Unmarshal(data, &l) // refused: begin with a small letter, such as price
+	_ = json.Unmarshal(data, &l)
 	var x mixed
-	_ = json.Unmarshal(data, &x) // refused: the JSON name of refused.mixed.count
+	_ = json.Unmarshal(data, &x)
 	var q proto
-	_ = json.Unmarshal(data, &q) // refused: which every JavaScript object has already
+	_ = json.Unmarshal(data, &q)
 	var m embeds
-	_ = json.Unmarshal(data, &m) // refused: an embedded field
+	_ = json.Unmarshal(data, &m)
 	var r raw
-	_ = json.Unmarshal(data, &r) // refused: JSON for []byte
-	_, _ = json.Marshal(own{})   // refused: its own JSON methods
+	_ = json.Unmarshal(data, &r)
+	_, _ = json.Marshal(own{})
 	var k map[key]int
-	_ = json.Unmarshal(data, &k)  // refused: because refused.key has its own JSON methods
-	_, _ = json.Marshal(k)        // refused: because refused.key has its own JSON methods
-	_, _ = json.Marshal(broken{}) // refused: JSON for json.SyntaxError, because page code doesn't have its fields
-	_ = json.Unmarshal(data, nil) // refused: json.Unmarshal into untyped nil, which has to be a pointer to something with a type of its own
+	_ = json.Unmarshal(data, &k)
+	_, _ = json.Marshal(k)
+	_, _ = json.Marshal(json.SyntaxError{})
+	_, _ = json.Marshal(broken{})          // refused: JSON for json.UnmarshalTypeError, because page code doesn't have its fields
+	_ = json.Unmarshal(data, &[]*broken{}) // refused: JSON for json.UnmarshalTypeError, because page code doesn't have its fields
+	_, _ = json.Marshal(rest{})            // refused: JSON for refused.rest: the option embed of More
+	_, _ = json.Marshal([]day{})           // refused: JSON for refused.day: the option format of At, which is an error in Go 1.27, too
+	_ = json.Unmarshal(data, nil)
 	var a any
-	_ = json.Unmarshal(data, a)  // refused: json.Unmarshal into any, which has to be a pointer to something with a type of its own
-	_ = json.Unmarshal(data, &a) // refused: JSON for any
-	_ = json.Valid(data)         // refused: json.Valid
+	_ = json.Unmarshal(data, a)
+	_ = json.Unmarshal(data, &a)
+	_ = json.Valid(data)
+	a = broken{} // the page only stops if it makes JSON of it
+	_, _ = json.Marshal(a)
+	json.NewDecoder(nil).Buffered()
+	json.NewEncoder(nil).SetIndent("", " ")
+	_ = json.Unmarshal(data, &stored{}) // refused: chan int
 }
 
 func order(s *State, b *web.Browser, e web.Event) {
@@ -566,8 +593,8 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = []*[2]uintptr{}                     // refused: uintptr
 	_ = lookUp(map[[2]int]bool{}, [2]int{}) // refused: map keys have to be
 	_ = math.Max(halves())
-	_ = json.Unmarshal(bytesAndState()) // refused: several results as the arguments
-	valid := json.Valid                 // refused: json.Valid as a value
+	_ = json.Unmarshal(bytesAndState())
+	valid := json.Valid
 	_ = valid
 	_ = [2]int(s.List)
 	_ = (*[2]int)(s.List)            // refused: a conversion from
@@ -658,10 +685,12 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	take(twin(*q).X, q.Move()) // refused: next to the call on line
 	// What pointers to other things lead to, and slices of arrays.
 	count := &s.Count
-	take(*count, next(s))             // refused: next to the call on line
-	take(s.Count, set5(count))        // refused: next to the call on line
-	take(s.List[0], set5(count))      // refused: next to the call on line
-	take(all(s)[0], set5(&s.List[0])) // refused: next to the call on line
+	take(*count, next(s))      // refused: next to the call on line
+	take(s.Count, set5(count)) // refused: next to the call on line
+	half := 0.5
+	_ = [][]any{{next(s), half}, {next(s), &half}} // no call gets this address
+	take(s.List[0], set5(count))                   // refused: next to the call on line
+	take(all(s)[0], set5(&s.List[0]))              // refused: next to the call on line
 	var steps number
 	take(int(steps), steps.set()) // refused: next to the call on line
 	// Only an interface calls the methods of these embedded fields.
@@ -807,7 +836,7 @@ func crashes(s *State, b *web.Browser, e web.Event) {
 	var p endless
 	_ = p == nil
 	p = &p
-	_, _ = json.Marshal(nested{}) // refused: its own JSON methods
+	_, _ = json.Marshal(nested{})
 }
 
 var kept func()

@@ -54,6 +54,8 @@ type decl struct {
 	pairs []*decl  // the grants of a class, its values or a wish
 	both  [2]*decl // the class or its values, and the wish of a grant
 
+	noJSON string // why page code can't have the JSON of a type, see there
+
 	where map[*decl]token.Pos // where refs come from, to explain a download
 }
 
@@ -87,6 +89,10 @@ type builder struct {
 	moments  map[*types.Initializer]moment // see early
 	placed   map[*types.Var]bool           // the variables that something can point to before their turn
 	found    map[string]bool               // see finds
+	inAny    bool                          // this is about the JSON of values in interfaces, see noJSON
+	forCall  map[*ast.CallExpr]*decl       // what the JSON of a call refers to, see withJSON
+	hopes    bool                          // some code is only right if lists of bytes have whole letters, see cuts
+	numbers  bool                          // JSON can put any bytes into a list
 }
 
 // silent reports whether d has no code: it only leads to others.
@@ -106,7 +112,7 @@ func (d *decl) label() string {
 }
 
 func newBuilder(prog *Program, path string) *builder {
-	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, hears: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}}
+	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, hears: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, forCall: map[*ast.CallExpr]*decl{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}}
 }
 
 // typeKey returns a text for t that no other type has. The name alone is not
@@ -229,6 +235,7 @@ func (b *builder) piece(name string) *decl {
 		if b.loose {
 			src = loosened(name)
 		}
+		b.hopes = b.hopes || hopeful[name]
 		if b.prog.letters != "" && lettered[name] {
 			b.fail(b.now, "%s", b.prog.letters)
 		}

@@ -451,11 +451,7 @@ func (l *layout) look(event types.Type) {
 	fields := event.Underlying().(*types.Struct)
 	// Code that compares events, writes them as JSON, or puts them into an interface
 	// can look at all of them.
-	all := l.trace
-	for key := range b.byKey {
-		what, name, _ := strings.Cut(key, " ")
-		all = all || (what == "equal" || what == "json") && (strings.HasSuffix(name, b.typeKey(event)) || strings.HasSuffix(name, b.typeKey(fields)))
-	}
+	all := l.trace || len(l.alike(fields, "equal", "json read", "json write", "json write fixed")) > 0
 	for _, d := range b.decls {
 		all = all || d.t != nil && holds(d.t, event, map[types.Type]bool{})
 	}
@@ -475,7 +471,7 @@ func (l *layout) look(event types.Type) {
 			for _, i := range path[:len(path)-1] {
 				at = structOf(at).Field(i).Type()
 			}
-			if s := structOf(at); s != nil && types.Identical(s, fields) {
+			if s := structOf(at); s != nil && types.IdenticalIgnoreTags(s, fields) {
 				l.looks[x.Sel.Name] = true
 			}
 			return true
@@ -505,6 +501,9 @@ func (l *layout) look(event types.Type) {
 	each(named)
 	if l.looks["HTML"] {
 		each(func(p *pkg, n ast.Node) { l.trusts(p, fields, n) })
+		for _, d := range l.alike(fields, "json read") {
+			b.fail(d.pos, "page code with SetHTML can't read JSON into a web.Event, because the JSON could say that it is HTML from your server. Read it into a type of your own")
+		}
 	}
 	var parts []string
 	for f := range fields.Fields() {
@@ -516,6 +515,23 @@ func (l *layout) look(event types.Type) {
 	if l.looks["Files"] {
 		b.use(l.entry, "$list")
 	}
+}
+
+// alike returns the helpers for types with the fields of an Event.
+func (l *layout) alike(fields *types.Struct, what ...string) (found []*decl) {
+	for _, list := range l.b.types {
+		for _, t := range list {
+			if s, ok := types.Unalias(t).Underlying().(*types.Struct); !ok || !types.IdenticalIgnoreTags(s, fields) {
+				continue
+			}
+			for _, w := range what {
+				if d := l.b.byKey[w+" "+l.b.typeKey(t)]; d != nil {
+					found = append(found, d)
+				}
+			}
+		}
+	}
+	return found
 }
 
 // trusts refuses page code that says itself that a text is HTML from its own server, or
@@ -538,7 +554,7 @@ func (l *layout) trusts(p *pkg, event *types.Struct, n ast.Node) {
 		for _, i := range path[:len(path)-1] {
 			at = structOf(at).Field(i).Type()
 		}
-		if s := structOf(at); s != nil && types.Identical(s, event) {
+		if s := structOf(at); s != nil && types.IdenticalIgnoreTags(s, event) {
 			wrong(x.Sel, x.Sel.Name)
 		}
 	}
@@ -556,7 +572,7 @@ func (l *layout) trusts(p *pkg, event *types.Struct, n ast.Node) {
 				set(x.X)
 			}
 		case *ast.CompositeLit:
-			if s := structOf(p.info.TypeOf(x)); s == nil || !types.Identical(s, event) {
+			if s := structOf(p.info.TypeOf(x)); s == nil || !types.IdenticalIgnoreTags(s, event) {
 				return true
 			}
 			for i, e := range x.Elts {

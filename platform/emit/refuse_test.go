@@ -79,3 +79,16 @@ func TestNames(t *testing.T) {
 		}
 	}
 }
+
+// The parts of a page are called A, B, C and so on in it. A piece of the runtime that has such a
+// name for a variable of its own can't see the part with this name any more.
+func TestCapitals(t *testing.T) {
+	capital := regexp.MustCompile(`[(\[{, ]([A-Z])[)\]},=; ]`)
+	for name, code := range runtime {
+		for _, code := range []string{code, withLoose[name]} {
+			for _, found := range capital.FindAllStringSubmatch(code, -1) {
+				t.Errorf("%s has a variable with the name %s", name, found[1])
+			}
+		}
+	}
+}

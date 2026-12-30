@@ -29,7 +29,7 @@ func init() {
 		// $escape reads the letter at the place i of a quoted text, which can be written with a
 		// backslash. It gives the letter, whether it can have several bytes, and where the next
 		// one begins, or a number below zero.
-		"$escape": `const $escape=(s,q,i)=>{const e=/\\(?:([abfnrtv])|([\\'"])|x([\da-fA-F]{2})|([0-3][0-7]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8}))|[^\\]/uy;e.lastIndex=i;const[t,c,k,x,o,u,U]=e.exec(s)||[],l=u||U,a=(k||t||"").codePointAt(0),r=!t?-1:c?"abtnvfr".indexOf(c)+7:x?parseInt(x,16):o?parseInt(o,8):l?parseInt(l,16):k?a==q||a==92?a:-1:a==q&&(q==34||q==39)?-1:a;return l&&(r>1114111||r>>11==27)?[-1]:[r,!!l||!x&&!o&&r>127,e.lastIndex]}`,
+		"$escape": `const $escape=(s,q,i)=>{const e=/\\(?:([abfnrtv])|([\\'"])|x([\da-fA-F]{2})|([0-3][0-7]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8}))|[^\\]/uy;e.lastIndex=i;const[t,c,k,x,o,u,v]=e.exec(s)||[],l=u||v,a=(k||t||"").codePointAt(0),r=!t?-1:c?"abtnvfr".indexOf(c)+7:x?parseInt(x,16):o?parseInt(o,8):l?parseInt(l,16):k?a==q||a==92?a:-1:a==q&&(q==34||q==39)?-1:a;return l&&(r>1114111||r>>11==27)?[-1]:[r,!!l||!x&&!o&&r>127,e.lastIndex]}`,
 		// $quote reads the quoted text at the beginning of s. It gives a text or a list of
 		// bytes, and where the quoted text ends.
 		"$quote":     "const $quote=s=>{const q=s[0],l=[];let i=1;if(q==\"`\"){i=s.indexOf(q,1);return i>0&&[s.slice(1,i).replace(/\\r/g,\"\"),i+1]}if(q!='\"'&&q!=\"'\")return;while(s[i]!=q){if(s[i]==\"\\n\")return;const[r,m,j]=$escape(s,q.charCodeAt(),i);if(r<0)return;m?l.push(...$bytes(String.fromCodePoint(r))):l.push(r);i=j;if(q==\"'\")break}return s[i]==q&&[l,i+1]}",

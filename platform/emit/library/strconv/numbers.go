@@ -60,8 +60,14 @@ func FormatFloat(f float64, fmt byte, prec, bitSize int) string {
 	if f-f != 0 {
 		return float(f)
 	}
-	return string([]byte{'%', fmt})
+	if odd() {
+		return string([]byte{'%', fmt})
+	}
+	return "%" + string(rune(fmt))
 }
+
+// odd reports whether the page can ask for a format that is no ordinary letter.
+func odd() bool
 
 // signed writes the sign of f and leaves the rest to write. NaN and the infinities are
 // the same in every format.

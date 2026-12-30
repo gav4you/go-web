@@ -1252,7 +1252,11 @@ func (f *fn) call(x *ast.CallExpr) js {
 		}
 		return f.standard(x, callee)
 	}
+	f.bytewise(x)
 	if code, ok := f.layout(x); ok {
+		return code
+	}
+	if code, ok := f.streamed(x); ok {
 		return code
 	}
 	fun, args := f.parts(x, false)
@@ -1813,6 +1817,10 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		if code, ok := f.parse(x, callee); ok {
 			return code
 		}
+	case "encoding/json":
+		if code, ok := f.typed(x, callee); ok {
+			return code
+		}
 	}
 	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
 		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
@@ -1820,20 +1828,11 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	if f.handsOn(x) {
 		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())
 	}
-	switch callee.FullName() {
-	case "encoding/json.Unmarshal":
-		return f.unmarshal(x)
-	case "encoding/json.Marshal":
-		return f.marshal(x)
-	}
 	return f.library(x, callee)
 }
 
 // standardValue refuses a function of the standard library that page code can't have as a value.
 func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
-	if callee.Pkg().Path() == "encoding/json" {
-		return f.unsupported(x, "%s as a value", callee.FullName())
-	}
 	return f.library(x, callee)
 }
 

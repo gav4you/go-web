@@ -47,6 +47,7 @@ type Program struct {
 	// through a pointer, a slice element or a map. See copying. filled holds
 	// those that JSON is read into.
 	shared, filled map[*types.Named]bool
+	fillAll        bool // JSON can be read into anything that a pointer leads to
 	// arrays are the array types that something points to or that a slice looks into,
 	// by arrayKey, and sliced the types of the elements of the latter. aimed has the
 	// other places that something points to, see pointers.go.
@@ -80,6 +81,7 @@ type Program struct {
 	zones     string                   // the file in which the installed Go has the data of time zones
 	libs      []*pkg                   // the same in the order in which they import each other
 	other     map[*types.TypeName]bool // types there that have other fields than those of Go
+	short     map[*types.TypeName]bool // types there that lack a field which JSON has
 }
 
 // Package names a package.
@@ -312,7 +314,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 
 	prog := &Program{
 		sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root,
-		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{},
+		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{}, short: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
 		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},
 		sources: map[string][]byte{}, others: map[string]asset.Module{}, letters: letters,
@@ -348,6 +350,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 				return nil, err
 			}
 			library[p.path], imports = p, p.imports
+			if p.path == "encoding/json" {
+				imports = append(imports, "encoding/json/jsontext") // json.RawMessage is a type of it
+			}
 		}
 		for _, path := range imports {
 			wanted[path] = true
@@ -380,6 +385,11 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	prog.asks = slices.ContainsFunc(prog.all(), (*pkg).asks)
 	for _, p := range prog.all() {
 		prog.findShared(p)
+	}
+	if prog.fillAll {
+		for _, p := range prog.all() {
+			prog.fillPointed(p)
+		}
 	}
 	return prog, nil
 }
