@@ -1244,13 +1244,16 @@ func (f *fn) call(x *ast.CallExpr) js {
 	}
 	if callee := f.fromLibrary(x); callee != nil {
 		f.replacer(callee, x)
-		if !(len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0]))) {
+		if !f.handsOn(x) {
 			sig := callee.Signature()
 			if code, ok := f.inline(callee, x.Args, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }); ok {
 				return code
 			}
 		}
 		return f.standard(x, callee)
+	}
+	if code, ok := f.layout(x); ok {
+		return code
 	}
 	fun, args := f.parts(x, false)
 	return call(fun.at(precCall) + "(" + args + ")")
@@ -1522,7 +1525,7 @@ func (f *fn) request(x ast.Expr) {
 // args translates the arguments of a call to a function with signature sig.
 func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
 	params := sig.Params()
-	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+	if f.handsOn(x) {
 		return "..." + f.tuple(x.Args[0], params, sig.Variadic()).at(precAssign)
 	}
 	var list []string
@@ -1551,6 +1554,11 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
 		}
 	}
 	return strings.Join(list, ",")
+}
+
+// handsOn reports whether x gives a function all results of another call, as in f(g()).
+func (f *fn) handsOn(x *ast.CallExpr) bool {
+	return len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0]))
 }
 
 func isTuple(t types.Type) bool {
@@ -1602,7 +1610,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	case *ast.SelectorExpr:
 		name = "unsafe." + y.Sel.Name
 	}
-	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+	if f.handsOn(x) {
 		return f.unsupported(x, "several results as the arguments of %s: put them into variables first", name)
 	}
 	arg := func(i int) js { return f.expr(x.Args[i]) }
@@ -1786,11 +1794,15 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		if code, ok := f.finding(x, callee); ok {
 			return code
 		}
+	case "time":
+		if code, ok := f.zone(x, callee); ok {
+			return code
+		}
 	}
 	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
 		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
 	}
-	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+	if f.handsOn(x) {
 		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())
 	}
 	switch callee.FullName() {
@@ -1799,29 +1811,24 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	case "encoding/json.Marshal":
 		return f.marshal(x)
 	}
-	return f.library(x, callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) })
+	return f.library(x, callee)
 }
 
-// standardValue translates a function of the standard library that is not
-// called here, but stored or handed on.
+// standardValue refuses a function of the standard library that page code can't have as a value.
 func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
-	const names = "abcd"
-	n := callee.Signature().Params().Len()
-	if n > len(names) || callee.Pkg().Path() == "encoding/json" {
+	if callee.Pkg().Path() == "encoding/json" {
 		return f.unsupported(x, "%s as a value", callee.FullName())
 	}
-	code := f.library(x, callee, func(i int) js { return call(names[i : i+1]) })
-	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + f.own(code.at(precAssign)), precAssign}
+	return f.library(x, callee)
 }
 
-// inline translates the use of a library function for which a browser has something that
-// fits in its place. arg gives its arguments, and args has them as they stand in Go if they
-// are known.
+// inline translates the call of a library function for which a browser has something that
+// fits in its place. arg gives its arguments, and args has them as they stand in Go.
 func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js, bool) {
 	name := callee.FullName()
 	switch name {
 	case "strings.Contains", "strings.HasPrefix", "strings.HasSuffix":
-		if len(args) == 0 && f.b.loose || len(args) > 0 && f.edgy(args[1]) {
+		if f.edgy(args[1]) {
 			return js{}, false
 		}
 	}
@@ -1838,6 +1845,10 @@ func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js
 		return arg(0), true
 	case "unicode/utf8.RuneCountInString":
 		return call("[..." + arg(0).at(precAssign) + "].length"), true
+	case "math.Sqrt", "math.Abs", "math.Floor", "math.Ceil", "math.Trunc":
+		return call("Math." + strings.ToLower(callee.Name()) + "(" + arg(0).at(precAssign) + ")"), true
+	case "math.IsNaN":
+		return call("Number.isNaN(" + arg(0).at(precAssign) + ")"), true
 	case "math.NaN":
 		return js{"NaN", precCall}, true
 	case "math.Mod":
@@ -1846,29 +1857,10 @@ func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js
 	return js{}, false
 }
 
-// library translates the use of a library function that has no source in Go here. arg gives
-// its arguments.
-func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
-	if code, ok := f.inline(callee, nil, arg); ok {
-		return code
-	}
+// library refuses a function of Go's packages that page code can't have, with a hint what does
+// the same.
+func (f *fn) library(x ast.Node, callee *types.Func) js {
 	name := callee.FullName()
-	plain := func(fun string) js {
-		var list []string
-		for i := range callee.Signature().Params().Len() {
-			list = append(list, arg(i).at(precAssign))
-		}
-		return call(fun + "(" + strings.Join(list, ",") + ")")
-	}
-	switch name {
-	case "math.Sqrt", "math.Abs", "math.Floor", "math.Ceil", "math.Trunc":
-		return plain("Math." + strings.ToLower(callee.Name()))
-	case "math.IsNaN":
-		return plain("Number.isNaN")
-	case "math.Copysign", "math.Dim", "math.Inf", "math.IsInf", "math.Max", "math.Min", "math.Modf", "math.Round", "math.RoundToEven", "math.Signbit",
-		"math.Float32bits", "math.Float32frombits", "math.Float64bits", "math.Float64frombits":
-		return plain(f.use("$f" + strings.ToLower(callee.Name())))
-	}
 	hint := ""
 	switch callee.Pkg().Path() {
 	case "fmt":
@@ -1878,17 +1870,10 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 		}
 	case "log", "log/slog":
 		hint = ": fmt.Println writes to the browser's console"
-	case "math":
-		switch callee.Name() {
-		case "FMA", "Frexp", "Ilogb", "Ldexp", "Logb", "Nextafter", "Nextafter32", "Remainder": // they are exact
-		default:
-			hint = ": its result can differ in the last digit between Go and browsers"
-		}
 	case "time":
-		hint = ": use Browser.After, or the position in an Event"
-		switch callee.Name() {
-		case "Now", "Since", "Until":
-			hint = ": the time is in Event.Time and Start.Time"
+		hint = ": use Browser.After"
+		if callee.Name() == "LoadLocation" {
+			hint = " with a name that isn't constant: what Go knows about a time zone becomes part of the page"
 		}
 	case "net/http":
 		hint = ": use Browser.Fetch or Browser.Put"

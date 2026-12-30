@@ -3,27 +3,34 @@ package main
 import (
 	"embed"
 	"fmt"
+	"go/build"
 	"go/importer"
 	"go/token"
 	"go/types"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/gav4you/go-web/platform/internal/grid/values"
 )
 
-// packages are those that page code takes from the source of the installed Go. The first six
-// have functions for plain values.
-var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "math/bits", "cmp", "slices", "maps", "sort", "container/heap", "container/list", "container/ring", "io", "sync", "strconv"}
+// packages are those that page code takes from the source of the installed Go. The first ones,
+// as many as simple says, have functions for plain values.
+var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "math/bits", "path", "html", "net/url", "cmp", "slices", "maps", "sort", "container/heap", "container/list", "container/ring", "io", "sync", "sync/atomic", "strconv", "net/netip", "unique", "time"}
+
+const simple = 9
 
 // What page code can't have of them, see TestLibraryNames in package emit.
-var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|strconv\..*Complex|sync\.(NewCond|Cond\..*|Map\..*|WaitGroup\.Go))$`)
+var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|strconv\..*Complex|sync\.(NewCond|Cond\..*|Map\..*|WaitGroup\.Go)|atomic\.\w*(Uintptr|Pointer)(\..*)?|time\.(After|AfterFunc|NewTicker|NewTimer|Sleep|Tick|Ticker\..*|Timer\..*))$`)
 
 // The files that ask what listPackages doesn't. The first two are for the page of package fmt,
 // which also asks package strconv.
 //
-//go:embed print.go parse.go values/packages.go values/parsing.go values/sorting.go
+//go:embed print.go parse.go packages.go values/addresses.go values/atomic.go values/packages.go values/parsing.go values/sorting.go values/times.go
 var byHand embed.FS
 
 // Where the values for a parameter come from. A function with several texts gets short ones
@@ -37,13 +44,18 @@ var (
 		"*unicode.RangeTable": "Tables", "[]*unicode.RangeTable": "TableLists", "unicode.SpecialCase": "Cases",
 	}
 	shorter = map[string][3]string{"string": {"Words()", "Short()", "FewTexts"}, "[]byte": {"Parts", "Halves", "FewBins"}}
+	// Functions that take a text apart get one more list for it.
+	special = map[string]string{
+		"path.Base": "Files()", "path.Clean": "Files()", "path.Dir": "Files()", "path.Ext": "Files()", "path.IsAbs": "Files()", "path.Split": "Files()", "html.UnescapeString": "Entities()",
+		"url.PathUnescape": "Escapes()", "url.QueryUnescape": "Escapes()", "url.PathEscape": "Escapes()", "url.QueryEscape": "Escapes()", "url.ParseQuery": "Settings()",
+	}
 )
 
 // listPackages lists the functions of Go's own packages. What a plain function gets comes
 // from the types of its parameters, so that this also asks what a later version of Go adds.
 // The functions in package values do the rest, and each name has to be somewhere.
 func listPackages() {
-	imp := importer.ForCompiler(token.NewFileSet(), "source", nil)
+	imp := sources()
 	hand := ""
 	fs.WalkDir(byHand, ".", func(name string, d fs.DirEntry, err error) error {
 		text, _ := byHand.ReadFile(name)                            // none for the directory
@@ -52,44 +64,27 @@ func listPackages() {
 	})
 	var missing []string
 	for i, path := range packages {
-		p, err := imp.Import(path)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "grid:", err)
-			os.Exit(1)
-		}
-		for _, name := range p.Scope().Names() {
-			o := p.Scope().Lookup(name)
-			full := p.Name() + "." + name
-			if !o.Exported() || without.MatchString(full) {
-				continue
-			}
-			mentioned := regexp.MustCompile(`\b` + regexp.QuoteMeta(full) + `\b`).MatchString(hand)
+		missing = append(missing, unasked(load(imp, path), hand, func(full string, o types.Object) bool {
 			switch o := o.(type) {
-			case *types.Func:
-				if (i > 5 || !plain(full, o.Signature())) && !mentioned {
-					missing = append(missing, full)
-				}
 			case *types.Var:
-				if !variable(full, o.Type()) && !mentioned {
-					missing = append(missing, full)
+				return variable(full, o.Type())
+			case *types.Func:
+				if full == "url.URL.Clone" { // new in Go 1.27, and so not in package values
+					add("url_Clone", []string{"text", "[]string{`http://a:b@c/%2F?d=1&d=2#e`, `/x`}"}, `u, _ := url.Parse(text)
+v, q := u.Clone(), u.Query()
+w := q.Clone()
+u.Path, u.User = "/y", nil
+q["d"] = append(q["d"], "3")
+w.Set("d", "4")
+s.Show(v.String(), (*url.URL)(nil).Clone() == nil, q.Encode(), w.Encode(), url.Values(nil).Clone() == nil)`)
+					return true
 				}
-			case *types.TypeName:
-				if types.IsInterface(o.Type()) {
-					continue
-				}
-				for m := range types.NewMethodSet(types.NewPointer(o.Type())).Methods() {
-					name := m.Obj().Name()
-					if m.Obj().Exported() && !without.MatchString(full+"."+name) && !strings.Contains(hand, "."+name+"(") {
-						missing = append(missing, full+"."+name)
-					}
-				}
+				return i < simple && o.Signature().Recv() == nil && plain(full, o.Signature())
 			}
-		}
+			return false
+		})...)
 	}
-	if missing != nil {
-		fmt.Fprintf(os.Stderr, "grid: nothing in package values asks %s\n", strings.Join(missing, ", "))
-		os.Exit(1)
-	}
+	complain(missing)
 
 	for _, name := range []string{"Builders", "Readers", "Buffers", "Replacers", "Copies", "Floats", "Strings", "ListOf", "Rings", "Heaps"} {
 		add(name, []string{"seed", "5000"}, name+"(s, Dice(seed))")
@@ -97,6 +92,15 @@ func listPackages() {
 	add("Sorts", []string{"seed", "30", "size", "[]int{0, 1, 2, 3, 5, 8, 11, 12, 13, 20, 49, 50, 51, 100, 300}"}, "Sorts(s, seed, size)")
 	add("Sorts_long", []string{"seed", "20"}, "Sorts(s, seed, 3000)")
 	add("Slowly", []string{"size", "[]int{5, 13, 60, 300}"}, "Slowly(s, size)")
+	add("Links", []string{"seed", "20000"}, "Links(s, Dice(seed))")
+	add("Queries", []string{"seed", "5000"}, "Queries(s, Dice(seed))")
+	add("Hosts", []string{"seed", "10000"}, "Hosts(s, Dice(seed))")
+	add("Atoms", []string{"seed", "5000"}, "Atoms(s, Dice(seed))")
+	add("Reasons", []string{"which", "5"}, "Reasons(s, which)")
+	add("Handles", []string{"one", "1"}, "Handles(s)\n_ = one")
+	add("HandedOn", []string{"one", "1"}, "HandedOn(s)\ns.Show(fmt.Sprintf(Formatted()), fmt.Errorf(Formatted()))\n_ = one")
+	add("path_shapes", []string{"shape", "Globs()", "name", "Matched"}, "got, err := path.Match(shape, name)\ns.Show(got, err, err == path.ErrBadPattern)")
+	add("html_entities", []string{"after", "[]string{``, `;`, `=`, `a`, `é`}"}, "text := ``\nfor _, name := range strings.Fields(`"+entities()+"`) {\ntext += html.UnescapeString(`&`+name+after)\n}\ns.L(text)")
 	add("Locks", []string{"which", "10"}, "Locks(s, which)")
 	for _, t := range ordered() {
 		add("Compares_"+t, []string{"x", "X" + t, "y", "X" + t}, "Compares(s, x, y)")
@@ -123,6 +127,93 @@ func listPackages() {
 		v := keys[(i+5)%len(keys)]
 		add(fmt.Sprintf("Maps_%02d", i), []string{"seed", "300"}, fmt.Sprintf("Maps(s, Dice(seed), []%s{%s, %s}, []%s{%s, %s})", k.name, k.value, k.other, v.name, v.value, v.other))
 	}
+}
+
+// listTimes has a page of its own, because all these times and layouts take long.
+func listTimes() {
+	add("Moments", []string{"seed", "20000"}, "Moments(s, Dice(seed))")
+	add("Written", []string{"seed", "20000"}, "Written(s, Dice(seed))")
+	add("Spans", []string{"seed", "20000"}, "Spans(s, Dice(seed))")
+	add("Clocks", []string{"one", "1"}, "Clocks(s)\n_ = one")
+	// A page has no Format for layouts that stand in its code, only what they need.
+	layouts, roll := slices.Concat(values.Layouts, values.LayoutParts), values.Dice(1)
+	for range 400 {
+		layouts = append(layouts, values.LayoutOf(roll))
+	}
+	for i := 0; i < len(layouts); i += 40 {
+		body := "t := Moment(Dice(seed))"
+		for _, layout := range layouts[i:min(i+40, len(layouts))] {
+			body += "\ns.T(t.Format(" + strconv.Quote(layout) + "))"
+		}
+		add("Dates_"+strconv.Itoa(i/40), []string{"seed", "500"}, body)
+	}
+}
+
+// sources reads packages of Go from their source.
+func sources() types.Importer {
+	return importer.ForCompiler(token.NewFileSet(), "source", nil)
+}
+
+func load(imp types.Importer, path string) *types.Package {
+	p, err := imp.Import(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "grid:", err)
+		os.Exit(1)
+	}
+	return p
+}
+
+// unasked returns the functions, variables and methods of a package that the code in hand
+// doesn't use. Those for which add adds functions to the page itself are not among them.
+func unasked(p *types.Package, hand string, add func(full string, o types.Object) bool) []string {
+	var missing []string
+	for _, name := range p.Scope().Names() {
+		o := p.Scope().Lookup(name)
+		full := p.Name() + "." + name
+		if !o.Exported() || without.MatchString(full) {
+			continue
+		}
+		switch o.(type) {
+		case *types.Func, *types.Var:
+			if !add(full, o) && !regexp.MustCompile(`\b`+regexp.QuoteMeta(full)+`\b`).MatchString(hand) {
+				missing = append(missing, full)
+			}
+		case *types.TypeName:
+			if types.IsInterface(o.Type()) {
+				continue
+			}
+			for m := range types.NewMethodSet(types.NewPointer(o.Type())).Methods() {
+				name := full + "." + m.Obj().Name()
+				if m.Obj().Exported() && !without.MatchString(name) && !add(name, m.Obj()) && !strings.Contains(hand, "."+m.Obj().Name()+"(") {
+					missing = append(missing, name)
+				}
+			}
+		}
+	}
+	return missing
+}
+
+// complain ends the program if there is something that no function of a page asks.
+func complain(missing []string) {
+	if missing != nil {
+		fmt.Fprintf(os.Stderr, "grid: nothing in package values asks %s\n", strings.Join(missing, ", "))
+		os.Exit(1)
+	}
+}
+
+// entities returns the names of the characters that package html knows.
+func entities() string {
+	source, err := os.ReadFile(filepath.Join(build.Default.GOROOT, "src", "html", "entity.go"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "grid:", err)
+		os.Exit(1)
+	}
+	var names []string
+	for _, m := range regexp.MustCompile(`"(\w+)(;?)":`).FindAllStringSubmatch(string(source), -1) {
+		names = append(names, m[1])
+	}
+	slices.Sort(names)
+	return strings.Join(slices.Compact(names), " ")
 }
 
 // ordered lists the types that cmp.Ordered takes and that package values has a list for.
@@ -226,6 +317,9 @@ func plain(full string, sig *types.Signature) bool {
 	add(unique, over(false), code)
 	if texts > 0 {
 		add(unique+"_words", over(true), code)
+	}
+	if from := special[full]; from != "" {
+		add(unique+"_special", append([]string{args[0], from}, over(false)[2:]...), code)
 	}
 
 	// All letters there are.

@@ -15,15 +15,18 @@ around it. When anything is refused, no file is written.
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, `recover`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
-| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `io` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
+| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
+| `time` | everything except for what waits: `Sleep`, `After`, `AfterFunc`, `Tick`, `NewTicker` and `NewTimer`. The name for `LoadLocation` has to stand in the code |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
 | `strconv` | everything except for complex numbers |
-| `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
+| `math`, `math/rand`, `math/rand/v2` | everything |
+| `crypto/rand` | `Read`, `Reader`, `Text` |
 | `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, and the types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `iter` | `Seq`, `Seq2` |
 | `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
 | `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
+| `sync/atomic` | everything except for `uintptr` and `unsafe.Pointer` |
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
@@ -57,12 +60,45 @@ A loop can go over a function, such as an `iter.Seq`, and every way out of it wo
 `return` and `continue` with a label from several such loops inside of each other. If the function
 goes on after the loop has ended, the page stops with Go's message.
 
-`strings`, `slices`, `sort` and the others in their row are translated from the source code of the Go
-that builds your page. So `slices.SortFunc` calls your function in the same order as there, and equal
-elements end up at the same places. A page downloads only the functions that it calls: less than 200
-bytes after compression for `strings.Fields` or `slices.Sort`, 2 KB for `slices.SortFunc`,
+`strings`, `slices`, `sort`, the others in their row and `time` are translated from the source code
+of the Go that builds your page. So `slices.SortFunc` calls your function in the same order as there,
+and equal elements end up at the same places. A page downloads only the functions that it calls: less
+than 200 bytes after compression for `strings.Fields` or `slices.Sort`, 2 KB for `slices.SortFunc`,
 `sort.Slice` or a `bytes.Buffer`, and 3 KB for `unicode.IsLetter`, which knows the letters of all
 languages.
+
+`time.Now` asks the visitor's clock, and `time.Local` is the visitor's time zone. So a page can show
+each visitor when something begins for them:
+
+```go
+b.SetText("begins", time.UnixMilli(s.Begins).Format("Monday, 2 January at 15:04"))
+```
+
+An event knows when it happened: `time.UnixMilli(int64(e.Time))`. Use this rather than `time.Now`
+where you can, because a test can then compare the page with native Go. The first date that a page
+writes adds 2 KB to it after compression if the layout stands in the call, and 6 KB if not. Reading
+one with `time.Parse` adds 9 KB, and the text for a `time.Duration` half a KB. The first
+`time.LoadLocation` adds 6 KB, and each further one less than 1 KB, because what Go knows about a time
+zone comes with the page.
+
+`math/rand` and `math/rand/v2` give the same numbers for the same seed as in Go. Without a seed they
+begin with a number from the browser that nobody can guess. A dice with `rand.IntN(6) + 1` adds 1 KB
+to a page after compression. With a seed, `rand.NewPCG` takes about as much and `rand.NewSource`
+8 KB, because it begins with a list of 607 numbers. A test can compare a page with native Go only if its
+numbers come from a seed. The time of the event makes a good one:
+
+```go
+s.Dice = rand.New(rand.NewPCG(uint64(e.Time), 0)).IntN(6) + 1
+```
+
+Go's own code in package `math` decides about the last digit of `math.Sin`, `math.Pow` and the others,
+because browsers don't agree about it. These add 1 to 2 KB each, and `math.Sqrt`, `math.Floor` and
+`math.Round` nearly nothing.
+
+`net/url` reads and writes addresses as Go does, and that takes a lot of code: 11 KB for `url.Parse`,
+4 KB for `url.ParseQuery` or `Encode` of `url.Values`, and 2 KB for `url.QueryEscape`. `web.Path`,
+`web.Query` and `web.Fragment` add nearly nothing. `html.UnescapeString` knows the names of all
+characters, which takes 16 KB, and `html.EscapeString` needs half a KB.
 
 Page code does one thing after the other. So nobody else can hold a `sync.Mutex`, and code that locks
 for a server works in a page, too. Where Go would wait for good, the page stops with the words of
@@ -85,15 +121,15 @@ than a page can use.
 
 ## What is refused
 
-* **Waiting:** `go`, channels, `select`. Ask the `Browser` for something and handle the event that
-  follows.
+* **Waiting:** `go`, channels, `select`, and what waits in package `time`. Ask the `Browser` for
+  something and handle the event that follows, such as the one that `After` sends.
 * **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, maps with other keys, and types from the
   standard library, except interfaces, plain numbers such as `time.Duration`, and those in the table.
   A pointer also can't be converted to one for another struct type, because then one struct would have
   two types. Converting the struct itself makes a copy, and that works. So does a conversion of a
   slice to an array, but not to a pointer to one.
-* **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
-  `time.Duration` in an interface, if something calls `String` on such an interface.
+* **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: an
+  `fs.FileMode` in an interface, if something calls `String` on such an interface.
 * **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
   types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
@@ -182,6 +218,9 @@ These differences remain:
   gives other results.
 * Go may round `x*y + z` once instead of twice on computers with ARM processors. Browsers always
   round twice, as Go does on Intel and AMD.
+* Go has `math.Exp`, `math.Log` and `math.Hypot` in machine code for some processors. There, the last
+  digit of these and of what builds on them, such as `math.Pow` and `math.Sinh`, is sometimes another
+  one. Page code gives the same digits as Go does when it is compiled to WebAssembly.
 * When an interface holds a nil pointer, and the method that is called takes a value and no pointer, the
   message names this method. Go's only says that a pointer is nil if its compiler could see which type
   the interface holds.
@@ -192,6 +231,14 @@ These differences remain:
   none, so page code makes one up for each thing and keeps it as long as the page is open.
 * Go 1.27 knows more letters than Go 1.26. If `goweb` itself was built with a newer Go than the one
   that builds the page, it refuses a page that would notice. `go tool goweb` always fits.
+* A browser doesn't say what people call their time, so the visitor's time zone gets names such as
+  `UTC+1`, as in Go's own programs for browsers. For the same reason, `IsDST` says there whether the
+  clock is ahead of the one in winter. In Ireland and Morocco the law sees it the other way round, and
+  so does Go. For times before 1970, browsers know fewer changes than Go in some places.
+* `time.LoadLocation` gives what the Go that builds the page knows about a time zone. Go itself looks
+  at the computer that it runs on first, and that can have newer rules.
+* Settings in `GODEBUG` or in `//go:debug` lines change nothing. Page code does what Go does without
+  them.
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, or when the page's code has ended.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
@@ -204,7 +251,8 @@ These differences remain:
 Two tests look for more of these. `../internal/grid` tries every operation and every function of the
 library that page code can use, with every type, at every place and with the values that are most
 likely to go wrong. `../internal/conform` has longer page code, in the style of ordinary programs.
-Both compare what the browser gives with native Go. A difference that is not in the lists above is a
+Both compare what the browser gives with native Go, and with Go as WebAssembly where native Go gives
+several answers. A difference that is not in the lists above is a
 mistake in this package.
 
 ## What is written in JavaScript by hand

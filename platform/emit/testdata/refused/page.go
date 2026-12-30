@@ -4,6 +4,7 @@
 package refused
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,7 +100,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	var a any = z                   // refused: complex128
 	_ = a.(complex128)              // refused: complex128
 	_, _ = a.(*uintptr)             // refused: uintptr
-	a = time.Second                 // refused: (time.Duration).String, and an interface with this value
+	a = os.ModeDir                  // refused: (io/fs.FileMode).String, and an interface with this value
 	a = other.List[*error]{}        // fine, as opposed to the next one
 	a = other.List[**map[any]int]{} // refused: map[any]int
 	seen := map[any]int{}           // refused: map[any]int
@@ -136,9 +137,9 @@ func types(s *State, b *web.Browser, e web.Event) {
 	_ = first
 	var u uintptr // refused: uintptr
 	_ = u
-	wait := 5 * time.Second
-	s.Count = int(wait)
-	_ = wait.Seconds() // refused: (time.Duration).Seconds
+	mode := os.ModeDir
+	s.Count = int(mode)
+	_ = mode.IsDir() // refused: (io/fs.FileMode).IsDir
 	var v number
 	v.set()
 }
@@ -225,14 +226,15 @@ func statements(s *State, b *web.Browser, e web.Event) {
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Scanln(&s.Count)                 // refused: fmt.Scanln: a page has no standard input
-	log.Printf("x")                      // refused: log.Printf: fmt.Println writes
-	fmt.Fprintln(os.Stderr, "x")         // refused: the standard library type os.File
-	_ = time.Now()                       // refused: time.Now: the time is in Event.Time and Start.Time
-	_ = time.Now().String()              // refused: time.Now: the time is in Event.Time and Start.Time
-	_ = time.Second.String()             // refused: (time.Duration).String
-	_ = math.Sin(1)                      // refused: math.Sin: its result can differ
-	_ = math.FMA(1, 2, 3)                // refused: math.FMA
+	fmt.Scanln(&s.Count)                  // refused: fmt.Scanln: a page has no standard input
+	log.Printf("x")                       // refused: log.Printf: fmt.Println writes
+	fmt.Fprintln(os.Stderr, "x")          // refused: the standard library type os.File
+	time.Sleep(time.Second)               // refused: time.Sleep: use Browser.After
+	_ = time.NewTimer(time.Second).Stop() // refused: time.NewTimer: use Browser.After
+	_, _ = time.LoadLocation(e.Value)     // refused: time.LoadLocation with a name that isn't constant
+	load := time.LoadLocation             // refused: time.LoadLocation with a name that isn't constant
+	_, _ = load("UTC")
+	_, _ = rand.Int(rand.Reader, nil)    // refused: rand.Int
 	_ = sync.NewCond(nil)                // refused: sync.NewCond
 	_, _ = strconv.ParseComplex("1", 64) // refused: strconv.ParseComplex
 	var sb strings.Builder
@@ -507,9 +509,10 @@ type inner struct{ X int }
 func (i *inner) Set(n int) int { i.X = n; return n }
 func (i inner) Get() int       { return i.X }
 
-func halves() (float64, float64) { return 0.5, 0.5 }
-func word() string               { return "a" }
-func wrapped() complex128        { return 0 } // refused: complex128
+func halves() (float64, float64)      { return 0.5, 0.5 }
+func bytesAndState() ([]byte, *State) { return nil, nil }
+func word() string                    { return "a" }
+func wrapped() complex128             { return 0 } // refused: complex128
 
 func values(s *State, b *web.Browser, e web.Event) {
 	_ = os.Args // refused: the variable os.Args
@@ -519,8 +522,9 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = []*[2]int{}
 	_ = []*[2]uintptr{}                     // refused: uintptr
 	_ = lookUp(map[[2]int]bool{}, [2]int{}) // refused: map keys have to be
-	_ = math.Max(halves())                  // refused: several results as the arguments
-	valid := json.Valid                     // refused: json.Valid as a value
+	_ = math.Max(halves())
+	_ = json.Unmarshal(bytesAndState()) // refused: several results as the arguments
+	valid := json.Valid                 // refused: json.Valid as a value
 	_ = valid
 	_ = [2]int(s.List)
 	_ = (*[2]int)(s.List)            // refused: a conversion from
@@ -790,7 +794,7 @@ var (
 	bad     = fmt.Errorf("line %d", len(title))
 	around  = fmt.Errorf("around: %w", base)
 	noon    = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	nowhere = time.Date(2026, 1, 1, 12, 0, 0, 0, zone) // refused: time.Time
+	nowhere = time.Date(2026, 1, 1, 12, 0, 0, 0, zone) // fine, although the page stops there, too
 	zone    *time.Location
 	room    = make(chan int, 1<<10)
 	ratio   = 10 / len(title)

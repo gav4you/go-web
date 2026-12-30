@@ -7,7 +7,7 @@
 //	replay lines          where Go's own program stops, for each of the cases
 //	                      that have to stop a page
 //
-// A recorded file is {"page": "lesson", "steps": [...]}, see package webtest.
+// A recorded file is {"page": "lesson", "zone": "Europe/Berlin", "steps": [...]}, see package webtest.
 package main
 
 import (
@@ -22,6 +22,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
+	_ "time/tzdata" // for computers that have no data of time zones
 
 	"github.com/gav4you/go-web/platform/emit"
 	"github.com/gav4you/go-web/platform/internal/asset"
@@ -64,6 +66,7 @@ var small = map[string]web.Page[parts.State]{
 	"Pulled": parts.Pulled, "Touched": parts.Touched, "Held": parts.Held, "Within": parts.Within, "Link": parts.Link, "Together": parts.Together, "Wheel": parts.Wheel, "Dropped": parts.Dropped,
 	"Pasted": parts.Pasted, "Opened": parts.Opened, "Rich": parts.Rich, "Scrolled": parts.Scrolled, "Sized": parts.Sized, "Resized": parts.Resized, "Matched": parts.Matched, "Measured": parts.Measured, "Placed": parts.Placed, "Asking": parts.Asking,
 	"Address": parts.Address, "Moves": parts.Moves, "Search": parts.Search, "Anchors": parts.Anchors, "Closes": parts.Closes, "Menu": parts.Menu, "Visits": parts.Visits, "Shelf": parts.Shelf, "Chat": parts.Chat,
+	"Zoned": parts.Zoned,
 }
 
 // moving lists those of them that need things to pull, scroll and open.
@@ -119,10 +122,14 @@ func checkOne(name string) error {
 	}
 	var trace struct {
 		Page  string
+		Zone  string // the time zone of the browser
 		Steps []json.RawMessage
 	}
 	if err := json.Unmarshal(data, &trace); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
+	}
+	if zone, err := time.LoadLocation(trace.Zone); err == nil {
+		time.Local = zone
 	}
 	// What the page prints goes where println writes, so that the lines stay in order.
 	out := os.Stdout

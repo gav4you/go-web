@@ -33,8 +33,21 @@ var fromGo = map[string]bool{
 	"cmp": true, "slices": true, "maps": true, "sort": true, "math/bits": true,
 	"strings": true, "bytes": true, "unicode": true, "unicode/utf8": true, "unicode/utf16": true,
 	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
-	"internal/bytealg": true,
+	"path": true, "net/url": true, "net/netip": true, "html": true, "time": true,
+	"math": true, "math/rand": true, "math/rand/v2": true,
+	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true,
 }
+
+// leftOut are files and functions of these packages that page code can do nothing with.
+var leftOut = map[string][]string{
+	"time":      {"sleep.go", "tick.go", "LoadLocation"}, // timers, and the files of time zones, see zone
+	"math/rand": {"globalRandGenerator", "randautoseed", "randseednop"},
+	// What asks the processor and changes memory as if it had another type.
+	"internal/chacha8rand": {"chacha8_generic.go", "offsetLOONG64HasLSX", "offsetRISCV64HasV"},
+}
+
+// ofGo ends the name by which code in the directory library calls what it stands for.
+const ofGo = "OfGo"
 
 // readLibrary reads what page code can use of a package of the standard library. For many
 // packages that is nothing.
@@ -46,6 +59,9 @@ func (prog *Program) readLibrary(l *listed) (*pkg, error) {
 		return parser.ParseFile(prog.fset, file, src, parser.SkipObjectResolution)
 	}
 	own := map[string]bool{}
+	for _, name := range leftOut[name] {
+		own[name] = true
+	}
 	list, _ := library.ReadDir(p.dir[1:]) // most have no directory there
 	for _, file := range list {
 		if file.IsDir() {
@@ -60,10 +76,22 @@ func (prog *Program) readLibrary(l *listed) (*pkg, error) {
 			return nil, err
 		}
 		declares(f, own)
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && strings.HasSuffix(id.Name, ofGo) {
+				own[id.Name] = true
+			}
+			return true
+		})
 		p.files = append(p.files, f)
+	}
+	if name == "time" {
+		prog.zones = filepath.Join(l.Dir, "..", "..", "lib", "time", "zoneinfo.zip")
 	}
 	if fromGo[name] {
 		for _, file := range l.GoFiles {
+			if own[file] {
+				continue
+			}
 			file = filepath.Join(l.Dir, file)
 			src, err := os.ReadFile(file)
 			if err != nil {
@@ -175,14 +203,19 @@ func receiverName(d *ast.FuncDecl) string {
 }
 
 // without takes out of a file what is in names, also the methods of such a type, and the
-// imports that nothing in the rest needs.
+// imports that nothing in the rest needs. A function that something in names still needs gets
+// a longer name.
 func without(f *ast.File, names map[string]bool) {
 	f.Decls = slices.DeleteFunc(f.Decls, func(d ast.Decl) bool {
 		switch d := d.(type) {
 		case *ast.FuncDecl:
+			if names[declared(d)] && names[d.Name.Name+ofGo] {
+				d.Name.Name += ofGo
+				return false
+			}
 			return names[declared(d)] || d.Recv != nil && names[receiverName(d)]
 		case *ast.GenDecl:
-			if d.Tok != token.VAR && d.Tok != token.TYPE {
+			if d.Tok == token.IMPORT || d.Tok == token.CONST && !separate(d) {
 				return false
 			}
 			d.Specs = slices.DeleteFunc(d.Specs, func(s ast.Spec) bool {
@@ -224,6 +257,25 @@ func without(f *ast.File, names map[string]bool) {
 		return false
 	})
 	f.Imports = slices.DeleteFunc(f.Imports, func(i *ast.ImportSpec) bool { return unused(i) })
+}
+
+// separate reports whether each constant of a declaration says its value itself.
+func separate(d *ast.GenDecl) bool {
+	for _, s := range d.Specs {
+		s := s.(*ast.ValueSpec)
+		counts := false
+		for _, v := range s.Values {
+			ast.Inspect(v, func(n ast.Node) bool {
+				id, ok := n.(*ast.Ident)
+				counts = counts || ok && id.Name == "iota"
+				return true
+			})
+		}
+		if len(s.Values) == 0 || counts {
+			return false
+		}
+	}
+	return true
 }
 
 // ours returns what the directory library has for a function, a method, a variable or
@@ -279,7 +331,12 @@ func (prog *Program) canon(t types.Type) types.Type {
 	switch u := types.Unalias(t).(type) {
 	case *types.Named:
 		if own := prog.ours(u.Obj()); own != nil {
-			return own.Type()
+			if u.TypeArgs().Len() == 0 {
+				return own.Type()
+			}
+			if t, err := types.Instantiate(prog.context, own.Type(), typeArgs(u.TypeArgs()), false); err == nil {
+				return t
+			}
 		}
 	case *types.Pointer:
 		if e := prog.canon(u.Elem()); e != u.Elem() {

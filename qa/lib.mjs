@@ -221,7 +221,7 @@ export class Test {
 	async record(page, name, what) {
 		return this.save(name, await page.evaluate((page) => {
 			delete Array.prototype.toJSON; // see library.mjs
-			return JSON.stringify({ page, steps: globalThis.gowebSteps });
+			return JSON.stringify({ page, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, steps: globalThis.gowebSteps });
 		}, what));
 	}
 

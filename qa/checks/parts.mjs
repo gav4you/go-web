@@ -196,4 +196,31 @@ export default [
 		name: `${Object.keys(pages).length} small pages that each contain one part of the browser adapter do the same as native Go`,
 		run: (t) => compare(t, pages),
 	},
+	{
+		id: "zones",
+		area: "Correctness",
+		name: "a page shows times on the clock of its visitor, and native Go shows the same ones in this time zone",
+		// These have had the same rules for as long as page code has been able to run. The clocks
+		// change in spring, in autumn, by half an hour and never.
+		run: async (t) => {
+			const files = [];
+			for (const zone of ["America/New_York", "Europe/Berlin", "America/St_Johns", "Australia/Lord_Howe", "Asia/Kolkata", "UTC"]) {
+				const context = await t.profile({ record: true, timezoneId: zone });
+				const page = await opens(context, await t.site("conform", { base: "/" }), "Zoned");
+				await until(page, "opening the page Zoned", () => globalThis.gowebSteps.length > 0);
+				is(page.problems, [], "problems in " + zone);
+				files.push(await t.record(page, "zones-" + zone.replace("/", "-"), "Zoned"));
+				const here = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+				const shown = await out(page);
+				await context.close();
+				if (here != zone && !(zone == "Asia/Kolkata" && here == "Asia/Calcutta")) {
+					t.leaves(`time zones other than ${here}, which is the one of the computer`);
+					break;
+				}
+				const want = { "America/New_York": "Sat Sep  8 21:46 2001 -0400", "Europe/Berlin": "Sun Sep  9 03:46 2001 +0200", "America/St_Johns": "Sat Sep  8 23:16 2001 -0230", "Australia/Lord_Howe": "Sun Sep  9 12:16 2001 +1030", "Asia/Kolkata": "Sun Sep  9 07:16 2001 +0530", UTC: "Sun Sep  9 01:46 2001 +0000" };
+				is(shown, want[zone], "a moment in " + zone);
+			}
+			await t.replay(...files);
+		},
+	},
 ];

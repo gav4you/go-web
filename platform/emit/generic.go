@@ -223,6 +223,10 @@ func (prog *Program) expand() {
 				if slices.ContainsFunc(args, open) {
 					return
 				}
+				if own := prog.canon(u); own != u { // a type of the standard library, such as atomic.Pointer[T]
+					visit(own)
+					return
+				}
 				if first := prog.unique(u); first != u {
 					prog.sameFields(first.Underlying(), u.Underlying())
 				}

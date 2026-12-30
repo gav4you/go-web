@@ -225,7 +225,7 @@ const screen = () =>
 
 /** Starts the program with a profile and a screen of its own, and returns how to
  * stop it. */
-const start = async (program, { args = [], firefoxUserPrefs }, { width, height }, url) => {
+const start = async (program, { args = [], firefoxUserPrefs }, { width, height, zone }, url) => {
 	const profile = mkdtempSync(join(tmpdir(), "alone-"));
 	const own = await screen();
 	const hidden = own ? [] : ["--headless"];
@@ -240,6 +240,7 @@ const start = async (program, { args = [], firefoxUserPrefs }, { width, height }
 	// In a group of its own, all processes of a browser can be stopped at once.
 	// The sandboxes of old versions of Firefox don't know today's Linux.
 	const env = { ...process.env, DISPLAY: own?.name, MOZ_DISABLE_CONTENT_SANDBOX: "1", MOZ_DISABLE_RDD_SANDBOX: "1", MOZ_DISABLE_GMP_SANDBOX: "1" };
+	if (zone) env.TZ = zone; // Windows doesn't look at it
 	const child = spawn(program, [...args, url], { stdio: "ignore", detached: true, env });
 	const gone = new Promise((done) => child.on("exit", done).on("error", done));
 	const kill = () => child.exitCode == null && child.pid && process.kill(-child.pid, "SIGKILL");
@@ -261,10 +262,10 @@ export async function launchAlone(program, name, options) {
 	const browser = {
 		version: () => browser.agent.match(/(?:Chrome|Firefox|Version)\/(\S+)/)?.[1] ?? browser.agent,
 		browserType: () => ({ name: () => name }),
-		async newContext({ viewport = {}, isMobile, hasTouch, javaScriptEnabled = true } = {}) {
+		async newContext({ viewport = {}, isMobile, hasTouch, javaScriptEnabled = true, timezoneId } = {}) {
 			if (isMobile || hasTouch) throw new NotHere("a browser without a driver can't act as a phone");
 			if (!javaScriptEnabled) throw new NotHere("without JavaScript, nobody can tell this browser what to do");
-			const context = new Context(viewport);
+			const context = new Context(viewport, timezoneId);
 			await context.start(program, options);
 			if (browser.agent && context.agent != browser.agent) {
 				await context.close();
@@ -287,8 +288,8 @@ class Context {
 	scripts = [];
 	windows = new Map();
 	commands = [];
-	constructor({ width = 1100, height = 900 }) {
-		this.size = { width, height };
+	constructor({ width = 1100, height = 900 }, zone) {
+		this.size = { width, height, zone };
 	}
 	async start(program, options) {
 		desks.set(this.id, this);

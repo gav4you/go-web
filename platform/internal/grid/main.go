@@ -11,13 +11,15 @@
 // differ. The fourth one, in generic, has the operations of the first one once more, in
 // generic functions, and what else can depend on the types that such a function is used
 // with. The fifth one, in loops, has loops inside of each other, most of them over
-// functions, and every way to leave them. The sixth one, in pointers, has pointers to every
-// kind of value in every place. The seventh one, in packages, asks everything that Go's own
-// packages have for page code. The eighth one, in ends, has functions with deferred calls,
-// the ways to leave them and to go on after a panic. The ninth one, in order, has
-// statements in which several things can fail or be noticed, to compare which of them comes
-// first. And the tenth one, in letters, asks what others ask about texts once more, but
-// without bytes that are no letter, because a page without them gets other code.
+// functions, and every way to leave them, also with goto. The sixth one, in pointers, has
+// pointers to every kind of value in every place. The seventh one, in packages, asks everything
+// that Go's own packages have for page code. The eighth one, in ends, has functions with
+// deferred calls, the ways to leave them and to go on after a panic. The ninth one, in order,
+// has statements in which several things can fail or be noticed, to compare which of them comes
+// first. The tenth one, in letters, asks what others ask about texts once more, but without
+// bytes that are no letter, because a page without them gets other code. Two parts of Go's own
+// packages have pages of their own: times has package time, and numbers has package math and
+// numbers by chance.
 //
 // Run it in the directory of this module. The functions of the pages are written
 // to out/_grid, out/_interfaces and so on first, which are none of the module's packages
@@ -28,6 +30,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"go/build"
 	"os"
 	"os/exec"
 	"path"
@@ -46,14 +49,14 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order or letters")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order, letters, times or numbers")
 		os.Exit(2)
 	}
 	// All pages work at the same time, but no more than two go commands, and each of these compiles
 	// no more than two packages at a time. Some of the computers that run this have little memory.
 	os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -p=2"))
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}, {"times", "_times", listTimes}, {"numbers", "_numbers", listNumbers}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
@@ -124,10 +127,21 @@ var compilers = make(chan bool, 2)
 // ask compiles the page as ordinary Go and writes what it says to the file go.json in dir.
 // It is compiled without optimizations, because these can change which one of two mistakes
 // in one statement is found first. Page code finds the same one as Go without them.
+//
+// The page numbers is compiled as Go's own WebAssembly, and Node.js runs it, see listNumbers.
 func ask(source, dir string) error {
 	program := filepath.Join(source, "native.exe")
+	compile := exec.Command("go", "build", "-gcflags="+module+"/out/...=-N -l", "-o", program, "./"+filepath.ToSlash(source))
+	cmd := exec.Command(program)
+	// Page code has the time zones of the installed Go. Without this, Go takes those of the computer.
+	cmd.Env = append(cmd.Environ(), "ZONEINFO="+filepath.Join(build.Default.GOROOT, "lib", "time", "zoneinfo.zip"))
+	if filepath.Base(source) == "_numbers" {
+		compile.Env = append(compile.Environ(), "GOOS=js", "GOARCH=wasm")
+		cmd = exec.Command("node", "--stack-size=8192", filepath.Join(build.Default.GOROOT, "lib", "wasm", "wasm_exec_node.js"), program)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "SYSTEMROOT=" + os.Getenv("SYSTEMROOT")} // it has room for only a few
+	}
 	compilers <- true
-	text, err := exec.Command("go", "build", "-gcflags="+module+"/out/...=-N -l", "-o", program, "./"+filepath.ToSlash(source)).CombinedOutput()
+	text, err := compile.CombinedOutput()
 	<-compilers
 	if err != nil {
 		return fmt.Errorf("%w\n%s", err, text)
@@ -137,7 +151,6 @@ func ask(source, dir string) error {
 		return err
 	}
 	defer out.Close()
-	cmd := exec.Command(program)
 	cmd.Stdout, cmd.Stderr = out, os.Stderr
 	return cmd.Run()
 }
@@ -145,8 +158,8 @@ func ask(source, dir string) error {
 // imports lists the packages of Go that the code needs.
 func imports(code string) string {
 	var list strings.Builder
-	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "io", "maps", "math", "math/bits", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf16", "unicode/utf8"} {
-		if regexp.MustCompile(`\b` + path.Base(p) + `\.`).MatchString(code) {
+	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "html", "io", "maps", "math", "math/bits", "math/rand/v2", "net/url", "path", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf16", "unicode/utf8"} {
+		if regexp.MustCompile(`\b` + path.Base(strings.TrimSuffix(p, "/v2")) + `\.`).MatchString(code) {
 			fmt.Fprintf(&list, "%q\n", p)
 		}
 	}

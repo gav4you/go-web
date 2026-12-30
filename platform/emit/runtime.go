@@ -176,6 +176,7 @@ var runtime = map[string]string{
 	"$fits":  `const $fits=(x,k)=>(k?x?.[k]===1:x!==null)?[x,true]:[null,false]`,
 	"$bind":  `const $bind=(x,m)=>x[m].bind(x)`,
 	// A pointer to a type t of package p, for its method m that takes a value.
+	"$sameType":   `const $sameType=(a,b)=>a.constructor==b.constructor`,
 	"$held":       `const $held=(x,p,t,m)=>x||$fault("value method "+p+"."+t+"."+m+" called using nil *"+t+" pointer",1)`,
 	"$canCompare": `const $canCompare=x=>!x.$odd`,
 
@@ -183,25 +184,35 @@ var runtime = map[string]string{
 	"$Itoa": `const $Itoa=n=>""+n`,
 	"$Atoi": `const $Atoi=(s,f="Atoi")=>{const d=/^[+-]?[0-9]+/.exec(s)?.[0],n=+d;if(d===s&&Number.isSafeInteger(n))return[n+0,null];const b=BigInt(d??0),w=$wrap(b);return b*b>=2n**128n||d===s&&b!=w?[b<0?-(2n**63n):2n**63n-1n,$go{strconv.rangeError}(f,s)]:d===s?[w,null]:[0,$go{strconv.syntaxError}(f,s)]}`,
 
-	// Functions of package math whose results are exact in Go. An infinity counts more
+	// Functions of package math for which a browser has something. An infinity counts more
 	// than NaN for Max and Min.
-	"$fmax":         `const $fmax=(a,b)=>a==1/0||b==1/0?1/0:Math.max(a,b)`,
-	"$fmin":         `const $fmin=(a,b)=>a==-1/0||b==-1/0?-1/0:Math.min(a,b)`,
-	"$fdim":         `const $fdim=(a,b)=>a-b<=0?0:a-b`,
-	"$finf":         `const $finf=n=>n<0?-1/0:1/0`,
-	"$fisinf":       `const $fisinf=(a,n)=>n>=0&&a==1/0||n<=0&&a==-1/0`,
-	"$fmodf":        `const $fmodf=a=>[Math.trunc(a),a%1]`,
-	"$fround":       `const $fround=a=>{const t=Math.trunc(a);return Math.abs(a-t)<.5?t:t+Math.sign(a)}`,
-	"$froundtoeven": `const $froundtoeven=a=>{const t=Math.trunc(a),d=Math.abs(a-t);return d<.5||d==.5&&t%2==0?t:t+Math.sign(a)}`,
-	"$fsignbit":     `const $fsignbit=a=>$real(a)<0||1/a<0`,
-	"$fcopysign":    `const $fcopysign=(a,b)=>$fsignbit(b)?-Math.abs(a):Math.abs(a)`,
+	"$Abs":         `const $Abs=Math.abs`,
+	"$Ceil":        `const $Ceil=Math.ceil`,
+	"$Floor":       `const $Floor=Math.floor`,
+	"$Sqrt":        `const $Sqrt=Math.sqrt`,
+	"$Trunc":       `const $Trunc=Math.trunc`,
+	"$IsNaN":       `const $IsNaN=Number.isNaN`,
+	"$NaN":         `const $NaN=()=>NaN`,
+	"$Mod":         `const $Mod=(a,b)=>a%b`,
+	"$Frexp":       `const $Frexp=x=>{if(!x||x-x!==0)return[x,0];let k=-1022;if(Math.abs(x)<2**-1022){x*=2**52;k-=52}$bits.setFloat64(0,x);const h=$bits.getUint32(0);$bits.setUint32(0,h&0x800fffff|0x3fe00000);return[$bits.getFloat64(0),(h>>>20&2047)+k]}`,
+	"$scaled":      `const $scaled=(x,n)=>n<0?x*2**(n+1):2*x*2**n`,
+	"$Max":         `const $Max=(a,b)=>a==1/0||b==1/0?1/0:Math.max(a,b)`,
+	"$Min":         `const $Min=(a,b)=>a==-1/0||b==-1/0?-1/0:Math.min(a,b)`,
+	"$Dim":         `const $Dim=(a,b)=>a-b<=0?0:a-b`,
+	"$Inf":         `const $Inf=n=>n<0?-1/0:1/0`,
+	"$IsInf":       `const $IsInf=(a,n)=>n>=0&&a==1/0||n<=0&&a==-1/0`,
+	"$Modf":        `const $Modf=a=>[Math.trunc(a),a%1]`,
+	"$Round":       `const $Round=a=>{const t=Math.trunc(a);return Math.abs(a-t)<.5?t:t+Math.sign(a)}`,
+	"$RoundToEven": `const $RoundToEven=a=>{const t=Math.trunc(a),d=Math.abs(a-t);return d<.5||d==.5&&t%2==0?t:t+Math.sign(a)}`,
+	"$Signbit":     `const $Signbit=a=>$real(a)<0||1/a<0`,
+	"$Copysign":    `const $Copysign=(a,b)=>$Signbit(b)?-Math.abs(a):Math.abs(a)`,
 	// JavaScript has only one NaN, and an engine changes its bits as it likes.
-	"$real":             `const $real=a=>a==a?a:$limit("page code can't know the bits of NaN")`,
-	"$bits":             `const $bits=new DataView(new ArrayBuffer(8))`,
-	"$ffloat64bits":     `const $ffloat64bits=a=>{$bits.setFloat64(0,$real(a));return $wrap(BigInt($bits.getUint32(0))*4294967296n+BigInt($bits.getUint32(4)),1)}`,
-	"$ffloat64frombits": `const $ffloat64frombits=n=>{const b=BigInt(n);$bits.setUint32(0,Number(b/4294967296n));$bits.setUint32(4,Number(b%4294967296n));return $bits.getFloat64(0)}`,
-	"$ffloat32bits":     `const $ffloat32bits=a=>{$bits.setFloat32(0,$real(a));return $bits.getUint32(0)}`,
-	"$ffloat32frombits": `const $ffloat32frombits=n=>{$bits.setUint32(0,n);return $bits.getFloat32(0)}`,
+	"$real":            `const $real=a=>a==a?a:$limit("page code can't know the bits of NaN")`,
+	"$bits":            `const $bits=new DataView(new ArrayBuffer(8))`,
+	"$Float64bits":     `const $Float64bits=a=>{$bits.setFloat64(0,$real(a));return $wrap(BigInt($bits.getUint32(0))*4294967296n+BigInt($bits.getUint32(4)),1)}`,
+	"$Float64frombits": `const $Float64frombits=n=>{const b=BigInt(n);$bits.setUint32(0,Number(b/4294967296n));$bits.setUint32(4,Number(b%4294967296n));return $bits.getFloat64(0)}`,
+	"$Float32bits":     `const $Float32bits=a=>{$bits.setFloat32(0,$real(a));return $bits.getUint32(0)}`,
+	"$Float32frombits": `const $Float32frombits=n=>{$bits.setUint32(0,n);return $bits.getFloat32(0)}`,
 
 	// println writes a float64 as in Go 1.27: in its shortest form, and with an
 	// exponent for more than six digits before the point.

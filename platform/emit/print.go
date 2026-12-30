@@ -133,7 +133,7 @@ func known(s string) piece { return piece{text: true, known: true, konst: s} }
 // printing translates a call to a function of package fmt that says at once what is
 // printed how. It returns false for others.
 func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
-	if x.Ellipsis.IsValid() || len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
+	if x.Ellipsis.IsValid() || f.handsOn(x) {
 		return js{}, false
 	}
 	name, args := callee.Name(), x.Args
@@ -747,6 +747,9 @@ func constantText(o printed, d directive) (string, bool) {
 // formatting translates calls of strconv that name their format or their base, so that a page
 // only gets the part of FormatFloat or ParseInt that it needs.
 func (f *fn) formatting(x *ast.CallExpr, callee *types.Func) (js, bool) {
+	if f.handsOn(x) {
+		return js{}, false
+	}
 	arg := func() js { return f.valueJS(x.Args[0], callee.Signature().Params().At(0).Type()) }
 	number := func(i int) (int, bool) {
 		v := f.p.info.Types[x.Args[i]].Value

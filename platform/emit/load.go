@@ -77,6 +77,7 @@ type Program struct {
 	letters   string                   // what is wrong with the letters that goweb knows, see tooNew
 	of        map[*types.Package]*pkg  // the packages with Go code, those of library.go too
 	lib       map[string]*pkg          // those of library.go, by the import path that they stand for
+	zones     string                   // the file in which the installed Go has the data of time zones
 	libs      []*pkg                   // the same in the order in which they import each other
 	other     map[*types.TypeName]bool // types there that have other fields than those of Go
 }

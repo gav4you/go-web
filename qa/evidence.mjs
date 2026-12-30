@@ -164,7 +164,10 @@ ${Object.entries({
 	generic: "and methods with type parameters, with every kind of type",
 	pointers: "with pointers to every kind of value in every place, and with slices of arrays",
 	packages: "that ask everything of Go's own packages that page code can use",
-	loops: "with loops over functions, inside of each other and left in every way",
+	times: "that ask everything of package time, with times, layouts and time zones by chance",
+	numbers: "that ask everything of package math and of the packages for numbers by chance",
+	letters: "that ask others about texts once more, on a page where no text has a byte that is no letter",
+	loops: "with loops over functions, inside of each other and left in every way, also with goto",
 	ends: "with deferred calls, for every way to leave a function and to go on after a panic",
 	order: "with statements in which several parts can fail or change each other",
 })

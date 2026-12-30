@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"go/types"
@@ -50,18 +51,32 @@ func TestLibraryNames(t *testing.T) {
 		"io.PipeWriter.Close": "chan []byte", "io.PipeWriter.CloseWithError": "chan []byte", "io.PipeWriter.Write": "chan []byte",
 		"sync.NewCond": "sync.NewCond", "sync.Cond.Wait": "the method Wait", "sync.Cond.Signal": "the method Signal", "sync.Cond.Broadcast": "the method Broadcast",
 		"sync.WaitGroup.Go": "the method Go",
+		"time.After":        "time.After", "time.AfterFunc": "time.AfterFunc", "time.NewTicker": "time.NewTicker", "time.NewTimer": "time.NewTimer", "time.Sleep": "time.Sleep", "time.Tick": "time.Tick",
+		"time.Ticker.Reset": "the method Reset", "time.Ticker.Stop": "the method Stop", "time.Timer.Reset": "the method Reset", "time.Timer.Stop": "the method Stop",
+		// It only works for a name that stands in the code.
+		"time.LoadLocation": "a name that isn't constant",
 		// Page code has no complex numbers.
 		"strconv.FormatComplex": "strconv.FormatComplex", "strconv.ParseComplex": "strconv.ParseComplex",
+		// They need math/big.
+		"secret.Int": "crypto/rand.Int", "secret.Prime": "crypto/rand.Prime",
 	}
 	for _, name := range strings.Fields("Clear CompareAndDelete CompareAndSwap Delete Load LoadAndDelete LoadOrStore Range Store Swap") {
 		refused["sync.Map."+name] = "the method " + name // it needs maps whose keys are interfaces
 	}
+	for _, name := range strings.Fields("Add And CompareAndSwap Load Or Store Swap") { // page code has no uintptr and no unsafe.Pointer
+		refused["atomic."+name+"Uintptr"], refused["atomic.Uintptr."+name] = "atomic."+name+"Uintptr", "the method "+name
+		if name != "Add" && name != "And" && name != "Or" {
+			refused["atomic."+name+"Pointer"] = "atomic." + name + "Pointer"
+		}
+	}
 	packages := slices.DeleteFunc(slices.Sorted(maps.Keys(fromGo)), func(path string) bool { return strings.HasPrefix(path, "internal/") })
-	packages = append(packages, "errors", "strconv", "sync")
+	packages = append(packages, "crypto/rand", "errors", "strconv", "sync", "sync/atomic", "unique")
+	// Three of them are called rand.
+	others := map[string]string{"math/rand": "rand1", "math/rand/v2": "rand2", "crypto/rand": "secret"}
 	page := func(body string) string {
 		src := "package site\n\nimport (\n\t\"github.com/gav4you/go-web/platform/web\"\n"
 		for _, path := range packages {
-			src += fmt.Sprintf("\t%q\n", path)
+			src += fmt.Sprintf("\t%s %q\n", others[path], path)
 		}
 		return src + ")\n\ntype S struct{ N int }\n\nvar kept []any\n\nfunc keep(x any) { kept = append(kept, x) }\n\nvar Page = web.Page[S]{Open: Open}\n\nfunc Open(s *S, b *web.Browser, start web.Start) {\n" + body + "}\n"
 	}
@@ -90,7 +105,7 @@ func TestLibraryNames(t *testing.T) {
 				if !o.Exported() {
 					continue
 				}
-				name = p.Name() + "." + name
+				name = cmp.Or(others[p.Path()], p.Name()) + "." + name
 				switch o := o.(type) {
 				case *types.Func:
 					add(name, name+arguments(o.Signature().TypeParams()))
@@ -102,8 +117,8 @@ func TestLibraryNames(t *testing.T) {
 						continue
 					}
 					for m := range types.NewMethodSet(types.NewPointer(n)).Methods() {
-						if m.Obj().Exported() {
-							add(name+"."+m.Obj().Name(), "(*"+name+")."+m.Obj().Name())
+						if m := m.Obj().(*types.Func); m.Exported() {
+							add(name+"."+m.Name(), "(*"+name+")."+m.Name()+arguments(m.Signature().TypeParams()))
 						}
 					}
 				}
@@ -140,7 +155,7 @@ func TestLibraryNames(t *testing.T) {
 var uses = map[string]string{
 	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
 	"errors": "errors.New", "io": "io.EOF", "maps": "maps.Clone[map[int]int]", "math/bits": "bits.UintSize", "slices": "slices.Max[[]int]", "sort": "sort.Ints",
-	"strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
+	"crypto/rand": "secret.Text", "html": "html.EscapeString", "math": "math.Sin", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
 }
 
 // arguments gives types for the type parameters of a function.

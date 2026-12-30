@@ -642,7 +642,9 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 	if fn := named(p, x.Fun); fn != nil {
 		switch fn.FullName() {
 		case "encoding/json.Unmarshal":
-			o.inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
+			if len(x.Args) == 2 { // otherwise it is refused
+				o.inside(set, p.info.TypeOf(x.Args[1]), map[types.Type]bool{}) // and it can change all of it
+			}
 		case "errors.As":
 			o.target(p, o.b.prog.simpleAs(p, x), set, nil)
 		case "slices.sortIntegers", "slices.sortTexts":
