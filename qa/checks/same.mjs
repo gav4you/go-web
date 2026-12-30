@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { eventually, is, match, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks settings parsing cleaning failing promoted words counting kits rules echo both late again both started".split(" ");
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks settings parsing cleaning failing halfway promoted words counting kits rules echo both late again both started".split(" ");
 const stops = 87;
 
 const fire = (page, name, times = 1) =>
@@ -76,6 +76,7 @@ export default [
 		["pointers", "pointers/", "Pointers to values of every type do the same as in native Go, wherever these have their place, and so do slices of arrays and lists, up to the end of their room, and what Go stops with stops the page with the same words"],
 		["packages", "packages/", "Every function, method and variable of Go's own packages for texts, bytes, letters, lists, maps, sorting, queues, bits, readers and writers does the same as in native Go, with values of every kind, and so does what page code gives them to call"],
 		["ends", "ends/", "Deferred calls and recover do the same as in native Go, for results of every type, every kind of call that can be deferred and every way to leave a function, also with a panic, and a panic that nobody recovers stops the page with the same words"],
+		["order", "order/", "Statements do their parts in the same order as in native Go, which shows when one part fails or changes another: assignments, calls, operators, literals, loops, deferred calls and results with every kind of type, in functions, function literals and loops over functions"],
 		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,

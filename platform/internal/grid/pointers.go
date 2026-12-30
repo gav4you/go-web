@@ -168,7 +168,8 @@ var withMethods = []string{
 	"var n *TYPE\nput := n.PUTS\ns.B(put == nil)\nTAKE(put(ARGS))",
 	"var n *TYPE\ns.I(1)\nTAKE(n.PUT)\ns.I(2)",
 	"var n *TYPE\ns.I(1)\nget := n.GETS\ns.I(2)\ns.T(get())",
-	"var n *TYPE\nvar x interface { GETSIG } = n\ns.B(x == nil)\ns.T(x.GET)",
+	// If Go's compiler could see which type is in x, the words of the failure would be others.
+	"var n *TYPE\nx := []interface { GETSIG }{n}\ns.B(x[0] == nil)\ns.T(x[0].GET)",
 	"type top struct { *TYPE }\nvar t top\nput := t.PUTS\ns.I(1)\nTAKE(put(ARGS))",
 	"type top struct { *TYPE }\nvar t top\ns.I(1)\nget := t.GETS\ns.I(2)\ns.T(get())",
 	"type top struct { TYPE }\nvar t *top\ns.I(1)\nput := t.PUTS\ns.I(2)\nTAKE(put(ARGS))",

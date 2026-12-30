@@ -172,7 +172,7 @@ func (b *builder) method(user *decl, m *types.Func) string {
 // arguments in args. The method may belong to something that is embedded in x.
 func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) string {
 	m := s.Obj().(*types.Func)
-	x = b.bearer(user, x, s)
+	x = b.bearer(user, b.held(user, x, s), s)
 	want := m.Signature().Recv().Type()
 	if types.IsInterface(want) {
 		return x.at(precCall) + "." + b.method(user, m) + "(" + args + ")"
@@ -192,6 +192,24 @@ func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) st
 		args = "," + args
 	}
 	return b.ref(user, b.function(m)) + "(" + recv + args + ")"
+}
+
+// held translates the receiver x for the method of s, which is in an interface or written as
+// (*T).m. If it is a nil pointer and the method takes a value, Go names the method.
+func (b *builder) held(user *decl, x js, s *types.Selection) js {
+	m := s.Obj().(*types.Func)
+	if len(s.Index()) > 1 || classOf(s.Recv()) != pointer || classOf(m.Signature().Recv().Type()) == pointer {
+		return x
+	}
+	of := types.Unalias(pointee(s.Recv())).(*types.Named)
+	path, name := escaped(of.Obj().Pkg().Path()), of.Obj().Name()
+	if of.Obj().Pkg().Name() == "main" {
+		path = "main"
+	}
+	if of.TypeArgs().Len() > 0 {
+		name += "[...]"
+	}
+	return call(b.use(user, "$held") + "(" + x.at(precAssign) + "," + quote(path) + "," + quote(name) + "," + quote(m.Name()) + ")")
 }
 
 // sameMethod reports whether two methods of interfaces are one: they have the same
@@ -285,6 +303,13 @@ func init() {
 			return &wish{every: true,
 				fits:  func(t types.Type) bool { return true },
 				grant: func(t types.Type, g *decl) string { return quote(b.prog.goName(t)) },
+			}
+		},
+		// Where the type comes from, if the program has two with the same name.
+		"$path": func(b *builder) *wish {
+			return &wish{every: true,
+				fits:  b.prog.namesakes,
+				grant: func(t types.Type, g *decl) string { return quote(pathOf(t)) },
 			}
 		},
 		// How to compare with another value of the type, if === can't do it.
@@ -688,6 +713,49 @@ func (prog *Program) nameOf(t types.Type, whole bool) string {
 	return typeName(t)
 }
 
+// namesakes reports whether the program can have another type with the name of t: one that is
+// in a function or in a package of the same name.
+func (prog *Program) namesakes(t types.Type) bool {
+	if prog.names == nil {
+		prog.names = map[string]int{}
+		for _, p := range prog.all() {
+			for _, o := range p.info.Defs {
+				if o, ok := o.(*types.TypeName); ok && !o.IsAlias() {
+					prog.names[p.types.Name()+"."+o.Name()]++
+				}
+			}
+		}
+	}
+	return contains(t, func(t types.Type) bool {
+		n, ok := t.(*types.Named)
+		return ok && n.Obj().Pkg() != nil && prog.names[n.Obj().Pkg().Name()+"."+n.Obj().Name()] > 1
+	})
+}
+
+// pathOf returns the package that Go's runtime knows for the type t: of a pointer only if it
+// has methods, and of a struct without a name only if a field isn't exported.
+func pathOf(t types.Type) string {
+	t = types.Unalias(t)
+	if p, ok := t.(*types.Pointer); ok && types.NewMethodSet(t).Len() > 0 {
+		t = types.Unalias(p.Elem())
+	}
+	switch u := t.(type) {
+	case *types.Named:
+		if p := u.Obj().Pkg(); p != nil {
+			return p.Path()
+		}
+	case *types.Struct:
+		if types.NewMethodSet(t).Len() == 0 {
+			for f := range u.Fields() {
+				if !f.Exported() {
+					return f.Pkg().Path()
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // local returns the number that Go gives to a type inside a function: it counts those of
 // the package. It is 0 for others.
 func (prog *Program) local(o *types.TypeName) int {
@@ -822,7 +890,15 @@ func (f *fn) dynamicValue(x *ast.SelectorExpr, s *types.Selection) js {
 	if s.Kind() == types.MethodExpr {
 		return js{"(r,...a)=>" + f.own(f.b.bearer(f.d, call("r"), s).at(precCall)+"."+f.b.method(f.d, m)+"(...a)"), precAssign}
 	}
-	return call(f.use("$bind") + "(" + f.b.bearer(f.d, f.expr(x.X), s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
+	return call(f.use("$bind") + "(" + f.speaker(x, s).at(precAssign) + "," + quote(f.b.method(f.d, m)) + ")")
+}
+
+// speaker translates the interface with the method that the selector x finds.
+func (f *fn) speaker(x *ast.SelectorExpr, s *types.Selection) js {
+	if name := f.kept[x]; name != "" {
+		return call(name)
+	}
+	return f.b.bearer(f.d, f.expr(x.X), s)
 }
 
 // assertion translates x.(T).
@@ -837,7 +913,11 @@ func (f *fn) assertion(x *ast.TypeAssertExpr) js {
 	f.b.now = x.Pos()
 	i, ok := types.Unalias(t).Underlying().(*types.Interface)
 	if !ok {
-		return call(f.use("$to") + "(" + v + "," + f.ref(f.b.class(t)) + "," + quote(f.b.prog.goName(f.typeOf(x.X))) + ")")
+		to := "$to"
+		if f.b.prog.namesakes(t) {
+			to = "$toOne"
+		}
+		return call(f.use(to) + "(" + v + "," + f.ref(f.b.class(t)) + "," + quote(f.b.prog.goName(f.typeOf(x.X))) + ")")
 	}
 	if i.Empty() {
 		return call(f.use("$some") + "(" + v + "," + quote(f.b.prog.goName(t)) + ")")
@@ -1003,6 +1083,7 @@ func (f *fn) typeSwitch(x *ast.TypeSwitchStmt, label string) {
 			body.List = append(body.List, c)
 		}
 	}
+	f.lines(f.before(from))
 	if len(body.List) == 0 {
 		f.line(f.start(f.expr(from).s) + ";")
 		return

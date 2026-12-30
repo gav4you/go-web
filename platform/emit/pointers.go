@@ -132,11 +132,15 @@ func load(p js, t types.Type) js {
 // nonNil translates the pointer p for somebody who may never look at the value that it
 // leads to. Go does so in every *p, also in &*p, so that fails if p is nil.
 func (f *fn) nonNil(p ast.Expr) js {
-	code := f.expr(p).at(precAssign)
-	if _, name := f.inner(p).(*ast.Ident); name || f.inner(p) == nil {
-		return call("(" + code + ".$," + code + ")")
+	return f.checked(p, f.expr(p))
+}
+
+// checked does the same with the code of e, a pointer or an interface.
+func (f *fn) checked(e ast.Expr, code js) js {
+	if _, name := f.inner(e).(*ast.Ident); (name || f.inner(e) == nil) && code.s == f.expr(e).s {
+		return call("(" + code.at(precCall) + ".$," + code.at(precAssign) + ")")
 	}
-	return call("(p=>" + f.own("(p.$,p)") + ")(" + code + ")")
+	return call("(p=>" + f.own("(p.$,p)") + ")(" + code.at(precAssign) + ")")
 }
 
 // looked translates e for somebody who may never look into a struct or an array: a

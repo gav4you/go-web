@@ -66,6 +66,8 @@ type fn struct {
 	out      strings.Builder
 	indent   int
 	sigs     []*types.Signature  // the functions around the current code, innermost last
+	starts   []token.Pos         // where they begin, and the bodies of loops over functions, too, see outer
+	direct   *ast.FuncLit        // is called where it stands
 	around   []*frame            // the loops and switches around it, and nil where a function begins
 	named    [][]*types.Var      // their named results
 	closures bool                // there is a function literal
@@ -76,6 +78,9 @@ type fn struct {
 	unused   ast.Expr            // a call whose results nobody needs
 	first    []string            // what the parameters need at the beginning of a body, see param
 	ends     []ending            // what the functions around the current code need for defer and recover
+	shared   map[*types.Var]bool // variables that something else than their name can lead to, see exposed
+	code     []body              // the start-up code that is being translated, or nil for all of d
+	heads    []ast.Expr          // the keys of kept that ahead added, see inTurn
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -583,12 +588,12 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 		}
 		list[at] = f.element(el, elem)
 		places = append(places, at)
-		if f.hasCall(el) {
+		if f.acting(el) {
 			calls++
 		}
 		at++
 	}
-	// Go runs the calls in the order of the source, whatever the indexes say. One is
+	// Go evaluates them in the order of the source, whatever the indexes say. One call is
 	// enough, because it can change what the others read.
 	var names, values []string
 	if calls > 0 && !slices.IsSorted(places) {
@@ -622,6 +627,9 @@ func (f *fn) literal(x *ast.FuncLit) js {
 	outer := f.out.String()
 	f.out.Reset()
 	params := f.enter(sig, x.Type, x.Body)
+	if f.direct == x {
+		f.starts[len(f.starts)-1] = token.NoPos
+	}
 	f.block(x.Body.List)
 	f.leave()
 	body := f.out.String()
@@ -653,8 +661,15 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
 		f.asks(m, nil)
-		r := f.b.copying(f.d, s.Obj().(*types.Func).Signature().Recv().Type(), "r")
-		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+r+",...a)") + ")(" + f.receiver(x, s) + ")")
+		r, recv := call("r"), ""
+		if f.b.prog.late[x] {
+			recv = f.expr(x.X).at(precAssign)
+			r = f.b.bearer(f.d, f.b.held(f.d, r, s), s)
+		} else {
+			recv = f.receiver(x, s)
+		}
+		copied := f.b.copying(f.d, s.Obj().(*types.Func).Signature().Recv().Type(), r.at(precCall))
+		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+copied+",...a)") + ")(" + recv + ")")
 	}
 	if through(f.p, x) != nil {
 		return f.dynamicValue(x, s)
@@ -671,7 +686,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	if len(s.Index()) == 1 && (classOf(s.Recv()) != pointer || classOf(want) == pointer) {
 		return call(f.ref(f.b.function(m)))
 	}
-	r := f.b.bearer(f.d, call("r"), s)
+	r := f.b.bearer(f.d, f.b.held(f.d, call("r"), s), s)
 	recv := r.at(precAssign)
 	if owned(want) {
 		recv = f.b.copying(f.d, want, r.at(precCall))
@@ -708,12 +723,19 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) (in js, name string)
 
 // receiver translates x in the method call x.m().
 func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
+	if name := f.kept[x]; name != "" {
+		return name
+	}
 	want := s.Obj().(*types.Func).Signature().Recv().Type()
 	own := len(s.Index()) == 1 // and not of something that is embedded in x
 	if own && classOf(want) == pointer && classOf(s.Recv()) != pointer {
 		return f.address(x.X).at(precAssign)
 	}
-	code := f.b.bearer(f.d, f.expr(x.X), s)
+	code := f.expr(x.X)
+	if f.b.prog.late[x] {
+		code = f.b.held(f.d, code, s)
+	}
+	code = f.b.bearer(f.d, code, s)
 	if !owned(want) || own && classOf(s.Recv()) != pointer && f.fresh(x.X) {
 		return code.at(precAssign)
 	}
@@ -729,7 +751,7 @@ func (f *fn) index(x *ast.IndexExpr) js {
 		if f.p.info.Types[x.Index].Value != nil {
 			return call(f.expr(x.X).at(precCall) + "[" + f.expr(x.Index).s + "]")
 		}
-		return call(f.use("$aat") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+		return call(f.use("$aat") + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case text:
 		return call(f.use("$byte") + "(" + f.look(x.X) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case table:
@@ -737,6 +759,19 @@ func (f *fn) index(x *ast.IndexExpr) js {
 		return call(f.use("$get") + "(" + f.expr(x.X).at(precAssign) + "," + f.value(x.Index, m.Key()) + "," + f.b.zero(f.d, m.Elem()) + ")")
 	}
 	return f.unsupported(x, "an index into %s", f.b.prog.described(t))
+}
+
+// array translates the array or the pointer to one in the index x. If it can fail to find
+// out which element is meant, Go has looked whether the pointer leads to an array before.
+func (f *fn) array(x *ast.IndexExpr) js {
+	switch {
+	case !f.acting(x.Index):
+	case classOf(f.typeOf(x.X)) == pointer:
+		return f.nonNil(x.X)
+	default:
+		return f.looked(x.X)
+	}
+	return f.expr(x.X)
 }
 
 // look translates a text whose bytes are needed, for $utf8. The same text in the
@@ -860,9 +895,9 @@ var comparisons = map[token.Token]string{token.EQL: "===", token.NEQ: "!==", tok
 func (f *fn) binary(x *ast.BinaryExpr) js {
 	switch x.Op {
 	case token.LAND:
-		return binary(f.expr(x.X), "&&", precAnd, f.expr(x.Y))
+		return binary(f.expr(x.X), "&&", precAnd, f.inTurn(x.Y, f.expr))
 	case token.LOR:
-		return binary(f.expr(x.X), "||", precOr, f.expr(x.Y))
+		return binary(f.expr(x.X), "||", precOr, f.inTurn(x.Y, f.expr))
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 		return f.compare(x)
 	case token.SHL, token.SHR:
@@ -1026,6 +1061,9 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 		return call(v)
 	}
 	l, r := f.operand(x.X, t), f.operand(x.Y, t)
+	if owned(t) && f.acting(x.Y) {
+		l = f.looked(x.X)
+	}
 	if e := f.lenOf(x.X); e != nil && rt.Value != nil && constant.Sign(rt.Value) == 0 {
 		l = call(f.expr(e).at(precCall) + ".length") // whether a text is empty needs no look at its letters
 	}
@@ -1254,14 +1292,13 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
 				if waits {
 					return f.dynamicValue(y, s), f.args(x, sig)
 				}
-				v := f.b.bearer(f.d, f.expr(y.X), s)
-				if slices.ContainsFunc(x.Args, f.hasCall) {
-					v = call("(" + v.at(precUnary) + "??" + f.use("$none") + ")")
-				}
-				return call(v.at(precCall) + "." + f.b.method(f.d, m)), f.args(x, sig)
+				return call(f.speaker(y, s).at(precCall) + "." + f.b.method(f.d, m)), f.args(x, sig)
 			}
 			if f.b.prog.callee(f.p, y) == nil {
 				return f.refuse(y.X, x, "%s", callee.FullName()), "" // as in time.Now().String()
+			}
+			if waits && f.b.prog.late[y] {
+				return f.selector(y), f.args(x, sig)
 			}
 			recv = f.receiver(y, s)
 		} else if s != nil && s.Kind() == types.MethodExpr {
@@ -1269,7 +1306,11 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
 		}
 	}
 	if callee == nil {
-		return f.expr(ast.Unparen(x.Fun)), f.args(x, sig)
+		fun := ast.Unparen(x.Fun)
+		if lit, ok := fun.(*ast.FuncLit); ok && !waits {
+			f.direct = lit
+		}
+		return f.expr(fun), f.args(x, sig)
 	}
 	callee = f.b.prog.callee(f.p, ast.Unparen(x.Fun))
 	f.asks(callee, x.Args)
@@ -1555,7 +1596,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	switch name {
 	case "len", "cap":
 		if a := arrayIn(f.typeOf(x.Args[0])); a != nil { // that a call gives, or it would be a constant
-			return call("(" + arg(0).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + ")")
+			return call("(" + f.looked(x.Args[0]).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + ")")
 		}
 		if name == "cap" {
 			if f.b.prog.lib[f.p.path] == f.p {

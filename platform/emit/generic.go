@@ -582,6 +582,13 @@ func (c *copier) copy(v reflect.Value) reflect.Value {
 		for i := range v.Elem().NumField() {
 			to.Elem().Field(i).Set(c.copy(v.Elem().Field(i)))
 		}
+		if x, ok := v.Interface().(*ast.SelectorExpr); ok {
+			if s := c.p.info.Selections[x]; s != nil && s.Kind() == types.MethodVal {
+				if t, _ := types.Unalias(s.Recv()).(*types.TypeParam); c.args[t] != nil && classOf(c.args[t]) == pointer {
+					c.prog.late[to.Interface().(*ast.SelectorExpr)] = true
+				}
+			}
+		}
 		return to
 	case reflect.Slice:
 		if v.IsNil() {

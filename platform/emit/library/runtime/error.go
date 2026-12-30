@@ -54,7 +54,7 @@ func caught(text string, kind int) any {
 		return new(PanicNilError)
 	case kind == 0:
 		return errorString(text)
-	case text == "assignment to entry in nil map":
+	case text[0] != 'i': // "assignment to entry in nil map" and "value method …"
 		return plainError(text)
 	}
 	return &TypeAssertionError{text}

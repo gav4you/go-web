@@ -665,6 +665,8 @@ func (l *layout) startup() {
 func (f *fn) startValue(i *types.Initializer) {
 	b := f.b
 	b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
+	f.code, f.shared = []body{{f.p, i.Rhs}}, nil
+	f.lines(f.before(i.Rhs))
 	if len(i.Lhs) == 1 {
 		v := i.Lhs[0]
 		if v.Name() == "_" {
@@ -698,6 +700,7 @@ func (f *fn) startValue(i *types.Initializer) {
 
 // startInit translates an init function.
 func (f *fn) startInit(src *ast.FuncDecl) {
+	f.code, f.shared = []body{{f.p, src.Body}}, nil
 	if defers, _ := f.p.ends(src.Body); !defers && !returns(src.Body) {
 		f.block(src.Body.List)
 		return

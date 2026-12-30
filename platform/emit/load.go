@@ -65,9 +65,11 @@ type Program struct {
 	instances map[*types.Func][]*instance     // those of a generic function or method
 	made      map[*types.Func]*instance       // the same, by the functions that they became
 	inside    map[types.Object]*instance      // and by the types that are declared in them
+	late      map[*ast.SelectorExpr]bool      // what was x.m for a type parameter: only m looks where x leads
 	copies    int                             // how many there are
 	values    map[types.Object]constant.Value // what is no constant in generic code, but known
 	locals    map[*pkg]map[token.Pos]int      // see local
+	names     map[string]int                  // how many types have a name, see namesakes
 	module    string                          // the path of the module that the asked packages are in
 	sources   map[string][]byte
 	others    map[string]asset.Module
@@ -314,7 +316,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},
 		sources: map[string][]byte{}, others: map[string]asset.Module{}, letters: letters,
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
-		inside: map[types.Object]*instance{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
+		inside: map[types.Object]*instance{}, late: map[*ast.SelectorExpr]bool{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
 	}
 	export := map[string]string{}
 	for _, p := range list {

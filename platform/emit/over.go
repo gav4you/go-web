@@ -137,11 +137,13 @@ func (f *fn) rangeOver(x *ast.RangeStmt, key, value *types.Var, label string) {
 	f.out.Reset()
 	o := &over{}
 	end := f.enclose(&frame{label, true, o})
+	f.starts = append(f.starts, x.Pos())
 	f.indent++
 	f.begin()
 	f.round(x, [2]*types.Var{key, value})
 	f.block(x.Body.List)
 	f.indent--
+	f.starts = f.starts[:len(f.starts)-1]
 	end()
 	body := f.out.String()
 	f.out.Reset()

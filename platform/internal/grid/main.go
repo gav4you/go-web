@@ -13,8 +13,10 @@
 // with. The fifth one, in loops, has loops inside of each other, most of them over
 // functions, and every way to leave them. The sixth one, in pointers, has pointers to every
 // kind of value in every place. The seventh one, in packages, asks everything that Go's own
-// packages have for page code. And the eighth one, in ends, has functions with deferred calls,
-// the ways to leave them and to go on after a panic.
+// packages have for page code. The eighth one, in ends, has functions with deferred calls,
+// the ways to leave them and to go on after a panic. And the ninth one, in order, has
+// statements in which several things can fail or be noticed, to compare which of them comes
+// first.
 //
 // Run it in the directory of this module. The functions of the pages are written
 // to out/_grid, out/_interfaces and so on first, which are none of the module's packages
@@ -43,20 +45,22 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages or ends")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends or order")
 		os.Exit(2)
 	}
-	// All pages work at the same time.
+	// All pages work at the same time, but no more than two go commands, and each of these compiles
+	// no more than two packages at a time. Some of the computers that run this have little memory.
+	os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -p=2"))
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
 	for _, p := range pages {
 		fns = nil
 		p.list()
-		code := program()
-		go func() { done <- write(filepath.Join(os.Args[1], p.dir), p.name, code) }()
+		files := program(p.name)
+		go func() { done <- write(filepath.Join(os.Args[1], p.dir), p.name, files) }()
 	}
 	var err error
 	for range pages {
@@ -74,24 +78,27 @@ type page struct {
 	list      func()
 }
 
-func write(dir, name, code string) error {
+func write(dir, name string, files map[string]string) error {
 	source := filepath.Join("out", name)
-	for _, d := range []string{source, dir} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+	if err := errors.Join(os.RemoveAll(source), os.MkdirAll(dir, 0o755)); err != nil {
+		return err
+	}
+	for name, text := range files {
+		file := filepath.Join(source, filepath.FromSlash(name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(text), 0o644)); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(source, "main.go"), []byte(code), 0o644); err != nil {
-		return err
-	}
-	// Both sides work at the same time.
-	native := make(chan error)
-	go func() { native <- run(source, filepath.Join(dir, "go.json")) }()
+	// Load has the program compiled once, too.
+	compilers <- true
 	prog, err := emit.Load(".", "./out/"+name)
+	<-compilers
 	if err != nil {
 		return err
 	}
-	page, err := prog.Page(module+"/out/"+name, "Page", emit.Options{Browser: driver, Trace: true})
+	native := make(chan error)
+	go func() { native <- ask(source, dir) }()
+	page, err := prog.Page(module+"/out/"+name, "Page", emit.Options{Mode: emit.Bundle, Browser: driver, Trace: true})
 	if err != nil {
 		return err
 	}
@@ -106,19 +113,21 @@ func write(dir, name, code string) error {
 	return <-native
 }
 
-// compilers lets two programs be compiled at the same time. One can take 2.5 GB of memory.
+// compilers lets two go commands work at the same time.
 var compilers = make(chan bool, 2)
 
-// run compiles the page as ordinary Go and keeps what it prints.
-func run(source, to string) error {
+// ask compiles the page as ordinary Go and writes what it says to the file go.json in dir.
+// It is compiled without optimizations, because these can change which one of two mistakes
+// in one statement is found first. Page code finds the same one as Go without them.
+func ask(source, dir string) error {
 	program := filepath.Join(source, "native.exe")
 	compilers <- true
-	text, err := exec.Command("go", "build", "-gcflags=-N -l", "-o", program, "./"+filepath.ToSlash(source)).CombinedOutput()
+	text, err := exec.Command("go", "build", "-gcflags="+module+"/out/...=-N -l", "-o", program, "./"+filepath.ToSlash(source)).CombinedOutput()
 	<-compilers
 	if err != nil {
 		return fmt.Errorf("%w\n%s", err, text)
 	}
-	out, err := os.Create(to)
+	out, err := os.Create(filepath.Join(dir, "go.json"))
 	if err != nil {
 		return err
 	}
@@ -128,12 +137,29 @@ func run(source, to string) error {
 	return cmd.Run()
 }
 
-// program writes the page as Go code.
-func program() string {
+// imports lists the packages of Go that the code needs.
+func imports(code string) string {
+	var list strings.Builder
+	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "io", "maps", "math", "math/bits", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf16", "unicode/utf8"} {
+		if regexp.MustCompile(`\b` + path.Base(p) + `\.`).MatchString(code) {
+			fmt.Fprintf(&list, "%q\n", p)
+		}
+	}
+	return list.String()
+}
+
+// program writes the page as Go code and returns its files. The functions are in packages of
+// about half a megabyte, because Go's compiler needs a lot of memory for a larger one.
+func program(page string) map[string]string {
 	slices.SortFunc(fns, func(a, b fn) int { return strings.Compare(a.name, b.name) })
-	var cases, actions, code strings.Builder
-	for _, f := range fns {
-		name, sizes, picks := "do_"+f.name, []string{}, ""
+	files := map[string]string{}
+	var parts, cases, actions, code strings.Builder
+	for i, f := range fns {
+		part := fmt.Sprintf("part%d", len(files))
+		if code.Len() == 0 {
+			fmt.Fprintf(&parts, "%q\n", module+"/out/"+page+"/"+part)
+		}
+		name, sizes, picks := "Do_"+f.name, []string{}, ""
 		for i := 0; i < len(f.over); i += 2 {
 			v, from := f.over[i], f.over[i+1]
 			size, pick := from, "n%"+from
@@ -153,23 +179,30 @@ func program() string {
 			code.WriteString("\n" + f.code)
 		}
 		fmt.Fprintf(&cases, "%q: %s,\n", f.name, strings.Join(append(sizes, "1"), "*"))
-		fmt.Fprintf(&actions, "{Name: %q, Do: %s},\n", f.name, name)
+		fmt.Fprintf(&actions, "{Name: %q, Do: %s.%s},\n", f.name, part, name)
 		fmt.Fprintf(&code, "\nfunc %s(s *State, _ *web.Browser, e web.Event) {\nn := e.Num\n%s%s\n}\n", name, picks, body)
-	}
-	var imports strings.Builder
-	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "io", "maps", "math", "math/bits", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf16", "unicode/utf8"} {
-		if regexp.MustCompile(`\b` + path.Base(p) + `\.`).MatchString(code.String()) {
-			fmt.Fprintf(&imports, "%q\n", p)
+		if code.Len() < 1<<19 && i+1 < len(fns) {
+			continue
 		}
-	}
-	return `package main
+		files[part+"/"+part+".go"] = `package ` + part + `
 
 import (
-	"fmt"
+	` + imports(code.String()) + `
+	. "` + module + `/internal/grid/values"
+	"` + module + `/web"
+)
+` + code.String()
+		code.Reset()
+	}
+	files["main.go"] = `package main
+
+import (
+	` + imports("fmt."+cases.String()) + `
 	"os"
-	` + imports.String() + `
+
 	"` + module + `/internal/grid/native"
 	. "` + module + `/internal/grid/values"
+	` + parts.String() + `
 	"` + module + `/web"
 )
 
@@ -188,5 +221,6 @@ var Page = web.Page[State]{Open: open, Actions: []web.Action[State]{
 
 var cases = map[string]int{
 ` + cases.String() + `}
-` + code.String()
+`
+	return files
 }

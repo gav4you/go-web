@@ -2,9 +2,10 @@ package emit
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
-	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -23,6 +24,7 @@ type ending struct {
 	list   string    // the variable with the calls that wait, or "" without a defer
 	result string    // that with the results, or "" if they have names or there are none
 	caught string    // the parameter with the panic, or "" without a recover
+	saves  bool      // whether a deferred call may recover, so that somebody sees the results
 	at     token.Pos // where the function ends
 }
 
@@ -113,6 +115,7 @@ func (f *fn) open(sig *types.Signature, body *ast.BlockStmt) string {
 			e.result = f.temp()
 			f.line("let " + e.result + "=" + value + ";")
 		}
+		e.saves = f.saves(body)
 		e.list = f.temp()
 		f.line("const " + e.list + "=[];")
 		f.line("try{")
@@ -120,6 +123,141 @@ func (f *fn) open(sig *types.Signature, body *ast.BlockStmt) string {
 	}
 	f.ends = append(f.ends, e)
 	return e.caught
+}
+
+// saves reports whether a call that is deferred in this body may recover.
+func (f *fn) saves(body *ast.BlockStmt) bool {
+	found := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		x, ok := n.(*ast.DeferStmt)
+		if ok && !f.p.info.Types[x.Call.Fun].IsBuiltin() && f.fromLibrary(x.Call) == nil {
+			if lit, ok := ast.Unparen(x.Call.Fun).(*ast.FuncLit); !ok {
+				found = true
+			} else if _, recovers := f.p.ends(lit.Body); recovers {
+				found = true
+			}
+		}
+		_, inner := n.(*ast.FuncLit)
+		return !inner
+	})
+	return found
+}
+
+// halfway returns the literal r if Go's compiler gives its value to the result v field by
+// field, and somebody can see that: when one of the fields fails, and a deferred call
+// recovers, the caller gets those that came before it. See oaslit in Go's
+// cmd/compile/internal/walk/complit.go.
+func (f *fn) halfway(v *types.Var, r ast.Expr) *ast.CompositeLit {
+	x, ok := f.inner(r).(*ast.CompositeLit)
+	if !ok || !f.end().saves || !owned(v.Type()) || !types.Identical(v.Type(), f.typeOf(x)) || f.over(-1) != nil || f.exposed(v) {
+		return nil
+	}
+	ast.Inspect(x, func(n ast.Node) bool {
+		id, uses := n.(*ast.Ident)
+		ok = ok && !(uses && f.p.info.Uses[id] == v)
+		return ok
+	})
+	t := &turns{f: f, done: map[ast.Expr]bool{}, at: map[turn]int{}}
+	t.early(part{e: x})
+	calls := len(t.list)
+	t.finish(part{e: x})
+	if !ok || len(t.list) == calls {
+		return nil
+	}
+	return x
+}
+
+// fill returns the statements that give a result the value of the literal x in this way.
+func (f *fn) fill(place string, x *ast.CompositeLit) []string {
+	code := []string{place + "=" + f.b.zero(f.d, f.typeOf(x))}
+	var fill func(place string, x *ast.CompositeLit, constants, others bool)
+	fill = func(place string, x *ast.CompositeLit, constants, others bool) {
+		next := 0 // in an array
+		for i, o := range (&turns{f: f}).elements(x) {
+			kv, _ := x.Elts[i].(*ast.KeyValueExpr)
+			at := place
+			switch f.p.literal(x).(type) {
+			case *types.Struct:
+				path := []int{i}
+				if kv != nil {
+					_, path, _ = types.LookupFieldOrMethod(f.typeOf(x), false, f.p.types, kv.Key.(*ast.Ident).Name)
+				}
+				in := f.typeOf(x)
+				for _, i := range path {
+					v := types.Unalias(in).Underlying().(*types.Struct).Field(i)
+					own, ok := types.Unalias(f.b.prog.canon(in)).Underlying().(*types.Struct)
+					if v.Name() == "_" || !ok || fieldIndex(own, v.Name()) < 0 {
+						f.unsupported(o.e, "the field %s of %s", v.Name(), typeName(in))
+					}
+					at += "." + v.Name()
+					in = v.Type()
+				}
+			case *types.Array:
+				if kv != nil {
+					n, _ := constant.Int64Val(constant.ToInt(f.p.info.Types[kv.Key].Value))
+					next = int(n)
+				}
+				at += "[" + strconv.Itoa(next) + "]"
+				next++
+			}
+			if y, ok := ast.Unparen(o.e).(*ast.CompositeLit); ok && owned(f.typeOf(y)) && !types.IsInterface(o.to) {
+				fill(at, y, constants, others)
+			} else if known := f.p.info.Types[o.e].Value != nil; known && constants || !known && others {
+				code = append(code, f.rest(o)...)
+				code = append(code, at+"="+f.value(o.e, o.to))
+			}
+		}
+	}
+	if len(x.Elts) > 4 {
+		fill(place, x, true, false) // Go has a copy of the constants, and starts with it
+		fill(place, x, false, true)
+	} else {
+		fill(place, x, true, true)
+	}
+	return code
+}
+
+// partly returns what comes before the return statement for this list, if halfway finds a
+// literal in it.
+func (f *fn) partly(list []ast.Expr, results *types.Tuple) []string {
+	first := 0
+	for first < len(list) && f.target(list[first]) == results.At(first) {
+		first++ // return x, where x is the result
+	}
+	if first == len(list) {
+		return nil
+	}
+	v := results.At(first)
+	x := f.halfway(v, list[first])
+	if x == nil {
+		return nil
+	}
+	// Go has all other results before.
+	code := f.ahead(true, func(t *turns) {
+		for _, r := range list {
+			t.early(part{e: r})
+		}
+		for _, r := range list {
+			t.read(part{e: r})
+		}
+	})
+	for i, r := range list {
+		if o := (part{e: r, to: results.At(i).Type()}); i != first && f.p.info.Types[r].Value == nil && !f.p.info.Types[r].IsNil() {
+			code = append(code, f.rest(o)...)
+			name := f.temp()
+			code = append(code, "let "+name+"="+f.value(r, o.to))
+			f.kept[r] = name
+		}
+	}
+	place := f.end().result
+	if place == "" {
+		place = f.local(v)
+	} else if results.Len() > 1 {
+		place += "[" + strconv.Itoa(first) + "]"
+	}
+	code = append(code, f.fill(place, x)...)
+	f.kept[x] = place
+	return code
 }
 
 // close writes the rest of an ending.
@@ -155,6 +293,7 @@ func (f *fn) close() {
 // deferStmt puts a call into the list, with the function and the arguments that it has now.
 func (f *fn) deferStmt(x *ast.DeferStmt) {
 	c, list := x.Call, f.end().list
+	f.lines(f.ahead(false, func(t *turns) { t.deferred(c) }))
 	if f.p.recovers(c) {
 		// This function calls recover when it ends, but not if it ends with a panic: then
 		// recover is called by nobody, and finds neither that one nor the one before.
@@ -174,13 +313,6 @@ func (f *fn) deferStmt(x *ast.DeferStmt) {
 		f.line(list + ".push([" + f.own("()=>") + f.expr(c).at(precAssign) + "]);")
 		return
 	}
-	if through(f.p, c.Fun) != nil && slices.ContainsFunc(c.Args, f.hasCall) {
-		// Go looks whether there is a value in the interface when it has the arguments.
-		f.keep(ast.Unparen(c.Fun).(*ast.SelectorExpr).X)
-		for _, a := range c.Args {
-			f.keep(a)
-		}
-	}
 	fun, args := f.parts(c, true)
 	if args != "" {
 		args = "," + args
@@ -188,10 +320,11 @@ func (f *fn) deferStmt(x *ast.DeferStmt) {
 	f.line(list + ".push([" + fun.at(precAssign) + args + "]);")
 }
 
-// keep evaluates e before its turn. The value has a name from then on.
+// keep evaluates e before its turn. The value has a name from then on, and belongs to nobody
+// else.
 func (f *fn) keep(e ast.Expr) {
 	tv := f.p.info.Types[e]
-	if tv.Value != nil || tv.IsNil() || tv.IsType() || f.kept[e] != "" {
+	if tv.Value != nil || tv.IsNil() || tv.IsType() || f.kept[e] != "" && (isTuple(tv.Type) || !owned(tv.Type) || f.fresh(e)) {
 		return
 	}
 	code := ""

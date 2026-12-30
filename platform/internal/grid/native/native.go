@@ -67,12 +67,7 @@ func stops(f func()) (stopped any) {
 		stopped = true
 		switch x := x.(type) {
 		case runtime.Error:
-			text := strings.TrimPrefix(x.Error(), "runtime error: ")
-			if strings.HasPrefix(text, "value method ") {
-				// Page code doesn't name the method, see README.md in package emit.
-				text = "invalid memory address or nil pointer dereference"
-			}
-			stopped = text
+			stopped = strings.TrimPrefix(x.Error(), "runtime error: ")
 		case string:
 			stopped = x
 		case error: // Go asks for the text when nobody has recovered

@@ -172,13 +172,15 @@ var runtime = map[string]string{
 	"$type": `const $type=()=>class{constructor(v){this.$=v}}`,
 	"$same": `const $same=(a,b)=>a&&b?a.constructor===b.constructor&&(a.$eq?a.$eq(b.$):a.$===b.$):a===b`,
 	"$to":   `const $to=(x,t,i)=>x instanceof t?x.$:$fault("interface conversion: "+i+" is "+(x?x.$name:"nil")+", not "+t.prototype.$name,1)`,
-	"$has":  `const $has=(x,t,z)=>x instanceof t?[x.$,true]:[z,false]`,
-	"$into": `const $into=(x,k,n)=>x?x[k]===1?x:$fault("interface conversion: "+x.$name+" is not "+n+": missing method "+x[k],1):$some(x,n)`,
-	"$some": `const $some=(x,n)=>x||$fault("interface conversion: interface is nil, not "+n,1)`,
-	"$fits": `const $fits=(x,k)=>(k?x?.[k]===1:x!==null)?[x,true]:[null,false]`,
-	"$bind": `const $bind=(x,m)=>x[m].bind(x)`,
-	// Go looks at the arguments of a call before it notices that there is no value.
-	"$none":       `const $none=new Proxy({},{get:()=>()=>$fault("invalid memory address or nil pointer dereference")})`,
+	// The same if two types have the name of t.
+	"$toOne": `const $toOne=(x,t,i)=>x&&x.constructor!==t&&x.$name===t.prototype.$name?$fault("interface conversion: "+i+" is "+x.$name+", not "+x.$name+" (types from different "+(x.$path===t.prototype.$path?"scopes":"packages")+")",1):$to(x,t,i)`,
+	"$has":   `const $has=(x,t,z)=>x instanceof t?[x.$,true]:[z,false]`,
+	"$into":  `const $into=(x,k,n)=>x?x[k]===1?x:$fault("interface conversion: "+x.$name+" is not "+n+": missing method "+x[k],1):$some(x,n)`,
+	"$some":  `const $some=(x,n)=>x||$fault("interface conversion: interface is nil, not "+n,1)`,
+	"$fits":  `const $fits=(x,k)=>(k?x?.[k]===1:x!==null)?[x,true]:[null,false]`,
+	"$bind":  `const $bind=(x,m)=>x[m].bind(x)`,
+	// A pointer to a type t of package p, for its method m that takes a value.
+	"$held":       `const $held=(x,p,t,m)=>x||$fault("value method "+p+"."+t+"."+m+" called using nil *"+t+" pointer",1)`,
 	"$canCompare": `const $canCompare=x=>!x.$odd`,
 
 	// Package strconv.

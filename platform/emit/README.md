@@ -27,7 +27,9 @@ around it. When anything is refused, no file is written.
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
-gives the zero value, and an index out of range is an error: what you know from Go stays true.
+gives the zero value, and an index out of range is an error: what you know from Go stays true. That
+goes for the order inside of a line, too, which shows when the line fails in the middle: like Go's
+compiler, page code makes all calls before it looks at the other parts.
 
 A pointer can lead to everything that has a place in Go: to a variable, a field, an element of a slice
 or an array, and to another pointer. A slice can look into an array, can go on behind its length,
@@ -172,10 +174,9 @@ These differences remain:
   gives other results.
 * Go may round `x*y + z` once instead of twice on computers with ARM processors. Browsers always
   round twice, as Go does on Intel and AMD.
-* When an assertion fails between two types with the same name, from two functions, Go's message adds
-  that they are different types.
-* When an interface holds a nil pointer, and the method that is called takes a value and no pointer, Go's
-  message names this method. Page code says that a pointer is nil.
+* When an interface holds a nil pointer, and the method that is called takes a value and no pointer, the
+  message names this method. Go's only says that a pointer is nil if its compiler could see which type
+  the interface holds.
 * The words of errors from `encoding/json` differ. Whether there is an error is the same. When a
   text in the JSON is no number and belongs into a `json.Number`, page code reads the rest as Go 1.27
   does. Go 1.26 stops there.
@@ -188,8 +189,9 @@ These differences remain:
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 * When a deferred call fails on the way of another panic, the message names both mistakes, but the
   calls that led there only for the last one.
-* When a mistake such as a nil pointer stops the page in the middle of a line, Go may have made a
-  call further right in this line already, and a browser not yet. Go allows both.
+* When two arguments of a call fail, and one of them shifts by a negative number, Go sometimes names the
+  other one, because its compiler can put a small function in the place of its call. Page code does as
+  Go without optimizations.
 
 Two tests look for more of these. `../internal/grid` tries every operation and every function of the
 library that page code can use, with every type, at every place and with the values that are most

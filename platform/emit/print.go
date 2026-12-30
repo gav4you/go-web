@@ -337,6 +337,9 @@ func (f *fn) apart(x, y ast.Expr) (space, sure bool) {
 func (f *fn) acts(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
+		if e, ok := n.(ast.Expr); ok && f.kept[e] != "" {
+			return false
+		}
 		if x, ok := n.(*ast.CallExpr); ok && !f.p.info.Types[x.Fun].IsType() && f.p.info.Types[x].Value == nil {
 			id, _ := ast.Unparen(x.Fun).(*ast.Ident)
 			found = found || !f.p.info.Types[x.Fun].IsBuiltin() || id == nil || id.Name != "len" && id.Name != "min" && id.Name != "max"
