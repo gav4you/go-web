@@ -1288,7 +1288,7 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 	ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser).")
 	if args == nil {
 		switch ask {
-		case "Put", "Post", "PostForm":
+		case "Put", "Post", "PostForm", "Send":
 			f.d.sends = true
 		case "Do":
 			f.b.ops[""] = true
@@ -1296,7 +1296,7 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		return
 	}
 	switch ask {
-	case "Fetch", "Refetch", "Put", "Post", "PostForm", "Cancel", "Fire", "After":
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After":
 		name := f.p.info.Types[args[0]].Value
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
@@ -1314,9 +1314,15 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 			}
 		}
 		if last := args[len(args)-1]; sends || strings.HasSuffix(strings.ToLower(ask), "fetch") {
-			if ms := f.p.info.Types[last].Value; ms != nil && constant.Compare(ms, token.LSS, constant.MakeInt64(100)) {
-				f.b.fail(last.Pos(), "the time limit is in milliseconds, and no answer comes from a server within %s. 5 seconds are 5000", ms)
-			}
+			f.waits(last)
+		}
+		return
+	case "Send":
+		f.request(args[0])
+		return
+	case "SetCookie":
+		if name := f.p.info.Types[args[0]].Value; name != nil && !isToken(constant.StringVal(name)) {
+			f.b.fail(args[0].Pos(), "a cookie can't be called %s: its name has letters, digits and signs such as - and _", name)
 		}
 		return
 	case "SetAttr", "RemoveAttr":
@@ -1351,6 +1357,107 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		}
 	}
 	f.b.ops[op] = true
+}
+
+// waits refuses a time limit that is meant in seconds.
+func (f *fn) waits(limit ast.Expr) {
+	if ms := f.p.info.Types[limit].Value; ms != nil && constant.Compare(ms, token.LSS, constant.MakeInt64(100)) {
+		f.b.fail(limit.Pos(), "the time limit is in milliseconds, and no answer comes from a server within %s. 5 seconds are 5000", ms)
+	}
+}
+
+// request refuses a web.Request that no browser sends as it is meant, as far as it
+// stands in the call.
+func (f *fn) request(x ast.Expr) {
+	f.d.sends = true
+	lit, ok := ast.Unparen(x).(*ast.CompositeLit)
+	if !ok {
+		return
+	}
+	fields := map[string]ast.Expr{}
+	for i, el := range lit.Elts {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			fields[kv.Key.(*ast.Ident).Name] = kv.Value
+		} else {
+			fields[structOf(f.typeOf(lit)).Field(i).Name()] = el
+		}
+	}
+	// text returns a field that is a constant.
+	text := func(name string) (string, bool) {
+		if e := fields[name]; e == nil {
+			return "", true
+		} else if v := f.p.info.Types[e].Value; v != nil {
+			return constant.StringVal(v), true
+		}
+		return "", false
+	}
+	if action, ok := text("Action"); ok && !f.b.actions[action] {
+		if action == "" {
+			f.b.fail(lit.Pos(), "this request needs an Action, which gets the reply")
+		} else {
+			f.b.fail(fields["Action"].Pos(), "the page has no action %q", action)
+		}
+	}
+	if ms := fields["Timeout"]; ms != nil && !isZero(f.p.info.Types[ms].Value) {
+		f.waits(ms)
+	}
+	method, known := text("Method")
+	gets := method == "GET" || method == "HEAD"
+	if known && method != "" {
+		if up := strings.ToUpper(method); up != method {
+			f.b.fail(fields["Method"].Pos(), "methods have capital letters: %q", up)
+		} else if near := nearest(strings.ToLower(method), methods); !slices.Contains(methods, strings.ToLower(method)) && near != "" {
+			f.b.fail(fields["Method"].Pos(), "no server knows the method %q.%s", method, perhaps(strings.ToUpper(near)))
+		}
+	}
+	some := func(names ...string) string {
+		for _, name := range names {
+			if fields[name] != nil {
+				return name
+			}
+		}
+		return ""
+	}
+	if what := some("Body", "Files", "BodyFile"); gets && what != "" {
+		f.b.fail(fields[what].Pos(), "a browser sends no %s with the method %s. A Form becomes a part of the address then", what, method)
+	}
+	if known && (gets || method == "" && some("Body", "Form", "Files", "BodyFile") == "") {
+		f.d.sends = false
+	}
+	if what := some("Form", "Files", "BodyFile"); fields["Body"] != nil && what != "" {
+		f.b.fail(fields[what].Pos(), "a request has either a Body or %s", what)
+	} else if what := some("Form", "Files"); fields["BodyFile"] != nil && what != "" {
+		f.b.fail(fields[what].Pos(), "a request has either a BodyFile or %s", what)
+	}
+	kind := false
+	if header, ok := ast.Unparen(fields["Header"]).(*ast.CompositeLit); ok {
+		for _, el := range header.Elts {
+			kv := el.(*ast.KeyValueExpr)
+			v := f.p.info.Types[kv.Key].Value
+			if v == nil {
+				kind = true // it can be any
+				continue
+			}
+			name := constant.StringVal(v)
+			low := strings.ToLower(name)
+			switch {
+			case low == "content-type":
+				kind = true
+				if fields["Files"] != nil {
+					f.b.fail(kv.Pos(), "leave the Content-Type to the browser: only it knows what stands between the files")
+				}
+			case !isToken(name):
+				f.b.fail(kv.Key.Pos(), "a header can't be called %s", v)
+			case slices.Contains(forbidden, low) || strings.HasPrefix(low, "sec-") || strings.HasPrefix(low, "proxy-"):
+				f.b.fail(kv.Key.Pos(), "browsers don't let a page set the header %s, and leave it out", name)
+			}
+		}
+	} else if fields["Header"] != nil {
+		kind = true
+	}
+	if body, ok := text("Body"); ok && body != "" && !kind && !json.Valid([]byte(body)) {
+		f.b.fail(fields["Body"].Pos(), `this Body isn't JSON. For another text, say what it is, such as Header: web.Header{"Content-Type": "text/plain"}`)
+	}
 }
 
 // args translates the arguments of a call to a function with signature sig.

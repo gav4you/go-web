@@ -103,7 +103,7 @@ func (s *Session[S]) run(name string, input any) []web.Effect {
 	list := s.browser.Take()
 	for _, e := range list {
 		switch e.Op {
-		case "fetch", "put", "post", "postform", "after", "cancel", "fire":
+		case "fetch", "put", "post", "postform", "send", "read", "after", "cancel", "fire":
 			s.action(e.ID) // a name that the page doesn't have stops it in a browser, too
 		}
 	}
@@ -128,6 +128,16 @@ func Find(list []web.Effect, op, id string) (web.Effect, bool) {
 		}
 	}
 	return web.Effect{}, false
+}
+
+// Request returns what Browser.Send was asked to send. e is a request with the
+// operation "send", see Find.
+func Request(e web.Effect) web.Request {
+	var r web.Request
+	if err := json.Unmarshal([]byte(e.Text), &r); e.Op != "send" || err != nil {
+		panic(fmt.Sprintf("this isn't what Browser.Send asks for: %+v", e))
+	}
+	return r
 }
 
 // Replay runs the steps that a browser recorded as ordinary Go. Every step has

@@ -59,6 +59,7 @@ var small = map[string]web.Page[parts.State]{
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing, "NoForm": parts.NoForm,
 	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual,
+	"Sent": parts.Sent, "Replied": parts.Replied, "Upload": parts.Upload, "Chosen": parts.Chosen, "Cookies": parts.Cookies, "Opens": parts.Opens, "Elsewhere": parts.Elsewhere, "Last": parts.Last,
 }
 
 func main() {
@@ -285,7 +286,7 @@ const fields = `
 <ul id="list"><li id="old">old</li></ul>
 <ol><li id="numbered" value="7"><button id="counted">counted</button></li></ol>
 <input id="field" value="old">
-<input id="box" type="checkbox" value="tick">
+<input id="box" type="checkbox" value="tick"> <input id="chosen" type="file" multiple>
 <form id="form" method="post" action="never">
 <input name="text" id="text" value="a &amp; b">
 <textarea name="long" id="long">one
@@ -330,6 +331,8 @@ const usual = `
 <form id="other"><input name="named"> <input class="nameless"> <input id="heard"> <input readonly> <button id="help">Help</button></form>
 <p><input type="checkbox" id="tick"> <input type="number" id="many">
 <select id="choice"><option>one<option>two</select> <textarea id="long"></textarea></p>
+<form id="photos"><input type="file" name="photo" id="photo"> <button id="upload">Upload</button></form>
+<p><input type="file" id="picture"></p>
 <p id="styled" hidden>Not here</p>
 <p id="flexible">Still here</p>
 <dialog id="dialog" hidden>Not open</dialog>

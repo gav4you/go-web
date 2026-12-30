@@ -1,4 +1,4 @@
-export default (actions, steps) => {
+export default (actions, steps, files) => {
 	const said = new Set();
 	const say = (text) => {
 		if (said.has(text)) return;
@@ -76,12 +76,32 @@ export default (actions, steps) => {
 	const limit = (name, e) => {
 		if (Number(e.Num) < 100) return `${name}(${quote(e.ID)}) has a time limit of ${e.Num} milliseconds. 5 seconds are 5000`;
 	};
-	const json = (name, e) => {
+	const json = (name, text, other = "PostForm sends the fields of a form") => {
 		try {
-			if (e.Text) JSON.parse(e.Text);
+			if (text) JSON.parse(text);
 		} catch {
-			return `${name} sends JSON, and this isn't JSON: ${quote(e.Text)}. PostForm sends the fields of a form`;
+			return `${name} sends JSON, and this isn't JSON: ${quote(text)}. ${other}`;
 		}
+	};
+	const theirs = /^(accept-(charset|encoding)|access-control-request-.*|connection|content-length|cookie2?|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|(proxy|sec)-.*)$/i;
+	const sends = (e) => {
+		const { Header, Body, Form } = JSON.parse(e.Text);
+		const names = Object.keys(Header || {});
+		const wrong = names.find((name) => theirs.test(name));
+		if (wrong) return `browsers don't let a page set the header ${quote(wrong)}, so this request goes without it`;
+		if (!Form && !names.some((name) => /^content-type$/i.test(name))) return json("Send", Body, 'For another text, say in its Header what it is, such as "Content-Type": "text/plain"');
+	};
+	const leads = (e) => {
+		let to = {};
+		try {
+			to = new URL(e.Name, document.baseURI);
+		} catch {
+		}
+		if (e.On ? !/^https?:$/.test(to.protocol) : to.origin != location.origin) return `${e.On ? "OpenWebsite" : "OpenPage"}(${quote(e.Name)}) opens nothing, because this isn't an address of ${e.On ? "a website" : "this website. OpenWebsite opens others"}`;
+	};
+	const kept = (e) => {
+		if (e.Num < 0 || actions.some(([name]) => name == "saved") || document.cookie.split("; ").some((x) => x.startsWith(e.Name + "="))) return;
+		return `the browser refused the cookie ${quote(e.Name)}. Its name can have letters, digits and signs such as - and _, and all of it at most 4096 bytes. An action called "saved" hears of it`;
 	};
 	const shared = () => {
 		const { textContent, dataset } = find("goweb");
@@ -97,23 +117,40 @@ export default (actions, steps) => {
 	const requests = {
 		save: shared,
 		fetch: (e) => limit(e.On ? "Refetch" : "Fetch", e),
-		put: (e) => limit("Put", e) || json("Put", e),
-		post: (e) => limit("Post", e) || json("Post", e),
+		put: (e) => limit("Put", e) || json("Put", e.Text),
+		post: (e) => limit("Post", e) || json("Post", e.Text),
 		postform: (e) => limit("PostForm", e),
+		send: (e) => limit("Send", e) || sends(e),
+		open: leads,
+	};
+	const left = (name, effects) => {
+		const [, , , id, , is] = actions.find((a) => a[0] == name) || [];
+		const x = !files && id && find(id);
+		if (!x) return;
+		if (x.type == "file") say(`${quote(id)} is a field for files, and the action ${name} doesn't look at Files in the web.Event. Value only has a name that the browser made up`);
+		if (!(is & 1) || !effects.some((e) => /^(put|post|postform|send)$/.test(e.Op))) return;
+		if ([...document.querySelectorAll("input[type=file]")].some((y) => y.form == x && y.files.length)) say(`someone chose a file in the form ${quote(id)}, and it isn't sent, because page code never looks at Files in the web.Event. This sends it: b.Send(web.Request{Action: "...", Address: "...", Form: e.Form(), Files: e.Files}). The action ${name} sent the rest`);
 	};
 	const look = (list) => {
 		if (!here()) return;
 		const last = new Map();
+		const cookies = new Map();
 		for (const [name, effects] of list) {
+			left(name, effects);
 			for (const e of effects) {
 				const wrong = requests[e.Op]?.(e);
 				if (wrong) say(`${wrong}. The action ${name} asked for this`);
 				if (e.Op == "add") known.add(e.Text);
+				if (e.Op == "cookie") cookies.set(e.Name, [name, e]);
 				if (!checks[e.Op]) continue;
 				const about = e.Op == "focus" ? "focus" : [e.Op, e.ID, e.Op == "attr" && e.Name].join(" ");
 				last.delete(about);
 				last.set(about, [name, e]);
 			}
+		}
+		for (const [name, e] of cookies.values()) {
+			const wrong = kept(e);
+			if (wrong) say(`${wrong}. The action ${name} asked for this`);
 		}
 		for (const [name, e] of last.values()) {
 			const x = find(e.ID);

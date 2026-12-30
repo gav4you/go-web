@@ -6,15 +6,17 @@
 // "goweb:end" are left out unless page code can ask for one of the operations
 // that stand there. "on:click" stands for an action that waits for this event,
 // "form" for one that waits for a form, "native" for one whose form the browser
-// may send itself, "saved" for an Open function that looks at what was stored
-// before, "late" for code that is downloaded after the opening, and "throws" for
-// a panic with a value that something could recover: its text is only asked for
-// when nothing did.
+// may send itself, "event:Files" for page code that looks at this field of a
+// web.Event, "saved" for an Open function that looks at what was stored before,
+// "late" for code that is downloaded after the opening, and "throws" for a panic
+// with a value that something could recover: its text is only asked for when
+// nothing did.
 //
 // The page object p comes from translated Go code:
 //
 //	state, browser  the page's state and its web.Browser
-//	event()         an empty web.Event
+//	event()         an empty web.Event, with the fields that page code looks at
+//	list(array)     a slice of Go, if page code looks at Files
 //	take()          the requests that page code made, as an Array of web.Effect
 //	start           runs the start-up code of the Go packages
 //	open, loading   the functions of the same name in the web.Page
@@ -52,7 +54,7 @@ export default (p) => {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform after cancel
+	//goweb:if fetch put post postform send read after cancel
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -66,7 +68,7 @@ export default (p) => {
 	const end = new AbortController();
 	const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
 
-	//goweb:if late fetch put post postform
+	//goweb:if late fetch put post postform send open
 	// An address is meant for the folder of this page. A script that puts the next
 	// page into the document can change the browser's own address before that.
 	const base = document.baseURI;
@@ -123,9 +125,9 @@ export default (p) => {
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		steps?.push([name, list]);
 		for (const e of list) {
-			//goweb:if save forget put post postform
+			//goweb:if save forget cookie put post postform send
 			// The document belongs to the next page by then.
-			if (gone && !/^(save|forget|put|post|postform|fire)$/.test(e.Op)) continue;
+			if (gone && !/^(save|forget|cookie|put|post|postform|send|fire)$/.test(e.Op)) continue;
 			//goweb:end
 			try {
 				if (!effects[e.Op]) throw Error("no adapter for " + e.Op);
@@ -141,7 +143,7 @@ export default (p) => {
 		}
 	};
 
-	//goweb:if fetch put post postform after cancel fire
+	//goweb:if fetch put post postform send read after cancel fire
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -245,7 +247,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform after
+	//goweb:if fetch put post postform send after
 	// later runs f after some milliseconds, and returns how to stop that. A browser
 	// counts up to 2^31-1 of them, about 25 days, and runs anything later at once.
 	const later = (f, ms) => {
@@ -260,7 +262,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform after cancel
+	//goweb:if fetch put post postform send read after cancel
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -284,8 +286,13 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform
-	const request = (e, init, done) => {
+	//goweb:if event:Address
+	// near takes the name of this website out of an address.
+	const near = (address) => (address.startsWith(location.origin + "/") ? address.slice(location.origin.length) : address);
+	//goweb:end
+
+	//goweb:if fetch put post postform send
+	const request = (e, init, done, address = full(e.Name)) => {
 		const abort = new AbortController();
 		const wanted = hold(e.ID, () => abort.abort());
 		let slow = false;
@@ -298,26 +305,64 @@ export default (p) => {
 			done?.();
 			if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 		};
-		fetch(full(e.Name), { ...init, signal: abort.signal })
+		fetch(address, { ...init, signal: abort.signal })
 			.then(async (r) => {
 				// When the connection breaks, Firefox 79 can make up a number, such as 0 or 58560.
 				if (r.status < 200 || r.status > 999) throw Error("no reply");
-				reply({ OK: r.ok, Status: r.status, Body: text(await r.text()) });
+				const x = { OK: r.ok, Status: r.status, Body: text(await r.text()) };
+				//goweb:if event:Header
+				// A map of Go is a Map here.
+				x.Header = new Map(r.headers);
+				//goweb:end
+				//goweb:if event:Address
+				x.Address = near(r.url);
+				//goweb:end
+				reply(x);
 			})
 			.catch((x) => reply({ OK: false, Body: slow ? "no reply in time" : x.message }));
 	};
 	//goweb:end
 
-	//goweb:if put post postform
+	//goweb:if put post postform send
 	// A request with keepalive goes on when the page is closed. Browsers allow that
 	// for 64 KB at a time, all requests together, and refuse what is more.
 	let kept = 0;
-	const send = (e, method, body = e.Text) => {
-		const size = new Blob([String(body)]).size + 1000;
+	const send = (e, init, size = new Blob([String(init.body)]).size + 1000) => {
 		const keepalive = kept + size < 65000;
 		if (keepalive) kept += size;
-		request(e, { method, body, keepalive, headers: body == e.Text ? { "Content-Type": "application/json" } : {} }, () => keepalive && (kept -= size));
+		request(e, { ...init, keepalive }, () => keepalive && (kept -= size));
 	};
+	//goweb:end
+
+	//goweb:if put post
+	const json = (e, method) => send(e, { method, body: e.Text, headers: { "Content-Type": "application/json" } });
+	//goweb:end
+
+	//goweb:if postform send
+	// encoded writes the fields of a web.Form as the browser would.
+	const encoded = (form) => new URLSearchParams(Object.entries(form || {}).flatMap(([name, list]) => (list || []).map((x) => [name, x])));
+	//goweb:end
+
+	//goweb:if event:Files read
+	// Page code only gets an address for each file. A file keeps the first one.
+	const files = new Map();
+	const file = (address) => {
+		if (files.has(address)) return files.get(address);
+		throw Error("the page doesn't have this file any more");
+	};
+	//goweb:end
+
+	//goweb:if event:Files
+	const addresses = new WeakMap();
+	const describe = (list, Field) =>
+		[...list].map((f) => {
+			const Address = addresses.get(f) || URL.createObjectURL(f);
+			addresses.set(f, Address);
+			files.set(Address, f);
+			return { Field: text(Field || "file"), Name: text(f.webkitRelativePath || f.name), Type: f.type, Size: f.size, Time: f.lastModified, Address };
+		});
+	// An old page in this document must not keep them.
+	end.signal.addEventListener("abort", () => files.forEach((_, address) => URL.revokeObjectURL(address)));
 	//goweb:end
 
 	//goweb:if form
@@ -328,7 +373,7 @@ export default (p) => {
 	Object.assign(probe.appendChild(document.createElement("input")), { type: "file", name: "b" });
 	const example = new FormData(probe, probe.firstChild);
 	const complete = example.has("a");
-	const files = example.get("b") === "" ? "input[type=file]" : "none";
+	const wrong = example.get("b") === "" ? "input[type=file]" : "none";
 
 	// fields reads a form the way the browser would send it, without files.
 	const fields = (form, button) => {
@@ -342,7 +387,7 @@ export default (p) => {
 		}
 		const data = new FormData(form, button);
 		field.parentNode?.removeChild(field);
-		const empty = [...document.querySelectorAll(files)].filter((x) => x.form == form).map((x) => x.name);
+		const empty = [...document.querySelectorAll(wrong)].filter((x) => x.form == form).map((x) => x.name);
 		for (const [name, value] of data) {
 			if (typeof value == "string" && (value || !empty.includes(name))) (Fields[lines(name)] ||= []).push(lines(value));
 		}
@@ -447,13 +492,90 @@ export default (p) => {
 		fetch: (e) => request(e, e.On ? { cache: "reload" } : {}),
 		//goweb:end
 		//goweb:if put
-		put: (e) => send(e, "PUT"),
+		put: (e) => json(e, "PUT"),
 		//goweb:end
 		//goweb:if post
-		post: (e) => send(e, "POST"),
+		post: (e) => json(e, "POST"),
 		//goweb:end
 		//goweb:if postform
-		postform: (e) => send(e, "POST", new URLSearchParams(Object.entries(JSON.parse(e.Text) || {}).flatMap(([name, list]) => (list || []).map((x) => [name, x])))),
+		postform: (e) => send(e, { method: "POST", body: encoded(JSON.parse(e.Text)), headers: {} }),
+		//goweb:end
+		//goweb:if send
+		// Nothing that a visitor wrote may stop the page here, so what the browser
+		// refuses is a request without a reply.
+		send: (e) => {
+			known(e.ID);
+			try {
+				const { Method, Header, Body, Form, Files, BodyFile, Cookies } = JSON.parse(e.Text);
+				const fields = encoded(Form);
+				const headers = new Headers(Header || {});
+				let body = Body || undefined;
+				let size;
+				if (body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+				if (Form) body = fields;
+				//goweb:if event:Files
+				if (Files) {
+					body = new FormData();
+					fields.forEach((value, name) => body.append(name, value));
+					for (const { Field, Name, Address } of Files) body.append(Field, file(Address), Name);
+				}
+				if (BodyFile.Address) body = file(BodyFile.Address);
+				if (Files || BodyFile.Address) size = 1e9;
+				// Only the browser knows what stands between the parts.
+				if (Files) headers.delete("Content-Type");
+				//goweb:end
+				// The browser only does this for a few methods, and servers want capital letters.
+				const method = (Method || (body ? "POST" : "GET")).toUpperCase();
+				const init = { method, headers, body, credentials: Cookies ? "include" : "same-origin" };
+				if (!/^(GET|HEAD)$/.test(method)) return send(e, init, size);
+				let [address] = full(e.Name).split("#");
+				if (Form) {
+					init.body = undefined;
+					if (`${fields}`) address += (address.includes("?") ? "&" : "?") + fields;
+				}
+				request(e, init, undefined, address);
+			} catch (x) {
+				fire(e.ID, { ID: e.Name, OK: false, Body: x.message });
+			}
+		},
+		//goweb:end
+		//goweb:if read
+		read: (e) => {
+			const wanted = hold(e.ID, () => {});
+			const reply = (x) => wanted() && fire(e.ID, { ID: e.Name, ...x });
+			// Whoever changes a file after choosing it makes it unreadable.
+			Promise.resolve()
+				.then(() => file(e.Name).text())
+				.then((s) => reply({ Body: text(s) }), (x) => reply({ OK: false, Body: x.message }));
+		},
+		//goweb:end
+		//goweb:if open
+		open: (e) => {
+			let to;
+			try {
+				to = new URL(full(e.Name));
+			} catch {
+				// This isn't an address.
+				return;
+			}
+			// It can come from a visitor, so it must not hold code, nor lead to a file.
+			if (/^https?:$/.test(to.protocol) && (e.On || to.origin == location.origin)) location.assign(to);
+		},
+		//goweb:end
+		//goweb:if cookie
+		cookie: (e) => {
+			const cookie = e.Name + "=" + e.Text.replace(/[^!#$&-+\--:<-[\]-~]/gu, encodeURIComponent);
+			const days = e.Num;
+			try {
+				// A browser would keep something else then, and Go wouldn't read it.
+				if (!/^[!#-'*+\-.^-z|~\d]+$/i.test(e.Name)) throw Error(`a cookie can't be called "${e.Name}"`);
+				document.cookie = cookie + "; path=/; SameSite=Lax" + (days ? "; max-age=" + Math.max(days, 0) * 86400 : "") + (location.protocol == "https:" ? "; Secure" : "");
+				if (days < 0 || document.cookie.split("; ").includes(cookie)) return;
+				throw Error("the browser refused the cookie " + e.Name);
+			} catch (x) {
+				fire("saved", { OK: false, Body: x.message });
+			}
+		},
 		//goweb:end
 		//goweb:if cancel
 		cancel: (e) => {
@@ -597,6 +719,10 @@ export default (p) => {
 				x.Value = text(t.value);
 				x.OK = t.type == "checkbox" ? t.checked : !t.validity?.badInput;
 			}
+			//goweb:if event:Files
+			const from = form ? [...document.querySelectorAll("input[type=file]")].filter((x) => x.form == here && x.name) : t.files ? [t] : [];
+			if (from.length) x.Files = p.list(from.flatMap((x) => (x.matches(":disabled") ? [] : describe(x.files, x.name))));
+			//goweb:end
 			fire(name, x);
 		};
 		const place = () => {
@@ -683,7 +809,7 @@ export default (p) => {
 		if (config.hints && /^(127\.[\d.]+|\[::1\])$|(^|\.)(localhost|test)$/.test(location.hostname)) {
 			steps = [];
 			// The page works without them.
-			import(config.hints).then((m) => m.default(p.actions, steps), () => (steps = null));
+			import(config.hints).then((m) => m.default(p.actions, steps, !!p.list), () => (steps = null));
 		}
 		add(p.adapters);
 		p.start();
@@ -736,7 +862,7 @@ export default (p) => {
 	return (here) => {
 		if (here) return places.forEach((f) => f());
 		gone = true;
-		//goweb:if save forget put post postform
+		//goweb:if save forget cookie put post postform send
 		// The browser says nothing then. But whoever leaves a page can still save.
 		leaving.forEach((f) => f());
 		//goweb:if on:pagehide

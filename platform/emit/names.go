@@ -2,6 +2,7 @@ package emit
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -130,6 +131,23 @@ func wrongEvent(on string) string {
 		meant = nearest(name, events)
 	}
 	return `no browser has an event "` + on + `".` + perhaps(meant) + " If another script sends it, the action needs Custom: true"
+}
+
+// methods are those of requests, in small letters.
+var methods = strings.Fields("get head post put patch delete options query copy lock mkcol move propfind proppatch report search unlock")
+
+// forbidden are headers that a browser sends by itself, and silently leaves out
+// when a page sets them, from https://fetch.spec.whatwg.org/#forbidden-request-header.
+var forbidden = strings.Fields(`accept-charset accept-encoding access-control-request-headers
+	access-control-request-method access-control-request-private-network connection
+	content-length cookie cookie2 date dnt expect host keep-alive origin referer
+	set-cookie te trailer transfer-encoding upgrade via`)
+
+// isToken reports whether a name can be that of a header or a cookie.
+func isToken(name string) bool {
+	return name != "" && !strings.ContainsFunc(name, func(r rune) bool {
+		return !(r < 128 && (unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("!#$%&'*+-.^_`|~", r)))
+	})
 }
 
 // attributes are those that the property of an element with another name sets.

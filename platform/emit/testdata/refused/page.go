@@ -275,7 +275,36 @@ func requests(s *State, b *web.Browser, e web.Event) {
 	b.RemoveAttr("x", "htmlFor")        // refused: the attribute is called "for"
 	b.SetAttr("x", "disabled", "false") // refused: "disabled" is on as soon as it is there
 	b.SetAttr("x", "aria-hidden", "false")
+	b.ReadText("request", web.File{}) // refused: the page has no action "request"
+	b.SetCookie("two words", "x", 1)  // refused: a cookie can't be called "two words"
+
+	b.Send(web.Request{Action: "requests", Address: "/x", Timeout: 0})
+	b.Send(web.Request{Address: "/x"})                                                // refused: this request needs an Action
+	b.Send(web.Request{Action: "request"})                                            // refused: the page has no action "request"
+	b.Send((web.Request{"request", "", "", nil, "", nil, nil, web.File{}, false, 0})) // refused: the page has no action "request"
+	b.Send(web.Request{Action: "requests", Timeout: 5})                               // refused: no answer comes from a server within 5. 5 seconds are 5000
+	b.Send(web.Request{Action: "requests", Timeout: s.Count})
+	b.Send(web.Request{Action: "requests", Method: "delete"}) // refused: methods have capital letters: "DELETE"
+	b.Send(web.Request{Action: "requests", Method: "DELTE"})  // refused: no server knows the method "DELTE". Is it "DELETE"?
+	b.Send(web.Request{Action: "requests", Method: "PURGE"})
+	b.Send(web.Request{Action: "requests", Method: "GET", Body: "{}"})      // refused: a browser sends no Body with the method GET
+	b.Send(web.Request{Action: "requests", Method: "HEAD", Files: e.Files}) // refused: a browser sends no Files with the method HEAD
+	b.Send(web.Request{Action: "requests", Method: "GET", Form: e.Form()})
+	b.Send(web.Request{Action: "requests", Body: "{}", Form: e.Form()})           // refused: a request has either a Body or Form
+	b.Send(web.Request{Action: "requests", BodyFile: web.File{}, Files: e.Files}) // refused: a request has either a BodyFile or Files
+	b.Send(web.Request{Action: "requests", Form: e.Form(), Files: e.Files})
+	b.Send(web.Request{Action: "requests", Body: "kind=milk"})                                       // refused: this Body isn't JSON
+	b.Send(web.Request{Action: "requests", Body: "kind=milk", Header: web.Header{"X-Kind": "milk"}}) // refused: this Body isn't JSON
+	b.Send(web.Request{Action: "requests", Body: "kind=milk", Header: web.Header{"content-type": "text/plain"}})
+	b.Send(web.Request{Action: "requests", Body: "kind=milk", Header: web.Header{e.Value: "text/plain"}})
+	b.Send(web.Request{Action: "requests", Body: "kind=milk", Header: kinds})
+	b.Send(web.Request{Action: "requests", Header: web.Header{"two words": "x"}})                                      // refused: a header can't be called "two words"
+	b.Send(web.Request{Action: "requests", Header: web.Header{"cookie": "a=b"}})                                       // refused: browsers don't let a page set the header cookie
+	b.Send(web.Request{Action: "requests", Header: web.Header{"Sec-Fetch-Site": "none"}})                              // refused: browsers don't let a page set the header Sec-Fetch-Site
+	b.Send(web.Request{Action: "requests", Files: e.Files, Header: web.Header{"Content-Type": "multipart/form-data"}}) // refused: leave the Content-Type to the browser
 }
+
+var kinds = web.Header{"Content-Type": "text/plain"}
 
 func constants(s *State, b *web.Browser, e web.Event) {
 	bad := "\xff" // refused: not valid UTF-8

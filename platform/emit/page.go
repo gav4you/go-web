@@ -312,9 +312,10 @@ type layout struct {
 	fns      map[string]*decl // the function of each action
 	take     *decl
 	starts   []*decl
-	zeros    [3]string // the state, the Browser and an Event
-	entry    *decl     // stands for the last line of the opening module
-	web      string    // the adapter that connects the page to the browser
+	zeros    [3]string       // the state, the Browser and an Event
+	looks    map[string]bool // the fields of a web.Event that page code looks at
+	entry    *decl           // stands for the last line of the opening module
+	web      string          // the adapter that connects the page to the browser
 	trace    bool
 }
 
@@ -351,7 +352,7 @@ func (l *layout) collect() {
 	}
 	webPkg := b.prog.pkgs[WebPath]
 	named := func(name string) types.Type { return webPkg.types.Scope().Lookup(name).Type() }
-	l.zeros = [3]string{b.zero(l.entry, t.state), b.zero(l.entry, named("Browser")), b.zero(l.entry, named("Event"))}
+	l.zeros = [3]string{b.zero(l.entry, t.state), b.zero(l.entry, named("Browser"))}
 	browser := named("Browser").(*types.Named)
 	for m := range browser.Methods() {
 		if m.Name() == "Take" {
@@ -394,12 +395,122 @@ func (l *layout) collect() {
 	}
 	l.startup()
 	b.drain()
+	l.look(named("Event"))
+	b.drain()
 	b.checkOrder(l.starts)
 	for _, a := range t.actions {
 		if (a.on == "input" || a.on == "change") && l.repeats(l.fns[a.name]) {
 			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
 		}
 	}
+}
+
+// look finds out which fields of an Event page code looks at. An Event has fields
+// for everything that can happen, and most pages need few of them. So the events of
+// a page only have these, and the adapter only fills these in.
+func (l *layout) look(event types.Type) {
+	b := l.b
+	fields := event.Underlying().(*types.Struct)
+	// Code that compares events, writes them as JSON, or puts them into an interface
+	// can look at all of them.
+	all := l.trace
+	for key := range b.byKey {
+		what, name, _ := strings.Cut(key, " ")
+		all = all || (what == "equal" || what == "json") && (strings.HasSuffix(name, b.typeKey(event)) || strings.HasSuffix(name, b.typeKey(fields)))
+	}
+	for _, d := range b.decls {
+		all = all || d.t != nil && holds(d.t, event, map[types.Type]bool{})
+	}
+	l.looks = map[string]bool{}
+	named := func(p *pkg, n ast.Node) {
+		if n == nil {
+			return
+		}
+		ast.Inspect(n, func(n ast.Node) bool {
+			x, ok := n.(*ast.SelectorExpr)
+			if !ok || p.info.Selections[x] == nil || p.info.Selections[x].Kind() != types.FieldVal {
+				return true
+			}
+			// An Event can also be a part of another struct, or have been converted to a
+			// type that has the same fields.
+			at, path := p.info.Selections[x].Recv(), p.info.Selections[x].Index()
+			for _, i := range path[:len(path)-1] {
+				at = structOf(at).Field(i).Type()
+			}
+			if s := structOf(at); s != nil && types.Identical(s, fields) {
+				l.looks[x.Sel.Name] = true
+			}
+			return true
+		})
+	}
+	for _, d := range b.decls {
+		if d.pkg == nil {
+			continue
+		}
+		if d.src != nil {
+			named(d.pkg, d.src)
+		}
+		if d.init != nil {
+			named(d.pkg, d.init)
+		}
+		for _, e := range d.values {
+			named(d.pkg, e)
+		}
+		if d.kind == startDecl {
+			for _, src := range d.pkg.inits {
+				named(d.pkg, src)
+			}
+		}
+	}
+	var parts []string
+	for f := range fields.Fields() {
+		if l.looks[f.Name()] = all || l.looks[f.Name()]; l.looks[f.Name()] {
+			parts = append(parts, f.Name()+":"+b.zero(l.entry, f.Type()))
+		}
+	}
+	l.zeros[2] = "{" + strings.Join(parts, ",") + "}"
+	if l.looks["Files"] {
+		b.use(l.entry, "$list")
+	}
+}
+
+// structOf returns the struct that t is, or that it points to.
+func structOf(t types.Type) *types.Struct {
+	if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	s, _ := types.Unalias(t).Underlying().(*types.Struct)
+	return s
+}
+
+// holds reports whether a value of type t leads to one of type event.
+func holds(t, event types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if types.Identical(t.Underlying(), event.Underlying()) {
+		return true
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	in := func(t types.Type) bool { return holds(t, event, seen) }
+	switch u := t.Underlying().(type) {
+	case *types.Pointer:
+		return in(u.Elem())
+	case *types.Slice:
+		return in(u.Elem())
+	case *types.Array:
+		return in(u.Elem())
+	case *types.Map:
+		return in(u.Key()) || in(u.Elem())
+	case *types.Struct:
+		for f := range u.Fields() {
+			if in(f.Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // repeats reports whether a function, or an action that it starts, changes
@@ -1010,7 +1121,11 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		file = "" // a test brought it
 	}
 	b := s.text(l.zeros[1])
-	page := "((state,browser)=>" + hand("web", file, l.web) + "({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ")"
+	list := ""
+	if l.looks["Files"] {
+		list = "list:" + s.name(l.b.byKey["$list"]) + ","
+	}
+	page := "((state,browser)=>" + hand("web", file, l.web) + "({state,browser," + list + "event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ")"
 	if file == "" {
 		code += page + ";"
 	} else {
@@ -1112,6 +1227,9 @@ func (l *layout) adapterCode(file, js string, late bool) string {
 		uses["on:"+a.on] = true
 		uses["form"] = uses["form"] || a.form
 		uses["native"] = uses["native"] || a.native
+	}
+	for name, on := range l.looks {
+		uses["event:"+name] = on
 	}
 	use := func(name string) bool {
 		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") {

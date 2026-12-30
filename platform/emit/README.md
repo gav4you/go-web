@@ -118,8 +118,9 @@ than a page can use.
   the fields again, and page code hears about that without anybody choosing anything.
 * **What can't be meant:** names of events, keys and attributes that no browser knows, such as `clik`,
   `Esc` or `className`, an attribute like `disabled` with the value `false`, a time limit below 100
-  milliseconds, and text for `Post` and `Put` that isn't JSON, as far as these are constants. An event
-  that another script sends needs `Custom: true` in its action.
+  milliseconds, text for `Post` and `Put` that isn't JSON, and a `web.Request` that no browser sends
+  as it stands there, such as one with a `Body` for `GET` or with the header `Cookie`, as far as these
+  are constants. An event that another script sends needs `Custom: true` in its action.
 * **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
   version, all rounds of a loop share its variables. A loop there is refused if a function literal
   or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).

@@ -2,6 +2,7 @@ package webtest_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -54,6 +55,28 @@ func TestUnknownAction(t *testing.T) {
 		}
 	}()
 	s.Fire("typo", web.Event{})
+}
+
+func TestRequest(t *testing.T) {
+	want := web.Request{Action: "first", Method: "PATCH", Address: "/x", Header: web.Header{"X-A": "b"}, Form: web.Form{"a": {"ä", "b"}}, Files: []web.File{{Field: "f", Size: 5}}, Cookies: true}
+	page := web.Page[state]{
+		Open:    func(s *state, b *web.Browser, start web.Start) { b.Send(want) },
+		Actions: []web.Action[state]{{Name: "first", Do: log}},
+	}
+	e, ok := webtest.Find(webtest.Open(page, web.Start{}).Steps[0].Effects, "send", "first")
+	if !ok || e.Name != "/x" || e.Num != 30000 {
+		t.Errorf("the page asks for %+v", e)
+	}
+	want.Timeout = 30000
+	if got := webtest.Request(e); !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a text is taken for a request")
+		}
+	}()
+	webtest.Request(web.Effect{Op: "text", Text: "{}"})
 }
 
 func TestReplay(t *testing.T) {

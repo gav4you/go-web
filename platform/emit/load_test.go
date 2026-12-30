@@ -465,7 +465,7 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"elements":  "document.createElement(e.Name)",
 		"focus":     ".focus()",
 		"values":    "setSelectionRange",
-		"form":      "new FormData",
+		"form":      "new FormData(form",
 		"clicks":    `t.closest?.("[value]")`,
 		"keys":      "keyCode == 229",
 		"filled":    `"pageshow"`,
@@ -473,6 +473,15 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"storage":   "e.newValue",
 		"sight":     "document.visibilityState",
 		"modules":   "import(url)",
+		"sending":   "send: (e)",
+		"files":     "URL.createObjectURL",
+		"reading":   "read: (e)",
+		"headers":   "new Map(r.headers)",
+		"address":   "near(r.url)",
+		"leading":   "open: (e)",
+		"cookies":   "cookie: (e)",
+		"gone":      "if (gone && ",
+		"leaving":   "leaving.forEach((f) => f());",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -482,24 +491,32 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"focus", `b.Focus("x")`, ``, `focus`},
 		{"add", `b.Add("x", "li", "y")`, ``, `elements`},
 		{"empty", `b.Empty("x")`, ``, `elements`},
-		{"save", `b.Save("x")`, ``, `storing`},
-		{"forget", `b.Forget()`, ``, `storing`},
+		{"save", `b.Save("x")`, ``, `storing gone leaving`},
+		{"forget", `b.Forget()`, ``, `storing gone leaving`},
 		{"saved", `s.N = len(start.Saved)`, ``, `stored`},
 		{"blocked", `if start.Blocked { s.N++ }`, ``, `stored`},
 		{"passed on", `read(s, start)`, ``, `stored`},
 		{"copied", `x := start; s.N = len(x.Saved)`, ``, `stored`},
 		{"fetch", `b.Fetch("a", "x", 1000)`, action(``), `requests addresses`},
 		{"refetch", `b.Refetch("a", "x", 1000)`, action(``), `requests addresses`},
-		{"put", `b.Put("a", "x", "", 1000)`, action(``), `requests addresses JSON`},
-		{"post", `b.Post("a", "x", "", 1000)`, action(``), `requests addresses JSON`},
-		{"post a form", `b.PostForm("a", "x", web.Form{}, 1000)`, action(``), `requests addresses JSON fields`},
+		{"put", `b.Put("a", "x", "", 1000)`, action(``), `requests addresses JSON gone leaving`},
+		{"post", `b.Post("a", "x", "", 1000)`, action(``), `requests addresses JSON gone leaving`},
+		{"post a form", `b.PostForm("a", "x", web.Form{}, 1000)`, action(``), `requests addresses fields gone leaving`},
 		{"after", `b.After("a", 1000)`, action(``), `timers`},
 		{"cancel", `b.Cancel("a")`, action(``), `canceling`},
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving`},
+		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
+		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
+		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
+		{"headers", `var e web.Event; s.N = len(e.Header); b.Fetch("a", "x", 1000)`, action(``), `requests addresses headers`},
+		{"address", `var e web.Event; s.N = len(e.Address); b.Fetch("a", "x", 1000)`, action(``), `requests addresses address`},
+		{"open a page", `b.OpenPage("x")`, ``, `addresses leading`},
+		{"open a website", `b.OpenWebsite("x")`, ``, `addresses leading`},
+		{"cookie", `b.SetCookie("a", "x", 1)`, ``, `cookies gone leaving`},
 		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
 		{"input", ``, action(`, On: "input", ID: "x"`), `filled`},
 		{"change", ``, action(`, On: "change", Form: "x"`), `form filled`},
@@ -524,6 +541,88 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 			slices.Sort(want)
 			if !slices.Equal(got, want) {
 				t.Errorf("got the parts %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// The events of a page only have the fields that its code can look at.
+func TestEventFields(t *testing.T) {
+	const page = `package site
+
+import (
+	"encoding/json"
+	"fmt"
+
+	"` + WebPath + `"
+)
+
+type S struct {
+	N     int
+	Text  string
+	Last  web.Event
+	Whole any
+}
+
+type mine web.Event
+
+type more struct {
+	*web.Event
+	Count int
+}
+
+type visit struct{ Last web.Event }
+
+func text(e web.Event) string {
+	data, _ := json.Marshal(e)
+	return string(data)
+}
+
+func show(x any) string { return fmt.Sprint(x) }
+
+func Open(s *S, b *web.Browser, start web.Start) {}
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
+
+func Do(s *S, b *web.Browser, e web.Event) { `
+	const all = "Name ID Value Num OK Restored Files Status Header Address Body Time"
+	for _, c := range []struct{ name, do, want string }{
+		{"nothing", `s.N++`, ""},
+		{"one", `s.N += e.Num`, "Num"},
+		{"pointer", `p := &e; s.N += p.Status`, "Status"},
+		{"written", `e.Num = 5`, "Num"},
+		{"function", `f := func(e *web.Event) int { return e.Time }; s.N = f(&e)`, "Time"},
+		{"form", `s.N = len(e.Form())`, "Value"},
+		{"kept", `s.Last = e`, ""},
+		{"kept and used", `s.Last = e; s.N = len(s.Last.Files)`, "Files"},
+		{"converted", `m := mine(e); s.Text = m.Body`, "Body"},
+		{"without a name", `m := struct{ web.Event }{e}; s.Text = m.ID`, "ID"},
+		{"part of another", `m := more{&e, 1}; s.N = m.Count + len(m.Address)`, "Address"},
+		{"JSON", `s.Text = text(e)`, all},
+		{"JSON of another type", `data, _ := json.Marshal(visit{e}); b.Save(string(data))`, all},
+		{"JSON of a list", `data, _ := json.Marshal([]web.Event{e}); s.Text = string(data)`, all},
+		{"printed", `s.Text = show(e)`, all},
+		{"interface", `s.Whole = e`, all},
+		{"pointer in an interface", `s.Whole = &more{&e, 1}`, all},
+		{"another type in an interface", `s.Whole = s.N; s.N = e.Num`, "Num"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := module(t, "1.26", "page.go", page+c.do+" }\n")
+			out, err := build(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := regexp.MustCompile(`event:\(\)=>\(\{(.*?)\}\),`).FindStringSubmatch(out.Modules[0].Code)
+			if got == nil {
+				t.Fatal("no empty event in the page")
+			}
+			var names []string
+			for _, field := range strings.Split(got[1], ",") {
+				name, _, _ := strings.Cut(field, ":")
+				names = append(names, name)
+			}
+			if have := strings.Join(names, " "); have != c.want {
+				t.Errorf("events have the fields %q, want %q", have, c.want)
 			}
 		})
 	}

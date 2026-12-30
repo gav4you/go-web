@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { eventually, is, match, ok, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 import { compare, key, opens } from "./parts.mjs";
+import { cat, choose } from "./requests.mjs";
 
 const value = (page, id) => page.evaluate((id) => document.getElementById(id).value, id);
 const opened = (page) => until(page, "opening the page", () => globalThis.gowebSteps?.length > 0);
@@ -347,6 +348,13 @@ export default [
 				...asked("open", [
 					'Fetch("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
 					'Post sends JSON, and this isn\'t JSON: "kind=milk". PostForm sends the fields of a form',
+					'Send("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					'Send sends JSON, and this isn\'t JSON: "kind=milk". For another text, say in its Header what it is, such as "Content-Type": "text/plain"',
+					'browsers don\'t let a page set the header "cookie", so this request goes without it',
+					'OpenPage("https://shop.example/") opens nothing, because this isn\'t an address of this website. OpenWebsite opens others',
+					'OpenWebsite("mailto:shop.example") opens nothing, because this isn\'t an address of a website',
+					'OpenWebsite("https://[") opens nothing, because this isn\'t an address of a website',
+					'the browser refused the cookie "large". Its name can have letters, digits and signs such as - and _, and all of it at most 4096 bytes. An action called "saved" hears of it',
 					'SetText("thing") shows nothing in an element <input>. SetValue writes into a field',
 					'SetText("bar") shows nothing in an element <progress>',
 					'Empty("thing") takes away what stands inside of an element, and leaves a field as it is. SetValue("thing", "") empties it',
@@ -377,6 +385,14 @@ export default [
 					'Empty("long") takes away what stands inside of an element, and leaves a field as it is. SetValue("long", "") empties it',
 				]).concat('the element "later" isn\'t a form, and the action write needs one'),
 			);
+			await page.click("#upload");
+			await choose(page, "#photo", cat);
+			await page.click("#upload");
+			await hints("a file", [
+				'someone chose a file in the form "photos", and it isn\'t sent, because page code never looks at Files in the web.Event. This sends it: b.Send(web.Request{Action: "...", Address: "...", Form: e.Form(), Files: e.Files}). The action photos sent the rest',
+			]);
+			await choose(page, "#picture", cat);
+			await hints("a field for files", ['"picture" is a field for files, and the action picture doesn\'t look at Files in the web.Event. Value only has a name that the browser made up']);
 			await t.replay(t.save("hints", { page: "Usual", steps: await page.evaluate(() => gowebSteps) }));
 			if (!page.route) return;
 			// The maker can have a certificate, too. Visitors come to other addresses, and download nothing of this.

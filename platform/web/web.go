@@ -112,7 +112,10 @@ type Event struct {
 	Num      int    // for media, the position in milliseconds
 	OK       bool   // false when something the page asked for failed. For a field, see above
 	Restored bool   // nobody changed the field now, but the browser filled it in as on an earlier visit
+	Files    []File // the files in a field or in a form. It is only nil if there is no field for files
 	Status   int    // the HTTP status of a reply, or 0 if there was none
+	Header   Header // the headers of a reply
+	Address  string // where a reply came from. It differs from ID when the server sent the browser on to another address
 	Body     string // the body of a reply, or why it failed
 	Time     int    // when it happened, in milliseconds since the start of 1970, in UTC
 }
@@ -146,6 +149,75 @@ func (f Form) Get(name string) string {
 
 // Has reports whether there is a value with this name.
 func (f Form) Has(name string) bool { return len(f[name]) > 0 }
+
+// A File is one that a visitor has chosen. What is in it stays in the browser:
+// ReadText asks for its text, and a Request takes it to a server.
+type File struct {
+	Field   string // the name of its field, or "file" if that has none. The server finds the file under this name
+	Name    string // such as "cat.png". If someone chose a whole folder, "cats/cat.png"
+	Type    string // such as "image/png", or "". It goes by the name, so the file can hold something else
+	Size    int    // in bytes
+	Time    int    // when it was changed last, in milliseconds since the start of 1970, in UTC
+	Address string // an address that only this page knows, for example to show a photo with SetAttr(id, "src", ...)
+}
+
+// Header holds the headers of a request or a reply by name.
+type Header map[string]string
+
+// Get returns the header with this name, or "". Capital letters make no
+// difference. In a reply, browsers write all names in small letters.
+func (h Header) Get(name string) string {
+	for k, v := range h {
+		if small(k) == small(name) {
+			return v
+		}
+	}
+	return ""
+}
+
+func small(name string) string {
+	b := []byte(name)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// A Request is what Browser.Send sends to a server. Most requests need only some
+// of its fields, and Fetch, Put, Post and PostForm are shorter for the usual ones.
+type Request struct {
+	// Action gets the reply, as with Browser.Fetch.
+	Action string
+	// Method is "GET", "POST", "PUT", "PATCH", "DELETE" or another one. Without it,
+	// a request with something to send is a POST, and one without is a GET.
+	Method string
+	// Address is where it goes. As with Fetch, it is meant for the folder of the page.
+	Address string
+	// Header adds headers, such as {"Authorization": "Bearer " + token}. Browsers
+	// send some by themselves and don't let a page change them, such as Cookie,
+	// Host and Origin.
+	Header Header
+	// Body is the text to send. It counts as JSON unless Header has a Content-Type.
+	Body string
+	// Form has fields to send in place of a Body, as with PostForm. With the method
+	// GET they become a part of the address, as in "/search?q=tea".
+	Form Form
+	// Files go to the server together with the Form. If there is a list, even an
+	// empty one, the server gets a form for files (multipart/form-data), and reads
+	// it with FormFile of its http.Request. Event.Files is such a list.
+	Files []File
+	// BodyFile is one file to send as it is, in place of a Body. Storage services
+	// take files this way.
+	BodyFile File
+	// Cookies sends the visitor's cookies to another website, too, if that allows
+	// it. Your own website always gets them.
+	Cookies bool
+	// Timeout is the number of milliseconds after which the request is dropped, as
+	// with Fetch. Without it, that is 30 seconds. Large files need more.
+	Timeout int
+}
 
 // Effect is one thing page code asks the browser to do.
 type Effect struct {
@@ -263,6 +335,55 @@ func (b *Browser) PostForm(action, url string, form Form, timeout int) {
 		panic(err)
 	}
 	b.Do(Effect{Op: "postform", ID: action, Name: url, Text: string(text), Num: timeout})
+}
+
+// Send sends a request with everything that Fetch, Put, Post and PostForm have
+// no room for: headers, other methods, and files. The reply goes to the action in
+// r. Browser.Post says what to think of when no reply comes.
+//
+// If the browser refuses the request, for example because a text of a visitor
+// can't stand in a header, the action gets an event with OK false.
+func (b *Browser) Send(r Request) {
+	if r.Timeout == 0 {
+		r.Timeout = 30000
+	}
+	text, err := json.Marshal(r)
+	if err != nil {
+		panic(err)
+	}
+	b.Do(Effect{Op: "send", ID: r.Action, Name: r.Address, Text: string(text), Num: r.Timeout})
+}
+
+// ReadText reads a file as text (UTF-8). The text goes to the named action, as
+// Event.Body, with the file's Address in Event.ID.
+func (b *Browser) ReadText(action string, f File) {
+	b.Do(Effect{Op: "read", ID: action, Name: f.Address})
+}
+
+// OpenPage opens another page of this website in place of this one, as a link
+// does. An address of another website opens nothing, because an address can come
+// from a visitor, or from whoever made a link to this page.
+func (b *Browser) OpenPage(address string) { b.Do(Effect{Op: "open", Name: address}) }
+
+// OpenWebsite opens a page of another website in place of this one, such as that
+// of a payment service. The address has to come from your server or your code.
+func (b *Browser) OpenWebsite(address string) {
+	b.Do(Effect{Op: "open", Name: address, On: true})
+}
+
+// SetCookie gives this website a cookie for a number of days, which your server
+// gets with each request from now on. With 0 days the browser forgets it when it
+// is closed, and with fewer it removes the cookie. Safari keeps such cookies for
+// seven days at most. If the browser refuses it, the action called "saved" gets
+// an event with OK false, as with Save.
+//
+// A cookie can't hold every character. Those that it can't, and %, become
+// something like %20, and url.PathUnescape turns them back on the server.
+//
+// Every script on the page can read such a cookie. So one that says who somebody
+// is should come from your server, with HttpOnly.
+func (b *Browser) SetCookie(name, value string, days int) {
+	b.Do(Effect{Op: "cookie", Name: name, Text: value, Num: days})
 }
 
 // Cancel drops requests, timers and events that wait for the named action. What

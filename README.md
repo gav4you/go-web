@@ -164,6 +164,40 @@ keys, and a form that they send. If your server also understands a form without 
 the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
 landing page's order form works that way.
 
+### Requests, files and cookies
+
+`Fetch`, `Post`, `Put` and `PostForm` send the usual requests. `Send` can do the rest: headers, other
+methods, and files.
+
+```go
+func Save(s *State, b *web.Browser, e web.Event) {
+	b.Send(web.Request{Action: "saved", Method: "PATCH", Address: "/notes/7",
+		Header: web.Header{"Authorization": "Bearer " + s.Token}, Body: s.Note})
+}
+
+func Upload(s *State, b *web.Browser, e web.Event) {
+	b.Send(web.Request{Action: "saved", Address: "/photos", Form: e.Form(), Files: e.Files})
+}
+
+func Saved(s *State, b *web.Browser, e web.Event) {
+	if e.OK {
+		b.OpenPage(e.Address) // where http.Redirect led, such as "/notes/7"
+	}
+}
+```
+
+* `Files` in the event of a form or of a field has the files that somebody chose. What is in them stays
+  in the browser: `ReadText` asks for the text of one, and `SetAttr("photo", "src", file.Address)` shows
+  a photo. Your server gets them as if the browser had sent the form, so `r.FormFile` finds them.
+* A request that saves something goes on when somebody leaves the page, as long as it is small. One
+  with files doesn't, so open the next page when the reply is there.
+* `OpenPage` only opens pages of your own website, because an address can come from a stranger.
+  `OpenWebsite` opens others.
+* `SetCookie` keeps something that your server gets with each request, such as a theme. What says who
+  somebody is should be a cookie of your server with `HttpOnly`, which no script can read.
+* A page can only read the reply of another website if that allows it, and only those of its headers
+  that `Access-Control-Expose-Headers` names.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
