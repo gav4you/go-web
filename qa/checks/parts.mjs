@@ -127,11 +127,11 @@ const pages = {
 };
 
 /** Opens one of the small pages. */
-export const opens = async (context, site, name) => {
+export const opens = async (context, site, name, how) => {
 	const page = await context.newPage();
 	page.problems = [];
 	page.on("pageerror", (e) => page.problems.push(e.message));
-	await page.goto(`${site.url}parts/${name}/`);
+	await page.goto(`${site.url}parts/${name}/`, how);
 	return page;
 };
 
@@ -139,7 +139,7 @@ export const opens = async (context, site, name) => {
  * Go. */
 export const compare = async (t, pages) => {
 	const files = [];
-	const one = async (name, { serve, stored, scripts, act, shows = "", sends, check }) => {
+	const one = async (name, { serve, stored, scripts, how, act, shows = "", sends, check }) => {
 		const site = await t.site("conform", { base: "/" });
 		serve?.(site);
 		// How old the time of each event is when its action runs.
@@ -149,7 +149,7 @@ export const compare = async (t, pages) => {
 		};
 		const context = await t.profile({ record: true, scripts: [age, ...(scripts ?? [])] });
 		const open = async (name) => {
-			const page = await opens(context, site, name);
+			const page = await opens(context, site, name, how);
 			await until(page, "opening the page " + name, () => globalThis.gowebSteps.length > 0);
 			return page;
 		};

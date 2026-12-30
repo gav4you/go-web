@@ -246,7 +246,8 @@ export default [
 					field.dispatchEvent(new Event("input", { bubbles: true }));
 				});
 			await compare(t, { Input: { scripts: [typed], shows: "input field typed ok 0 " } });
-			const does = (what) => `document.addEventListener("readystatechange", () => document.readyState != "interactive" || top != self || ${what});`;
+			// Firefox tells of it again after stop().
+			const does = (what) => `document.addEventListener("readystatechange", () => document.readyState != "interactive" || top != self || globalThis.did || ((globalThis.did = true), ${what}));`;
 			const key = (key) => `field.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`;
 			await compare(t, {
 				Pressed: {
@@ -258,7 +259,30 @@ export default [
 				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
 			});
 			// The browser follows a link in that time. One to a place on the page only waits.
-			await compare(t, { Link: { scripts: [does("jump.click()")], shows: "jump jump " } });
+			const code = `globalThis.code = document.getElementById("goweb-code")`;
+			await compare(t, {
+				Link: {
+					scripts: [does(`[${code}, jump.click()]`)],
+					shows: "jump jump ",
+					check: async (page) => ok(await page.evaluate(() => code == document.getElementById("goweb-code")), "the page asked for its code again, although it was there"),
+				},
+			});
+			// A link to a mail or a download, and an empty answer, leave the page where it is, and
+			// so does the button Stop. Chrome would never run the code then, and says nothing.
+			// Page code doesn't answer the link as well.
+			const file = { headers: { "content-disposition": "attachment" } };
+			// Safari's driver waits until the page has loaded.
+			for (const [act, answer] of t.world.name == "safari" ? [] : [["mail.click()"], ["more.click()", { status: 204 }], ["more.click()", file], ["stop()"]]) {
+				await compare(t, {
+					Link: {
+						how: { waitUntil: "commit" },
+						serve: (site) => (site.fault = ({ path }) => path.endsWith("/Elements/") && answer),
+						scripts: [does(`[${act}, jump.click()]`)],
+						shows: "jump jump ",
+						check: (page, open, site) => act.startsWith("mail") && is(site.log.filter((e) => /\/page-/.test(e.path)).length, 1, "requests for the page's code"),
+					},
+				});
+			}
 			const links = await t.site("conform", { base: "/" });
 			const tells = () => addEventListener("goweb", ({ detail: [name] }) => navigator.sendBeacon("/did-" + name));
 			const away = await (await t.profile({ scripts: [tells, does("globalThis.more && more.click()")] })).newPage();

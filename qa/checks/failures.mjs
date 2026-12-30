@@ -525,7 +525,8 @@ export default [
 			const other = await (await t.profile()).newPage();
 			await other.goto(conform.url + "auto/");
 			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes"));
-			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+\n$/, "what the server heard");
+			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+&retry=\d+\n$/, "what the server heard");
+			is(conform.log.filter((e) => /\/page-/.test(e.path)).length, 3, "requests for the missing code");
 			const plain = await (await t.profile({ javaScriptEnabled: false })).newPage();
 			await plain.goto(site.url + "course/1/");
 			match(await plain.locator("noscript a").getAttribute("href"), /^\/repo\/media\/moon-[0-9a-f]{16}\.mp4$/, "the link to the video");
@@ -650,7 +651,7 @@ export default [
 			const { program, out, browser } = t.world;
 			// Safari shows its driver "outside the sandbox" in place of the file.
 			if (program || browser.phone || browser.browserType().name() == "safari") return "only a person can open a file of the disk in this browser";
-			const note = `<script>globalThis.qa = {}; console.error = (x) => (qa.console = x); (${message})();</script>`;
+			const note = `<script>globalThis.qa = { said: [] }; console.error = (x) => qa.said.push(x); (${message})();</script>`;
 			const folder = mkdtempSync(join(out, "disk-"));
 			cpSync(join(out, "sites", "repo", "assets"), join(folder, "assets"), { recursive: true });
 			const context = await t.profile();
@@ -672,7 +673,7 @@ export default [
 				}
 				if (base == "./") t.notes.toldAfter = await missing(page);
 				else await until(page, "the message", () => qa.told < 5);
-				match(await page.evaluate(() => qa.console), /only when it comes from a web server/, "what the console says");
+				match((await page.evaluate(() => qa.said)).join(), /^[^,]* only when it comes from a web server\.$/, "what the console says");
 			}
 		},
 	},

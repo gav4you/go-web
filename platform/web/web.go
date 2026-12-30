@@ -426,8 +426,9 @@ func (b *Browser) SetCookie(name, value string, days int) {
 
 // AskBeforeLeaving says whether the browser asks before somebody leaves the page,
 // because something there isn't saved. It has its own words for that, and only
-// asks those who have clicked or typed something. An iPhone never asks, so keep
-// a long text with Save, too.
+// asks those who have clicked or typed something. Chrome also asks before a link
+// opens a mail program or a download, although the page stays then. An iPhone
+// never asks, so keep a long text with Save, too.
 func (b *Browser) AskBeforeLeaving(on bool) { b.Do(Effect{Op: "ask", On: on}) }
 
 // Match asks whether a condition of a style sheet is true for this visitor, such as

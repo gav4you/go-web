@@ -348,7 +348,7 @@ const things = `
 <div id="pane"><div id="tall"></div></div>
 <ul id="cards"><li id="one" draggable="true">One</li><li draggable="true">Two</li></ul>
 <div id="done"><p id="last">Last</p> <input id="note"> <input id="attach" type="file"></div>
-<p><a id="more" href="../Elements/">More</a> <a id="jump" href="#tall">Jump</a>
+<p><a id="more" href="../Elements/">More</a> <a id="jump" href="#tall">Jump</a> <a id="mail" href="mailto:ann@shop.example">Mail</a>
 <svg id="picture" width="50" height="20" viewBox="0 0 50 20"><a id="drawn" href="../Elements/"><text id="word" y="15">Drawn</text></a></svg></p>
 <details id="details"><summary id="summary">More</summary>Text</details>
 <dialog id="dialog"><form method="dialog"><button id="yes" value="yes">Yes</button></form></dialog>
