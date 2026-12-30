@@ -550,15 +550,26 @@ func (l *layout) look(event types.Type) {
 	}
 }
 
-// alike returns the helpers for types with the fields of an Event.
+// alike returns the helpers for types with the fields of an Event, and those for the JSON of a
+// struct in which such a type is embedded, because they go through all of its fields, too.
 func (l *layout) alike(fields *types.Struct, what ...string) (found []*decl) {
+	like := func(t types.Type) bool {
+		s := structOf(t)
+		return s != nil && types.IdenticalIgnoreTags(s, fields)
+	}
+	around := func(t types.Type) bool {
+		list, _ := l.b.jsonFields(t)
+		return slices.ContainsFunc(list, func(f jsonField) bool {
+			return slices.ContainsFunc(f.path, func(v *types.Var) bool { return like(v.Type()) })
+		})
+	}
 	for _, list := range l.b.types {
 		for _, t := range list {
-			if s, ok := types.Unalias(t).Underlying().(*types.Struct); !ok || !types.IdenticalIgnoreTags(s, fields) {
+			if _, ok := types.Unalias(t).Underlying().(*types.Struct); !ok {
 				continue
 			}
 			for _, w := range what {
-				if d := l.b.byKey[w+" "+l.b.typeKey(t)]; d != nil {
+				if d := l.b.byKey[w+" "+l.b.typeKey(t)]; d != nil && (like(t) || strings.HasPrefix(w, "json") && around(t)) {
 					found = append(found, d)
 				}
 			}
@@ -634,7 +645,7 @@ func structOf(t types.Type) *types.Struct {
 // holds reports whether a value of type t leads to one of type event.
 func holds(t, event types.Type, seen map[types.Type]bool) bool {
 	t = types.Unalias(t)
-	if types.Identical(t.Underlying(), event.Underlying()) {
+	if types.IdenticalIgnoreTags(t.Underlying(), event.Underlying()) {
 		return true
 	}
 	if seen[t] {

@@ -791,6 +791,34 @@ func TestLateBack(t *testing.T) {
 	}
 }
 
+// tagged has the fields of an Event, and tags.
+const tagged = `
+type tagged struct {
+	Name     string ` + "`json:\"name\"`" + `
+	ID       string
+	Target   string ` + "`json:\"-\"`" + `
+	Value    string
+	Num      int
+	OK       bool
+	Restored bool
+	X, Y     int
+	Width    int
+	Height   int
+	Buttons  int
+	Ctrl     bool
+	Shift    bool
+	Alt      bool
+	Files    []web.File
+	Status   int
+	Header   web.Header
+	Address  string
+	Body     string
+	HTML     bool ` + "`json:\"html\"`" + `
+	Part     bool
+	Time     int
+}
+`
+
 // The events of a page only have the fields that its code can look at.
 func TestEventFields(t *testing.T) {
 	const page = `package site
@@ -817,7 +845,7 @@ type more struct {
 }
 
 type visit struct{ Last web.Event }
-
+` + tagged + `
 func text(e web.Event) string {
 	data, _ := json.Marshal(e)
 	return string(data)
@@ -846,9 +874,13 @@ func Do(s *S, b *web.Browser, e web.Event) { `
 		{"JSON", `s.Text = text(e)`, all},
 		{"JSON of another type", `data, _ := json.Marshal(visit{e}); b.Save(string(data))`, all},
 		{"JSON of a list", `data, _ := json.Marshal([]web.Event{e}); s.Text = string(data)`, all},
+		{"JSON of a type around it", `data, _ := json.Marshal(more{&e, 1}); s.Text = string(data)`, all},
+		{"JSON of a type around that", `data, _ := json.Marshal(struct{ more }{more{&e, 1}}); s.Text = string(data)`, all},
+		{"JSON into a type around it", `var m struct{ web.Event }; json.Unmarshal([]byte("{}"), &m); s.N = m.Num`, all},
 		{"printed", `s.Text = show(e)`, all},
 		{"interface", `s.Whole = e`, all},
 		{"pointer in an interface", `s.Whole = &more{&e, 1}`, all},
+		{"with tags in an interface", `s.Whole = tagged(e)`, all},
 		{"another type in an interface", `s.Whole = s.N; s.N = e.Num`, "Num"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -868,6 +900,65 @@ func Do(s *S, b *web.Browser, e web.Event) { `
 			}
 			if have := strings.Join(names, " "); have != c.want {
 				t.Errorf("events have the fields %q, want %q", have, c.want)
+			}
+		})
+	}
+}
+
+// SetHTML trusts an Event if the browser says that it has HTML from the page's own server. So
+// JSON from elsewhere must not be able to say that.
+func TestHTMLFromJSON(t *testing.T) {
+	const page = `package site
+
+import (
+	"encoding/json"
+	"strings"
+
+	"` + WebPath + `"
+)
+
+type S struct{ N int }
+
+type mine web.Event
+
+type reply struct {
+	Body string
+	HTML bool
+}
+` + tagged + `
+var _ = strings.NewReader
+
+func Open(s *S, b *web.Browser, start web.Start) {}
+
+var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
+
+func Do(s *S, b *web.Browser, e web.Event) {
+`
+	const show = "\n\tb.SetHTML(\"list\", e)"
+	const wrong = "page.go:%d:%d: page code with SetHTML can't read JSON into a web.Event, because the JSON could say that it is HTML from your server"
+	for _, c := range []struct {
+		name, do string
+		column   int // of what is refused, or 0
+	}{
+		{"event", `	json.Unmarshal([]byte(e.Body), &e)` + show, 2},
+		{"of another name", `	var m mine; json.Unmarshal([]byte(e.Body), &m); e = web.Event(m)` + show, 14},
+		{"with tags", `	var m tagged; json.Unmarshal([]byte(e.Body), &m); e = web.Event(m)` + show, 16},
+		{"in a list", `	var m []web.Event; json.Unmarshal([]byte(e.Body), &m); e = m[0]` + show, 21},
+		{"in a map of pointers", `	var m map[string]*web.Event; json.Unmarshal([]byte(e.Body), &m); e = *m["a"]` + show, 31},
+		{"in a struct", `	var m struct{ In struct{ web.Event } }; json.Unmarshal([]byte(e.Body), &m); e = m.In.Event` + show, 42},
+		{"by a Decoder", `	json.NewDecoder(strings.NewReader(e.Body)).Decode(&e)` + show, 2},
+		{"a type of its own", `	var m reply; json.Unmarshal([]byte(e.Body), &m); b.SetText("x", m.Body)` + show, 0},
+		{"written", `	text, _ := json.Marshal(e); b.SetText("x", string(text))` + show, 0},
+		{"without HTML", `	json.Unmarshal([]byte(e.Body), &e); b.SetText("x", e.Value)`, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := build(module(t, "1.26", "page.go", page+c.do+"\n}\n"))
+			if c.column == 0 {
+				if err != nil {
+					t.Error(err)
+				}
+			} else if want := fmt.Sprintf(wrong, strings.Count(page, "\n")+1, c.column); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("got %v, want %q", err, want)
 			}
 		})
 	}
