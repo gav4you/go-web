@@ -87,8 +87,14 @@ func (f *File) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	data, tag := f.Data, f.Digest[:32]
 	if f.Zipped != nil {
-		h.Set("Vary", "Accept-Encoding")
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		varies := strings.Contains(strings.ToLower(strings.Join(h.Values("Vary"), ",")), "accept-encoding")
+		if !varies {
+			h.Add("Vary", "Accept-Encoding")
+		}
+		// Middleware that compresses every answer has said so by now, in one of these two
+		// lines. It gets the file as it is. That of Echo would compress it a second time, and
+		// that of Gin wouldn't tell the browser that it is compressed already.
+		if !varies && h.Get("Content-Encoding") == "" && acceptsGzip(r.Header.Get("Accept-Encoding")) {
 			h.Set("Content-Encoding", "gzip")
 			data, tag = f.Zipped, tag+"-gzip"
 		}

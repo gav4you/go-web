@@ -183,7 +183,9 @@ goweb: two elements have the id "price". Page code only finds the first one
 Visitors of your website never download that file. A page with a `Nonce` goes without it, and
 `page.NoHints` switches it off. `println` in page code writes to the console, too.
 
-If the message `goweb-waiting` shows and the console says nothing, `.Head` is missing in the page.
+If the message `goweb-waiting` shows and the console says nothing, `.Head` is missing in the page. If
+the console says that a digest in `integrity` is wrong, something between `goweb build` and the browser
+changes the files, such as middleware that compresses them a second time.
 
 ### Together with Turbo, HTMX and other scripts
 

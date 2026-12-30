@@ -260,7 +260,7 @@ for (const x of f.waiting.splice(0)) fire(x.Name, x);
 } catch (e) {
 let status = 0;
 clearTimeout(timer);
-if (e != limit) await Promise.race([after(3000), fetch(full(address), { method: "HEAD", cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+if (e != limit) await Promise.race([after(3000), fetch(full(address), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 tell = () => {
 const waiting = f.waiting.splice(0);
 if (!waiting.length) return;
@@ -516,4 +516,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>($g()),take:()=>F($p(browser)),start(){},open:$k,loading:$m,actions:[["example",$l,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:F,$list:G,$read:V,$rmap:X,$robj:Y,$room:I,$rtext:Z,$str:J,$type:D,web$Effect$zero:E,web$Event$copy:$f,web$Event$Form:$n,web$Form$Get:$o,web$Browser$Do:C,web$Browser$SetText:$q,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$r,web$Browser$Show:$s,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-5cdf8ac35604283a.js.map
+//# sourceMappingURL=landing-52542eb12d038483.js.map

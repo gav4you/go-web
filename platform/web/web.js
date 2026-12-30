@@ -214,10 +214,11 @@ export default (p) => {
 			};
 		} catch (e) {
 			// The error doesn't say whether the server is there and still has the file.
-			// Some servers send their first page for a file that they don't have.
+			// Some servers send their first page for a file that they don't have. And with a
+			// route for GET alone, some say that a file is missing when they are asked with HEAD.
 			let status = 0;
 			clearTimeout(timer);
-			if (e != limit) await Promise.race([after(3000), fetch(full(address), { method: "HEAD", cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
+			if (e != limit) await Promise.race([after(3000), fetch(full(address), { cache: "no-store" })]).then((r) => (status = /html/.test(r.headers.get("content-type")) && r.ok ? 404 : r.status), () => {});
 			tell = () => {
 				const waiting = f.waiting.splice(0);
 				if (!waiting.length) return;

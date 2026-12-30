@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io"
 	"log"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"regexp"
@@ -209,6 +210,69 @@ func TestOthersInTheDirectory(t *testing.T) {
 	}
 	if text := said.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `mux.Handle("GET /static/app.css", ...)`) {
 		t.Errorf("the log says %q", text)
+	}
+}
+
+// Middleware that compresses every answer works in one of these ways. The browser gets
+// each file as it was built.
+func TestBehindMiddleware(t *testing.T) {
+	files := built()
+	s, err := Read(files, "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cart := name("shop-cart", strings.Repeat("later;", 100))
+	for how, x := range map[string]struct {
+		before map[string]string                             // what it writes into the header first
+		wraps  func(h http.Header, data []byte) (again bool) // whether it compresses what is written then
+	}{
+		"none":            {nil, func(http.Header, []byte) bool { return false }},
+		"looks":           {nil, func(h http.Header, _ []byte) bool { return h.Get("Content-Encoding") == "" }},
+		"Echo's":          {map[string]string{"Vary": "Accept-Encoding"}, func(http.Header, []byte) bool { return true }},
+		"many websites'":  {map[string]string{"Content-Encoding": "gzip"}, func(http.Header, []byte) bool { return true }},
+		"with small ones": {map[string]string{"Vary": "Origin, accept-encoding"}, func(http.Header, []byte) bool { return true }},
+		"Gin's": {map[string]string{"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}, func(h http.Header, data []byte) bool {
+			if bytes.HasPrefix(data, []byte{0x1f, 0x8b}) {
+				h.Del("Content-Encoding")
+				return false
+			}
+			return true
+		}},
+	} {
+		for _, accept := range []string{"gzip, deflate, br, zstd", "br", ""} {
+			r := httptest.NewRequest("GET", "/static/"+cart, nil)
+			r.Header.Set("Accept-Encoding", accept)
+			w := httptest.NewRecorder()
+			if strings.Contains(accept, "gzip") {
+				for key, value := range x.before {
+					w.Header().Set(key, value)
+				}
+			}
+			s.ServeHTTP(w, r)
+			body, h := w.Body.Bytes(), w.Header()
+			if strings.Contains(accept, "gzip") && x.wraps(h, body) {
+				var b bytes.Buffer
+				z := gzip.NewWriter(&b)
+				z.Write(body)
+				z.Close()
+				body = b.Bytes()
+				h.Set("Content-Encoding", "gzip")
+			}
+			if h.Get("Content-Encoding") == "gzip" {
+				z, err := gzip.NewReader(bytes.NewReader(body))
+				if err != nil {
+					t.Errorf("behind %s, for %q: %v", how, accept, err)
+					continue
+				}
+				body, _ = io.ReadAll(z)
+			}
+			if string(body) != string(files[cart].Data) {
+				t.Errorf("behind %s, for %q, the browser gets %.20q", how, accept, body)
+			}
+			if !strings.Contains(strings.ToLower(h.Get("Vary")), "accept-encoding") {
+				t.Errorf("behind %s, for %q: Vary: %s", how, accept, h.Get("Vary"))
+			}
+		}
 	}
 }
 

@@ -785,8 +785,8 @@ export default [
 			}
 			// After a failure the five seconds begin again.
 			const other = await t.site("conform", { base: "/" });
-			const late = [{ status: 503 }, { wait: new Promise(() => {}) }];
-			other.fault = (entry) => (/\/page-late-/.test(entry.path) && entry.method != "HEAD" ? late.shift() : undefined);
+			const late = [{ status: 503 }, undefined, { wait: new Promise(() => {}) }]; // the second only asks whether the file is there
+			other.fault = (entry) => (/\/page-late-/.test(entry.path) ? late.shift() : undefined);
 			const again = await (await t.profile({ record: true })).newPage();
 			await again.goto(other.url + "auto/");
 			const news = (what) =>
