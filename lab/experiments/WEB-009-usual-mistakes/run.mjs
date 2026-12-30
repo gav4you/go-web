@@ -44,7 +44,7 @@ const change = (dir, list) => {
 		if (!from) mkdirSync(dirname(place), { recursive: true }), writeFileSync(place, "");
 		const text = readFileSync(place, "utf8");
 		if (!text.includes(from)) throw Error(`${file} doesn't have ${from}`);
-		writeFileSync(place, text.replaceAll(from, to));
+		writeFileSync(place, text.replaceAll(from, to.replaceAll("PLATFORM", module)));
 	}
 };
 
@@ -62,9 +62,11 @@ const makes = async (browser, { changes, later = [], checked, installed, windows
 	let child, warning = "";
 	try {
 		project(dir, changes);
-		// This is what the comment for go generate runs.
-		const comment = readFileSync(join(dir, "main.go"), "utf8").match(/^\/\/go:generate go tool goweb build (.*)$/m)[1].split(" ");
-		let wrong = await run({ cwd: dir }, installed ? await older(dir) : goweb, ["build", ...comment], (text) => (warning = text));
+		// This is what the comments for go generate run.
+		const comments = [...readFileSync(join(dir, "main.go"), "utf8").matchAll(/^\/\/go:generate go tool goweb build (.*)$/gm)].map(([, text]) => text.split(" "));
+		const [comment] = comments;
+		let wrong = "";
+		for (const comment of comments) wrong ||= await run({ cwd: dir }, installed ? await older(dir) : goweb, ["build", ...comment], (text) => (warning += text));
 		if (wrong) return ["goweb build", wrong];
 		if (checked) wrong = await run({ cwd: dir, env: before127 }, await older(dir), ["build", "--check", ...comment]);
 		if (other) await windows(dir), (wrong = await command(dir, goweb, "build", "--check", ...comment));

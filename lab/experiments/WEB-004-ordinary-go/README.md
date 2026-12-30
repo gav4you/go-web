@@ -222,8 +222,9 @@ matter for Go's tests, and only for 3% of the modules' functions.
 
 - What is rarely wrong. In the version before, [d62ddaf](https://github.com/gav4you/go-web/commit/d62ddaf), random
   programs found six kinds of code that gave another answer than Go, and none of the programs here had shown them. In
-  this one, three other rare kinds are left: gap 19 of
-  [the coverage page](../../COVERAGE.md#what-to-close-first). EXP-053 asked a still older version, in which reading the code had found
+  this one, four other rare kinds are left: gap 19 of
+  [the coverage page](../../COVERAGE.md#what-to-close-first). One of Go's own tests found the fourth, when a later
+  version could run it. EXP-053 asked a still older version, in which reading the code had found
   [25 kinds of mistakes](https://github.com/gav4you/Golang-Development-Project/commit/abb6956f9dafba37f9061b055d7ce28ccc7ce358),
   and found none of them. Programs from elsewhere show well what is missing. For rare mistakes there are
   random pages.

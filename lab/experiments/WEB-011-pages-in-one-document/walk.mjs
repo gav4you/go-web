@@ -2,7 +2,7 @@
 import { sleep } from "../WEB-002-ordinary-pages/chrome.mjs";
 
 // What a visitor sees and has typed, and what is saved. ready says that nothing is on its way any more: the code
-// of the page has started, or the page says that it stopped.
+// of the page has started, or the page says that it stopped, and the page doesn't wait for an answer.
 const look = `(() => {
 	const stopped = !!document.getElementById("goweb-stopped")?.offsetHeight, waiting = !!document.getElementById("goweb-waiting");
 	const own = location.pathname.split("/").slice(0, 3).join("/");
@@ -10,7 +10,11 @@ const look = `(() => {
 		page: document.getElementById("here")?.textContent,
 		left: document.getElementById("here")?.left,
 		address: location.pathname.split("/")[4] + location.search,
-		ready: document.readyState == "complete" && !document.querySelector("[data-turbo-preview], .htmx-request, .htmx-swapping, .htmx-settling") && (stopped || !waiting),
+		ready:
+			document.readyState == "complete" &&
+			!document.querySelector("[data-turbo-preview], .htmx-request, .htmx-swapping, .htmx-settling") &&
+			(stopped || !waiting) &&
+			document.getElementById("found")?.textContent != "One moment",
 		told: stopped || waiting,
 		text: [...document.querySelectorAll("main p, main li")].filter((x) => x.offsetHeight && !x.id.startsWith("goweb")).map((x) => x.textContent).join(" | "),
 		// Turbo and HTMX forget in their own ways what somebody typed on a page without Go code.
@@ -29,7 +33,7 @@ export const different = (now, right) => {
 
 /**
  * Takes the steps of one way, and gives what the visitor saw at each look. With right, it ends when something is
- * different from that, and gives what. base is the address of the shop for this visitor.
+ * different from that for three seconds, and gives what. base is the address of the shop for this visitor.
  */
 export const walk = async (browser, base, steps, right) => {
 	const server = (path, method = "POST") => fetch(base + path, { method }).then((r) => r.text());
@@ -126,7 +130,8 @@ export const walk = async (browser, base, steps, right) => {
 			await t.press("Enter");
 			if (id == "name") goes("plain?for=Bob"); // where the server leads after an order
 		},
-		wait: (ms) => sleep(ms),
+		// What everybody else has to see has to be there on a slow computer, too.
+		wait: (ms) => sleep(right ? ms : 3 * ms),
 		reload: async () => {
 			await leave();
 			await later("location.reload()");
@@ -144,10 +149,15 @@ export const walk = async (browser, base, steps, right) => {
 				await does[what](...rest);
 				continue;
 			}
-			const { page, told, text, fields, saved } = await settled();
-			seen.push({ page, told, text, fields, saved, server: whole((await log()).filter((line) => !line.endsWith(" tick"))).join(", ") });
-			const wrong = right && different(seen, right.slice(0, seen.length));
-			if (wrong) return wrong;
+			// A step before this one can have waited too short for a slow computer.
+			for (const end = Date.now() + 3000; ; await sleep(100)) {
+				const { page, told, text, fields, saved } = await settled();
+				seen.push({ page, told, text, fields, saved, server: whole((await log()).filter((line) => !line.endsWith(" tick"))).join(", ") });
+				const wrong = right && different(seen, right.slice(0, seen.length));
+				if (!wrong) break;
+				if (Date.now() > end) return wrong;
+				seen.pop();
+			}
 		}
 		// The clock tells the server its page, too, in the address.
 		const from = new Set((await log()).filter((line) => line.endsWith(" tick")));

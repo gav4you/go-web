@@ -96,11 +96,21 @@ In what everybody can read
   a key for another service, in page code                   NOBODY, and every visitor can read it
   the same settings, in a package that is only for servers  goweb build
 
+With a second page
+  each page has a comment of its own                        the server, but not what it is
+  the comment doesn't name it                               the server
+  its package still has the name of the first               goweb build
+  it gets .Head of the first page                           NOBODY, and the page says that something is missing
+  it gets .Body of the first page                           NOBODY, and the page says that something is missing
+  it gets the HTML of the first page                        the console
+  it saves under the name of the first page                 NOBODY, and the first page has lost its list
+  its HTML has the ids of the first page                    the console
+
 On another computer
   an older Go looks whether the files fit                   goweb build --check, but not what it is
   goweb was installed with an older Go than the one there   goweb build, but not what it is
   git gives a text of the page other line ends on Windows   goweb build --check, but not what it is
 
-Of 88 mistakes, the maker hears of 76. Of 3 they hear something, but not what it is. 5 make no difference, and nobody tells them of 4.
+Of 96 mistakes, the maker hears of 80. Of 4 they hear something, but not what it is. 5 make no difference, and nobody tells them of 7.
 
 ~ Chrome 159.0.8154.112

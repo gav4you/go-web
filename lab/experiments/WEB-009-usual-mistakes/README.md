@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Question** | When somebody who starts with Go Web makes a usual mistake, does anybody tell them what it is? |
-| **Answer** | For 76 of 88 mistakes, yes. For three more, the message doesn't help. Nobody tells four, and the other five make no difference. On the first day, nobody told 28. Two of the four are new here: a password in page code, which every visitor can read |
+| **Answer** | For 80 of 96 mistakes, yes. For four more, the message doesn't help. Nobody tells seven, and the other five make no difference. On the first day, nobody told 28. Five of the seven are new here: a password in page code, which every visitor can read, and three that somebody makes who adds a second page |
 | **Evidence** | Level 2: a small project with one mistake at a time, in Chrome 159 on Linux. Without a mistake it has to work, and does |
-| **Decision** | The guide has to say that everybody can read what page code uses, and which line keeps a package on the server: gap 27 of the [coverage page](../../COVERAGE.md#what-to-close-first). When two computers of a team make other files from the same code, `goweb` has to say why: gap 28. The first 82 mistakes were gap 14, which has closed. All of them run whenever the platform changes |
+| **Decision** | The guide has to say that everybody can read what page code uses, and which line keeps a package on the server: gap 27 of the [coverage page](../../COVERAGE.md#what-to-close-first). When two computers of a team make other files from the same code, `goweb` has to say why: gap 28. Whoever adds a second page has to hear of it when the two mix: gap 29. The first 82 mistakes were gap 14, which has closed. All of them run whenever the platform changes |
 | **Repeat it** | `go run .` on Linux, every week |
 | **Date** | 30 December 2026 |
 | **Next** | Q-04 |
@@ -16,8 +16,9 @@ is a text: the id of an element, an event, a key. This asks who notices then.
 ## Prediction
 
 Nobody wrote one down before the first look, which was at 90 mistakes by hand. The mistakes here are those, and
-what they should name was written before this program ran. The last six came on 30 December, with two more questions:
-can visitors read what only the server should know, and does everybody in a team get the same files?
+what they should name was written before this program ran. The last fourteen came on 30 December, with three more
+questions: can visitors read what only the server should know, does everybody in a team get the same files, and what
+happens when somebody adds a second page?
 
 ## Test
 
@@ -31,8 +32,10 @@ Chrome, writes something into the list, and asks for the price. It looks for the
 word. If nobody says anything, and the page doesn't do what its maker wanted, that counts as **nobody**. So does a
 page that has the password in one of the files that it asks for.
 
-For the last group, somebody else has another computer. There, Go is 1.26, or git has written all files again with the
-line ends of Windows, as it does there.
+One group adds a second page to the project, for notes, as somebody does who copies the lines of the first page and
+forgets to change one of them. There, somebody writes a note on the second page, goes back, and looks whether the list
+is still there. For the last group, somebody else has another computer. There, Go is 1.26, or git has written all
+files again with the line ends of Windows, as it does there.
 
 It needs Go 1.27 or newer, git, Node.js 24 and Chrome, downloads Go 1.26, and takes a minute.
 
@@ -48,6 +51,7 @@ With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 | In what page code asks for | 22 | 22 | | | |
 | In Go | 16 | 15 | | | 1 |
 | In what everybody can read | 3 | 1 | | 2 | |
+| With a second page | 8 | 4 | 1 | 3 | |
 | On another computer | 3 | | 3 | | |
 
 [result.txt](result.txt) has all of them, and `go run . -v` prints what is said.
@@ -58,6 +62,15 @@ With commit [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
   what Go Web is for. But when page code uses the shop's name, and that stands in one struct with the address of the
   database, the whole struct is in the page's JavaScript, with the password. The same is true for a map. Variables and
   constants that page code doesn't use stay out of it.
+- **Two pages can mix, and nobody tells.** In the server's code, a page has three lines of its own: one gets it by its
+  name, one puts its `.Head` into the HTML, and one its `.Body`. Whoever copies them for a second page and forgets a
+  name gets `.Head` of one page with `.Body` of the other. Then the page only says that a part of it is missing, which
+  is the message for a file that got lost. Worse is the name that `Body` gets for what the page saves. If both pages
+  have the same one, each takes the place of what the other has saved, so the shopping list is gone when somebody comes
+  back from the notes.
+- **A second page needs the same command.** When it has a comment for `go generate` of its own, the second command
+  forgets the first page, and the server says `there is no page "list", only ["notes"]`. That is true, but not what the
+  mistake is, and the guide doesn't say how to build two pages.
 - **On another computer, the message doesn't help.** The same page code can become other files there. Page code gives
   the answers of the Go that translated it, and `strings.ToUpper` knows the letters of Unicode 17 with Go 1.27, and
   those of Unicode 15 with Go 1.26. It also has a text from `//go:embed` as it is, and git writes other line ends into

@@ -56,7 +56,8 @@ all that these pages send has to get through it. The server sends each page in f
 stored, on to the next page before the code of the last one has arrived. Four of them go back and do the next thing
 200 milliseconds after the page shows, when the server takes half a second for each page. 25 more visitors take random
 ways, which are the same in every run. After most steps the test looks at the page, what stands in its fields, what the browser has stored, and
-what has arrived at the server. The first look that differs from the browser's own way ends the way, and counts:
+what has arrived at the server. The first look that differs from the browser's own way, and still does three seconds
+later, ends the way, and counts:
 
 - **told**: the page says that it stopped
 - **SILENT**: nobody hears of it
@@ -109,6 +110,10 @@ somebody typed is also there after Back with HTMX, which it isn't today.
 
 This was found by a mistake of the test. Two of its runs on GitHub failed on 29 December, because somebody went back
 twice, and the test looked at the second page before it was there. Whoever is that quick is a visitor, too.
+
+One more run failed on 30 December, again by the test's own mistake. It looked for the answer to a search 0.3 seconds
+after the page's code had come, and on that slow computer the answer took longer. With a server that gives out the code
+0.3 seconds later, the same way fails here, too. Since then, something different counts only when it stays.
 
 ### What HTMX forgets
 

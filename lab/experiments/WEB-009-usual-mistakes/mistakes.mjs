@@ -20,6 +20,71 @@ const settings = (first = "") => [
 	imports("example.test/site/settings"),
 	show(`b.SetText("status", settings.Shop.Name)`),
 ];
+// second adds a page with notes to the project, as somebody does who copies what the first one has. from and to
+// change its handler.
+const comment = "//go:generate go tool goweb build --out static ./list";
+const second = (from = "", to = "") => [
+	["notes/notes.go", "", `// Package notes is the page with the notes.
+package notes
+
+import "PLATFORM/web"
+
+type State struct{ Text string }
+
+func open(s *State, b *web.Browser, start web.Start) { b.SetText("kept", start.Saved) }
+
+func keep(s *State, b *web.Browser, e web.Event) {
+	s.Text = e.Value
+	b.SetText("kept", s.Text)
+	b.Save(s.Text)
+}
+
+var Page = web.Page[State]{Open: open, Actions: []web.Action[State]{{Name: "keep", On: "input", ID: "note", Do: keep}}}
+`],
+	["notes.html", "", `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes</title>
+<link rel="stylesheet" href="/style.css">
+{{.Head}}
+</head>
+<body>
+<h1>Notes</h1>
+<p>What you write stays in this browser.</p>
+<p id="goweb-waiting">A part of this page is missing. <a href="/notes">Load the page again</a></p>
+<p id="goweb-stopped" role="alert" hidden>This page stopped. <a href="/notes">Load the page again</a></p>
+<p><input id="note" aria-label="Your note"> <span id="kept"></span></p>
+{{.Body}}
+</body>
+</html>
+`],
+	[server, "static page.html", "static page.html notes.html"],
+	[server, `	http.HandleFunc("GET /{$}"`, `	notes, err := code.Page("notes")
+	if err != nil {
+		log.Fatal(err)
+	}
+	paper := template.Must(template.ParseFS(files, "notes.html"))
+	http.HandleFunc("GET /notes", func(w http.ResponseWriter, r *http.Request) {
+		body, err := notes.Body("notes", nil)
+		if err != nil {
+			log.Print(err)
+		}
+		paper.Execute(w, map[string]any{"Head": notes.Head(), "Body": body})
+	})
+	http.HandleFunc("GET /{$}"`.replace(from, to)],
+];
+const both = [server, comment, `${comment} ./notes`];
+// writes writes a note on the second page, and goes back to the first.
+const writes = async (t) => {
+	const first = await t.run("location.href");
+	await t.go(first + "notes");
+	await t.click("note");
+	await t.type("hi");
+	if (!(await t.until("document.getElementById('kept')?.textContent == 'hi'", 1000))) return "the note isn't kept";
+	await t.go(first);
+	return (await t.until("document.getElementById('list').textContent == 'milk'", 1000)) || "the first page has lost its list";
+};
 const mark = async (t) => { await t.click("thing"); await t.type("tea"); await t.press("Enter"); };
 
 export const mistakes = {
@@ -122,6 +187,16 @@ export const mistakes = {
 		"a password beside a setting that page code uses": { changes: settings(), names: /settings\.go|password|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
 		"a key for another service, in page code": { changes: [[go, `"/price"`, `"/price?key=swordfish"`]], names: /key|secret|everybody|everyone|visitor/i, does: keeps("swordfish") },
 		"the same settings, in a package that is only for servers": { changes: settings("//go:build !js\n\n"), names: /build constraints exclude all Go files in \S*settings/ },
+	},
+	"With a second page": {
+		"each page has a comment of its own": { changes: [...second(), [server, comment, `${comment}\n//go:generate go tool goweb build --out static ./notes`]], names: /one command|same command|together/, does: writes },
+		"the comment doesn't name it": { changes: second(), names: /"notes"/ },
+		"its package still has the name of the first": { changes: [...second(), both, ["notes/notes.go", "package notes", "package list"]], names: /same name/ },
+		"it gets .Head of the first page": { changes: [...second("notes.Head()", "page.Head()"), both], names: /Head/, does: writes },
+		"it gets .Body of the first page": { changes: [...second("notes.Body(", "page.Body("), both], names: /Body/, does: writes },
+		"it gets the HTML of the first page": { changes: [...second("paper.Execute", "_ = paper\n\t\tview.Execute"), both], names: /element note/, does: writes },
+		"it saves under the name of the first page": { changes: [...second(`notes.Body("notes"`, `notes.Body("list"`), both], names: /save/, does: writes },
+		"its HTML has the ids of the first page": { changes: [...second(), both, ["notes.html", `id="note"`, `id="thing"`]], names: /element note/, does: writes },
 	},
 	"On another computer": {
 		"an older Go looks whether the files fit": { changes: [show(`b.SetText("status", strings.ToUpper(p.Price))`)], checked: true, names: /versions? of Go|go1\.\d/i },
