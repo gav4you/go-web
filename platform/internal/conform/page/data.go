@@ -163,6 +163,10 @@ func maps(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(v)
 	s.Bool(ok, none == nil)
 	delete(none, "x")
+	asked := 0
+	ask := func() string { asked++; return "x" }
+	delete(none, ask()) // Go works out the key also when there is no map
+	s.Int(asked)
 	for range none {
 		s.Int(-1)
 	}

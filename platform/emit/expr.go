@@ -1543,6 +1543,9 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		return call(f.use("$wipe") + "(" + arg(0).at(precAssign) + ",()=>" + f.b.zero(f.d, elemOf(t)) + more + ")")
 	case "delete":
 		m := types.Unalias(f.typeOf(x.Args[0])).Underlying().(*types.Map)
+		if !f.p.idle(x.Args[1]) { // without a map, JavaScript doesn't even look at what is behind ?.
+			return call(f.use("$remove") + "(" + arg(0).at(precAssign) + "," + f.value(x.Args[1], m.Key()) + ")")
+		}
 		return call(arg(0).at(precCall) + "?.delete(" + f.value(x.Args[1], m.Key()) + ")")
 	case "min", "max":
 		t := f.typeOf(x)

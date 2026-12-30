@@ -132,6 +132,7 @@ var runtime = map[string]string{
 	"$iterate": `const $iterate=(f,body)=>{let state=1,next;f((a,b)=>{const s=state;state=2;if(s!=1)$ranged(s);next=body(a,b);state=next===undefined?1:0;return state>0});if(state==2)$ranged(4);state=3;return next}`,
 	"$ranged":  `const $ranged=k=>$fault("range function "+(k>3?"recovered a loop body panic and did not resume panicking":"continued iteration after "+["function for loop body returned false",,"loop body panic","whole loop exit"][k]))`,
 	"$put":     `const $put=(m,k,v)=>{m?m.set(k,v):$fault("assignment to entry in nil map",1)}`,
+	"$remove":  `const $remove=(m,k)=>{m&&m.delete(k)}`,
 
 	// Strings. Go counts bytes of UTF-8, and JavaScript pieces of UTF-16. $utf8 gives
 	// the bytes b of a text, or null if it has only ASCII, where both counts are the
