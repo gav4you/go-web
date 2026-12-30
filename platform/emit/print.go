@@ -482,7 +482,7 @@ func (b *builder) halves() bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
 			if o := named(f.p, x.Fun); o != nil && o.FullName() == "fmt.Printf" {
-				if format := f.p.info.Types[x.Args[0]].Value; format != nil && strings.HasSuffix(constant.StringVal(format), "\n") {
+				if format := f.p.info.Types[x.Args[0]].Value; format != nil && !x.Ellipsis.IsValid() && endsLine(constant.StringVal(format), len(x.Args)-1) {
 					lines[ast.Unparen(x.Fun)] = true
 					if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
 						lines[s.Sel] = true
@@ -495,6 +495,27 @@ func (b *builder) halves() bool {
 		}
 		return false
 	})
+}
+
+// endsLine reports whether what Printf prints for so many values ends a line. It is not
+// enough that the format does: in "100%\n" the end is a verb, and behind the end of
+// "done\n" Go names each value that is too many.
+func endsLine(format string, values int) bool {
+	for reordered := false; ; {
+		_, rest, found := strings.Cut(format, "%")
+		if !found {
+			return strings.HasSuffix(format, "\n") && (reordered || values <= 0)
+		}
+		format = strings.TrimLeft(rest, "-+# 0123456789.*[]")
+		skipped := rest[:len(rest)-len(format)]
+		values -= strings.Count(skipped, "*")
+		reordered = reordered || strings.Contains(skipped, "[")
+		verb, size := utf8.DecodeRuneInString(format)
+		if verb != '%' {
+			values--
+		}
+		format = format[size:]
+	}
 }
 
 // writes prints a text that ends a line, given without this end.

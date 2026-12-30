@@ -668,6 +668,8 @@ var Page = web.Page[S]{Open: Open}
 		{"fmt.Println", `fmt.Println("n", s.N)`, ``, `line`},
 		{"whole lines", `fmt.Printf("%d\n", s.N); fmt.Println(); println()`, ``, `line`},
 		{"half a line", `fmt.Printf("%d, ", s.N); println()`, ``, `line collect`},
+		{"too many values", `fmt.Printf("%d\n", s.N, 1); println()`, ``, `line collect methods parts`},
+		{"a verb that is no verb", `fmt.Printf("100%\n"); println()`, ``, `line collect methods parts`},
 		{"Print", `fmt.Print(s.N, "\n")`, ``, `line collect`},
 		{"a format in a variable", `format := "%d\n"; fmt.Printf(format, s.N)`, ``, `line collect methods parts`},
 		{"a function as a value", `print := fmt.Print; print("x\n")`, ``, `line collect methods parts`},
@@ -697,6 +699,9 @@ var Page = web.Page[S]{Open: Open}
 			slices.Sort(want)
 			if !slices.Equal(got, want) {
 				t.Errorf("got the parts %v, want %v", got, want)
+			}
+			if n := strings.Count(code, marks["line"]); n > 2 && slices.Contains(want, "collect") { // $out has two
+				t.Errorf("%d places write to the console, so a line can come before one that has no end yet", n)
 			}
 		})
 	}
