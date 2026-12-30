@@ -169,7 +169,7 @@ var runtime = map[string]string{
 
 	// Package strconv.
 	"$Itoa": `const $Itoa=n=>""+n`,
-	"$Atoi": `const $Atoi=s=>{const d=/^[+-]?[0-9]+/.exec(s)?.[0],n=+d;if(d===s&&Number.isSafeInteger(n))return[n+0,null];const b=BigInt(d??0),w=$wrap(b);return b*b>=2n**128n||d===s&&b!=w?[b<0?-(2n**63n):2n**63n-1n,$go{strconv.rangeError}("Atoi",s)]:d===s?[w,null]:[0,$go{strconv.syntaxError}("Atoi",s)]}`,
+	"$Atoi": `const $Atoi=(s,f="Atoi")=>{const d=/^[+-]?[0-9]+/.exec(s)?.[0],n=+d;if(d===s&&Number.isSafeInteger(n))return[n+0,null];const b=BigInt(d??0),w=$wrap(b);return b*b>=2n**128n||d===s&&b!=w?[b<0?-(2n**63n):2n**63n-1n,$go{strconv.rangeError}(f,s)]:d===s?[w,null]:[0,$go{strconv.syntaxError}(f,s)]}`,
 
 	// Functions of package math whose results are exact in Go. An infinity counts more
 	// than NaN for Max and Min.

@@ -20,10 +20,12 @@ var (
 	Texts    = append([]string{strings.Repeat("ab", 40) + "c", strings.Repeat("aab", 30) + strings.Repeat("aé", 20), "abababab", "one two  three", "a.b.c", "Hello, World", "x=1;y=2;", "\n\n", "a\nb\r\n\nc", "ab\n"}, Xstring...)
 	Words    = append(words([]string{"a", "b"}, 6), words([]string{"a", "é", "😀"}, 3)...)
 	Short    = append(words([]string{"a", "b"}, 3), words([]string{"a", "é", "😀"}, 2)...)
+	FewTexts = []string{"", "a", "bé", "😀"}
 	Pieces   = []string{"", "a", "b", "ab", "aa", "é", "aé", "日", "😀", ",", " ", "\ufffd", "abc, déf", "0123456789012345678901234567890123456789"}
 	OneByte  = []byte{0, 'a', 'b', ',', ' ', 0x7f, 0x80, 0xa9, 0xc3, 0xff}
 	Binary   = [][]byte{nil, {}, []byte("a"), []byte("b"), []byte("ab"), []byte("abcabcab"), []byte("a,b,,c"), []byte("aé日😀"), []byte("é"), []byte(" a \t b\n"), []byte("\r\n\n"), []byte("A\u212aßİ ǆ"), []byte("ıſΐ"), {0xff}, {'a', 0xff, 'b'}, {0xe6, 0x97}, {0xe6, 0x97, 'a'}, {0x97, 0xa5}, {0xed, 0xa0, 0x80}, {0xf4, 0x90, 0x80, 0x80}, {0xf0, 0x9f, 0x98}, {0xc0, 0x80}, {0xc3}, {0xa9}, {0x80, 0x80}, {0xff, 0xff, 0xfe, 'a'}, []byte("\ufffd"), []byte("a\u2028b\u0085c"), {0xc2, 'x', 0x85}, bytes.Repeat([]byte("ab"), 40), append(bytes.Repeat([]byte("aab"), 30), 0xe6)}
 	Parts    = parts([]byte{'a', 0xc3, 0xa9}, 4)
+	FewBins  = [][]byte{nil, []byte("a"), []byte("bé"), {0xc3}}
 	Halves   = parts([]byte{'a', 0xc3, 0xa9}, 2)
 	Units    = [][]uint16{nil, {}, {'a'}, {0xd83d, 0xde00}, {0xd83d}, {0xde00}, {0xde00, 0xd83d}, {'a', 0xd83d, 'b'}, {0xd83d, 0xd83d, 0xde00}, {0xdbff, 0xdfff, 0xe000}, {0xffff, 0}, {0xd800, 0xdc00}}
 	Letters  = [][]rune{nil, {}, []rune("aé日😀"), Runes, {0x10000}, {-1, 'a'}, {0xd83d, 0xde00}}

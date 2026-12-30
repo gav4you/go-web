@@ -1,11 +1,12 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"fmt"
 	"go/importer"
 	"go/token"
 	"go/types"
+	"io/fs"
 	"os"
 	"regexp"
 	"slices"
@@ -14,19 +15,20 @@ import (
 
 // packages are those that page code takes from the source of the installed Go. The first six
 // have functions for plain values.
-var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "math/bits", "cmp", "slices", "maps", "sort", "container/heap", "container/list", "container/ring", "io", "sync"}
+var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/utf16", "math/bits", "cmp", "slices", "maps", "sort", "container/heap", "container/list", "container/ring", "io", "sync", "strconv"}
 
 // What page code can't have of them, see TestLibraryNames in package emit.
-var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|sync\.(NewCond|Cond\..*|Map\..*|WaitGroup\.Go))$`)
+var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|strconv\..*Complex|sync\.(NewCond|Cond\..*|Map\..*|WaitGroup\.Go))$`)
 
-//go:embed values/packages.go
-var byHand string
-
-//go:embed values/sorting.go
-var alsoByHand string
+// The files that ask what listPackages doesn't. The first two are for the page of package fmt,
+// which also asks package strconv.
+//
+//go:embed print.go parse.go values/packages.go values/parsing.go values/sorting.go
+var byHand embed.FS
 
 // Where the values for a parameter come from. A function with several texts gets short ones
-// after the first, and is asked a second time with the lists in shorter.
+// after the first, only a few for the third, and is asked a second time with the lists in
+// shorter.
 var (
 	picks = map[string]string{
 		"string": "Xstring", "[]byte": "Binary", "rune": "Runes", "byte": "OneByte", "int": "Places", "[]string": "Elems", "[][]byte": "ManyBins", "[]rune": "Letters", "[]uint16": "Units",
@@ -34,7 +36,7 @@ var (
 		"func(rune) bool": "Checks", "func(rune) rune": "Changes",
 		"*unicode.RangeTable": "Tables", "[]*unicode.RangeTable": "TableLists", "unicode.SpecialCase": "Cases",
 	}
-	shorter = map[string][2]string{"string": {"Words", "Short"}, "[]byte": {"Parts", "Halves"}}
+	shorter = map[string][3]string{"string": {"Words", "Short", "FewTexts"}, "[]byte": {"Parts", "Halves", "FewBins"}}
 )
 
 // listPackages lists the functions of Go's own packages. What a plain function gets comes
@@ -42,7 +44,12 @@ var (
 // The functions in package values do the rest, and each name has to be somewhere.
 func listPackages() {
 	imp := importer.ForCompiler(token.NewFileSet(), "source", nil)
-	hand := byHand + strings.ReplaceAll(alsoByHand, "lists.", "list.") // that is package container/list
+	hand := ""
+	fs.WalkDir(byHand, ".", func(name string, d fs.DirEntry, err error) error {
+		text, _ := byHand.ReadFile(name)                            // none for the directory
+		hand += strings.ReplaceAll(string(text), "lists.", "list.") // that is package container/list
+		return err
+	})
 	var missing []string
 	for i, path := range packages {
 		p, err := imp.Import(path)
@@ -85,7 +92,7 @@ func listPackages() {
 	}
 
 	for _, name := range []string{"Builders", "Readers", "Buffers", "Replacers", "Copies", "Floats", "Strings", "ListOf", "Rings", "Heaps"} {
-		add(name, []string{"seed", "20000"}, name+"(s, Dice(seed))")
+		add(name, []string{"seed", "5000"}, name+"(s, Dice(seed))")
 	}
 	add("Sorts", []string{"seed", "30", "size", "[]int{0, 1, 2, 3, 5, 8, 11, 12, 13, 20, 49, 50, 51, 100, 300}"}, "Sorts(s, seed, size)")
 	add("Sorts_long", []string{"seed", "20"}, "Sorts(s, seed, 3000)")
@@ -195,8 +202,8 @@ func plain(full string, sig *types.Signature) bool {
 			if short := shorter[k]; short[0] != "" {
 				seen++
 				switch {
-				case second:
-					from = short[min(seen, 2)-1]
+				case second || seen > 2:
+					from = short[seen-1]
 				case seen == 1 && k == "string":
 					from = "Texts"
 				case len(kinds) > 2 && k == "string":

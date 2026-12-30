@@ -501,7 +501,9 @@ func listLibrary() {
 		s.B(err == nil)
 		data, err = json.Marshal(map[string]json.Number{"n": d})
 		s.T(string(data))
-		s.B(err == nil)`)
+		s.B(err == nil)
+		s.All(d.Float64())
+		s.All(d.Int64())`)
 	add("unmarshal_keys", []string{"x", "Large"}, `
 		var v struct {
 			A map[int]int

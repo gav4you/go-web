@@ -219,16 +219,16 @@ again: // refused: a label here
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Scanln(&s.Count)               // refused: fmt.Scanln: a page has no standard input
-	log.Printf("x")                    // refused: log.Printf: fmt.Println writes
-	fmt.Fprintln(os.Stderr, "x")       // refused: the standard library type os.File
-	_ = time.Now()                     // refused: time.Now: the time is in Event.Time and Start.Time
-	_ = time.Now().String()            // refused: time.Now: the time is in Event.Time and Start.Time
-	_ = time.Second.String()           // refused: (time.Duration).String
-	_ = math.Sin(1)                    // refused: math.Sin: its result can differ
-	_ = math.FMA(1, 2, 3)              // refused: math.FMA
-	_ = sync.NewCond(nil)              // refused: sync.NewCond
-	_, _ = strconv.ParseFloat("1", 64) // refused: strconv.ParseFloat
+	fmt.Scanln(&s.Count)                 // refused: fmt.Scanln: a page has no standard input
+	log.Printf("x")                      // refused: log.Printf: fmt.Println writes
+	fmt.Fprintln(os.Stderr, "x")         // refused: the standard library type os.File
+	_ = time.Now()                       // refused: time.Now: the time is in Event.Time and Start.Time
+	_ = time.Now().String()              // refused: time.Now: the time is in Event.Time and Start.Time
+	_ = time.Second.String()             // refused: (time.Duration).String
+	_ = math.Sin(1)                      // refused: math.Sin: its result can differ
+	_ = math.FMA(1, 2, 3)                // refused: math.FMA
+	_ = sync.NewCond(nil)                // refused: sync.NewCond
+	_, _ = strconv.ParseComplex("1", 64) // refused: strconv.ParseComplex
 	var sb strings.Builder
 	sb.WriteString("x")
 	_ = sb.Cap()         // refused: (*strings.Builder).Cap

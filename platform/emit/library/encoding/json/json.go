@@ -5,11 +5,18 @@
 // in ../../../json.go. Their words are not always those of Go.
 package json
 
-import "errors"
+import (
+	"errors"
+	"strconv"
+)
 
 type Number string
 
 func (n Number) String() string { return string(n) }
+
+func (n Number) Float64() (float64, error) { return strconv.ParseFloat(string(n), 64) }
+
+func (n Number) Int64() (int64, error) { return strconv.ParseInt(string(n), 10, 64) }
 
 type SyntaxError struct{ msg string }
 

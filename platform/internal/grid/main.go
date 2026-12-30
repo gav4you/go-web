@@ -6,13 +6,14 @@
 // writes a page to DIR that runs all cases and compares them with what native Go
 // gave. When it is done, it leaves what it found in globalThis.grid. A second page,
 // in the directory interfaces, does the same for values in interfaces, and a third
-// one, in printing, for what package fmt prints. With GRID_FULL=1 in the environment
-// the third one says which lines of a long text differ. The fourth one, in generic, has
-// the operations of the first one once more, in generic functions, and what else can
-// depend on the types that such a function is used with. The fifth one, in loops, has
-// loops inside of each other, most of them over functions, and every way to leave them.
-// The sixth one, in pointers, has pointers to every kind of value in every place. And the
-// seventh one, in packages, asks everything that Go's own packages have for page code.
+// one, in printing, for what package fmt prints and what package strconv writes and reads.
+// With GRID_FULL=1 in the environment the third one says which lines of a long text
+// differ. The fourth one, in generic, has the operations of the first one once more, in
+// generic functions, and what else can depend on the types that such a function is used
+// with. The fifth one, in loops, has loops inside of each other, most of them over
+// functions, and every way to leave them. The sixth one, in pointers, has pointers to every
+// kind of value in every place. And the seventh one, in packages, asks everything that Go's
+// own packages have for page code.
 //
 // Run it in the directory of this module. The functions of the pages are written
 // to out/_grid, out/_interfaces and so on first, which are none of the module's packages

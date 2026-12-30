@@ -198,4 +198,6 @@ func listPrint() {
 		s.T(string(strconv.AppendQuoteToASCII([]byte("a"), x)))
 		s.T(string(strconv.AppendQuoteToGraphic([]byte("a"), x)))
 		s.T(fmt.Sprintf("%q %+q %#q %#+q %x % X %.2q %.3s %6.2s|", x, x, x, x, x, x, x, x, x))`)
+
+	listParse()
 }

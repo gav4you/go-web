@@ -1,7 +1,7 @@
 //go:build goweb
 
-// Package strconv has the errors of strconv in the standard library. The functions
-// that return them are in ../../runtime.go.
+// Package strconv has the errors of strconv in the standard library, and the two
+// functions that programs call most.
 package strconv
 
 import "errors"

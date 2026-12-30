@@ -8,6 +8,7 @@ import (
 	"container/heap"
 	"container/list"
 	"container/ring"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"math/bits"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -188,12 +190,12 @@ func Queues(s *conform.State, b *web.Browser, e web.Event) {
 
 // slow gives one byte each time, and an error at the end.
 type slow struct {
-	text string
+	text []byte
 	err  error
 }
 
 func (r *slow) Read(p []byte) (int, error) {
-	if r.text == "" {
+	if len(r.text) == 0 {
 		return 0, r.err
 	}
 	if len(p) == 0 {
@@ -218,7 +220,7 @@ func Streams(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(int(n))
 	s.Text(out.String(), fmt.Sprint(err))
 
-	all, err := io.ReadAll(&slow{"é, and then", errTorn})
+	all, err := io.ReadAll(&slow{[]byte("é, and then"), errTorn})
 	s.Text(string(all), err.Error())
 	s.Bool(err == errTorn)
 
@@ -334,6 +336,106 @@ func (a *account) add(name string, n int) int {
 }
 
 var shared account
+
+// A setting is a line such as: price = 12.50
+type setting struct {
+	name  string
+	value any
+}
+
+// settings reads one setting from each line, and says which lines have none.
+func settings(text string) (list []setting, wrong error) {
+	n := 0
+	for line := range strings.Lines(text) {
+		n++
+		line, _, _ = strings.Cut(line, "#")
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		name, value, ok := strings.Cut(line, "=")
+		if !ok {
+			wrong = errors.Join(wrong, fmt.Errorf("line %d: %q has no value", n, line))
+			continue
+		}
+		v, err := read(strings.TrimSpace(value))
+		if err != nil {
+			wrong = errors.Join(wrong, fmt.Errorf("line %d: %w", n, err))
+			continue
+		}
+		list = append(list, setting{strings.TrimSpace(name), v})
+	}
+	return list, wrong
+}
+
+func read(value string) (any, error) {
+	if value == "" {
+		return nil, strconv.ErrSyntax
+	}
+	if strings.ContainsRune("\"'`", rune(value[0])) {
+		return strconv.Unquote(value)
+	}
+	if b, err := strconv.ParseBool(value); err == nil && len(value) > 1 {
+		return b, nil
+	}
+	n, err := strconv.ParseInt(value, 0, 32)
+	if err == nil || errors.Is(err, strconv.ErrRange) {
+		return n, err
+	}
+	if per, ok := strings.CutSuffix(value, "%"); ok {
+		f, err := strconv.ParseFloat(per, 64)
+		return f / 100, err
+	}
+	return strconv.ParseFloat(value, 64)
+}
+
+// Settings reads a text with settings.
+func Settings(s *conform.State, b *web.Browser, e web.Event) {
+	list, err := settings(`# a shop
+price = 12.50
+count=0x_1F # hexadecimal
+name = "caf\u00e9 \x41\101\n"
+raw = ` + "`a\\n`" + `
+sign = '\''
+rate = 19%
+open = true
+big = 1e400
+large = 3_000_000_000
+none
+empty =
+odd = 1.2.3
+text = "never ends
+half = .5e-3
+least = -0b1000_0000
+`)
+	for _, x := range list {
+		s.Text(fmt.Sprintf("%s: %T %[2]v", x.name, x.value))
+	}
+	s.Text(err.Error())
+	var number *strconv.NumError
+	if errors.As(err, &number) {
+		s.Text(number.Func, number.Num, number.Err.Error())
+	}
+	s.Bool(errors.Is(err, strconv.ErrRange), errors.Is(err, strconv.ErrSyntax))
+
+	total := 0.0
+	for _, price := range strings.Fields("0.1 0.2 0.3 1e-2 99.99") {
+		f, err := strconv.ParseFloat(price, 32)
+		s.Bool(err == nil)
+		s.Float(f)
+		f, _ = strconv.ParseFloat(price, 64)
+		total += f
+	}
+	s.Float(total)
+
+	var amounts struct{ Net, Tax json.Number }
+	s.Bool(json.Unmarshal([]byte(`{"Net": 1234567890123456789, "Tax": 0.19}`), &amounts) == nil)
+	net, err := amounts.Net.Int64()
+	s.Text(fmt.Sprint(net, err))
+	_, err = amounts.Tax.Int64()
+	s.Text(err.Error())
+	tax, err := amounts.Tax.Float64()
+	s.Float(tax * float64(net))
+}
 
 // Locks uses what package sync has for pages.
 func Locks(s *conform.State, b *web.Browser, e web.Event) {

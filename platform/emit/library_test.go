@@ -50,12 +50,14 @@ func TestLibraryNames(t *testing.T) {
 		"io.PipeWriter.Close": "chan []byte", "io.PipeWriter.CloseWithError": "chan []byte", "io.PipeWriter.Write": "chan []byte",
 		"sync.NewCond": "sync.NewCond", "sync.Cond.Wait": "the method Wait", "sync.Cond.Signal": "the method Signal", "sync.Cond.Broadcast": "the method Broadcast",
 		"sync.WaitGroup.Go": "the method Go",
+		// Page code has no complex numbers.
+		"strconv.FormatComplex": "strconv.FormatComplex", "strconv.ParseComplex": "strconv.ParseComplex",
 	}
 	for _, name := range strings.Fields("Clear CompareAndDelete CompareAndSwap Delete Load LoadAndDelete LoadOrStore Range Store Swap") {
 		refused["sync.Map."+name] = "the method " + name // it needs maps whose keys are interfaces
 	}
 	packages := slices.DeleteFunc(slices.Sorted(maps.Keys(fromGo)), func(path string) bool { return strings.HasPrefix(path, "internal/") })
-	packages = append(packages, "errors", "sync")
+	packages = append(packages, "errors", "strconv", "sync")
 	page := func(body string) string {
 		src := "package site\n\nimport (\n\t\"github.com/gav4you/go-web/platform/web\"\n"
 		for _, path := range packages {
@@ -138,7 +140,7 @@ func TestLibraryNames(t *testing.T) {
 var uses = map[string]string{
 	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
 	"errors": "errors.New", "io": "io.EOF", "maps": "maps.Clone[map[int]int]", "math/bits": "bits.UintSize", "slices": "slices.Max[[]int]", "sort": "sort.Ints",
-	"strings": "strings.Cut", "sync": "sync.OnceFunc", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
+	"strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
 }
 
 // arguments gives types for the type parameters of a function.

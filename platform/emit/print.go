@@ -713,8 +713,8 @@ func constantText(o printed, d directive) (string, bool) {
 	return fmt.Sprintf(d.source, v), true
 }
 
-// formatting translates calls of strconv that name their format, so that a page only
-// gets the part of FormatFloat that it needs.
+// formatting translates calls of strconv that name their format or their base, so that a page
+// only gets the part of FormatFloat or ParseInt that it needs.
 func (f *fn) formatting(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	arg := func() js { return f.valueJS(x.Args[0], callee.Signature().Params().At(0).Type()) }
 	number := func(i int) (int, bool) {
@@ -737,6 +737,13 @@ func (f *fn) formatting(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			return binary(call(`""`), "+", precAdd, arg()), true
 		}
 		return call("(" + arg().s + ").toString(" + strconv.Itoa(base) + ")"), true
+	case "strconv.ParseInt":
+		base, ok1 := number(1)
+		bits, ok2 := number(2)
+		if !ok1 || !ok2 || base != 10 || bits != 0 && bits != 64 {
+			return js{}, false
+		}
+		return call(f.use("$Atoi") + "(" + arg().at(precAssign) + `,"ParseInt")`), true
 	case "strconv.FormatFloat":
 		verb, ok1 := number(1)
 		digits, ok2 := number(2)

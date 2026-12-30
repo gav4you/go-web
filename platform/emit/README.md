@@ -17,9 +17,9 @@ around it. When anything is refused, no file is written.
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `io` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
-| `strconv` | `Atoi`, `Itoa`, everything that begins with `Format`, `Append` or `Quote` except for complex numbers and `QuotedPrefix`, `CanBackquote`, `IsGraphic`, `IsPrint`, `NumError`, `ErrRange`, `ErrSyntax` |
+| `strconv` | everything except for complex numbers |
 | `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
-| `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, without `Float64` and `Int64`. The types of the errors, without the fields |
+| `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, and the types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `iter` | `Seq`, `Seq2` |
 | `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
@@ -192,6 +192,7 @@ that it uses:
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, and the digits of numbers. |
 | `texts.go` | Searches, splits, joins and trims strings with what the browser has for this. |
+| `numbers.go` | Reads numbers and quoted texts. The browser reads the digits of decimal numbers. |
 | `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
 | `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
 | `json.go` | Reads and writes JSON with Go's rules. |
