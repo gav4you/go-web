@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Question** | The guide and the packages `web` and `media` promise what happens when a request fails, when the code for a form can't be loaded, or when a film isn't there. Does a page keep that where no test had looked? |
-| **Answer** | In 49 of 59 cases in Chrome, and in 48 in Firefox. Two of the others are silent: when code didn't come, a page that asks for it once more by itself waits forever. And a place that somebody chose in one film moves the next one, too |
-| **Evidence** | Level 3: Chrome 159 and Firefox 162 on Linux, and Safari 27.2 on a Mac for the first 42. 63 deliberate mistakes in the platform show that the checks can fail |
+| **Answer** | In 49 of 59 cases in Chrome and Safari, and in 48 in Firefox. Two of the others are silent: when code didn't come, a page that asks for it once more by itself waits forever. And a place that somebody chose in one film moves the next one, too |
+| **Evidence** | Level 3: Chrome 159 and Firefox 162 on Linux, and Safari 27.2 on a Mac. 63 deliberate mistakes in the platform show that the checks can fail |
 | **Decision** | These places stay tested. Those that are broken are [gaps 25 and 26](../../COVERAGE.md#what-to-close-first). With a repair of about 60 lines, all 59 are kept |
 | **Repeat it** | `go run .` on Linux, every week, and in Safari on GitHub |
 | **Date** | 30 December 2026 |
@@ -60,7 +60,7 @@ mistakes two minutes. Four of the checks wait for 20 seconds.
 
 With [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 
-| | Promises | Kept in Chrome | Kept in Firefox |
+| | Promises | Kept in Chrome and Safari | Kept in Firefox |
 |---|---|---|---|
 | What a page asks the server for | 8 | 8 | 8 |
 | Forms | 9 | 9 | 9 |
@@ -71,9 +71,8 @@ With [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 | What the server hears | 4 | 4 | 3 |
 | A film | 10 | 4 | 4 |
 
-[chrome.txt](chrome.txt) and [firefox.txt](firefox.txt) name them. Safari 27.2 was asked for the first 42 of them, and
-kept 38: all but the four that Chrome breaks, too ([safari.txt](safari.txt)). The other 17 come with the next run on
-GitHub.
+[chrome.txt](chrome.txt), [firefox.txt](firefox.txt) and [safari.txt](safari.txt) name them. Safari breaks the same ten
+as Chrome, in the same way.
 
 ### What is broken in the part that connects code and page
 
@@ -101,7 +100,7 @@ This is gap 25:
 
 ### What is broken in the adapter for films and sound
 
-This is gap 26, and the same in both browsers:
+This is gap 26, and the same in all three browsers:
 
 - **A place from before moves the next film.** `Load` "starts over with the files that the element has now". But when
   somebody has chosen a place before the browser knew anything of the film, `media.js` waits for the film's length with
