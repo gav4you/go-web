@@ -595,6 +595,14 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	take(all(s)[0], set5(&s.List[0])) // refused: next to the call on line
 	var steps number
 	take(int(steps), steps.set()) // refused: next to the call on line
+	// Only an interface calls the methods of these embedded fields.
+	var watch clock
+	tick := ticker(&watch)
+	take(int(watch.ticks), tick.tick())          // refused: next to the call on line
+	take(watch.dial[0]+turner(&watch).turn(), 1) // refused: next to the call on line
+	take(watch.X, any(&watch).(mover).Move())    // refused: next to the call on line
+	s.List[watch.ticks] = tick.tick()            // refused: next to the call on line
+	take(watch.still, tick.tick())
 	var row [3]int
 	rows, part := &row, row[:]
 	take(row[0], set5(&row[1]))  // refused: next to the call on line
@@ -693,6 +701,23 @@ func copied(p Point, n int)         {}
 func reset(p *struct{ X int }) int  { p.X = 7; return 1 }
 
 type twin Point
+
+type (
+	clock struct {
+		ticks
+		dial
+		Point
+		still int
+	}
+	ticks  int
+	dial   [2]int
+	ticker interface{ tick() int }
+	turner interface{ turn() int }
+	mover  interface{ Move() int }
+)
+
+func (t *ticks) tick() int { *t++; return 1 }
+func (d *dial) turn() int  { d[0]++; return 1 }
 
 type endless *endless
 

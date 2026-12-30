@@ -247,6 +247,7 @@ func (prog *Program) expand() {
 		case *types.Struct:
 			for f := range u.Fields() {
 				visit(f.Type())
+				prog.lend(f)
 			}
 		case *types.Tuple:
 			for v := range u.Variables() {

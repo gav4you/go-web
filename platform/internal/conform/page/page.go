@@ -109,6 +109,7 @@ var Page = web.Page[conform.State]{
 		{Name: "parsing", On: "parsing", Custom: true, Do: careful.Parsing},
 		{Name: "cleaning", On: "cleaning", Custom: true, Do: careful.Cleaning},
 		{Name: "failing", On: "failing", Custom: true, Do: careful.Failing},
+		{Name: "promoted", On: "promoted", Custom: true, Do: careful.Embedded},
 		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},

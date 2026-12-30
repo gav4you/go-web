@@ -336,6 +336,26 @@ func (prog *Program) findShared(p *pkg) {
 	}
 }
 
+// lend notes that something may point to the field f if it is embedded and has methods that
+// need a pointer to it. Code that calls one through an interface has nothing else that says
+// so, see promoted.
+func (prog *Program) lend(f *types.Var) {
+	t := f.Type()
+	if !f.Embedded() || types.NewMethodSet(types.NewPointer(t)).Len() <= types.NewMethodSet(t).Len() {
+		return
+	}
+	switch classOf(t) {
+	case object:
+		if n, ok := types.Unalias(t).(*types.Named); ok {
+			prog.shared[prog.unique(n)] = true
+		}
+	case array:
+		prog.arrays[arrayKey(t)] = true
+	default:
+		prog.aimed[prog.field(f)] = true
+	}
+}
+
 // arrayKey stands for an array type and all others that a pointer to it can be converted
 // to.
 func arrayKey(t types.Type) string { return types.TypeString(types.Unalias(t).Underlying(), nil) }
