@@ -10,7 +10,7 @@ around it. When anything is refused, no file is written.
 | | |
 |---|---|
 | Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, pointers to structs, slices, arrays, maps with string, integer or boolean keys, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
-| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps and strings, `switch`, type switches, `break` and `continue`, with labels where needed, `return` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break` and `continue`, with labels where needed, `return` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
@@ -21,7 +21,7 @@ around it. When anything is refused, no file is written.
 | `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
 | `encoding/json` | `Marshal`, and `Unmarshal` into a struct. `Number`, without `Float64` and `Int64`. The types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
-| `io`, `unicode/utf8` | the errors of `io`, such as `io.EOF`, `utf8.RuneCountInString` |
+| `io`, `iter`, `unicode/utf8` | the errors of `io`, such as `io.EOF`, `iter.Seq` and `iter.Seq2`, `utf8.RuneCountInString` |
 | `sync` | `OnceFunc`, `OnceValue`, `OnceValues` |
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
@@ -37,6 +37,10 @@ Generic code is translated once for each set of types that a page uses it with, 
 only these. So `Sum[int8]` wraps around like an `int8`, and `Sum[float32]` rounds like a `float32`.
 Something in it can work for one type and not for another. The message then says for which one, and
 which line of your code needs it.
+
+A loop can go over a function, such as an `iter.Seq`, and every way out of it works as in Go, also
+`return` and `continue` with a label from several such loops inside of each other. If the function
+goes on after the loop has ended, the page stops with Go's message.
 
 `fmt` prints what it prints in Go, with every verb, flag, width and precision, also when a verb
 doesn't fit the value. A page downloads only what its calls need. That is little for strings and
@@ -67,8 +71,7 @@ than a page can use.
   the address of a variable or a field, and an error type can't have an `As` method of its own.
 * **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
   types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
-* **Statements:** `goto`, labels on anything but loops and `switch`, and `range` over functions or
-  into existing variables.
+* **Statements:** `goto`, and labels on anything but loops and `switch`.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
   places if one of them decides where another one is. Separate statements work.
 * **Start-up code:** two packages that don't import each other, if one changes something at the
@@ -120,7 +123,7 @@ an error in these cases. It never goes on with a different answer:
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
 * calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
-  10,000, where Go goes on for millions.
+  10,000, where Go goes on for millions. A loop over a function takes the room of four calls.
 
 These differences remain:
 

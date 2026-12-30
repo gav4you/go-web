@@ -9,6 +9,8 @@ if (!document.goweb) {
 	// The server hears of the first thing that goes wrong with a page's code: it
 	// stopped, this browser can't read it, or it doesn't come.
 	let told;
+	// Chrome only keeps the ten innermost calls, and other tools want more of them, too.
+	if (Error.stackTraceLimit < 50) Error.stackTraceLimit = 50;
 	const tell = (what, stack = "") => {
 		if (told == location.href) return;
 		told = location.href;

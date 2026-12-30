@@ -85,6 +85,8 @@ var Page = web.Page[conform.State]{
 		{Name: "chosen", On: "chosen", Custom: true, Do: generics.Chosen[int]},
 		{Name: "another", On: "another", Custom: true, Do: (generics.Chosen[*conform.Point])},
 		{Name: "newer", On: "newer", Custom: true, Do: generics.Newer},
+		{Name: "sequences", On: "sequences", Custom: true, Do: generics.Sequences},
+		{Name: "exits", On: "exits", Custom: true, Do: generics.Exits},
 		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},

@@ -281,6 +281,13 @@ func (prog *Program) findShared(p *pkg) {
 				}
 			case *ast.IncDecStmt:
 				changed(x.X)
+			case *ast.RangeStmt:
+				if x.Tok == token.ASSIGN {
+					changed(x.Key)
+					if x.Value != nil {
+						changed(x.Value)
+					}
+				}
 			}
 			return true
 		})

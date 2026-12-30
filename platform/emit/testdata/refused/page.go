@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"log"
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -177,13 +179,22 @@ again: // refused: a label here
 	if i < 3 {
 		goto again // refused: goto
 	}
-	for i = range 3 { // refused: range with existing variables
+	for i = range 3 {
 	}
-	for i = range s.List { // refused: range with existing variables
+	for i, s.List[i] = range s.List {
 	}
-	walk := func(yield func(int) bool) {}
-	for x := range walk { // refused: range over
-		s.Count = x
+	walk := func(yield func(complex64) bool) {}
+	for x := range walk { // refused: complex64
+		s.Count = int(real(x))
+	}
+	for x := range slices.Values(s.List) { // refused: slices.Values
+		defer println(x) // refused: defer
+	}
+	pull, _ := iter.Pull(none) // refused: iter.Pull
+	_ = pull
+	for range &[3]int{} { // refused: range over *[3]int
+	}
+	for range pipe { // refused: range over chan int
 	}
 	var w wrap
 	w.Point, w.X = &s.Point, 1 // refused: a left side that depends on another one
@@ -342,6 +353,27 @@ func order(s *State, b *web.Browser, e web.Event) {
 	s.List = []int{s.Count, twice(1)}                            // refused: next to the call on line
 	s.List = []int{s.Count, apply(1, twice)}                     // refused: next to the call on line
 	s.List = []int{s.Count, apply("a", (*State).add(s, "text"))} // refused: next to the call on line
+	for s.List[s.Count], s.List[next(s)] = range s.List {        // refused: next to the call on line
+	}
+	each := func(yield func(int, int) bool) { s.Count++; yield(1, 2) }
+	s.List = []int{s.Count, total(each)} // refused: next to the call on line
+	sum := 0
+	for i := range func(yield func(int) bool) {
+		s.List = append(s.List, sum, text(yield(1))) // refused: next to the call on line
+	} {
+		sum += i
+	}
+	var again func(int) int
+	again = func(n int) int {
+		for i := range func(yield func(int) bool) { yield(n - 1) } {
+			sum += again(i) // refused: next to the call on line
+			own := 0
+			for j := range none {
+				own += again(j)
+			}
+		}
+		return 1
+	}
 	// These are fine.
 	names := []func(string) string{strings.ToUpper}
 	s.List = []int{s.Count, len(names[0]("a")), apply(1.5, func(x float64) int { return int(x) })}
@@ -354,7 +386,20 @@ func order(s *State, b *web.Browser, e web.Event) {
 	if s.Count > 0 && next(s) > 0 {
 		s.Map["x"] = next(s)
 	}
+	for s.List[s.Count], s.List[next(s)] = range each {
+	}
 }
+
+func total(f func(func(int, int) bool)) (sum int) {
+	for x, y := range f {
+		sum += x + y
+	}
+	return sum
+}
+
+func none(yield func(int) bool) {}
+
+func text(ok bool) int { return 1 }
 
 func replace(s *State) int { s.Next = &State{}; return 1 }
 

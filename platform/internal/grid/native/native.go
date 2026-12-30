@@ -66,7 +66,7 @@ func stops(f func()) (stopped any) {
 		stopped = true
 		if err, ok := x.(error); ok {
 			text := strings.TrimPrefix(err.Error(), "runtime error: ")
-			for _, same := range []string{"interface conversion: ", "comparing uncomparable ", "hash of unhashable "} {
+			for _, same := range []string{"interface conversion: ", "comparing uncomparable ", "hash of unhashable ", "range function "} {
 				if strings.HasPrefix(text, same) {
 					stopped = text
 				}

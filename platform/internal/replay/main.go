@@ -154,7 +154,7 @@ func lines() error {
 }
 
 // inner is what Go adds to the name of a function for one that stands in it.
-var inner = regexp.MustCompile(`(\.func\d+)(\.\d+)*$`)
+var inner = regexp.MustCompile(`(\.func\d+|-range\d+)(\.func\d+|\.\d+|-range\d+)*$`)
 
 // calls runs f, which panics, and returns the calls in the packages of the test
 // page that led there.
@@ -165,11 +165,16 @@ func calls(f func()) (list []string) {
 		}
 		pcs := make([]uintptr, 50)
 		frames := runtime.CallersFrames(pcs[:runtime.Callers(0, pcs)])
+		var before string
 		for more := true; more; {
 			var at runtime.Frame
 			at, more = frames.Next()
 			dir, name := path.Split(at.Function)
-			if strings.Contains(dir, "/internal/conform/") {
+			// In Go, the body of a loop over a function finds out itself that the function goes
+			// on too long. In page code, that is the piece of code that calls the body.
+			late := before == "runtime.panicrangestate" && strings.Contains(name, "-range")
+			before = at.Function
+			if strings.Contains(dir, "/internal/conform/") && !late {
 				pkg, _, _ := strings.Cut(name, ".")
 				list = append(list, fmt.Sprintf("%s (%s%s/%s:%d)", inner.ReplaceAllString(name, ""), dir, pkg, path.Base(at.File), at.Line))
 			}

@@ -61,8 +61,17 @@ func (o *order) firsts(set places) places {
 	return list
 }
 
+// fresh is a variable of the function f that the body of a loop over a function in f
+// changes. A call from f doesn't change it: while such a body runs, Go doesn't let it run
+// again, and after its loop neither. If the call leads to f, that has variables of its own.
+type fresh struct {
+	v *types.Var
+	f ast.Node
+}
+
 type order struct {
 	b      *builder
+	now    body                // what check looks at
 	direct map[*decl]places    // what a function changes itself
 	more   map[*decl][]*decl   // what else it leads to: functions that are used as values
 	all    map[*decl]places    // and what all of these change
@@ -109,6 +118,7 @@ func (b *builder) checkOrder(parts []*decl) {
 	for _, d := range b.decls {
 		done := b.looksAt(d)
 		for _, x := range d.bodies() {
+			o.now = x
 			o.check(x.p, x.node)
 		}
 		done()
@@ -221,6 +231,45 @@ func (o *order) kind(t types.Type) *decl {
 // it calls without knowing which.
 func (o *order) functions(d *decl, x body) {
 	calls := map[ast.Expr]bool{}
+	// literal looks at a function without a name, of type t.
+	literal := func(n ast.Node, code *ast.BlockStmt, t types.Type) {
+		o.literals = append(o.literals, body{x.p, code})
+		lit := &decl{}
+		inside := func(v *types.Var) bool { return n.Pos() <= v.Pos() && v.Pos() < n.End() }
+		set := o.changes(x.p, n, inside)
+		if _, loop := n.(*ast.RangeStmt); loop {
+			f := x.around(n.Pos())
+			for k := range set {
+				if v, ok := k.(*types.Var); ok && !v.IsField() && v.Parent() != v.Pkg().Scope() && x.around(v.Pos()) == f {
+					delete(set, v)
+					set[fresh{v, f}] = true
+				}
+			}
+		}
+		o.direct[lit] = set
+		k := o.kind(t)
+		o.more[k] = append(o.more[k], lit)
+		ast.Inspect(code, func(m ast.Node) bool {
+			switch m := m.(type) {
+			case *ast.CallExpr:
+				if d := o.callee(x.p, m.Fun); d != nil {
+					o.named = append(o.named, d)
+					o.more[lit] = append(o.more[lit], d)
+				} else if o.value(x.p, m) {
+					o.more[lit] = append(o.more[lit], o.kind(x.p.info.TypeOf(m.Fun)))
+				}
+			case *ast.RangeStmt:
+				if t := x.p.info.TypeOf(m.X); classOf(t) == function {
+					o.more[lit] = append(o.more[lit], o.kind(t))
+				}
+			case *ast.Ident:
+				if v, ok := x.p.info.Uses[m].(*types.Var); ok && !inside(v) {
+					o.outer[v] = true
+				}
+			}
+			return true
+		})
+	}
 	ast.Inspect(x.node, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
@@ -228,28 +277,14 @@ func (o *order) functions(d *decl, x body) {
 			if o.value(x.p, n) {
 				o.more[d] = append(o.more[d], o.kind(x.p.info.TypeOf(n.Fun)))
 			}
+		case *ast.RangeStmt:
+			// The loop calls the function, and that calls the body of the loop.
+			if t := x.p.info.TypeOf(n.X); classOf(t) == function {
+				o.more[d] = append(o.more[d], o.kind(t))
+				literal(n, n.Body, yields(t))
+			}
 		case *ast.FuncLit:
-			o.literals = append(o.literals, body{x.p, n.Body})
-			lit := &decl{}
-			o.direct[lit] = o.changes(x.p, n, func(*types.Var) bool { return true })
-			k := o.kind(x.p.info.TypeOf(n))
-			o.more[k] = append(o.more[k], lit)
-			ast.Inspect(n.Body, func(m ast.Node) bool {
-				switch m := m.(type) {
-				case *ast.CallExpr:
-					if d := o.callee(x.p, m.Fun); d != nil {
-						o.named = append(o.named, d)
-						o.more[lit] = append(o.more[lit], d)
-					} else if o.value(x.p, m) {
-						o.more[lit] = append(o.more[lit], o.kind(x.p.info.TypeOf(m.Fun)))
-					}
-				case *ast.Ident:
-					if v, ok := x.p.info.Uses[m].(*types.Var); ok && (v.Pos() < n.Pos() || v.Pos() > n.End()) {
-						o.outer[v] = true
-					}
-				}
-				return true
-			})
+			literal(n, n.Body, x.p.info.TypeOf(n))
 		case *ast.Ident, *ast.SelectorExpr:
 			e := n.(ast.Expr)
 			if d := o.callee(x.p, e); d != nil && !calls[e] {
@@ -263,6 +298,21 @@ func (o *order) functions(d *decl, x body) {
 		}
 		return true
 	})
+}
+
+// around returns the innermost function of x that the code at pos belongs to.
+func (x body) around(pos token.Pos) ast.Node {
+	in := x.node
+	ast.Inspect(x.node, func(n ast.Node) bool {
+		if n == nil || pos < n.Pos() || n.End() <= pos {
+			return false
+		}
+		if lit, ok := n.(*ast.FuncLit); ok {
+			in = lit
+		}
+		return true
+	})
+	return in
 }
 
 // named returns the function or method that e names, or nil.
@@ -523,6 +573,11 @@ func (o *order) called(p *pkg, e ast.Node) (places, *ast.CallExpr) {
 		}
 		return true
 	})
+	for k := range set {
+		if v, ok := k.(fresh); ok && o.now.around(e.Pos()) != v.f {
+			set[v.v] = true
+		}
+	}
 	// Reading JSON can change a variable through its address.
 	if len(set) > 0 {
 		ast.Inspect(e, func(n ast.Node) bool {
@@ -560,6 +615,21 @@ func (o *order) check(p *pkg, n ast.Node) {
 			o.sequence(p, whole(x.Values))
 		case *ast.ReturnStmt:
 			o.sequence(p, whole(x.Results))
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				var list []operand
+				for _, l := range []ast.Expr{x.Key, x.Value} {
+					if l == nil {
+						continue
+					}
+					if classOf(p.info.TypeOf(x.X)) == function { // one after the other
+						o.sequence(p, targets(p, l, false))
+						continue
+					}
+					list = append(list, targets(p, l, false)...)
+				}
+				o.sequence(p, list)
+			}
 		case *ast.BinaryExpr:
 			if x.Op != token.LAND && x.Op != token.LOR {
 				o.sequence(p, whole([]ast.Expr{x.X, x.Y}))

@@ -17,6 +17,7 @@ type fn struct {
 	body string
 	// of is the type that T stands for in a generic function, and under what is behind it.
 	of, under string
+	code      string // of a function that body calls
 }
 
 var fns []fn

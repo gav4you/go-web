@@ -104,7 +104,11 @@ var runtime = map[string]string{
 	// $each goes over the entries of a map to which the loop may add some. Go ends
 	// after a while. A Map would go on as long as there are new ones.
 	"$each": `function*$each(m){let n=m?.size;for(const e of m||[]){if(!n--)return;yield e}}`,
-	"$put":  `const $put=(m,k,v)=>{m?m.set(k,v):$fault("assignment to entry in nil map",1)}`,
+	// $iterate calls f with the body of a loop, which returns nothing to go on. state is 1
+	// between two rounds, 2 while the body runs, 0 when it has ended the loop, and 3 later.
+	"$iterate": `const $iterate=(f,body)=>{let state=1,next;f((a,b)=>{const s=state;state=2;if(s!=1)$ranged(s);next=body(a,b);state=next===undefined?1:0;return state>0});if(state==2)$ranged(4);state=3;return next}`,
+	"$ranged":  `const $ranged=k=>$fault("range function "+(k>3?"recovered a loop body panic and did not resume panicking":"continued iteration after "+["function for loop body returned false",,"loop body panic","whole loop exit"][k]))`,
+	"$put":     `const $put=(m,k,v)=>{m?m.set(k,v):$fault("assignment to entry in nil map",1)}`,
 
 	// Strings. Go counts bytes of UTF-8, and JavaScript pieces of UTF-16. $utf8 gives
 	// the bytes b of a text, or null if it has only ASCII, where both counts are the

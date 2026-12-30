@@ -73,6 +73,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 		}
 	}
 	f.sigs = append(f.sigs, sig)
+	f.around = append(f.around, nil)
 	f.named = append(f.named, named)
 	return strings.Join(params, ",")
 }
@@ -80,6 +81,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 func (f *fn) leave() {
 	f.indent--
 	f.sigs = f.sigs[:len(f.sigs)-1]
+	f.around = f.around[:len(f.around)-1]
 	f.named = f.named[:len(f.named)-1]
 }
 
@@ -621,15 +623,17 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 	results := f.sigs[len(f.sigs)-1].Results()
 	n := results.Len()
 	if n == 0 {
-		f.line("return;")
+		f.give("")
 		return
 	}
+	// The function that a loop goes over can still change the results that have names.
+	named := f.outlives(results) || f.over(-1) != nil && results.At(0).Name() != ""
 	var list []string
 	if len(x.Results) > 0 {
 		if len(x.Results) == 1 && n > 1 {
 			code := f.tuple(x.Results[0], results, false)
-			if !f.outlives(results) {
-				f.line("return " + stay(code) + ";")
+			if !named {
+				f.give(stay(code))
 				return
 			}
 			for range n {
@@ -644,7 +648,7 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 					gone[v] = true // so nobody needs a copy
 					f.b.now = r.Pos()
 					list = append(list, f.into(f.local(v), v.Type(), t))
-				} else if n == 1 && !f.outlives(results) {
+				} else if n == 1 && !named {
 					list = append(list, stay(f.valueJS(r, t)))
 				} else {
 					list = append(list, f.value(r, t))
@@ -652,7 +656,7 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 			}
 		}
 	}
-	if len(x.Results) == 0 || f.outlives(results) {
+	if len(x.Results) == 0 || named {
 		// The results are variables that the function gives a value first.
 		if len(x.Results) > 1 {
 			for i, value := range list {
@@ -668,20 +672,52 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 				f.line(f.local(v) + "=" + value + ";")
 			}
 		}
-		list = nil
-		for v := range results.Variables() {
-			if !owned(v.Type()) || f.dies(v) {
-				list = append(list, f.local(v))
-			} else {
-				list = append(list, f.b.copying(f.d, v.Type(), f.local(v)))
-			}
+		if f.over(-1) != nil {
+			f.give("") // the code behind the loop looks at them
+		} else {
+			f.give(f.results())
 		}
+		return
 	}
 	if n == 1 {
-		f.line("return " + list[0] + ";")
+		f.give(list[0])
 	} else {
-		f.line("return[" + strings.Join(list, ",") + "];")
+		f.give("[" + strings.Join(list, ",") + "]")
 	}
+}
+
+// results returns the values of the variables for the results of this function.
+func (f *fn) results() string {
+	var list []string
+	for v := range f.sigs[len(f.sigs)-1].Results().Variables() {
+		if !owned(v.Type()) || f.dies(v) {
+			list = append(list, f.local(v))
+		} else {
+			list = append(list, f.b.copying(f.d, v.Type(), f.local(v)))
+		}
+	}
+	if len(list) == 1 {
+		return list[0]
+	}
+	return "[" + strings.Join(list, ",") + "]"
+}
+
+// give writes the end of a function with this result, or with none.
+func (f *fn) give(result string) {
+	if o := f.over(-1); o != nil {
+		o.returns = true
+		f.line("return[" + result + "];")
+		return
+	}
+	f.line(together("return", result) + ";")
+}
+
+// together puts a space between a word and what follows, if it needs one.
+func together(word, code string) string {
+	if c := bare(code); c != "" && !strings.HasPrefix(c, "[") {
+		word += " "
+	}
+	return word + code
 }
 
 // stay returns the code of a result. When a function ends with a call, Safari
@@ -817,6 +853,7 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 		head += "let " + strings.Join(init, ",")
 	}
 	f.line("")
+	defer f.enclose(&frame{label: label, loop: true})()
 	f.braces(head+";"+cond+";"+strings.Join(post, ",")+")", x.Body.List)
 }
 
@@ -945,6 +982,13 @@ func (f *fn) modifies(n ast.Node, v *types.Var) bool {
 			}
 		case *ast.IncDecStmt:
 			root(x.X)
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				root(x.Key)
+				if x.Value != nil {
+					root(x.Value)
+				}
+			}
 		}
 		return !found
 	})
@@ -952,20 +996,21 @@ func (f *fn) modifies(n ast.Node, v *types.Var) bool {
 }
 
 func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
-	if x.Tok == token.ASSIGN {
-		f.unsupported(x, "range with existing variables: use := instead")
-		return
-	}
-	variable := func(e ast.Expr) *types.Var {
-		if e == nil || blank(e) {
-			return nil
-		}
-		return f.p.info.Defs[e.(*ast.Ident)].(*types.Var)
-	}
-	key, value := variable(x.Key), variable(x.Value)
-	f.oneForAll(x, key)
-	f.oneForAll(x, value)
 	t := f.typeOf(x.X)
+	var list [2]*types.Var // the key and the value
+	for i, e := range []ast.Expr{x.Key, x.Value} {
+		if e == nil || blank(e) {
+			continue
+		}
+		if x.Tok == token.DEFINE {
+			list[i] = f.p.info.Defs[e.(*ast.Ident)].(*types.Var)
+			f.oneForAll(x, list[i])
+		} else {
+			list[i] = types.NewVar(e.Pos(), f.p.types, "", rounds(t)[i])
+			f.names[list[i]] = f.temp()
+		}
+	}
+	key, value := list[0], list[1]
 	var head string
 	var first []string // the first statements of the body
 	// counter returns the variable that counts. The body may change its own.
@@ -985,7 +1030,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 			return
 		}
 		if owned(elem) {
-			if classOf(elem) != object || f.b.sharedStruct(elem) || f.modifies(x.Body, value) {
+			if classOf(elem) != object || f.b.sharedStruct(elem) || f.modifies(x.Body, value) || x.Tok == token.ASSIGN {
 				code = f.b.copying(f.d, elem, code)
 			} else {
 				f.lent[value] = true // nothing changes it, so it needs no copy here
@@ -1056,6 +1101,9 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 			element(elem, v)
 		}
 		head = "for(let [" + k + "," + v + "] of " + from + ")"
+	case function:
+		f.rangeOver(x, key, value, label)
+		return
 	default:
 		f.unsupported(x, "range over %s", typeName(t))
 		return
@@ -1065,9 +1113,72 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 	for _, s := range first {
 		f.line(s + ";")
 	}
+	f.round(x, list)
+	end := f.enclose(&frame{label: label, loop: true})
 	f.block(x.Body.List)
+	end()
 	f.indent--
 	f.line("}")
+}
+
+// rounds returns the types of what a loop over a value of type t gives in each round.
+func rounds(t types.Type) [2]types.Type {
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Slice:
+		return [2]types.Type{types.Typ[types.Int], u.Elem()}
+	case *types.Array:
+		return [2]types.Type{types.Typ[types.Int], u.Elem()}
+	case *types.Pointer: // to an array
+		return rounds(u.Elem())
+	case *types.Map:
+		return [2]types.Type{u.Key(), u.Elem()}
+	case *types.Signature:
+		var list [2]types.Type
+		for i, v := range slices.Collect(yields(u).Params().Variables()) {
+			list[i] = v.Type()
+		}
+		return list
+	}
+	if classOf(t) == text {
+		return [2]types.Type{types.Typ[types.Int], types.Typ[types.Rune]}
+	}
+	return [2]types.Type{types.Default(t)}
+}
+
+// round gives variables that a loop doesn't declare the values of a round, which are in
+// list.
+func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
+	if x.Tok != token.ASSIGN {
+		return
+	}
+	var places []ast.Expr
+	for i, l := range []ast.Expr{x.Key, x.Value} {
+		if list[i] != nil {
+			places = append(places, l)
+		}
+	}
+	// Go's compiler gives the variables of a loop over a function their values one after
+	// the other: in "for i, a[i] = range f", the new i counts.
+	if len(places) > 1 && classOf(f.typeOf(x.X)) != function {
+		for _, code := range f.hold(places, f.targets(x)) {
+			f.line(code + ";")
+		}
+	}
+	for i, l := range []ast.Expr{x.Key, x.Value} {
+		if v := list[i]; v != nil {
+			f.b.now = l.Pos()
+			f.line(f.store(l, f.into(f.local(v), v.Type(), f.typeOf(l))) + ";")
+		}
+	}
+}
+
+// targets returns what changes when a loop gives its variables new values.
+func (f *fn) targets(x *ast.RangeStmt) places {
+	set := places{}
+	for _, l := range []ast.Expr{x.Key, x.Value} {
+		(&order{b: f.b}).target(f.p, l, set, nil)
+	}
+	return set
 }
 
 // grows reports whether the code in n may add entries to maps of type t. A
@@ -1087,6 +1198,16 @@ func (f *fn) grows(n ast.Node, t types.Type) bool {
 			}
 		case *ast.IncDecStmt:
 			adds(x.X)
+		case *ast.RangeStmt:
+			if x.Tok == token.ASSIGN {
+				adds(x.Key)
+				if x.Value != nil {
+					adds(x.Value)
+				}
+			}
+			if classOf(f.typeOf(x.X)) == function {
+				found = true
+			}
 		case *ast.CallExpr:
 			if tv := f.p.info.Types[x.Fun]; tv.IsType() || tv.IsBuiltin() {
 				break
@@ -1152,6 +1273,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 // can't be it gives nothing. enter writes what comes first in a clause, if it isn't
 // nil.
 func (f *fn) cases(body *ast.BlockStmt, label, tag string, test func(ast.Expr) js, enter func(*ast.CaseClause)) {
+	defer f.enclose(&frame{label: label})()
 	inside := func(c *ast.CaseClause, body []ast.Stmt) {
 		if enter != nil {
 			enter(c)
@@ -1268,19 +1390,4 @@ func breaks(s ast.Stmt) bool {
 		return !found
 	})
 	return found
-}
-
-func (f *fn) branch(x *ast.BranchStmt) {
-	label := ""
-	if x.Label != nil {
-		label = " " + f.local(f.p.info.Uses[x.Label])
-	}
-	switch x.Tok {
-	case token.BREAK:
-		f.line("break" + label + ";")
-	case token.CONTINUE:
-		f.line("continue" + label + ";")
-	default:
-		f.unsupported(x, "%s here", x.Tok)
-	}
 }

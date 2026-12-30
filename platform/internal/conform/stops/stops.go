@@ -6,6 +6,7 @@ package stops
 import (
 	"encoding/json"
 	"errors"
+	"iter"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
@@ -14,10 +15,10 @@ import (
 
 // Panics counts the cases in which Go panics, too. They come first. In the last
 // two of them, Go 1.26 goes on.
-const Panics = 52
+const Panics = 59
 
 // Cases counts all cases.
-const Cases = 62
+const Cases = 69
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -167,34 +168,68 @@ func run(s *conform.State, n int) {
 	case 50:
 		s.Int(int(share[int8]{5, int8(zero)}.each()))
 	case 51:
+		for i := range upTo(5) {
+			s.Int(6 / (i - 2))
+		}
+	case 52:
+		for x := range careless {
+			if x == 1 {
+				break
+			}
+		}
+	case 53:
+		var next func(int) bool
+		for x := range func(yield func(int) bool) { next = yield; yield(1) } {
+			s.Int(x)
+		}
+		next(2)
+	case 54:
+		var none func(func() bool)
+		for range none {
+		}
+	case 55:
+		s.Text(corner(list))
+	case 56:
+		s.Int(leaves(zero))
+	case 57:
+		for i := range upTo(3) {
+			for x := range upTo(3) {
+				func() {
+					for range upTo(1) {
+						s.Int(1 / (3*i + x - 4))
+					}
+				}()
+			}
+		}
+	case 58:
 		// An element makes the list shorter that it belongs to.
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[{}]},{}]}`), &kids[0]) == nil)
-	case 52:
+	case 59:
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
-	case 53:
-		s.Text("é"[:1])
-	case 54:
-		s.Text(string([]byte{0xff}))
-	case 55:
-		s.Int(list[:1][:3]...)
-	case 56:
-		s.Int(int(1e300 * float64(three)))
-	case 57:
-		s.Int(int(int8(127.5 + float64(three))))
-	case 58:
-		s.Int(int(uint32(float64(zero) - 1)))
-	case 59:
-		s.Int(int(int16(float64(zero) / float64(zero))))
 	case 60:
-		s.Int(int(uint64(float64(zero) - 1)))
+		s.Text("é"[:1])
 	case 61:
-		s.Int(int(-3.1e18 * float64(three)))
+		s.Text(string([]byte{0xff}))
 	case 62:
+		s.Int(list[:1][:3]...)
+	case 63:
+		s.Int(int(1e300 * float64(three)))
+	case 64:
+		s.Int(int(int8(127.5 + float64(three))))
+	case 65:
+		s.Int(int(uint32(float64(zero) - 1)))
+	case 66:
+		s.Int(int(int16(float64(zero) / float64(zero))))
+	case 67:
+		s.Int(int(uint64(float64(zero) - 1)))
+	case 68:
+		s.Int(int(-3.1e18 * float64(three)))
+	case 69:
 		s.Int(depth(1_000_000))
 	}
 }
@@ -255,4 +290,40 @@ func depth(n int) int {
 		return 0
 	}
 	return 1 + depth(n-1)
+}
+
+// Loops over functions.
+
+func upTo(n int) iter.Seq[int] {
+	return func(yield func(int) bool) {
+		for i := range n {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+// careless doesn't look at what yield returns.
+func careless(yield func(int) bool) {
+	yield(1)
+	yield(2)
+}
+
+func corner(list []int) string {
+	for i := range upTo(5) {
+		for range upTo(1) {
+			if i == 3 {
+				return "abc"[:list[i]]
+			}
+		}
+	}
+	return ""
+}
+
+func leaves(zero int) int {
+	for x := range func(yield func(int) bool) { yield(1); zero = 1 / zero } {
+		return x
+	}
+	return 0
 }

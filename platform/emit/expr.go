@@ -66,6 +66,7 @@ type fn struct {
 	out      strings.Builder
 	indent   int
 	sigs     []*types.Signature  // the functions around the current code, innermost last
+	around   []*frame            // the loops and switches around it, and nil where a function begins
 	named    [][]*types.Var      // their named results
 	closures bool                // there is a function literal
 	lent     map[*types.Var]bool // variables whose struct still belongs to a list or map
