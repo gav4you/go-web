@@ -572,6 +572,29 @@ const clock = () => {
 	};
 };
 
+/** A service worker that keeps every answer and gives it out again, as many websites have it. */
+const keeper = `addEventListener("fetch", (event) => {
+	const { request } = event;
+	if (request.mode == "navigate") return;
+	event.respondWith(caches.match(request).then(async (old) => {
+		if (old) return old;
+		const answer = await fetch(request), copy = answer.clone();
+		event.waitUntil(caches.open("v1").then((cache) => cache.put(request, copy)));
+		return answer;
+	}));
+});`;
+
+/** Opens the page once more, now with that worker. */
+const working = async (page) => {
+	await page.evaluate(async () => {
+		await navigator.serviceWorker.register("/worker.js");
+		const { active } = await navigator.serviceWorker.ready;
+		while (active.state != "activated") await new Promise((yes) => setTimeout(yes, 20));
+	});
+	await page.reload();
+	await until(page, "the page with its worker", () => navigator.serviceWorker.controller && globalThis.gowebSteps?.length > 0);
+};
+
 /** The ID of an event. WebKit writes such letters of a header in UTF-8, although each is a byte. */
 const sign = (t) => (webkit(t) ? "7 a" : "7 ä");
 
@@ -748,6 +771,31 @@ const news = (t) => ({
 			await page.evaluate(() => (out.textContent = "after"));
 		},
 		shows: "after",
+	},
+	"News, which a service worker keeps": {
+		serve: (site) => {
+			site.extra["/worker.js"] = keeper;
+			keeps("news")(site);
+		},
+		act: async (page, open, site) => {
+			(await call(site, 1)).writeHead(200, events).write("data: without it\n\n");
+			await says(page, "() 200 without it");
+			await working(page);
+			(await call(site, 2)).writeHead(200, { ...events, Date: new Date(Date.now() - 3600000).toUTCString() }).end("retry: 300\ndata: old\n\n");
+			for (const [n, what] of [[3, "new"], [4, "newer"]]) {
+				(await call(site, n)).writeHead(200, events).end(`data: ${what}\n\n`);
+				await says(page, "() 200 " + what);
+			}
+			const again = await call(site, 5);
+			// The worker gives this page the old answer from an hour ago. So the page asks once more.
+			await page.reload();
+			again.writeHead(200, events).end();
+			(await call(site, 6)).writeHead(200, events).write("data: another visit\n\n");
+			await says(page, "() 200 another visit");
+			const asked = site.log.filter((e) => /news/.test(e.path)).map((e) => e.path.replace(/.*news/, ""));
+			ok(!asked[0] && !asked[1] && asked.slice(2).every((x, i) => /^\?retry=\d+$/.test(x) && x != asked[i + 1]) && asked.length == 6, "the page asked for news and these: " + asked);
+		},
+		shows: "() 200 another visit",
 	},
 	"News, when the server says nothing any more": {
 		scripts: [clock],
@@ -1002,6 +1050,30 @@ const hints = async (t) => {
 		is(await page.evaluate(() => qa.problems.splice(0)), want.map((x) => "goweb: " + x), "hints after " + what);
 	}
 	await t.replay(t.save("unheard", { page: "Unheard", steps: await page.evaluate(() => gowebSteps) }));
+
+	// Service workers: one that keeps everything, and the same one after somebody has read this.
+	const line = 'if (event.request.cache == "no-store") return';
+	const about = 'goweb: Listen("news", "news"): the service worker /worker.js keeps these news, and gives them out later as if they were new. When it hears of "fetch", it has to leave them alone: ' + line;
+	for (const [worker, want] of [[keeper, [about]], [keeper.replace("{", "{ " + line + ";"), []]]) {
+		const site = await t.site("conform", { base: "/" });
+		site.extra["/worker.js"] = worker;
+		keeps("news")(site);
+		const page = await (await t.profile({ record: true })).newPage();
+		await page.goto(site.url + "parts/Unheard/");
+		await working(page);
+		await until(page, "the hints", () => performance.getEntriesByType("resource").some(({ name }) => name.includes("hints")));
+		await page.evaluate(() => {
+			words.value = "news news";
+			words.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+		(await call(site, 1)).writeHead(200, events).end("retry: 300\ndata: old\n\n");
+		(await call(site, 2)).writeHead(200, events).write("data: new\n\n");
+		await until(page, "the news", () => JSON.stringify(gowebSteps).includes('"new"'));
+		// The hint first asks the browser what the worker keeps.
+		if (want.length) await until(page, "a hint about the worker", () => qa.problems.length > 0);
+		else await sleep(300);
+		is(await page.evaluate(() => qa.problems), want, "hints about a worker");
+	}
 };
 
 export default [

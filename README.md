@@ -367,6 +367,9 @@ func prices(w http.ResponseWriter, r *http.Request) {
   and services in front of a server close one on which nothing happens.
 * Some middleware keeps an answer back until it's complete. `Tell` says so if it can see that. With
   Fiber 2, leave these addresses out of the ETag middleware.
+* A service worker has to leave these requests alone. Many that people copy keep every answer, and give
+  old news out again. The first line of its listener for `fetch` can be
+  `if (event.request.cache == "no-store") return;`.
 * Other packages that write server-sent events work as well.
 
 `Stream` is `Send` for an answer that your server writes while people read it, such as one of a

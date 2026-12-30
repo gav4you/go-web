@@ -806,6 +806,9 @@ export default (p) => {
 			let fails = 0;
 			let told;
 			let last = "";
+			// Many service workers keep every answer, also this one, and give it out again when the
+			// server has ended it. again makes another address out of this one, which they don't know.
+			let again = "";
 			// Some servers send a line now and then only to say that they are still there. beat is
 			// the longest time between two of them.
 			let beat;
@@ -829,7 +832,7 @@ export default (p) => {
 					const headers = { Accept: "text/event-stream" };
 					// Another website would have to allow this header first.
 					if (last && near(address) != address) headers["Last-Event-ID"] = unescape(encodeURIComponent(last));
-					const r = await fetch(address, { headers, cache: "no-store", signal });
+					const r = await fetch(address + again, { headers, cache: "no-store", signal });
 					if (r.status == 204) {
 						steps?.push([e.ID, []]);
 						return stop();
@@ -845,6 +848,12 @@ export default (p) => {
 					if (!r.ok) throw Error(text(await r.text()));
 					const type = r.headers.get("content-type");
 					if (!/^text\/event-stream\b/i.test(type)) throw Error("these are no events, because Content-Type is " + type);
+					if (navigator.serviceWorker?.controller) {
+						const first = !again;
+						again = (address.includes("?") ? "&" : "?") + "retry=" + Date.now();
+						// This one is from an earlier visit.
+						if (first && Math.abs(Date.now() - Date.parse(r.headers.get("date"))) > 60000) return connect();
+					}
 					failed = told = undefined;
 					fails = 0;
 					const take = news((block) => {

@@ -306,7 +306,11 @@ export default (page, steps) => {
 		if (!e.Text && !e.On) {
 			it.at = now;
 			it.rest = "";
-			if (it.times++) lost(3000);
+			if (it.times++) {
+				lost(3000);
+				const worker = navigator.serviceWorker?.controller;
+				if (worker) caches.match(e.Name).then((kept) => kept && only("worker", asked, `${asked}: the service worker ${new URL(worker.scriptURL).pathname} keeps these news, and gives them out later as if they were new. When it hears of "fetch", it has to leave them alone: if (event.request.cache == "no-store") return`));
+			}
 		}
 		const blocks = (it.rest + e.Text).split(/\r\n\r\n|\n\n|\r\r/);
 		it.rest = blocks.pop();
