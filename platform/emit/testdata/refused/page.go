@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"math"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -131,10 +132,10 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
 	f := generic[int]         // refused: generic
 	_ = f
-	print("x")          // refused: print here: println writes a line
-	println(1, s.List)  // refused: println for []int
+	print("x")          // refused: print here: println and fmt.Print write
+	println(1, s.List)  // refused: println for []int: fmt.Println shows everything
 	println(float32(1)) // refused: println for float32
-	h := fmt.Sprint     // refused: fmt.Sprint: join strings
+	h := fmt.Sscan      // refused: fmt.Sscan: packages strconv and strings
 	_ = h
 	_ = unsafe.Pointer(nil) // refused: unsafe
 	_ = recover()           // refused: recover here
@@ -168,9 +169,9 @@ again: // refused: a label here
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Println("x")                   // refused: fmt.Println: println writes to the browser's console
-	log.Printf("x")                    // refused: log.Printf: println writes
-	_ = fmt.Sprintf("%d", 1)           // refused: fmt.Sprintf: join strings
+	fmt.Scanln(&s.Count)               // refused: fmt.Scanln: a page has no standard input
+	log.Printf("x")                    // refused: log.Printf: fmt.Println writes
+	fmt.Fprintln(os.Stderr, "x")       // refused: the standard library type os.File
 	_ = time.Now()                     // refused: time.Now: the time is in Event.Time and Start.Time
 	_ = time.Now().String()            // refused: time.Now: the time is in Event.Time and Start.Time
 	_ = time.Second.String()           // refused: (time.Duration).String
@@ -527,7 +528,7 @@ var (
 	swaps   = strings.NewReplacer("a", "b")
 	odd     = strings.NewReplacer("a") // refused: strings.NewReplacer
 	bad     = fmt.Errorf("line %d", len(title))
-	around  = fmt.Errorf("around: %w", base) // refused: fmt.Errorf
+	around  = fmt.Errorf("around: %w", base)
 	noon    = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	nowhere = time.Date(2026, 1, 1, 12, 0, 0, 0, zone) // refused: time.Time
 	zone    *time.Location

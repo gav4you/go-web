@@ -72,6 +72,7 @@ type fn struct {
 	kept     map[ast.Expr]string // expressions that were evaluated before their turn
 	looks    map[string]string   // numbers for the texts that are looked into, see look
 	at       token.Pos           // the code that is being translated, see from
+	unused   ast.Expr            // a call whose results nobody needs
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -1373,25 +1374,21 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			case c == floating && !isFloat32(t):
 				part = call(f.use("$float") + "(" + part.at(precAssign) + ")")
 			case c != text && c != integer && c != boolean:
-				return f.unsupported(a, "println for %s: it shows strings, integers, float64 and bool", typeName(t))
+				return f.unsupported(a, "println for %s: fmt.Println shows everything", typeName(t))
 			}
 			if i > 0 {
 				line = binary(line, "+", precAdd, call(`" "`))
 			}
 			line = binary(line, "+", precAdd, part)
 		}
-		return call("console.log(" + line.at(precAssign) + ")")
+		return f.writes(line)
 	case "print":
-		return f.unsupported(x, "print here: println writes a line to the browser's console")
+		return f.unsupported(x, "print here: println and fmt.Print write to the browser's console")
 	case "panic":
-		text := ""
 		if t := f.typeOf(x.Args[0]); types.Identical(t, types.Typ[types.String]) || types.Identical(t, types.Typ[types.UntypedString]) {
-			text = f.operand(x.Args[0], types.Typ[types.String]).at(precAssign)
-		} else {
-			v := f.boxed(x.Args[0], false)
-			text = v.at(precCall) + "?." + f.b.special(f.d, "$say") + "()??" + quote("panic called with nil argument")
+			return call(f.use("$panic") + "(" + f.operand(x.Args[0], types.Typ[types.String]).at(precAssign) + ")")
 		}
-		return call(f.use("$panic") + "(" + text + ")")
+		return call(f.use("$throw") + "(" + f.boxed(x.Args[0], true).at(precAssign) + ")")
 	}
 	return f.unsupported(x, "%s here", name)
 }
@@ -1399,6 +1396,16 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 // standard translates a call to a function of the standard library.
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	sig := callee.Signature()
+	switch callee.Pkg().Path() {
+	case "fmt":
+		if code, ok := f.printing(x, callee); ok {
+			return code
+		}
+	case "strconv":
+		if code, ok := f.formatting(x, callee); ok {
+			return code
+		}
+	}
 	if own := f.b.prog.function(callee); own != nil {
 		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
 	}
@@ -1511,12 +1518,12 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 	hint := ""
 	switch callee.Pkg().Path() {
 	case "fmt":
-		hint = ": join strings with +, and use strconv.Itoa for numbers"
-		if strings.HasPrefix(callee.Name(), "Print") || strings.HasPrefix(callee.Name(), "Fprint") {
-			hint = ": println writes to the browser's console"
+		hint = ": packages strconv and strings take texts apart"
+		if strings.HasPrefix(callee.Name(), "Scan") {
+			hint = ": a page has no standard input. What a visitor types comes with an Event"
 		}
 	case "log", "log/slog":
-		hint = ": println writes to the browser's console"
+		hint = ": fmt.Println writes to the browser's console"
 	case "math":
 		switch callee.Name() {
 		case "FMA", "Frexp", "Ilogb", "Ldexp", "Logb", "Nextafter", "Nextafter32", "Remainder": // they are exact

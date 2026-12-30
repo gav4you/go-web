@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // Go leaves some orders open. In
@@ -71,6 +72,7 @@ type order struct {
 	named    []*decl             // the others, and the functions that literals call
 	values   places              // what all of them change
 	methods  places              // what all methods change that are called through interfaces
+	printers map[[2]bool]*decl   // see printer
 }
 
 func (o *order) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
@@ -275,9 +277,39 @@ func (o *order) callee(p *pkg, e ast.Expr) *decl {
 	if name := fn.FullName(); name == "errors.As" || name == "errors.AsType" {
 		fn = o.b.prog.libraryFunction("errors.find")
 	} else if own := o.b.prog.function(fn); own != nil {
+		if fn.Pkg().Path() == "fmt" && fn.Signature().Variadic() {
+			return o.printer(strings.HasPrefix(fn.Name(), "F"), o.b.quiet[ast.Unparen(e)])
+		}
 		fn = own
 	}
 	return o.b.byObj[fn]
+}
+
+// printer stands for the methods that a call of fmt.Println and its relatives may call:
+// those that print a value, unless it is quiet, and that of a writer.
+func (o *order) printer(writer, quiet bool) *decl {
+	key := [2]bool{writer, quiet}
+	if d := o.printers[key]; d != nil {
+		return d
+	}
+	d := &decl{}
+	var names []string
+	if writer {
+		names = append(names, "write")
+	}
+	if !quiet {
+		names = append(names, "Errorf", "Sprintf", "format", "show", "told")
+	}
+	for _, n := range names {
+		if f := o.b.byObj[o.b.prog.libraryFunction("fmt."+n)]; f != nil {
+			d.refs = append(d.refs, f)
+		}
+	}
+	if o.printers == nil {
+		o.printers = map[[2]bool]*decl{}
+	}
+	o.printers[key] = d
+	return d
 }
 
 // reach returns what a function changes, directly or through others.

@@ -58,7 +58,8 @@ type decl struct {
 // builder translates the code that one page needs.
 type builder struct {
 	prog     *Program
-	readable bool // keep the names from the Go code
+	path     string // of the package that the page is in
+	readable bool   // keep the names from the Go code
 	decls    []*decl
 	byObj    map[types.Object]*decl
 	byKey    map[string]*decl
@@ -76,6 +77,8 @@ type builder struct {
 	classes  []*decl                 // see class
 	made     []*decl                 // see make
 	wishes   []*decl                 // see ask
+	quiet    map[ast.Expr]bool       // the functions of calls that print without a method of the page, see printing
+	found    map[string]bool         // see finds
 }
 
 // silent reports whether d has no code: it only leads to others.
@@ -96,8 +99,8 @@ func (d *decl) label() string {
 	return strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
 }
 
-func newBuilder(prog *Program) *builder {
-	return &builder{prog: prog, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, marks: map[srcLine]int{}}
+func newBuilder(prog *Program, path string) *builder {
+	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, found: map[string]bool{}}
 }
 
 // typeKey returns a text for t that no other type has. The name alone is not

@@ -1,15 +1,17 @@
 // Command grid tries every operation that page code can use, each with the
 // values that are most likely to go wrong, in native Go and in a browser.
 //
-//	grid DIR
+//	grid DIR [PAGE...]
 //
 // writes a page to DIR that runs all cases and compares them with what native Go
 // gave. When it is done, it leaves what it found in globalThis.grid. A second page,
-// in the directory interfaces, does the same for values in interfaces.
+// in the directory interfaces, does the same for values in interfaces, and a third
+// one, in printing, for what package fmt prints. With GRID_FULL=1 in the environment
+// the third one says which lines of a long text differ.
 //
 // Run it in the directory of this module. The functions of the pages are written
-// to out/_grid and out/_interfaces first, which are none of the module's packages
-// because of their names.
+// to out/_grid, out/_interfaces and out/_printing first, which are none of the module's
+// packages because of their names.
 package main
 
 import (
@@ -32,22 +34,36 @@ const module = "github.com/gav4you/go-web/platform"
 var driver string
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR")
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces or printing")
 		os.Exit(2)
 	}
-	list()
-	grid := program()
-	fns = nil
-	listAny()
-	// Both pages work at the same time.
+	// All pages work at the same time.
 	done := make(chan error)
-	go func() { done <- write(os.Args[1], "_grid", grid) }()
-	go func() { done <- write(filepath.Join(os.Args[1], "interfaces"), "_interfaces", program()) }()
-	if err := errors.Join(<-done, <-done); err != nil {
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}}
+	if only := os.Args[2:]; len(only) > 0 {
+		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
+	}
+	for _, p := range pages {
+		fns = nil
+		p.list()
+		code := program()
+		go func() { done <- write(filepath.Join(os.Args[1], p.dir), p.name, code) }()
+	}
+	var err error
+	for range pages {
+		err = errors.Join(err, <-done)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "grid:", err)
 		os.Exit(1)
 	}
+}
+
+// page is one of the pages: the directory for it, its package and what lists its functions.
+type page struct {
+	dir, name string
+	list      func()
 }
 
 func write(dir, name, code string) error {
@@ -107,7 +123,7 @@ func program() string {
 		for i := 0; i < len(f.over); i += 2 {
 			v, from := f.over[i], f.over[i+1]
 			size, pick := from, "n%"+from
-			if from[0] > '9' {
+			if from[0] > '9' || from[0] == '"' {
 				size = "len(" + from + ")"
 				pick = from + "[n%" + size + "]"
 			}

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/gav4you/go-web/platform/internal/grid/values"
 	"github.com/gav4you/go-web/platform/web"
@@ -33,7 +34,7 @@ func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error 
 	w := bufio.NewWriter(to)
 	out := json.NewEncoder(w)
 	out.SetEscapeHTML(false)
-	w.WriteString(`{"cases":{`)
+	fmt.Fprintf(w, `{"full":%t,"cases":{`, full)
 	for i, a := range page.Actions {
 		if i > 0 {
 			w.WriteString(",")
@@ -88,6 +89,21 @@ func crash(n int) string {
 	return address.ReplaceAllString(strings.ReplaceAll(text, "\n\t", "\n"), "$1")
 }
 
+// Long texts are only compared by a sum, unless someone looks for a difference.
+var full = os.Getenv("GRID_FULL") != ""
+
+// sum is FNV-1a over what JavaScript counts as the letters of a text.
+func sum(text string) string {
+	sum, n := uint32(2166136261), 0
+	for _, r := range text {
+		for _, unit := range utf16.AppendRune(nil, r) {
+			sum = (sum ^ uint32(unit)) * 16777619
+			n++
+		}
+	}
+	return fmt.Sprintf("%d letters with the sum %d", n, sum)
+}
+
 // Go writes where a value is if it can't write the value.
 var address = regexp.MustCompile(`^(\(.*\)) 0x[0-9a-f]+$`)
 
@@ -117,6 +133,12 @@ func notes(s values.State) []any {
 				list = append(list, "type nil")
 			} else {
 				list = append(list, "type "+reflect.TypeOf(x.Any).String())
+			}
+		case 5:
+			if full {
+				list = append(list, "text "+x.Text)
+			} else {
+				list = append(list, sum(x.Text))
 			}
 		}
 	}

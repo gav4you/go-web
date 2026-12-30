@@ -287,7 +287,7 @@ func init() {
 				fits: func(t types.Type) bool { return !types.Comparable(t) || owned(t) },
 				grant: func(t types.Type, g *decl) string {
 					if !types.Comparable(t) {
-						return "()=>" + b.use(g, "$panic") + "(" + quote("comparing uncomparable type "+goName(t)) + ")"
+						return "()=>" + b.use(g, "$fault") + "(" + quote("comparing uncomparable type "+goName(t)) + ")"
 					}
 					return "function(x){return " + b.comparing(g, t, "this.$", "x") + "}"
 				},
@@ -357,6 +357,182 @@ func init() {
 			}
 		},
 	}
+}
+
+// What package fmt asks for, see library/fmt/show.go.
+func init() {
+	// The kind of the type, as one of the numbers there.
+	special["$kind"] = func(b *builder) *wish {
+		return &wish{
+			fits:  func(t types.Type) bool { return true },
+			grant: func(t types.Type, g *decl) string { return strconv.Itoa(kindNumber(t)) },
+		}
+	}
+	// The parts of a value, each in an interface. Of a map that are its keys and elements,
+	// one after the other, and of a pointer that is what it points to.
+	special["$parts"] = func(b *builder) *wish {
+		return &wish{
+			fits: func(t types.Type) bool {
+				switch classOf(t) {
+				case object, array, slice, table, pointer:
+					return true
+				}
+				return false
+			},
+			grant: func(t types.Type, g *decl) string {
+				if b.prog.shortened(t) {
+					return "()=>" + b.use(g, "$limit") + "(" + quote("page code can't print the fields of "+goName(t)) + ")"
+				}
+				part := func(t types.Type, v string) string {
+					if classOf(t) == dynamic {
+						return v
+					}
+					return "new " + b.make(g, t) + "(" + v + ")"
+				}
+				each := func(list string, elem types.Type) string {
+					if classOf(elem) != dynamic {
+						list += ".map(x=>" + part(elem, "x") + ")"
+					}
+					return "function(){return " + list + "}"
+				}
+				switch u := types.Unalias(t).Underlying().(type) {
+				case *types.Struct:
+					var parts []string
+					for f := range u.Fields() {
+						v := "v." + f.Name()
+						if f.Name() == "_" {
+							v = b.zero(g, f.Type())
+						}
+						parts = append(parts, part(f.Type(), v))
+					}
+					return "function(){const v=this.$;return[" + strings.Join(parts, ",") + "]}"
+				case *types.Array:
+					return each("this.$", u.Elem())
+				case *types.Slice:
+					return each(b.use(g, "$items")+"(this.$)", u.Elem())
+				case *types.Map:
+					list := b.use(g, "$entries") + "(this.$"
+					if classOf(u.Key()) == text {
+						list += "," + b.use(g, "$less")
+					}
+					return "function(){return " + list + ").flatMap(([k,x])=>[" + part(u.Key(), "k") + "," + part(u.Elem(), "x") + "])}"
+				case *types.Pointer:
+					return "function(){return[" + part(u.Elem(), "this.$") + "]}"
+				}
+				return "null"
+			},
+		}
+	}
+	// What another package could do with the fields of a struct, as one digit for each.
+	special["$hide"] = func(b *builder) *wish {
+		return &wish{
+			fits:  func(t types.Type) bool { return strings.Trim(hidden(t), "0") != "" },
+			grant: func(t types.Type, g *decl) string { return quote(hidden(t)) },
+		}
+	}
+	// The names of the fields of a struct.
+	special["$labels"] = func(b *builder) *wish {
+		return &wish{
+			fits: func(t types.Type) bool { return classOf(t) == object },
+			grant: func(t types.Type, g *decl) string {
+				var names []string
+				for f := range types.Unalias(t).Underlying().(*types.Struct).Fields() {
+					names = append(names, quote(f.Name()))
+				}
+				return "[" + strings.Join(names, ",") + "]"
+			},
+		}
+	}
+	// The names of the interface types in a type: one for each field of a struct, or 0,
+	// and otherwise that of the elements.
+	special["$faces"] = func(b *builder) *wish {
+		names := func(t types.Type) (list []string, some bool) {
+			add := func(t types.Type) {
+				if classOf(t) != dynamic {
+					list = append(list, "0")
+					return
+				}
+				list, some = append(list, quote(goName(t))), true
+			}
+			switch u := types.Unalias(t).Underlying().(type) {
+			case *types.Struct:
+				for f := range u.Fields() {
+					add(f.Type())
+				}
+			case interface{ Elem() types.Type }:
+				add(u.Elem())
+			}
+			return list, some
+		}
+		return &wish{
+			fits: func(t types.Type) bool { _, some := names(t); return some },
+			grant: func(t types.Type, g *decl) string {
+				list, _ := names(t)
+				return "[" + strings.Join(list, ",") + "]"
+			},
+		}
+	}
+}
+
+// kindNumber gives the number that show.go in library/fmt has for the kind of a type.
+func kindNumber(t types.Type) int {
+	bytes := func(e types.Type) bool { return isByte(e) }
+	switch u := types.Unalias(t).Underlying().(type) {
+	case *types.Basic:
+		switch classOf(t) {
+		case boolean:
+			return 1
+		case integer:
+			if kindOf(t).signed {
+				return 2
+			}
+			return 3
+		case floating:
+			if isFloat32(t) {
+				return 4
+			}
+			return 5
+		}
+		return 6
+	case *types.Signature:
+		return 7
+	case *types.Pointer:
+		return 8
+	case *types.Struct:
+		return 9
+	case *types.Array:
+		if bytes(u.Elem()) {
+			return 13
+		}
+		return 10
+	case *types.Slice:
+		if bytes(u.Elem()) {
+			return 14
+		}
+		return 11
+	}
+	return 12
+}
+
+// hidden says for each field of a struct whether another package could use it: 0 for
+// yes, 2 for no, and 1 if it could only use what is inside, as in an embedded field.
+func hidden(t types.Type) string {
+	s, ok := types.Unalias(t).Underlying().(*types.Struct)
+	if !ok {
+		return ""
+	}
+	digits := ""
+	for f := range s.Fields() {
+		switch {
+		case f.Exported():
+			digits += "0"
+		case f.Embedded() && classOf(f.Type()) == object:
+			digits += "1"
+		default:
+			digits += "2"
+		}
+	}
+	return digits
 }
 
 // special asks for one of the wishes above.

@@ -6,6 +6,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform"
 	"github.com/gav4you/go-web/platform/internal/conform/echo"
 	"github.com/gav4you/go-web/platform/internal/conform/faces"
+	"github.com/gav4you/go-web/platform/internal/conform/formats"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	"github.com/gav4you/go-web/platform/web"
@@ -70,6 +71,12 @@ var Page = web.Page[conform.State]{
 		{Name: "gives", On: "gives", Custom: true, Do: gives},
 		{Name: "takes", On: "takes", Custom: true, Do: late.Takes},
 		{Name: "returns", On: "returns", Custom: true, Do: returns},
+		{Name: "tables", On: "tables", Custom: true, Do: formats.Tables},
+		{Name: "printing", On: "printing", Custom: true, Do: formats.Values},
+		{Name: "wraps", On: "wraps", Custom: true, Do: formats.Wraps},
+		{Name: "console", On: "console", Custom: true, Do: formats.Console},
+		{Name: "orders", On: "orders", Custom: true, Do: formats.Orders},
+		{Name: "writers", On: "writers", Custom: true, Do: formats.Writers},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},
 		{Name: "again", On: "again", Custom: true, Do: late.Again},

@@ -116,7 +116,7 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 	if err != nil {
 		return nil, err
 	}
-	b := newBuilder(prog)
+	b := newBuilder(prog, path)
 	defer func() {
 		if r := recover(); r != nil {
 			err = prog.errorf(b.now, "the translator itself failed near this place. Please report it: %v\n%s", r, debug.Stack())

@@ -48,9 +48,10 @@ type Program struct {
 	first    map[*types.Var]*types.Var
 	module   string // the path of the module that the asked packages are in
 	sources  map[string][]byte
-	of       map[*types.Package]*pkg // the packages with Go code, those of library.go too
-	lib      map[string]*pkg         // those of library.go, by the import path that they stand for
-	libs     []*pkg                  // the same in the order in which they import each other
+	of       map[*types.Package]*pkg  // the packages with Go code, those of library.go too
+	lib      map[string]*pkg          // those of library.go, by the import path that they stand for
+	libs     []*pkg                   // the same in the order in which they import each other
+	other    map[*types.TypeName]bool // types there that have other fields than those of Go
 }
 
 // Package names a package.
@@ -219,7 +220,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 
 	prog := &Program{
 		sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root,
-		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{},
+		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
 		sources: map[string][]byte{},
 	}

@@ -35,10 +35,13 @@ import (
 
 func init() {
 	for name, code := range map[string]string{
-		"$rbool":  `const $rbool=(v,h,k,f)=>{v===!!v?h[k]=v:v===null||f("bool",v)}`,
-		"$rtext":  `const $rtext=(v,h,k,f)=>{typeof v=="string"?h[k]=$str(v):v===null||f("string",v)}`,
-		"$rnum":   `const $rnum=(v,f)=>typeof v!="number"?"":Number.isInteger(v)?v:f.n[v-.5]`,
-		"$rfloat": `const $rfloat=(v,h,k,f)=>{if(v===null)return;const x=$rnum(v,f);x!==""&&Number.isFinite(Number(x))?h[k]=Number(x):f("float64",v)}`,
+		"$rbool": `const $rbool=(v,h,k,f)=>{v===!!v?h[k]=v:v===null||f("bool",v)}`,
+		"$rtext": `const $rtext=(v,h,k,f)=>{typeof v=="string"?h[k]=$str(v):v===null||f("string",v)}`,
+		"$rnum":  `const $rnum=(v,f)=>typeof v!="number"?"":Number.isInteger(v)?v:f.n[v-.5]`,
+		// A json.Number is the text of a number, as it stands in the JSON.
+		"$rnumber":  `const $rnumber=(v,h,k,f)=>{if(v===null)return;const x=typeof v=="string"?v:v===0&&1/v<0?"-0":""+$rnum(v,f);$isNumber(x)?h[k]=x:f("json.Number",v)}`,
+		"$isNumber": `const $isNumber=s=>/^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s)`,
+		"$rfloat":   `const $rfloat=(v,h,k,f)=>{if(v===null)return;const x=$rnum(v,f);x!==""&&Number.isFinite(Number(x))?h[k]=Number(x):f("float64",v)}`,
 		// To Go, -0 is no unsigned integer.
 		"$rint": `const $rint=(a,b)=>(v,h,k,f)=>{if(v===null)return;const x=$rnum(v,f);typeof x=="string"||x<a||x>b||!a&&x===0&&1/x<0?f("an integer",v):h[k]=typeof x=="bigint"?$wrap(x,!a):x+0}`,
 		// Like Go, $rlist reads into the elements that are there, up to the
@@ -60,14 +63,15 @@ func init() {
 		"$read": `const $read=(s,o,r)=>{if(!o)return $go{encoding/json.invalidError}("json: Unmarshal(nil)");try{JSON.parse(s)}catch{return $go{encoding/json.syntaxError}("invalid JSON")}let e=null,most=0,x;const open=[],f=(t,x)=>{e||=$go{encoding/json.typeError}("json: cannot unmarshal "+(x===null?"null":Array.isArray(x)?"array":typeof x)+" into Go value of type "+t)};f.each=(n,g,end)=>{open.push([0,n,g,end])};let v=$scan(s,f,x=>most=Math.max(most,x));if(most>1e4)return $go{encoding/json.syntaxError}("exceeded max depth");if(f.k)v=$scan(s,f);r(v,[o],0,f);while(x=open[open.length-1])if(x[0]<x[1])x[2](x[0]++);else{open.pop();x[3]?.()}return e}`,
 		"$scan": `const $scan=(s,f,deep)=>{const token=/["{}[\]]|-?\d[-+.\w]*/g,colon=/\s*:/y,open=[];let out="",at=0,n=0,m,k=false;const put=(i,j,x)=>{out+=s.slice(at,i)+x;at=j};f.n=[];while(m=token.exec(s)){const c=m[0],i=m.index;let j=token.lastIndex;if(c=='"'){for(let odd=1;odd;){j=s.indexOf('"',j)+1;let b=j-2;while(s[b]=="\\")b--;odd=(j-b)%2}token.lastIndex=colon.lastIndex=j;if(colon.test(s))if(f.k)put(i,i+1,'"'+n+++":");else{const x=JSON.parse(s.slice(i,j)),l=open[open.length-1];k||=l.has(x)||/^([-+]|0\d)/.test(x);l.add(x)}}else if(c=="{"||c=="[")deep?.(open.push(new Set));else if(c=="}"||c=="]")open.pop();else if(/[.eE]/.test(c))put(i,j,f.n.push(c)-.5);else if(c.length>15)put(i,j,f.n.push(BigInt(c))-.5)}f.k||=k;return JSON.parse(out+s.slice(at))}`,
 
-		"$wbool":  `const $wbool=(v,f)=>{f.s+=v}`,
-		"$wtext":  `const $wtext=(v,f)=>{f.s+=$print(v)}`,
-		"$wfloat": `const $wfloat=(v,f)=>{Number.isFinite(v)?f.s+=!v&&1/v<0?"-0":v:f.e=$go{encoding/json.valueError}(v!=v?"NaN":v>0?"+Inf":"-Inf")}`,
-		"$wlist":  `const $wlist=w=>(v,f)=>{v===$nil?f.s+="null":f.each("[]",v,v.n,i=>w(v.a[v.o+i],f))}`,
-		"$wfix":   `const $wfix=w=>(v,f)=>{f.each("[]",v,v.length,i=>w(v[i],f))}`,
-		"$wmap":   `const $wmap=w=>(v,f)=>{if(!v){f.s+="null";return}const l=[...v].map(([k,x])=>[""+k,x]).sort((a,b)=>$less(a[0],b[0])?-1:1);f.each("{}",v,l.length,i=>{f.s+=$print(l[i][0])+":";w(l[i][1],f)})}`,
-		"$wptr":   `const $wptr=w=>(v,f)=>{v?w(v,f):f.s+="null"}`,
-		"$wobj":   `const $wobj=g=>{let t;return(v,f)=>{const l=(t||=g()).filter(([,n,,z])=>!z||!z(v[n]));f.each("{}",v,l.length,i=>{const[k,n,w]=l[i];f.s+=k;w(v[n],f)})}}`,
+		"$wbool":   `const $wbool=(v,f)=>{f.s+=v}`,
+		"$wtext":   `const $wtext=(v,f)=>{f.s+=$print(v)}`,
+		"$wnumber": `const $wnumber=(v,f)=>{!v||$isNumber(v)?f.s+=v||0:f.e=$go{encoding/json.numberError}(v)}`,
+		"$wfloat":  `const $wfloat=(v,f)=>{Number.isFinite(v)?f.s+=!v&&1/v<0?"-0":v:f.e=$go{encoding/json.valueError}(v!=v?"NaN":v>0?"+Inf":"-Inf")}`,
+		"$wlist":   `const $wlist=w=>(v,f)=>{v===$nil?f.s+="null":f.each("[]",v,v.n,i=>w(v.a[v.o+i],f))}`,
+		"$wfix":    `const $wfix=w=>(v,f)=>{f.each("[]",v,v.length,i=>w(v[i],f))}`,
+		"$wmap":    `const $wmap=w=>(v,f)=>{if(!v){f.s+="null";return}const l=[...v].map(([k,x])=>[""+k,x]).sort((a,b)=>$less(a[0],b[0])?-1:1);f.each("{}",v,l.length,i=>{f.s+=$print(l[i][0])+":";w(l[i][1],f)})}`,
+		"$wptr":    `const $wptr=w=>(v,f)=>{v?w(v,f):f.s+="null"}`,
+		"$wobj":    `const $wobj=g=>{let t;return(v,f)=>{const l=(t||=g()).filter(([,n,,z])=>!z||!z(v[n]));f.each("{}",v,l.length,i=>{const[k,n,w]=l[i];f.s+=k;w(v[n],f)})}}`,
 		// $write returns the bytes and an error or null. A value that contains
 		// itself has more levels than Go allows, too.
 		"$write": `const $write=(w,v)=>{const open=[],f={s:"",e:null,each(b,v,n,g){if(open.length>9999)f.e=new Set(open.map(x=>x[4])).size<1e4?$go{encoding/json.valueError}("encountered a cycle"):$go{errors.New}("exceeded max depth");f.s+=b[0];open.push([0,n,g,b[1],v])}};w(v,f);let x;while(!f.e&&(x=open[open.length-1]))if(x[0]<x[1]){if(x[0])f.s+=",";x[2](x[0]++)}else{f.s+=x[3];open.pop()}return f.e?[$nil,f.e]:[$wide($bytes(f.s),1),null]}`,
@@ -155,6 +159,12 @@ func hasMethods(t types.Type) bool {
 	return false
 }
 
+// isNumber reports whether t is json.Number.
+func isNumber(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	return ok && n.Obj().Name() == "Number" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "encoding/json"
+}
+
 // intRange returns the smallest and the largest integer of a type.
 func intRange(k intKind) (string, string) {
 	low, high := int64(0), uint64(1)<<k.bits-1
@@ -185,6 +195,9 @@ func (f *fn) reader(n ast.Node, d *decl, t types.Type, inner bool) string {
 	case boolean:
 		return use("$rbool")
 	case text:
+		if isNumber(t) {
+			return use("$rnumber")
+		}
 		return use("$rtext")
 	case floating:
 		if !isFloat32(t) {
@@ -240,6 +253,9 @@ func (f *fn) writer(n ast.Node, d *decl, t types.Type, inner bool) string {
 	case boolean, integer:
 		return use("$wbool")
 	case text:
+		if isNumber(t) {
+			return use("$wnumber")
+		}
 		return use("$wtext")
 	case floating:
 		if !isFloat32(t) {

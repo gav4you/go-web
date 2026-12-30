@@ -10,10 +10,10 @@ import (
 // State holds the notes of one case.
 type State struct{ Notes []Note }
 
-// Note is one result: a whole number, a float, a text, yes or no, or the type of what
-// is in an interface.
+// Note is one result: a whole number, a float, a text, yes or no, the type of what is
+// in an interface, or a long text.
 type Note struct {
-	Kind  int // 0 for Int, 1 for Float, 2 for Text, 3 for Bool, 4 for Any
+	Kind  int // 0 for Int, 1 for Float, 2 for Text, 3 for Bool, 4 for Any, 5 for Text
 	Int   int
 	Float float64
 	Text  string
@@ -25,6 +25,9 @@ func (s *State) I(n int)     { s.Notes = append(s.Notes, Note{Kind: 0, Int: n}) 
 func (s *State) F(x float64) { s.Notes = append(s.Notes, Note{Kind: 1, Float: x}) }
 func (s *State) T(x string)  { s.Notes = append(s.Notes, Note{Kind: 2, Text: x}) }
 func (s *State) B(x bool)    { s.Notes = append(s.Notes, Note{Kind: 3, Bool: x}) }
+
+// L takes a note of a text with many lines, of which only a sum goes to the browser.
+func (s *State) L(x string) { s.Notes = append(s.Notes, Note{Kind: 5, Text: x}) }
 
 // Types of our own are translated as what they are made of.
 type (
@@ -76,7 +79,7 @@ var (
 	Places  = []int{-1000, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 20, most}
 	Sizes   = []int{-1000, -1, 0, 1, 2, 3, 7, 20}
 	Runes   = []rune{-1, 0, 1, 'a', 0x7f, 0x80, 0xff, 0x7ff, 0x800, 0xd7ff, 0xd800, 0xdbff, 0xdc00, 0xdfff, 0xe000, 0xfffd, 0xffff, 0x10000, 0x10ffff, 0x110000, 1<<31 - 1, -1 << 31}
-	Numbers = []string{"", "0", "-0", "+5", "-", "+", "--1", "+-1", "007", "1_000", " 1", "1 ", "9007199254740991", "-9007199254740991", "9007199254740993", "-9007199254740993", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "+9223372036854775806", "00000000000000000000000001", "123456789012345678901234567890", "\a\b\f\n\r\t\v\x00\x1f\x7f", "\\", "\u0085\u00a0\u00ad\u200b\u2028\ufeff\ue000\U000e0001", "a é日😀", "0x10", "1e3", "1.0", "１", "a", "\"", "é"}
+	Numbers = []string{"", "0", "-0", "+5", "-", "+", "--1", "+-1", "007", "1_000", " 1", "1 ", "9007199254740991", "-9007199254740991", "9007199254740993", "-9007199254740993", "9223372036854775807", "-9223372036854775808", "9223372036854775808", "-9223372036854775809", "+9223372036854775806", "00000000000000000000000001", "18446744073709551615", "-18446744073709551615", "18446744073709551616", "-18446744073709551616", "18446744073709551620", "000000000000000000018446744073709551616", "123456789012345678901234567890", "\a\b\f\n\r\t\v\x00\x1f\x7f", "\\", "\u0085\u00a0\u00ad\u200b\u2028\ufeff\ue000\U000e0001", "a é日😀", "0x10", "1e3", "1.0", "１", "a", "\"", "é"}
 )
 
 // JSON holds texts for the fields of an object. Large also has integers with more
@@ -88,6 +91,11 @@ var (
 		"[]", "[1]", "[1,2,3,4]", "[1,]", "[,1]", `["a","b"]`, `[null]`, `[true]`, `[1,"a"]`, `[1,null,3]`,
 		"{}", `{"a":1}`, `{"a":"b"}`, `{"a":true}`, `{"a":null}`, `{"E":1}`, `{"e":2}`, `{"E":"x"}`, `{"E":true}`, `{"E":null}`, `{"a":1,"a":2}`, `{"1":1}`, `{"1":"x"}`, `{"1":true}`, `{"01":1}`, `{"-1":1}`, `{"+1":1}`, `{"1.0":1}`, `{"300":"x"}`, `{"70000":true}`, `{"":1}`, `{"a":1,}`, `{a:1}`,
 		"nul", "01", "-", "+1", ".5", "1.", "1e", "--1", "0x1", "'a'", `"a`, "NaN", "Infinity", "-Infinity", "undefined", "// x", "1 2", "[1", `{"a"`, "", " 1 ", "\u00a01", "\ufeff1", "tru", "True",
+	}
+	// Digits holds what could be a json.Number.
+	Digits = []string{
+		"", "0", "-0", "1", "1.50", "-0.0", "1.0", "10", "100000000000000000000.10", "1e5", "1E+05", "1e-05", "-1.5E-300", "1e400", "123456789012345678901234567890", "-123456789012345678901234567890", "9007199254740993", "-1234567890123456",
+		"x", "01", "00", "-01", " 1", "1 ", "\n1", "1\n", "NaN", "-", "--1", "1.", ".5", "-.5", "+1", "1e", "1e+", "1ee5", "1.5.2", "1e5.5", "0x10", "1_0", "1é", "é", "<", "١", "\\", "\"", "null",
 	}
 	Large = append([]string{"9007199254740992", "-9007199254740992", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "18446744073709551615", "18446744073709551616", "123456789012345678", "1000000000000000", "1e21", `{"9223372036854775807":1}`, `{"-9223372036854775808":1}`, `{"18446744073709551615":1}`, `{"18446744073709551616":1}`, `{"9007199254740993":1,"9007199254740992":2}`, `{"01":1,"1":2}`, `{"1":1,"01":2}`, `{"+1":1,"1":2}`, `[9007199254740993]`, `[1.5,"0.5"]`, `["0.5",1.5]`, `[1.5,[0.5]]`, `[2.5,true]`, `{"a":1,"a":"x"}`, `{"a":"x","a":1}`, `{"a":1.5,"b":"0.5"}`}, JSON...)
 	// Objects are texts for a whole object.

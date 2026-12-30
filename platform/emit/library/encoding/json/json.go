@@ -1,9 +1,15 @@
 //go:build goweb
 
-// Package json has the errors of encoding/json in the standard library, without the
-// fields that say more about them. The functions that return them are in
-// ../../../json.go. Their words are not always those of Go.
+// Package json has the types of encoding/json in the standard library: Number, and the
+// errors, without the fields that say more about them. The functions that return them are
+// in ../../../json.go. Their words are not always those of Go.
 package json
+
+import "errors"
+
+type Number string
+
+func (n Number) String() string { return string(n) }
 
 type SyntaxError struct{ msg string }
 
@@ -26,3 +32,4 @@ func syntaxError(msg string) error  { return &SyntaxError{msg} }
 func typeError(msg string) error    { return &UnmarshalTypeError{msg} }
 func invalidError(msg string) error { return &InvalidUnmarshalError{msg} }
 func valueError(str string) error   { return &UnsupportedValueError{str} }
+func numberError(s string) error    { return errors.New(`json: invalid number literal "` + s + `"`) }

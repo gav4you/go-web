@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns echo both late again both started".split(" ");
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing wraps console orders writers echo both late again both started".split(" ");
 const stops = 58;
 
 const fire = (page, name, times = 1) =>
@@ -13,6 +13,14 @@ const fire = (page, name, times = 1) =>
 	}, [name, times]);
 const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
 const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
+
+/** Returns the lines in the console. Each call has to write one text only, because browsers
+ * put values in place of %s in the first one of several. */
+const lines = async (page) => {
+	const calls = await page.evaluate(() => globalThis.qa.lines);
+	is(calls.filter((texts) => texts.length != 1 || typeof texts[0] != "string"), [], "calls with something else than one text");
+	return calls.join("\n").split("\n");
+};
 
 /** Finds the lines of Go in what the server heard about mistakes, as someone does
  * who looks for one. Returns for each the calls in the test page's own packages. */
@@ -57,16 +65,13 @@ export default [
 			is(page.problems, [], "problems in the console");
 			t.notes.steps = await count(page);
 			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.slice(-1)[0][3]).split(",").length);
-			// Each line is one text, because browsers put values in place of %s in the first
-			// one of several.
-			const printed = await t.replay(await t.record(page, "conform-" + id, "conform"));
-			is(await page.evaluate(() => globalThis.qa.lines), printed.map((line) => [line]), "what println writes");
-			is(printed.length, 10, "lines that println wrote");
+			is(await lines(page), await t.replay(await t.record(page, "conform-" + id, "conform")), "what println and fmt write");
 		},
 	})),
 	...[
 		["grid", "", "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names"],
 		["interfaces", "interfaces/", "Values of every kind of type do the same in interfaces as in native Go: they are kept, compared, asked for their type and methods, and changed, and what Go stops with stops the page with the same words"],
+		["printing", "printing/", "Package fmt prints the same as in native Go: every verb with every flag, width and precision, for values of every kind, also when a verb doesn't fit, and numbers and texts turned into each other in every way that package strconv has"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,
 		area: "Correctness",
@@ -82,6 +87,22 @@ export default [
 			ok(!different && !differences.length, `${different} cases differ: ${differences.slice(0, 5).join("; ")}`);
 		},
 	})),
+	{
+		id: "same-printed",
+		area: "Correctness",
+		name: "Code that comes later prints values that the page made before, although nothing else on the page prints any",
+		run: async (t) => {
+			const page = await conform(t, "printed");
+			for (const name of ["say", "more", "say", "more"]) {
+				const before = await count(page);
+				await fire(page, name);
+				await until(page, "the action " + name, ([n, name]) => globalThis.gowebSteps.slice(n).some((s) => s[0] == name) || !document.getElementById("goweb-stopped").hidden, [before, name]);
+				ok(!(await stopped(page)), `the page stopped at ${name}: ${page.problems}`);
+			}
+			is(page.problems, [], "problems in the console");
+			is(await lines(page), await t.replay(await t.record(page, "conform-printed", "Printed")), "what the code prints");
+		},
+	},
 	{
 		id: "same-random",
 		area: "Correctness",

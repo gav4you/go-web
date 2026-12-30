@@ -30,6 +30,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/later"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
 	"github.com/gav4you/go-web/platform/internal/conform/parts"
+	"github.com/gav4you/go-web/platform/internal/conform/printed"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
 	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
@@ -43,6 +44,7 @@ const (
 	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
 	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
+	printedPage = "github.com/gav4you/go-web/platform/internal/conform/printed"
 )
 
 // small lists the pages of package parts by the names of their variables.
@@ -111,6 +113,9 @@ func checkOne(name string) error {
 	if err := json.Unmarshal(data, &trace); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
+	// What the page prints goes where println writes, so that the lines stay in order.
+	out := os.Stdout
+	os.Stdout = os.Stderr
 	switch trace.Page {
 	case "conform":
 		err = webtest.Replay(conform.Page, trace.Steps)
@@ -120,6 +125,8 @@ func checkOne(name string) error {
 		err = webtest.Replay(home.Page, trace.Steps)
 	case "Later":
 		err = webtest.Replay(later.Page, trace.Steps)
+	case "Printed":
+		err = webtest.Replay(printed.Page, trace.Steps)
 	default:
 		page, ok := small[trace.Page]
 		if !ok {
@@ -130,7 +137,7 @@ func checkOne(name string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	fmt.Printf("%s: %d steps are the same in Go\n", name, len(trace.Steps))
+	fmt.Fprintf(out, "%s: %d steps are the same in Go\n", name, len(trace.Steps))
 	return nil
 }
 
@@ -174,7 +181,7 @@ func calls(f func()) (list []string) {
 
 // write writes the pages that check the translation.
 func write(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, brokenPage, laterPage)
+	prog, err := emit.Load(".", conformPage, partsPages, brokenPage, laterPage, printedPage)
 	if err != nil {
 		return err
 	}
@@ -186,6 +193,13 @@ func write(dir string) error {
 		if err := writePage(dir, name, out, nil, "", ""); err != nil {
 			return err
 		}
+	}
+	out, err := prog.Page(printedPage, "Page", emit.Options{Mode: emit.Divided, Trace: true})
+	if err != nil {
+		return err
+	}
+	if err := writePage(dir, "printed", out, nil, "", ""); err != nil {
+		return err
 	}
 	part := func(path, name, to string, mode emit.Mode, nonce string) error {
 		out, err := prog.Page(path, name, emit.Options{Mode: mode})

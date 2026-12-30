@@ -15,9 +15,10 @@ around it. When anything is refused, no file is written.
 | Built in | `append`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings` | `Contains`, `Fields`, `HasPrefix`, `HasSuffix`, `Index`, `Join`, `Repeat`, `ReplaceAll`, `Split`, `ToLower`, `ToUpper`, `TrimSpace` |
-| `strconv` | `Atoi`, `Itoa`, `NumError`, `ErrRange`, `ErrSyntax` |
+| `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
+| `strconv` | `Atoi`, `Itoa`, everything that begins with `Format`, `Append` or `Quote` except for complex numbers, `CanBackquote`, `IsGraphic`, `IsPrint`, `NumError`, `ErrRange`, `ErrSyntax` |
 | `math` | `Abs`, `Ceil`, `Copysign`, `Dim`, `Floor`, `Inf`, `IsInf`, `IsNaN`, `Max`, `Min`, `Mod`, `Modf`, `NaN`, `Round`, `RoundToEven`, `Signbit`, `Sqrt`, `Trunc`, `Float32bits`, `Float32frombits`, `Float64bits`, `Float64frombits`, and all constants |
-| `encoding/json` | `Marshal`, and `Unmarshal` into a struct. The types of their errors, without the fields |
+| `encoding/json` | `Marshal`, and `Unmarshal` into a struct. `Number`, without `Float64` and `Int64`. The types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `io`, `unicode/utf8` | the errors of `io`, such as `io.EOF`, `utf8.RuneCountInString` |
 | `sync` | `OnceFunc`, `OnceValue`, `OnceValues` |
@@ -30,6 +31,15 @@ The same goes for interfaces. A value keeps its type in one, a nil pointer in an
 and an assertion that fails stops the page with Go's message, or gives `false`. A page downloads the
 methods of a type for this only if it puts such a value into an interface and also calls the method,
 or asks for it, somewhere.
+
+`fmt` prints what it prints in Go, with every verb, flag, width and precision, also when a verb
+doesn't fit the value. A page downloads only what its calls need. That is little for strings and
+integers in a format that stands in the call, such as `fmt.Sprintf("%d of %s", n, name)`. Values
+with a `String` or `Error` method need about 600 bytes after compression, structs, lists, maps and
+values in interfaces up to 2 KB, and other verbs than `%v` and `%s` for these 7 KB. A format that
+only the running page knows needs all of `fmt`, 9 KB. In the browser's tools, each line in the
+console leads to the line of Go that wrote it, unless some code of the page writes half a line with
+`Print` or `Printf`.
 
 Go computes the variables of all packages when a program starts, also those that a page never uses.
 Page code leaves such a variable out if nobody can miss it: its value is made of literals, of operators
@@ -49,6 +59,8 @@ than a page can use.
 * **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
   `time.Duration` in an interface, if something calls `String` on such an interface. `errors.As` needs
   the address of a variable or a field, and an error type can't have an `As` method of its own.
+* **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
+  types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
 * **Statements:** `goto`, labels on anything but loops and `switch`, and `range` over functions or
   into existing variables.
 * **Order:** expressions where Go leaves open which part runs first, and an assignment to several
@@ -118,9 +130,15 @@ These differences remain:
   round twice, as Go does on Intel and AMD.
 * When an assertion fails between two types with the same name, from two functions, Go's message adds
   that they are different types.
-* The words of errors from `encoding/json` differ. An error from `strconv.Atoi` that repeats a
-  character of a newer Unicode version than the browser's may show its number instead. Whether there
-  is an error is the same.
+* The words of errors from `encoding/json` differ. Whether there is an error is the same. When a
+  text in the JSON is no number and belongs into a `json.Number`, page code reads the rest as Go 1.27
+  does. Go 1.26 stops there.
+* The verb `%p`, and `%v` for a pointer inside of something else, print an address. JavaScript has
+  none, so page code makes one up for each thing and keeps it as long as the page is open.
+* A `String` method can change the value that is being printed. Then Go shows the change in the parts
+  that it hasn't printed yet. Page code prints all parts as they were before.
+* The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
+  ends, or when the page's code has ended.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 * When a mistake such as a nil pointer stops the page in the middle of a line, Go may have made a
   call further right in this line already, and a browser not yet. Go allows both.
@@ -143,7 +161,7 @@ that it uses:
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
-| `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case. |
+| `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, upper and lower case, the digits of numbers, and which letters can be printed. |
 | `json.go` | Reads and writes JSON with Go's rules. |
 | `interfaces.go` | Gives each type that goes into an interface a class in JavaScript, with the methods that the page asks for. |
 | `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
@@ -151,7 +169,9 @@ that it uses:
 
 What page code gets of the standard library is partly written in Go, in the directory `library`: what
 has types of its own, such as `strconv.NumError`, or calls the page's functions, such as `errors.Is`.
-It is translated like page code.
+It is translated like page code. `fmt` and `strconv` there follow Go's own source, whose licence
+is in `library/LICENSE`. A call of `fmt` whose format is known is taken apart when the page is
+built, in `print.go`.
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
 code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a

@@ -483,6 +483,80 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 	}
 }
 
+// Lines go to the console where the code writes them, so that the browser shows this place.
+// Only a page that may leave a line without an end collects them first. And only a page that
+// needs it gets the code for methods with the name Format, and for printing everything that a
+// method may panic with.
+func TestPrinting(t *testing.T) {
+	const page = `package site
+
+import (
+	"fmt"
+
+	"` + WebPath + `"
+)
+
+type S struct {
+	N    int
+	Any  any
+	List []int
+}
+
+type T struct{ N int }
+
+func (t T) String() string { return "T" }
+
+var _ fmt.Stringer = T{}
+
+var Page = web.Page[S]{Open: Open}
+
+`
+	marks := map[string]string{
+		"line":    "console.log(",
+		"collect": "Promise.resolve()",
+		"format":  `"Format"`,
+		"methods": `"String"`,
+		"parts":   "$parts",
+	}
+	for _, c := range []struct{ name, open, rest, want string }{
+		{"println", `println(s.N)`, ``, `line`},
+		{"fmt.Println", `fmt.Println("n", s.N)`, ``, `line`},
+		{"whole lines", `fmt.Printf("%d\n", s.N); fmt.Println(); println()`, ``, `line`},
+		{"half a line", `fmt.Printf("%d, ", s.N); println()`, ``, `line collect`},
+		{"Print", `fmt.Print(s.N, "\n")`, ``, `line collect`},
+		{"a format in a variable", `format := "%d\n"; fmt.Printf(format, s.N)`, ``, `line collect methods parts`},
+		{"a function as a value", `print := fmt.Print; print("x\n")`, ``, `line collect methods parts`},
+		{"in another function", `fmt.Println(s.N)`, `func f() { fmt.Print("x") }`, `line collect`},
+		{"known methods", `fmt.Println(T{s.N})`, ``, `line methods`},
+		{"any value", `fmt.Println(s.Any)`, ``, `line methods parts`},
+		{"any value and a type with String", `s.Any = T{1}; fmt.Println(s.Any)`, ``, `line methods parts`},
+		{"a method Format", `fmt.Println(s.Any)`, `func (s *S) Format(f fmt.State, verb rune) {}`, `line format methods parts`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := build(module(t, "1.26", "page.go", page+"func Open(s *S, b *web.Browser, start web.Start) { "+c.open+" }\n\n"+c.rest+"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			code := ""
+			for _, m := range out.Modules {
+				code += m.Code
+			}
+			var got []string
+			for name, mark := range marks {
+				if strings.Contains(code, mark) {
+					got = append(got, name)
+				}
+			}
+			want := strings.Fields(c.want)
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("got the parts %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // Each text in the code leads to its line of Go. When only the lines move, the
 // code stays the same, so that browsers don't have to download it again.
 func TestLines(t *testing.T) {

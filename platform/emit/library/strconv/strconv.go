@@ -18,12 +18,10 @@ type NumError struct {
 }
 
 func (e *NumError) Error() string {
-	return "strconv." + e.Func + ": parsing " + quote(e.Num) + ": " + e.Err.Error()
+	return "strconv." + e.Func + ": parsing " + Quote(e.Num) + ": " + e.Err.Error()
 }
 
 func (e *NumError) Unwrap() error { return e.Err }
-
-func quote(s string) string
 
 func syntaxError(fn, num string) error { return &NumError{fn, num, ErrSyntax} }
 func rangeError(fn, num string) error  { return &NumError{fn, num, ErrRange} }

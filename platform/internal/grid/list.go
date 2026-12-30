@@ -453,7 +453,8 @@ func listLibrary() {
 			}
 		}`)
 	add("repeat", []string{"x", "Xstring", "i", "5"}, `s.T(strings.Repeat(x, i-1))`)
-	add("atoi", []string{"x", "Numbers"}, `
+	add("atoi", []string{"x", "Numbers", "after", `[]string{"", "x", " ", ".5", "_0", "-", "é", "\n", "\x00"}`}, `
+		x += after
 		n, err := strconv.Atoi(x)
 		s.I(n)
 		if err != nil {
@@ -474,6 +475,30 @@ func listLibrary() {
 		s.B(v.A["a"] == nil)
 		s.I(len(v.A[x]))`)
 	add("unmarshal_bool", []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.B", "END", "").Replace(unmarshal), "bool")
+	number := strings.NewReplacer("NOTE", "s.T(string", "END", ")", "TYPE", "json.Number").Replace(unmarshal)
+	add("unmarshal_number", []string{"x", "Large"}, number)
+	add("unmarshal_digits", []string{"x", "Digits", "quoted", "2"}, `
+		if quoted == 1 {
+			data, _ := json.Marshal(x)
+			x = string(data)
+		}`+number)
+	add("marshal_number", []string{"x", "Digits"}, `
+		d := json.Number(x)
+		data, err := json.Marshal(struct {
+			A json.Number
+			B json.Number `+"`json:\",omitempty\"`"+`
+			C *struct{ D json.Number }
+			D map[json.Number]string
+			E string
+		}{d, d, &struct{ D json.Number }{d}, map[json.Number]string{d: "a"}, d.String()})
+		s.T(string(data))
+		s.B(err == nil)
+		data, err = json.Marshal([]json.Number{"1", d, "2"})
+		s.T(string(data))
+		s.B(err == nil)
+		data, err = json.Marshal(map[string]json.Number{"n": d})
+		s.T(string(data))
+		s.B(err == nil)`)
 	add("unmarshal_keys", []string{"x", "Large"}, `
 		var v struct {
 			A map[int]int

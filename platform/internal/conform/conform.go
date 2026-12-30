@@ -102,6 +102,14 @@ func (p *Point) Missing() bool { return p == nil }
 
 func (p Point) String() string { return "(" + strconv.Itoa(p.X) + "," + strconv.Itoa(p.Y) + ")" }
 
+// Bad returns the point as an error.
+func (p Point) Bad() error { return Lost(p) }
+
+// Lost is a point that is nowhere.
+type Lost Point
+
+func (l Lost) Error() string { return "lost at " + Point(l).String() }
+
 // Int, Float, Text and Bool record a result.
 func (s *State) Int(n ...int)       { s.Ints = append(s.Ints, n...) }
 func (s *State) Float(x ...float64) { s.Floats = append(s.Floats, x...) }

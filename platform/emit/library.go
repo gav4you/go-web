@@ -77,6 +77,7 @@ func (prog *Program) loadLibrary(name string, std types.Importer) error {
 		if s == nil || t == nil {
 			continue
 		}
+		prog.other[a] = goName(s) != goName(t)
 		for f := range t.Fields() {
 			if i := fieldIndex(s, f.Name()); i >= 0 {
 				prog.first[f] = s.Field(i)
@@ -119,6 +120,17 @@ func (prog *Program) ours(o types.Object) types.Object {
 		return own
 	}
 	return nil
+}
+
+// shortened reports whether a struct type of the directory library has other fields than
+// the one that it stands for.
+func (prog *Program) shortened(t types.Type) bool {
+	n, ok := types.Unalias(t).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	p := prog.lib[n.Obj().Pkg().Path()]
+	return p != nil && p.types == n.Obj().Pkg() && (prog.other[n.Obj()] || p.path == "fmt" && n.Obj().Name() == "pp")
 }
 
 // canon returns the type of the directory library that stands for t, if t is a type

@@ -112,6 +112,7 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.DeclStmt:
 		f.declare(x.Decl.(*ast.GenDecl))
 	case *ast.ExprStmt:
+		f.unused = ast.Unparen(x.X)
 		f.line(f.start(f.expr(x.X).s) + ";")
 	case *ast.AssignStmt:
 		f.at = x.TokPos
@@ -126,6 +127,14 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.ReturnStmt:
 		f.ret(x)
 	case *ast.IfStmt:
+		if yes, known := f.fact(x.Cond); known {
+			if yes {
+				f.braces("", x.Body.List)
+			} else if x.Else != nil {
+				f.stmt(x.Else)
+			}
+			return
+		}
 		if x.Init != nil {
 			f.initStmt(x.Init)
 		}
@@ -738,6 +747,7 @@ func (f *fn) clause(s ast.Stmt) string {
 	case *ast.IncDecStmt:
 		code = f.incDec(x)
 	case *ast.ExprStmt:
+		f.unused = ast.Unparen(x.X)
 		return f.expr(x.X).s
 	case *ast.AssignStmt:
 		if names := f.plainVars(x.Lhs); len(names) > 1 && len(names) == len(x.Rhs) {
