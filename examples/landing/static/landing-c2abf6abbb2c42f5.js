@@ -413,7 +413,10 @@ stop = later(() => wanted() && fire(e.ID, {}), e.Num);
 const leaving = [];
 attach(window, "pagehide", () => leaving.forEach((f) => f()));
 const add = (list) => {
-for (const make of list) Object.assign(effects, make({ find, fire, text, leaving }));
+for (const make of list)
+Object.assign(effects, make({
+find, fire, text, leaving,
+}));
 };
 const heard = [];
 let restored = false;
@@ -533,4 +536,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>({Value:"",OK:false,Status:0,Body:""}),take:()=>G($o(browser)),start(){},open:$j,loading:$l,actions:[["example",$k,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:G,$list:H,$read:V,$rmap:X,$robj:Y,$room:J,$rtext:Z,$str:D,$type:E,web$Effect$zero:F,web$Event$copy:$f,web$Event$Form:$m,web$Form$Get:$n,web$Browser$Do:C,web$Browser$SetText:$p,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$q,web$Browser$Show:$r,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-7ae501d60255330d.js.map
+//# sourceMappingURL=landing-c2abf6abbb2c42f5.js.map

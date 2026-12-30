@@ -148,7 +148,7 @@ export const opens = async (context, site, name, at = "", how) => {
  * Go. Behind the name of a page can stand what happens there. */
 export const compare = async (t, pages) => {
 	const files = [];
-	const one = async (what, { serve, stored, scripts, at, how, act, shows = "", sends, check }) => {
+	const one = async (what, { serve, stored, scripts, profile, at, how, act, shows = "", sends, check }) => {
 		const name = /^\w+/.exec(what)[0];
 		const site = await t.site("conform", { base: "/" });
 		serve?.(site);
@@ -157,7 +157,7 @@ export const compare = async (t, pages) => {
 			globalThis.ages = [];
 			addEventListener("goweb", ({ detail: [name, { Time }] }) => name != "loading" && ages.push(Date.now() - Time));
 		};
-		const context = await t.profile({ record: true, scripts: [age, ...(scripts ?? [])] });
+		const context = await t.profile({ ...profile, record: true, scripts: [age, ...(scripts ?? [])] });
 		const open = async (name, at) => {
 			const page = await opens(context, site, name, at, how);
 			await until(page, "opening the page " + name, () => globalThis.gowebSteps.length > 0);
@@ -166,6 +166,8 @@ export const compare = async (t, pages) => {
 		site.extra[`/parts/${name}/reply.json`] = "hello";
 		if (stored) await (await open("Elements")).evaluate(([key, stored]) => (localStorage[key] = stored) && undefined, [key, stored]);
 		const page = await open(name, at);
+		const { deviceScaleFactor: scale } = profile ?? {};
+		if (scale && (await page.evaluate(() => devicePixelRatio)) != scale) throw new NotHere("this browser keeps the pixels of its screen");
 		await act?.(page, open, site);
 		await until(page, `the page ${what} showing ${JSON.stringify(shows)}`, (shows) => document.getElementById("out").textContent == shows || !document.getElementById("goweb-stopped").hidden, shows);
 		is(await out(page), shows, "the page " + what);

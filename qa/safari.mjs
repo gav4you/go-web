@@ -84,9 +84,10 @@ class Browser {
 		if (this.current != handle) await this.call("POST", "/window", { handle });
 		this.current = handle;
 	}
-	async newContext({ viewport = {}, isMobile, javaScriptEnabled = true } = {}) {
+	async newContext({ viewport = {}, isMobile, javaScriptEnabled = true, deviceScaleFactor } = {}) {
 		if (isMobile || viewport.width < 600) throw new NotHere("Safari on a Mac can't act as a phone");
 		if (!javaScriptEnabled) throw new NotHere("Safari's driver can't switch JavaScript off");
+		if (deviceScaleFactor) throw new NotHere("Safari's driver can't give the screen other pixels");
 		return new Context(this, viewport);
 	}
 	async close() {

@@ -225,17 +225,17 @@ const screen = () =>
 
 /** Starts the program with a profile and a screen of its own, and returns how to
  * stop it. */
-const start = async (program, { args = [], firefoxUserPrefs }, { width, height, zone }, url) => {
+const start = async (program, { args = [], firefoxUserPrefs }, { width, height, zone, scale }, url) => {
 	const profile = mkdtempSync(join(tmpdir(), "alone-"));
 	const own = await screen();
 	const hidden = own ? [] : ["--headless"];
 	if (firefoxUserPrefs) {
-		const settings = Object.entries({ ...firefoxSettings, ...firefoxUserPrefs });
+		const settings = Object.entries({ ...firefoxSettings, ...firefoxUserPrefs, "layout.css.devPixelsPerPx": `"${scale}"` });
 		writeFileSync(join(profile, "user.js"), settings.map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${value});\n`).join(""));
 		args = [...hidden, "--no-remote", "--profile", profile];
 	} else {
 		// Without the port, Chromium's old kind of "headless" ends with the first page.
-		args = [...hidden, "--remote-debugging-port=0", "--no-sandbox", "--no-first-run", "--no-proxy-server", "--disable-background-networking", "--disable-popup-blocking", "--autoplay-policy=no-user-gesture-required", "--mute-audio", `--window-size=${width},${height}`, "--user-data-dir=" + profile, ...args];
+		args = [...hidden, "--remote-debugging-port=0", "--no-sandbox", "--no-first-run", "--no-proxy-server", "--disable-background-networking", "--disable-popup-blocking", "--autoplay-policy=no-user-gesture-required", "--mute-audio", `--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`, "--user-data-dir=" + profile, ...args];
 	}
 	// In a group of its own, all processes of a browser can be stopped at once.
 	// The sandboxes of old versions of Firefox don't know today's Linux.
@@ -262,10 +262,10 @@ export async function launchAlone(program, name, options) {
 	const browser = {
 		version: () => browser.agent.match(/(?:Chrome|Firefox|Version)\/(\S+)/)?.[1] ?? browser.agent,
 		browserType: () => ({ name: () => name }),
-		async newContext({ viewport = {}, isMobile, hasTouch, javaScriptEnabled = true, timezoneId } = {}) {
+		async newContext({ viewport = {}, isMobile, hasTouch, javaScriptEnabled = true, timezoneId, deviceScaleFactor } = {}) {
 			if (isMobile || hasTouch) throw new NotHere("a browser without a driver can't act as a phone");
 			if (!javaScriptEnabled) throw new NotHere("without JavaScript, nobody can tell this browser what to do");
-			const context = new Context(viewport, timezoneId);
+			const context = new Context(viewport, timezoneId, deviceScaleFactor);
 			await context.start(program, options);
 			if (browser.agent && context.agent != browser.agent) {
 				await context.close();
@@ -288,8 +288,8 @@ class Context {
 	scripts = [];
 	windows = new Map();
 	commands = [];
-	constructor({ width = 1100, height = 900 }, zone) {
-		this.size = { width, height, zone };
+	constructor({ width = 1100, height = 900 }, zone, scale = 1) {
+		this.size = { width, height, zone, scale };
 	}
 	async start(program, options) {
 		desks.set(this.id, this);

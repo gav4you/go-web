@@ -343,6 +343,94 @@ export default (page, steps) => {
 
 	const shows = (e) => `${["SetHTML", "AddHTML", "AddHTMLFirst"][e.Num]}(${quote(e.ID)})`;
 
+	// Browsers leave out the steps of a drawing that they don't understand. So each step is
+	// carried out once more, on a canvas that nobody sees. A list has two values that a
+	// property can have, because one that isn't changed keeps the value before.
+	const colors = ["#010203", "#030201"];
+	const values = { fillStyle: colors, strokeStyle: colors, shadowColor: colors, font: ["1px serif", "2px serif"], lineCap: ["butt", "round"], lineJoin: ["miter", "round"], textAlign: ["left", "right"], textBaseline: ["top", "bottom"], globalCompositeOperation: ["copy", "xor"], lineWidth: [1, 2], miterLimit: [1, 2], globalAlpha: [0.25, 0.5], shadowBlur: [1, 2] };
+	const unknown = (c, what, value) => values[what]?.every((x) => ((c[what] = x), (c[what] = value), c[what] == x));
+	const wrongFont = 'The size needs a unit and stands before the name, such as "16px sans-serif"';
+	const methods = { createLinearGradient: "LinearGradient", createRadialGradient: "RadialGradient", createPattern: "FillPattern", putImageData: "Pixels" };
+	// styled puts the page's own values in the place of var(--name), as canvas.js does.
+	const styled = (x, text, missing) =>
+		text.replace(/var\(\s*(--[^,)\s]+)\s*(,(?:[^()]|\([^()]*\))*)?\)/gi, (_, name, other) => {
+			const value = getComputedStyle(x).getPropertyValue(name).trim();
+			if (!value && !other) missing(name);
+			return value || styled(x, (other || "").slice(1), missing);
+		});
+	const draws = (e, name) => {
+		const it = state(e);
+		// What moves is drawn many times a second.
+		if (++it.times > 100 && it.times % 60) return;
+		const canvas = find(e.ID);
+		const c = document.createElement("canvas").getContext("2d");
+		const names = e.Name.split(" ");
+		const texts = e.Text.split("\0");
+		const steps = e.List.toJSON() || [];
+		const tell = (about, text) => only(`${e.ID} ${about}`, name, `${text}. The action ${name} drew this in the canvas ${quote(e.ID)}`);
+		let gradient;
+		let path = {};
+		const ends = () => path.open && tell("path", "a path ends without Stroke or Fill, so nobody sees it");
+		for (let i = 0, t = 0; i < steps.length; ) {
+			const step = names[steps[i]];
+			const count = steps[i + 1];
+			const numbers = steps.slice(i + 2, (i += 2 + Math.max(count, ~count)));
+			const has = count < 0;
+			const text = has ? texts[t++] : "";
+			const all = [...(has ? [quote(text)] : []), ...numbers.map((x) => (Number.isFinite(x) ? x : x > 0 ? "+Inf" : x < 0 ? "-Inf" : "NaN"))];
+			const asked = `${methods[step] || step[0].toUpperCase() + step.slice(1)}(${all.length > 9 ? all.slice(0, 9).join(", ") + ", ..." : all.join(", ")})`;
+			const about = (text) => tell(step + text.slice(0, 20), `${asked}: ${text}`);
+			if (!numbers.every(Number.isFinite)) {
+				about("browsers leave out a step with a number that is infinite or none. Perhaps something was divided by 0");
+				continue;
+			}
+			const degrees = "angles count in radians. A whole circle is 2*math.Pi, and 90 degrees are math.Pi/2";
+			const [from, to] = numbers.slice(step == "arc" ? 3 : 5);
+			if (/^(arc|ellipse)$/.test(step) && Math.abs(to - from) > 4 * Math.PI) about(degrees);
+			if (step == "rotate" && Number.isInteger(numbers[0]) && Math.abs(numbers[0]) > 9) about(degrees);
+			if (step == "beginPath") {
+				ends();
+				path = {};
+			}
+			if (/^(lineTo|arcTo|arc|ellipse|rect|quadraticCurveTo|bezierCurveTo)$/.test(step)) Object.assign(path, { open: true, stroke: path.stroke && [path.stroke[0], true], fill: path.fill && [path.fill[0], true] });
+			if (/^(stroke|fill|clip)$/.test(step)) {
+				const look = step == "stroke" ? c.strokeStyle + c.lineWidth : c.fillStyle;
+				const [before, more] = path[step] || [];
+				if (more && before != look && step != "clip") tell(step, `${asked.split("(")[0]} also draws what stands in this path since the last BeginPath once more, in the new color or width. Call BeginPath before the next line or shape`);
+				Object.assign(path, { open: false, [step]: [look] });
+			}
+			let value = has ? text : numbers[0];
+			let missing;
+			if (/Style$|Color|^font$/.test(step) && has) value = styled(canvas, text, (name) => (missing = name));
+			const drops = step == "addColorStop" ? "leaves it out" : "keeps the one before";
+			if (missing) about(`the styles of this page have no value for ${missing}, so the browser ${drops}`);
+			else if (/^(fill|stroke)Style$/.test(step) && !all.length) c[step] = gradient || "";
+			else if (step == "addColorStop" && unknown(c, "fillStyle", value)) about(`the browser doesn't know this color, and ${drops}`);
+			else if (unknown(c, step, value)) about(`the browser doesn't ${has ? "know" : "take"} this ${/Style|Color/.test(step) ? "color" : step == "font" ? "font" : has ? "word" : "number"}, and ${drops}${step == "font" ? ". " + wrongFont : ""}`);
+			else if (step == "setLineDash" && numbers.some((x) => x < 0)) about("a dash can't be shorter than 0, so the browser keeps those before");
+			else if (/^(drawImage|createPattern)$/.test(step)) {
+				const x = find(text);
+				if (x?.complete && !x.naturalWidth) about("the picture of this element isn't there. It needs an address in src, and an SVG a width and a height");
+				if (x?.complete === false && x.loading == "lazy" && !x.getClientRects().length) about('browsers don\'t load a picture that nobody sees as long as it has loading="lazy"');
+			} else {
+				try {
+					if (step == "addColorStop") gradient?.addColorStop(numbers[0], value);
+					else if (step.startsWith("create")) gradient = c[step](...numbers);
+					else if (c[step].call && !/^(setLineDash|putImageData)$/.test(step)) c[step](...(has ? [text] : []), ...numbers);
+				} catch (x) {
+					about(x.message);
+				}
+			}
+		}
+		ends();
+	};
+	// repeats says that only the last of several drawings can be seen.
+	const repeats = (name, effects) => {
+		const count = {};
+		for (const e of effects) if (e.Op == "canvas.draw" && e.Name) count[e.ID] = (count[e.ID] || 0) + 1;
+		for (const id in count) if (count[id] > 1) only("draws " + id, name, `Draw shows ${count[id]} drawings one after the other in the canvas ${quote(id)}, and each one takes away the one before. One Drawing can have all of it, and Add draws on top. The action ${name} asked for this`);
+	};
+
 	const requests = {
 		save: shared,
 		html: (e) => {
@@ -371,6 +459,16 @@ export default (page, steps) => {
 			if (e.On && asks.length > 9 && asks[asks.length - 1] - asks[asks.length - 10] < 1000) only("visible", name, `the action ${name} asks WhenVisible(${quote(e.ID)}, ${quote(e.Name)}) again and again, because the element can still be seen. Ask when the new rows are there`);
 		},
 		match: matches,
+		"canvas.draw": draws,
+		"canvas.add": draws,
+		"canvas.measure": (e) => {
+			const [font] = e.Text.split("\0");
+			let missing;
+			const value = styled(find(e.Name), font, (name) => (missing = name));
+			const asked = `MeasureText(${quote(e.ID)}, ${quote(e.Name)}, ${quote(font)})`;
+			if (missing) return `${asked}: the styles of this page have no value for ${missing}`;
+			if (unknown(document.createElement("canvas").getContext("2d"), "font", value)) return `${asked}: the browser doesn't know this font. ${wrongFont}`;
+		},
 		fetch: (e, name) => {
 			const what = e.On ? "Refetch" : "Fetch";
 			mixed(e, name, `${what}(${quote(e.ID)}, ${quote(e.Name)})`);
@@ -403,6 +501,7 @@ export default (page, steps) => {
 		const cookies = new Map();
 		for (const [name, effects] of list) {
 			left(name, effects);
+			repeats(name, effects);
 			if (!/ part$/.test(effects[0]?.Op)) ran(name);
 			for (const e of effects) {
 				const wrong = requests[e.Op]?.(e, name);

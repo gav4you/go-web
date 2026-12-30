@@ -2,13 +2,13 @@
 	"version": 1,
 	"pages": {
 		"landing": {
-			"opening": "landing-7ae501d60255330d.js",
+			"opening": "landing-c2abf6abbb2c42f5.js",
 			"later": {
 				"form": "landing-form-dd0457aa836edb08.js"
 			}
 		}
 	},
-	"hints": "hints-caa879b9072231ef.js",
+	"hints": "hints-308eeaf76accb7d2.js",
 	"go": "go1.27",
 	"module": "example.org/landing",
 	"sources": {

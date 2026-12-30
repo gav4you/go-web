@@ -389,6 +389,54 @@ func answer(w http.ResponseWriter, r *http.Request) {
 When somebody leaves the page or presses a button for `Cancel`, `r.Context()` ends on the server. With
 Fiber it never does, and writing gives an error after a while.
 
+### Charts and other drawings
+
+Package [`web/canvas`](platform/web/canvas) draws into an element `<canvas>`. A `Drawing` has the
+browser's own names for what it does, so every guide to drawing in a canvas helps here, too. This chart
+always fits its place:
+
+```go
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "sized", On: "resize", ID: "sales", Do: Sized}, // once at the start, too
+}}
+
+func Sized(s *State, b *web.Browser, e web.Event) {
+	canvas.Draw(b, "sales", bars(s.Sales, float64(e.Width), float64(e.Height)))
+}
+
+// bars draws a bar for each value. The largest one is as high as the canvas.
+func bars(values []float64, width, height float64) canvas.Drawing {
+	var d canvas.Drawing
+	d.FillStyle("var(--accent)")
+	room := width / float64(len(values))
+	for i, v := range values {
+		h := height * v / slices.Max(values)
+		d.FillRect(float64(i)*room, height-h, room-4, h)
+	}
+	return d
+}
+```
+
+* `bars` is an ordinary function, and `String` writes its drawing down as a list of steps. So `go test`
+  can say what a chart looks like, as [`example_test.go`](platform/web/canvas/example_test.go) does.
+* All numbers are pixels as in CSS. The canvas always has as many pixels as the screen in its place, so
+  lines and letters are sharp. When the size, the screen or a font changes, it's drawn once more by
+  itself, and when a picture in it comes later.
+* A color can come from your style sheet, such as `var(--accent)` or `currentcolor`. If other colors
+  apply there in the evening, the drawing follows. If your page has a button for them, draw once more in
+  its action.
+* What stands between `<canvas>` and `</canvas>` is for people who can't see the picture, for example a
+  table with the same numbers.
+* `Add` draws on top, such as the next piece of a line that somebody draws by hand. With
+  `touch-action: none` in the canvas's styles, a finger draws and doesn't scroll the page.
+* For something that moves, `b.NextFrame("move")` runs an action right before the next picture, and
+  `Time` in its event says how far it should be by then.
+* `File` makes a PNG, JPEG or WebP of the drawing, to send it or for a link with `download`.
+  `MeasureText` says how wide a text gets.
+* Filters, conic gradients and the space between letters aren't there, because browsers that Go Web
+  still supports don't have them, and page code can't read the colors of single pixels.
+  [`web/gl`](platform/web/gl) runs a shader, for example for something in 3D.
+
 Page code is a part of Go, not all of it. What can't be translated exactly is refused with its file
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
@@ -546,7 +594,7 @@ Page code runs in Chrome and Edge from version 85, in Firefox from 79 and in Saf
 
 | | |
 | --- | --- |
-| [`platform/web`](platform/web) | What page code uses: events, requests to the browser, video, 3D |
+| [`platform/web`](platform/web) | What page code uses: events, requests to the browser, drawings, video, 3D |
 | [`platform/emit`](platform/emit) | The translator from Go to JavaScript modules |
 | [`platform/pages`](platform/pages) | Connects the pages of a Go server to their code |
 | [`platform/cmd/goweb`](platform/cmd/goweb) | The command that translates page code, and builds and serves the demo |

@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"math"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -1344,13 +1345,17 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		}
 		return
 	}
+	if p := f.b.prog.pkgs[callee.Pkg().Path()]; p != nil && p.script != "" && p.types.Path() != WebPath {
+		f.asksAdapter(callee, args)
+		return
+	}
 	switch ask {
-	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "Match", "Measure", "Listen", "ListenAlways", "WhenVisible", "WhenHidden", "Copy":
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "NextFrame", "Match", "Measure", "Listen", "ListenAlways", "WhenVisible", "WhenHidden", "Copy":
 		name := f.p.info.Types[args[0]].Value
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
 		}
-		if name != nil && slices.Contains([]string{"Fire", "After", "Match", "Measure", "WhenVisible", "WhenHidden", "Copy"}, ask) {
+		if name != nil && slices.Contains([]string{"Fire", "After", "NextFrame", "Match", "Measure", "WhenVisible", "WhenHidden", "Copy"}, ask) {
 			f.d.fires = append(f.d.fires, constant.StringVal(name))
 		}
 		sends := ask == "Put" || strings.HasPrefix(ask, "Post")
@@ -1435,6 +1440,44 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		}
 	}
 	f.b.ops[op] = true
+}
+
+// asksAdapter does the same for the functions of a package with an adapter of its own. A
+// parameter that is called action gets the name of one.
+func (f *fn) asksAdapter(callee *types.Func, args []ast.Expr) {
+	params := callee.Signature().Params()
+	for i, arg := range args {
+		value := f.p.info.Types[arg].Value
+		if value == nil || value.Kind() != constant.String {
+			continue
+		}
+		is := constant.StringVal(value)
+		if i < params.Len() && params.At(i).Name() == "action" {
+			if !f.b.actions[is] {
+				f.b.fail(arg.Pos(), "the page has no action %q", is)
+			}
+			f.d.fires = append(f.d.fires, is)
+		}
+		if callee.Pkg().Path() != WebPath+"/canvas" {
+			continue
+		}
+		if words := canvasWords[callee.Name()]; words != "" && !slices.Contains(strings.Fields(words), is) {
+			f.b.fail(arg.Pos(), "%s can't be %q, but one of %s", callee.Name(), is, strings.ReplaceAll(words, " ", ", "))
+		}
+		if callee.Name() == "File" && i == 3 && !slices.Contains([]string{".png", ".jpg", ".jpeg", ".webp"}, strings.ToLower(path.Ext(is))) {
+			f.b.fail(arg.Pos(), `a canvas can become a file that ends in ".png", ".jpg" or ".webp", and not %q`, is)
+		}
+	}
+}
+
+// canvasWords has all words that some methods of a canvas.Drawing know. A browser leaves
+// out a step with another one, and doesn't say so.
+var canvasWords = map[string]string{
+	"GlobalCompositeOperation": "source-over source-in source-out source-atop destination-over destination-in destination-out destination-atop lighter copy xor multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity",
+	"LineCap":                  "butt round square",
+	"LineJoin":                 "miter round bevel",
+	"TextAlign":                "start end left right center",
+	"TextBaseline":             "alphabetic top hanging middle ideographic bottom",
 }
 
 // waits refuses a time limit that is meant in seconds.

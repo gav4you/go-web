@@ -1233,7 +1233,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, d := range ordered(set) {
 		switch {
 		case d.kind == adapterDecl:
-			js := l.adapterCode(d.pkg.script, d.code, len(owner) > 0)
+			js := l.adapterCode(d.pkg, d.pkg.script, d.code, len(owner) > 0)
 			ops = append(ops, js)
 			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots, nil)(d)))
 		case !needed[d]:
@@ -1253,7 +1253,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
 	hand := func(name, file, js string) string {
-		js = l.adapterCode(file, js, len(owner) > 0)
+		js = l.adapterCode(l.b.prog.pkgs[WebPath], file, js, len(owner) > 0)
 		size, _ := l.b.finish(js)
 		m.Parts = append(m.Parts, Part{Name: name, Kind: "adapter", Bytes: len(size), Why: []string{"the page opens"}})
 		return "(" + js + ")"
@@ -1347,7 +1347,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	}
 	for _, d := range ordered(own) {
 		if d.kind == adapterDecl {
-			js := l.adapterCode(d.pkg.script, d.code, true)
+			js := l.adapterCode(d.pkg, d.pkg.script, d.code, true)
 			ops = append(ops, js)
 			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots, first)(d)))
 		}
@@ -1363,8 +1363,9 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 //
 // with comments on lines of their own, so that this needs no JavaScript parser.
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
-// page uses a or b. web.js has the list of names.
-func (l *layout) adapterCode(file, js string, late bool) string {
+// page uses a or b. web.js has the list of names. One with a capital letter is that of
+// a function in the adapter's package p, such as Drawing.FillText.
+func (l *layout) adapterCode(p *pkg, file, js string, late bool) string {
 	uses := map[string]bool{
 		"late": late, "form": false, "native": false, "prevent": false, "links": false, "together": false, "editable": false,
 		"saved": l.opens("Saved", "Blocked"), "start:Address": l.opens("Address", "Site"), "throws": l.b.byKey["$throws"] != nil, "loose": l.b.loose,
@@ -1382,8 +1383,13 @@ func (l *layout) adapterCode(file, js string, late bool) string {
 	for name, on := range l.looks {
 		uses["event:"+name] = on
 	}
+	for _, d := range l.b.decls {
+		if d.kind == funcDecl && d.pkg == p {
+			uses[strings.TrimPrefix(d.label(), p.types.Name()+".")] = true
+		}
+	}
 	use := func(name string) bool {
-		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") {
+		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") || ast.IsExported(name) {
 			return on
 		}
 		return l.b.ops[name] || l.b.ops[""]

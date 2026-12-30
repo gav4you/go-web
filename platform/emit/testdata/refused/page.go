@@ -25,6 +25,7 @@ import (
 
 	"github.com/gav4you/go-web/platform/emit/testdata/refused/other"
 	"github.com/gav4you/go-web/platform/web"
+	"github.com/gav4you/go-web/platform/web/canvas"
 )
 
 var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
@@ -35,6 +36,7 @@ var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
 	{Name: "mistakes", Do: mistakes},
 	{Name: "order", Do: order},
 	{Name: "requests", Do: requests},
+	{Name: "drawings", Do: drawings},
 	{Name: "trusted", Do: trusted},
 	{Name: "addresses", On: "popstate", Do: addresses},
 	{Name: "constants", Do: constants},
@@ -334,6 +336,28 @@ func requests(s *State, b *web.Browser, e web.Event) {
 	b.Send(web.Request{Action: "requests", Header: web.Header{"cookie": "a=b"}})                                       // refused: browsers don't let a page set the header cookie
 	b.Send(web.Request{Action: "requests", Header: web.Header{"Sec-Fetch-Site": "none"}})                              // refused: browsers don't let a page set the header Sec-Fetch-Site
 	b.Send(web.Request{Action: "requests", Files: e.Files, Header: web.Header{"Content-Type": "multipart/form-data"}}) // refused: leave the Content-Type to the browser
+}
+
+func drawings(s *State, b *web.Browser, e web.Event) {
+	b.NextFrame("nothing") // refused: the page has no action "nothing"
+	b.NextFrame("drawings")
+	canvas.MeasureText(b, "nothing", "chart", "9px serif", e.Value) // refused: the page has no action "nothing"
+	canvas.MeasureText(b, "drawings", "nothing", "nothing", "nothing")
+	canvas.File(b, "nothing", "chart", "chart.png", 0)  // refused: the page has no action "nothing"
+	canvas.File(b, "drawings", "chart", "chart.gif", 0) // refused: a canvas can become a file that ends in ".png", ".jpg" or ".webp", and not "chart.gif"
+	canvas.File(b, "drawings", "chart", "chart", 0)     // refused: and not "chart"
+	canvas.File(b, "drawings", "chart", "Chart.JPEG", 0)
+	canvas.File(b, "drawings", "chart", e.Value+".gif", 0)
+
+	var d canvas.Drawing
+	d.TextAlign("middle")    // refused: TextAlign can't be "middle", but one of start, end, left, right, center
+	d.TextBaseline("center") // refused: TextBaseline can't be "center", but one of alphabetic, top, hanging, middle, ideographic, bottom
+	d.LineCap("rounded")     // refused: LineCap can't be "rounded", but one of butt, round, square
+	d.LineJoin("round")
+	d.LineJoin(e.Value)
+	d.GlobalCompositeOperation("add") // refused: GlobalCompositeOperation can't be "add", but one of source-over,
+	d.FillText("middle", 0, 0)
+	canvas.Draw(b, "chart", d)
 }
 
 var kinds = web.Header{"Content-Type": "text/plain"}

@@ -529,9 +529,14 @@ var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{
 func TestAdapterParts(t *testing.T) {
 	const page = `package site
 
-import "` + WebPath + `"
+import (
+	"` + WebPath + `"
+	"` + WebPath + `/canvas"
+)
 
 type S struct{ N int }
+
+var _ canvas.Drawing
 
 func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
 
@@ -619,6 +624,14 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"hearing":   `"text/event-stream"`,
 		"news":      "const news = ",
 		"same":      "const same = ",
+		"moving":    "requestAnimationFrame((ms)",
+		"drawing":   `"canvas.draw": (e)`,
+		"pens":      `"canvas.add": (e)`,
+		"filing":    `"canvas.file": (e)`,
+		"texts":     `"canvas.measure": (e)`,
+		"fonts":     "document.fonts.ready",
+		"pictures":  "const picture = ",
+		"pixels":    "new ImageData(",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -644,8 +657,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving`},
 		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
 		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
 		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
@@ -716,6 +729,17 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"keydown", ``, action(`, On: "keydown", ID: "x", Keys: "Enter"`), `keys`},
 		{"storage", ``, action(`, On: "storage"`), `storage`},
 		{"visibility", ``, action(`, On: "visibilitychange"`), `sight`},
+		{"next frame", `b.NextFrame("a")`, action(``), `moving`},
+		{"draw", `var d canvas.Drawing; d.FillRect(0, 0, 1, 1); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes`},
+		{"add a drawing", `var d canvas.Drawing; d.Font("9px serif"); d.FillText("a", 0, 0); canvas.Add(b, "x", d)`, ``, `drawing matching sizes fonts pens`},
+		{"draw a picture", `var d canvas.Drawing; d.DrawImage("x", 0, 0, 0, 0); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes pictures`},
+		{"draw a pattern", `var d canvas.Drawing; d.FillPattern("x"); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes pictures`},
+		{"draw a gradient", `var d canvas.Drawing; d.FillGradient(canvas.LinearGradient(0, 0, 1, 1)); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes`},
+		{"draw pixels", `var d canvas.Drawing; d.Pixels(0, 0, 1, 1, 1, []uint32{0}); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes pixels`},
+		{"draw in place", `var d canvas.Drawing; d.SetTransform(1, 0, 0, 1, 0, 0); canvas.Draw(b, "x", d)`, ``, `drawing matching sizes`},
+		{"file of a canvas", `canvas.File(b, "a", "x", "x.png", 0)`, action(``), `drawing matching sizes filing`},
+		{"file of a canvas to send", `var e web.Event; canvas.File(b, "a", "x", "x.png", 0); b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `drawing matching sizes filing files requests addresses JSON fields sending gone leaving`},
+		{"width of a text", `canvas.MeasureText(b, "a", "x", "9px serif", "text")`, action(``), `drawing matching sizes texts`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, err := build(module(t, "1.26", "page.go", page+c.open+" }\n\nvar Page = web.Page[S]{Open: Open"+c.actions+"}\n"))
@@ -734,8 +758,141 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 			if !slices.Equal(got, want) {
 				t.Errorf("got the parts %v, want %v", got, want)
 			}
+			files := []string{"web.js"}
+			if strings.Contains(c.want, "drawing") {
+				files = append(files, "canvas/canvas.js")
+			}
+			if names := missingNames(t, out.Modules[0].Code, files...); names != nil {
+				t.Errorf("the page has code that uses %v, and not what these are", names)
+			}
 		})
 	}
+}
+
+// missingNames returns what an adapter declares for all of its code, and what the code of a
+// page uses without having it. A page only has the parts between //goweb:if and //goweb:end
+// that it needs, so a condition there can leave out a name that another part uses. Nobody
+// would see that before the page stops.
+func missingNames(t *testing.T, code string, files ...string) []string {
+	t.Helper()
+	declares := regexp.MustCompile(`(?m)^\t(?:const|let) (\w+|\{[^}]*\})`)
+	word := regexp.MustCompile(`\w+`)
+	words := jsWords(code)
+	declared, used := map[string]bool{}, map[string]bool{}
+	before, end := "", 0 // the last word, and where a list of new names ends
+	for i, x := range words {
+		if i >= end && (x == "(" || x == "{" && (before == "const" || before == "let")) {
+			n, depth := i, 0
+			for ; n < len(words); n++ {
+				if words[n] == "(" || words[n] == "{" {
+					depth++
+				} else if words[n] == ")" || words[n] == "}" {
+					if depth--; depth == 0 {
+						break
+					}
+				}
+			}
+			if x == "{" || slices.Equal(words[min(n+1, len(words)):min(n+3, len(words))], []string{"=", ">"}) {
+				end = n
+			}
+		}
+		switch {
+		case !word.MatchString(x):
+		case i < end || before == "const" || before == "let" || slices.Equal(words[i+1:min(i+3, len(words))], []string{"=", ">"}):
+			declared[x] = true
+		case before != ".":
+			used[x] = true
+		}
+		before = x
+	}
+	var names []string
+	for _, file := range files {
+		text, err := os.ReadFile("../web/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range declares.FindAllStringSubmatch(string(text), -1) {
+			for _, name := range word.FindAllString(m[1], -1) {
+				if used[name] && !declared[name] && !slices.Contains(names, name) {
+					names = append(names, name)
+				}
+			}
+		}
+	}
+	return names
+}
+
+// jsWords returns the words and signs of JavaScript code, without its texts, regular
+// expressions and names of properties.
+func jsWords(code string) []string {
+	var words []string
+	last := func() string {
+		if len(words) == 0 {
+			return ""
+		}
+		return words[len(words)-1]
+	}
+	var templates []int // how many brackets are open in each ${
+	word := regexp.MustCompile(`^[\w$]+`)
+	text := func(i int) int { // to the end of a template, or of its next ${
+		for ; code[i] != '`'; i++ {
+			if code[i] == '\\' {
+				i++
+			} else if code[i] == '$' && code[i+1] == '{' {
+				templates = append(templates, 0)
+				words = append(words, "(")
+				return i + 2
+			}
+		}
+		words = append(words, `""`)
+		return i + 1
+	}
+	for i := 0; i < len(code); {
+		c := code[i]
+		switch {
+		case c == '`':
+			i = text(i + 1)
+		case c == '"' || c == '\'' || c == '/' && (last() == "return" || strings.Contains("(,=:[!&|?{};>", last())):
+			inClass := false
+			for i++; code[i] != c || inClass; i++ {
+				switch code[i] {
+				case '\\':
+					i++
+				case '[':
+					inClass = c == '/'
+				case ']':
+					inClass = false
+				}
+			}
+			words = append(words, `""`)
+			i++
+		case word.MatchString(code[i:]):
+			w := word.FindString(code[i:])
+			words = append(words, w)
+			i += len(w)
+		case strings.HasPrefix(code[i:], "..."):
+			words = append(words, "...")
+			i += 3
+		case c == ' ' || c == '\n' || c == '\t':
+			i++
+		default:
+			if n := len(templates); n > 0 && c == '{' {
+				templates[n-1]++
+			} else if n > 0 && c == '}' {
+				if templates[n-1]--; templates[n-1] < 0 {
+					templates = templates[:n-1]
+					i = text(i + 1)
+					continue
+				}
+			}
+			if c == ':' && len(words) > 1 && strings.Contains("{,", words[len(words)-2]) {
+				words = words[:len(words)-1] // the name of a property
+			}
+			words = append(words, string(c))
+			i++
+		}
+	}
+	return words
 }
 
 // If the code for the Back button doesn't come, the browser loads the page again. Only pages whose code can come

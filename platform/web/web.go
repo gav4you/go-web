@@ -793,3 +793,9 @@ func (b *Browser) Fire(action string) { b.Do(Effect{Op: "fire", ID: action}) }
 
 // After runs the named action once, after some milliseconds.
 func (b *Browser) After(action string, ms int) { b.Do(Effect{Op: "after", ID: action, Num: ms}) }
+
+// NextFrame runs the named action once, right before the browser shows the page's next
+// picture. For something that moves, the action asks again each time, and Event.Time says
+// how far it should be by then: most screens show 60 pictures in a second, and others 120.
+// It's always later than the last time. While nobody can see the page, the action waits.
+func (b *Browser) NextFrame(action string) { b.Do(Effect{Op: "frame", ID: action}) }

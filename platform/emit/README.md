@@ -171,8 +171,9 @@ than a page can use.
   as it stands there, such as one with a `Body` for `GET` or with the header `Cookie`, as far as these
   are constants. Also `Keys` that a browser keeps for itself, such as `Ctrl+n`, `Prevent` where nothing
   can be prevented, a condition for `Match` without brackets, `PushAddress` without an action for
-  `popstate`, the address of another website for `PushAddress`, `ReplaceAddress` or `OpenPage`, and that
-  of a WebSocket for `Listen`. An event that another script sends needs `Custom: true` in its action.
+  `popstate`, the address of another website for `PushAddress`, `ReplaceAddress` or `OpenPage`, that of
+  a WebSocket for `Listen`, `middle` for the `TextAlign` of a drawing, and the like. An event that
+  another script sends needs `Custom: true` in its action.
 * **HTML that nobody has checked:** `HTML: true` in a `web.Event` that page code makes itself, any other
   change of this field, and, on a page with `SetHTML`, changes of `Body`. So only what your own server
   has sent as HTML can become a part of the page.
@@ -281,6 +282,7 @@ that it uses:
 | `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there, also for a page that another script puts into the document. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
+| `../web/canvas/canvas.js` | Carries out the steps of a drawing. Gives a canvas as many pixels as the screen has in its place, without a change of the page's layout. Draws once more when the size, the screen, the colors of the style sheet, a font or a picture changes. Makes files of drawings, and asks how wide a text is. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, and the digits of numbers. |
 | `texts.go` | Searches, splits, joins and trims strings with what the browser has for this. |
@@ -301,9 +303,10 @@ follow Go's own source, whose licence is in `library/LICENSE`. A call of `fmt` w
 is taken apart when the page is built, in `print.go`.
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
-code. Its default export takes `{ find, fire, text, leaving }` and returns an object that has a
+code. Its default export takes `{ find, fire, text, leaving, attach }` and returns an object that has a
 function for each `Effect.Op` that the package sends. `web/media` is an example, and
-`internal/conform/echo` a very short one.
+`internal/conform/echo` a very short one. If a function of the package has a parameter `action`, a
+page can only call it with the name of one of its actions, or with a text that isn't a constant.
 
 An adapter can have parts that only some pages need:
 
@@ -315,9 +318,11 @@ const request = (e, init) => { /* ... */ };
 
 The lines in between are left out unless the page's code can send one of these operations. For that,
 `Op` has to be written as a constant wherever the page's code makes an `Effect`. If one isn't, every
-part stays. In `web.js`, a few more words stand for what a page can use, such as `on:click` for an
-action with this event, `form` for one with a form, `event:Files` for page code that looks at this
-field of a `web.Event`, and `late` for code that comes after the opening. Its first lines name them all.
+part stays. A name with a capital letter, such as `Drawing.FillText`, stands for a function or a
+method of the package itself, and its part stays for a page whose code uses that. In `web.js`, a few
+more words stand for what a page can use, such as `on:click` for an action with this event, `form`
+for one with a form, `event:Files` for page code that looks at this field of a `web.Event`, and
+`late` for code that comes after the opening. Its first lines name them all.
 
 ## How a mistake leads to its line
 

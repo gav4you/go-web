@@ -68,10 +68,14 @@ var small = map[string]web.Page[parts.State]{
 	"Address": parts.Address, "Moves": parts.Moves, "Search": parts.Search, "Anchors": parts.Anchors, "Closes": parts.Closes, "Menu": parts.Menu, "Visits": parts.Visits, "Shelf": parts.Shelf, "Chat": parts.Chat,
 	"Filled": parts.Filled, "Removed": parts.Removed, "Ordered": parts.Ordered, "Seen": parts.Seen, "Either": parts.Either, "Both": parts.Both, "Endless": parts.Endless, "Copied": parts.Copied,
 	"Streamed": parts.Streamed, "Patient": parts.Patient, "News": parts.News, "Always": parts.Always, "Zoned": parts.Zoned,
+	"Drawn": parts.Drawn, "Fitted": parts.Fitted, "Board": parts.Board, "Filed": parts.Filed, "Moving": parts.Moving, "Misdrawn": parts.Misdrawn, "Strange": parts.Strange,
 }
 
 // moving lists those of them that need things to pull, scroll and open.
 var moving = []string{"Pulled", "Touched", "Held", "Link", "Wheel", "Dropped", "Opened", "Rich", "Scrolled", "Sized", "Measured"}
+
+// drawing lists those that need canvases. Fitted has others.
+var drawing = []string{"Drawn", "Board", "Filed", "Misdrawn", "Strange"}
 
 // linked lists those that need all kinds of links, and room to scroll.
 var linked = []string{"Moves", "Menu", "Visits", "Chat", "Anchors", "Links"}
@@ -243,6 +247,14 @@ func write(dir string) error {
 			content = astray
 		} else if name == "Unheard" {
 			content = unheard
+		} else if slices.Contains(drawing, name) {
+			content = boards + fields
+			if name == "Drawn" {
+				// The browser asks for this font before the page's code is there.
+				content = `<b style="font-family: Block">x</b>` + content
+			}
+		} else if name == "Fitted" {
+			content = fitted() + fields
 		} else if slices.Contains(moving, name) {
 			content = things + fields
 		} else if slices.Contains(linked, name) {
@@ -290,7 +302,7 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
-	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Unheard", "parts/Search"}, name) && os.Getenv("GOWEB_HINTS") == ""
+	page.NoHints = !slices.Contains([]string{"parts/Usual", "parts/Missed", "parts/Astray", "parts/Unheard", "parts/Misdrawn", "parts/Search"}, name) && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -357,6 +369,77 @@ two</textarea>
 <input type="radio" name="side" id="left" checked> <input type="radio" name="side" id="right"></p>
 <form id="ask"><input id="asked"></form></div>
 ` + odd
+
+// boards has canvases, and pictures for them.
+const boards = `
+<style>
+@font-face { font-family: Block; src: url(block.ttf); }
+:root { --accent: #0a7; --face: bold 20px sans-serif; }
+#styles { color: rgb(200, 0, 100); }
+#wall { width: 600px; }
+#board { width: 50%; border: 3px solid gray; padding: 5px 7px; touch-action: none; }
+.small { width: 50px; }
+</style>
+<div><canvas id="shapes" width="300" height="200"></canvas> <canvas id="styles" width="300" height="150"></canvas>
+<canvas id="words" width="300" height="200"></canvas> <canvas id="places" width="300" height="100"></canvas>
+<canvas id="pictures" width="300" height="180"></canvas>
+<canvas id="first" width="60" height="20"></canvas> <canvas id="second" width="60" height="20"></canvas> <canvas id="third" width="60" height="20"></canvas></div>
+<img id="photo" src="photo.png" alt="" hidden> <img id="late" alt="" hidden>
+<div id="wall"><canvas id="board" width="300" height="150">what it shows</canvas></div>
+<canvas id="plain" width="200" height="80">what it shows</canvas>
+`
+
+// kinds are ways in which a canvas gets its size.
+var kinds = []string{
+	`<canvas width="200" height="100"></canvas>`,
+	`<canvas width="200" height="100" style="width:320px;height:90px"></canvas>`,
+	`<canvas width="300" height="150" style="width:100%"></canvas>`,
+	`<canvas width="300" height="150" style="height:77px"></canvas>`,
+	`<canvas width="640" height="200" style="max-width:100%"></canvas>`,
+	`<canvas width="640" height="200" style="max-width:100%;height:auto"></canvas>`,
+	`<canvas width="300" height="150" style="width:100%;height:120px"></canvas>`,
+	`<canvas width="200" height="100" style="border:3px solid;padding:7px 5px"></canvas>`,
+	`<canvas width="300" height="150" style="box-sizing:border-box;border:3px solid;padding:7px 5px;width:100%"></canvas>`,
+	`<canvas width="200" height="100" style="box-sizing:border-box;border:3px solid;padding:7px 5px"></canvas>`,
+	`<canvas width="200" height="100" style="box-sizing:border-box;border:3px solid;padding:7px 5px;width:50%;height:130px"></canvas>`,
+	`<div style="display:flex;align-items:flex-start"><canvas width="200" height="100" style="flex:none"></canvas><p>text beside it that is long enough to need the room</p></div>`,
+	`<div style="display:flex;height:80px"><canvas width="200" height="100"></canvas><p>text</p></div>`,
+	`<div style="display:flex;align-items:flex-start"><canvas width="200" height="100" style="flex:1;min-width:0"></canvas><p>text</p></div>`,
+	`<div style="display:grid;grid-template-columns:1fr 2fr"><canvas width="200" height="100" style="width:100%;height:100%"></canvas><p style="margin:0;height:130px">text</p></div>`,
+	`<div style="position:relative;height:110px;width:70%"><canvas style="position:absolute;inset:0;top:0;left:0;width:100%;height:100%"></canvas></div>`,
+	`<canvas width="250" height="60" style="display:block;margin:0 auto"></canvas>`,
+	`<canvas></canvas>`,
+	`<div class="later" hidden><canvas width="300" height="150" style="width:100%"></canvas></div>`,
+	`<details class="later"><summary>more</summary><canvas width="210" height="90"></canvas></details>`,
+	`<div style="height:300px"><canvas width="200" height="100" style="transform:scale(1.5) rotate(10deg);transform-origin:0 0"></canvas></div>`,
+	`<span style="display:inline-block;border:1px solid"><canvas width="180" height="70"></canvas></span>`,
+	`<table><tr><td><canvas width="180" height="70"></canvas><td>text</table>`,
+	`<div style="float:left;width:45.3%"><canvas width="400" height="100" style="width:100%;display:block"></canvas></div><div style="clear:both"></div>`,
+	`<canvas width="100" height="50" style="min-width:240px"></canvas>`,
+	`<canvas width="1200" height="60" style="width:100%"></canvas>`,
+	`<canvas width="300" height="150" style="width:60%;aspect-ratio:3"></canvas>`,
+	`<canvas width="230" height="100" style="width:max-content"></canvas>`,
+	`<div style="height:200px"><canvas width="300" height="150" style="height:40%"></canvas></div>`,
+	`<div style="display:flex;flex-direction:column"><canvas width="200" height="60"></canvas></div>`,
+	`<div style="display:flex;flex-direction:column;align-items:center"><canvas width="200" height="60" style="max-width:100%"></canvas></div>`,
+	`<canvas width="200" height="60" style="display:block !important;width:auto"></canvas>`,
+	`<canvas width="200" height="60" style="zoom:1.5"></canvas>`,
+	`<canvas width="13" height="600" style="width:13px"></canvas>`,
+}
+
+// fitted has a canvas of each kind twice. Nobody draws into the second one, so it shows
+// how large both should be.
+func fitted() string {
+	var s strings.Builder
+	s.WriteString(`<div id="wall" style="width: 900px">`)
+	for i, kind := range kinds {
+		for _, id := range []string{"fit", "same"} {
+			fmt.Fprintf(&s, "<div>%s</div>\n", strings.Replace(kind, "<canvas", fmt.Sprintf(`<canvas id="%s%d"`, id, i), 1))
+		}
+	}
+	s.WriteString("</div>\n")
+	return s.String()
+}
 
 // things can be pulled, scrolled and opened.
 const things = `

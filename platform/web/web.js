@@ -66,7 +66,7 @@ export default (p) => {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform send stream listen read after cancel match visible copy
+	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy canvas.file canvas.measure
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -79,6 +79,12 @@ export default (p) => {
 	// Its listeners end then, so that nothing keeps its variables.
 	const end = new AbortController();
 	const attach = (target, on, f, capture) => target.addEventListener(on, f, { capture, signal: end.signal });
+
+	//goweb:if frame
+	// The times of the last picture that each action has seen, and of the page's start.
+	const pictures = {};
+	let started;
+	//goweb:end
 
 	//goweb:if late fetch put post postform send stream listen open push replace
 	// An address is meant for the folder of this page. A script that puts the next
@@ -179,7 +185,7 @@ export default (p) => {
 		//goweb:end
 	};
 
-	//goweb:if fetch put post postform send stream listen read after cancel fire match measure visible copy
+	//goweb:if fetch put post postform send stream listen read after frame cancel fire match measure visible copy canvas.file canvas.measure
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -299,7 +305,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send stream listen read after cancel match visible copy
+	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy canvas.file canvas.measure
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -1034,6 +1040,26 @@ export default (p) => {
 			stop = later(() => wanted() && fire(e.ID, {}), e.Num);
 		},
 		//goweb:end
+		//goweb:if frame
+		frame: (e) => {
+			let id;
+			const wanted = hold(e.ID, () => cancelAnimationFrame(id));
+			const next = () => {
+				id = requestAnimationFrame((ms) => {
+					// In Chrome, the first two pictures of a page can have the same time. Page code
+					// may divide by what has passed since the last one.
+					if (ms - pictures[e.ID] < 1) return next();
+					if (!wanted()) return;
+					pictures[e.ID] = ms;
+					// A browser's own clock can stand still while the computer sleeps.
+					const now = Date.now() - performance.now();
+					if (!(Math.abs(now - started) < 100)) started = now;
+					fire(e.ID, { Time: Math.round(started + ms) });
+				});
+			};
+			next();
+		},
+		//goweb:end
 		//goweb:if fire
 		fire: (e) => {
 			known(e.ID);
@@ -1091,7 +1117,21 @@ export default (p) => {
 	attach(window, "pagehide", () => leaving.forEach((f) => f()));
 
 	const add = (list) => {
-		for (const make of list) Object.assign(effects, make({ find, fire, text, leaving }));
+		for (const make of list)
+			Object.assign(effects, make({
+				find, fire, text, leaving,
+				//goweb:if canvas.draw canvas.add canvas.file canvas.measure
+				attach,
+				//goweb:end
+				//goweb:if canvas.file canvas.measure
+				hold,
+				//goweb:end
+				//goweb:if canvas.file
+				//goweb:if event:Files
+				keep: (x) => p.list(describe([x], "")),
+				//goweb:end
+				//goweb:end
+			}));
 	};
 
 	//goweb:if on:keydown on:keyup
@@ -1143,7 +1183,15 @@ export default (p) => {
 			if (width - x < 1) x = width;
 			if (height - y < 1) y = height;
 		} else {
-			const r = all ? { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight } : here.getBoundingClientRect();
+			let r = all ? { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight } : here.getBoundingClientRect();
+			//goweb:if canvas.draw canvas.add
+			// A drawing begins inside of the border and the padding.
+			if (here.getContext) {
+				const style = getComputedStyle(here);
+				const edge = (side) => parseFloat(style["padding" + side]) + parseFloat(style[`border${side}Width`]);
+				r = { left: r.left + edge("Left"), top: r.top + edge("Top"), width: r.width - edge("Left") - edge("Right"), height: r.height - edge("Top") - edge("Bottom") };
+			}
+			//goweb:end
 			const { clientX = r.left, clientY = r.top } = e.changedTouches?.[0] || e;
 			[x, y, width, height] = [clientX - r.left, clientY - r.top, r.width, r.height];
 		}
