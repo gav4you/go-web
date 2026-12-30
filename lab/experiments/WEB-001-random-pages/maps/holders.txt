@@ -1,0 +1,8 @@
+# Where a map V of the type T is, the statements that put the map ONE there, and declarations. REST stands for what
+# happens then. Otherwise it comes after the statements.
+x           x := ONE
+g0          g0 = ONE                                  var g0 T
+x[1]        x := []T{TWO, ONE}
+x["a"]      x := map[string]T{"a": ONE}
+x.v         x := &struct{ v T }{ONE}
+x           func(x T) { REST }(ONE)

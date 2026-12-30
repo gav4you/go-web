@@ -7,15 +7,19 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strings"
 )
 
 // A checker is Go's type checker for random pages.
-type checker struct{ pkgs map[string]*types.Package }
+type checker struct {
+	pkgs  map[string]*types.Package
+	split bool // nothing in the random pages changes some of the structs through a second name
+}
 
 // packages lists what a page can import from Go's library.
-var packages = []string{"encoding/json", "errors", "math", "strconv", "strings", "unicode/utf8"}
+var packages = []string{"encoding/json", "errors", "math", "strconv", "strings", "time", "unicode/utf8"}
 
 func newChecker() (*checker, error) {
 	c := &checker{pkgs: map[string]*types.Package{}}
@@ -48,7 +52,7 @@ type source struct {
 }
 
 func (c *checker) check(code string) source {
-	s := source{code: code, info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}}
+	s := source{code: code, info: &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}}
 	files := token.NewFileSet()
 	f, err := parser.ParseFile(files, "page.go", code, parser.SkipObjectResolution)
 	if err != nil {
@@ -56,7 +60,7 @@ func (c *checker) check(code string) source {
 		return s
 	}
 	s.file = f
-	conf := types.Config{Importer: c, Error: func(err error) { s.errs = append(s.errs, err.(types.Error)) }}
+	conf := types.Config{GoVersion: "go1.26", Importer: c, Error: func(err error) { s.errs = append(s.errs, err.(types.Error)) }}
 	conf.Check("page", files, []*ast.File{f}, s.info)
 	return s
 }
@@ -127,6 +131,61 @@ func (s source) around(offset int) (c cut, ok bool) {
 	return c, ok
 }
 
+// ends finds the conditions that end what would go on for ever.
+var ends = regexp.MustCompile(`^(d > \d+ \|\| )?(spent|enough|full)\(\)$|^d > \d+ \|\| n > \d+$`)
+
+// vital says whether the page could go on for ever, or fill the memory, without what is at an offset.
+func (s source) vital(offset int) bool {
+	pos, found := s.file.FileStart+token.Pos(offset), false
+	ast.Inspect(s.file, func(n ast.Node) bool {
+		if n == nil || pos < n.Pos() || pos >= n.End() {
+			return false
+		}
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			found = found || slices.Contains([]string{"spent", "enough", "full", "clip"}, n.Name.Name)
+		case *ast.IfStmt:
+			c := s.cut(n.Cond.Pos(), n.Cond.End(), "")
+			found = found || ends.MatchString(s.code[c.from:c.to])
+		}
+		return true
+	})
+	return found
+}
+
+// endless finds the loops that have lost what ends them.
+func (s source) endless() (offsets []int) {
+	ast.Inspect(s.file, func(n ast.Node) bool {
+		if loop, ok := n.(*ast.ForStmt); ok && loop.Cond == nil && !leaves(loop.Body, false) {
+			offsets = append(offsets, int(loop.Pos()-s.file.FileStart))
+		}
+		return true
+	})
+	return offsets
+}
+
+// leaves says whether something in n can end the loop around it. A break inside another loop or a switch only
+// ends that one.
+func leaves(n ast.Node, inside bool) (found bool) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			found = true
+		case *ast.BranchStmt:
+			found = found || n.Label != nil || n.Tok == token.BREAK && !inside
+		case *ast.ForStmt, *ast.RangeStmt, *ast.SwitchStmt:
+			if !inside {
+				found = found || leaves(n, true)
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
 // without returns the page without the statements at these offsets, and without those that Go doesn't
 // accept then. It returns "" if there is no such page.
 func (c *checker) without(code string, offsets ...int) string {
@@ -138,11 +197,15 @@ func (c *checker) without(code string, offsets ...int) string {
 		for _, err := range s.errs {
 			offsets = append(offsets, int(err.Pos-s.file.FileStart))
 		}
+		offsets = append(offsets, s.endless()...)
 		if len(offsets) == 0 {
 			return code
 		}
 		var cuts []cut
 		for _, at := range offsets {
+			if s.vital(at) {
+				return ""
+			}
 			if c, ok := s.around(at); ok {
 				cuts = append(cuts, c)
 			}

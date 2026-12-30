@@ -1,0 +1,231 @@
+# Whole lines with the call X, and what the call changes. OP stands for =, +=, -= and so on.
+n OP X                                    n = 2
+l[0] OP X                                 l = []int{7, 8, 9, 10}              l[0] = 7
+l[n] OP X                                 n = 2                               l = []int{7, 8, 9, 10}              l[1] = 7
+a[n] OP X                                 n = 2                               a = [3]int{7, 8, 9}                 a[1] = 7
+p.x OP X                                  p = P{7, 8}                         p.x = 7
+q.x OP X                                  q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
+m["a"] OP X                               m = map[string]int{"b": 7}          m["a"] = 7                          delete(m, "a")                m = nil
+m[s] OP X                                 s = "xyzw"                          m = map[string]int{"b": 7}          m["abc"] = 7
+t.p.x OP X                                t = t2                              t.p.x = 7                           t.p = P{7, 8}
+t.a[n] OP X                               n = 2                               t = t2                              t.a[1] = 7
+u.p.x OP X                                u = u2                              *u = t2                             u.p.x = 7
+u.l[0] OP X                               u = u2                              *u = t2                             u.l = []int{7}                u.l[0] = 7
+ll[n][0] OP X                             n = 2                               ll = [][]int{{7}, {7}}              ll[1] = []int{7}              ll[1][0] = 7
+lp[n].x OP X                              n = 2                               lp = []P{{7, 8}, {7, 8}, {7, 8}}    lp[1].x = 7
+lq[n].x OP X                              n = 2                               lq = []*P{{7, 8}, {7, 8}, {7, 8}}   lq[1] = &P{7, 8}              lq[1].x = 7
+aa[n][n] OP X                             n = 0                               aa[1][1] = 7
+ap[n].x OP X                              n = 2                               ap[1].x = 7
+t.q.x OP X                                t = t2                              t.q = &P{7, 8}                      t.q.x = 7
+u.m[s] OP X                               s = "xyzw"                          u = u2                              *u = t2                       u.m = map[string]int{}     u.m["abc"] = 7
+t.m["a"] OP X                             t = t2                              t.m = map[string]int{}              t.m["a"] = 7
+ml["a"][n] OP X                           n = 0                               ml["a"] = []int{7, 7}               ml["a"][1] = 7
+c OP uint8(X)                             c = 7
+d OP time.Duration(X)                     d = 7
+f OP float64(X)                           f = 7
+s += strconv.Itoa(X)                      s = "xyzw"
+s = s + strconv.Itoa(X)                   s = "xyzw"
+s = strconv.Itoa(X) + s                   s = "xyzw"
+ls[n] += strconv.Itoa(X)                  n = 2                               ls[1] = "xyz"                       ls = []string{"x", "y", "z"}
+b = b && X == 1                           b = false
+b = X == 1 && b                           b = false
+b = b == (X == 1)                         b = false
+by[n] = byte(X + 65)                      n = 2                               by = []byte("xyzw")
+by = append(by, byte(X+65))               by = []byte("xyzw")                 by[0] = 'x'
+l = append(l, X)                          l = []int{7, 8, 9, 10}              l[0] = 7                            l = append(l, 8)              l = l[:1]
+l = append(l[:n], X)                      n = 2                               l = []int{7, 8, 9, 10}              l[0] = 7
+l = append(l, n, X)                       n = 2                               l = []int{7, 8, 9, 10}              l = append(l, 8)
+l = append(l[:1], l[X:]...)               l = []int{7, 8, 9, 10}              l[0] = 7                            l[2] = 7
+l = l[X:]                                 l = []int{7, 8, 9, 10}              l[0] = 7
+l = l[n:X+2]                              n = 2                               l = []int{7, 8, 9, 10}
+ll[0] = append(ll[0], X)                  ll = [][]int{{7}, {7}}              ll[0] = []int{7}                    ll[0] = append(ll[0], 8)
+ll[n] = append(ll[n], X)                  n = 2                               ll[1] = []int{7}
+m["a"] = len(m) + X                       m = map[string]int{"b": 7}          m["b"] = 1
+ml["a"] = append(ml["a"], X)              ml["a"] = []int{7}                  ml = map[string][]int{}
+t.l = append(t.l, X)                      t = t2                              t.l = []int{7}
+u.l = append(u.l, X)                      u = u2                              *u = t2                             u.l = []int{7}
+n, k := X, n; note.Int(n); note.Int(k)    n = 2
+l[0], n = X, n                            n = 2                               l = []int{7, 8, 9, 10}
+n, l[n] = X, 5                            n = 2                               l = []int{7, 8, 9, 10}
+l[n], n = n, X                            n = 2                               l = []int{7, 8, 9, 10}              l[1] = 7
+l[n], l[0] = l[0], X                      n = 2                               l = []int{7, 8, 9, 10}              l[0] = 7
+l[0], l[1] = l[1], X                      l = []int{7, 8, 9, 10}              l[1] = 7
+q.x, n = X, 5                             q = &P{7, 8}                        n = 2
+p.x, p.y = p.y, X                         p = P{7, 8}                         p.y = 7
+a[n], n = X, 0                            n = 2                               a = [3]int{7, 8, 9}
+m[s], s = X, "q"                          s = "xyzw"                          m = map[string]int{"b": 7}
+p, n = p, X                               p = P{7, 8}                         p.x = 7
+a, n = a, X                               a = [3]int{7, 8, 9}                 a[0] = 7
+*q, n = P{5, 6}, X                        q = &P{7, 8}                        *q = P{7, 8}
+*q = P{X, q.y}                            q = &P{7, 8}                        q.y = 7                             *q = P{7, 8}
+*q = P{q.y, X}                            q = &P{7, 8}                        q.y = 7
+p = P{p.y, X}                             p = P{7, 8}                         p.y = 7
+lp[n] = P{X, 5}                           n = 2                               lp = []P{{7, 8}, {7, 8}, {7, 8}}
+lp[0], n = lp[1], X                       lp[1].x = 7                         lp = []P{{7, 8}, {7, 8}}
+q, q.x = &P{5, 6}, X                      q = &P{7, 8}                        q.x = 7
+q.x, q = X, &P{5, 6}                      q = &P{7, 8}
+mp["a"] = P{mp["a"].x + X, 5}             mp["a"] = P{7, 8}                   mp = map[string]P{}
+aa[n] = [2]int{X, n}                      n = 0
+aa[0], n = aa[1], X                       aa[1][1] = 7                        aa[1] = [2]int{7}
+note.Int(l[X])                            l = []int{7, 8, 9, 10}              l[1] = 7
+note.Int(a[X])                            a = [3]int{7, 8, 9}                 a[1] = 7
+note.Int(int(s[X]))                       s = "xyzw"
+note.Text(s[X:])                          s = "xyzw"
+note.Text(s[n:X+1])                       s = "xyzw"                          n = 0
+note.Int(ll[X][0])                        ll = [][]int{{7}, {8}}              ll[1] = []int{7}                    ll[1][0] = 7
+note.Int(ll[n][X])                        n = 0                               ll = [][]int{{7, 7}, {8, 8}}        ll[1] = []int{7, 8}           ll[1][1] = 7
+note.Int(u.l[X])                          u = u2                              *u = t2                             u.l = []int{7, 8}             u.l[1] = 7
+note.Int(lq[X].x)                         lq[1] = &P{7, 8}                    lq[1].x = 7
+note.Int(m[strconv.Itoa(X)])              m["1"] = 7                          m = map[string]int{"1": 8}
+note.Int(t.a[X])                          t = t2                              t.a[1] = 7
+note.Int(aa[n][X])                        n = 0                               aa[1][1] = 7                        aa[1] = [2]int{7, 7}
+note.Int(ap[X].x)                         ap[1].x = 7
+note.Int([]int{n, 5, 6}[X])               n = 2
+note.Int([3]int{n, n, n}[X])              n = 2
+note.Int(lp[X:][0].x)                     lp[1].x = 7                         lp = []P{{7, 8}, {9, 8}}
+note.Int(len(l[n:X+2]))                   n = 0                               l = []int{7, 8, 9, 10}
+note.Int(p.plus(X))                       p = P{7, 8}                         p.x = 7
+note.Int(q.plus(X))                       q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
+note.Int(q.add(X)); note.Int(q.x)         q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
+note.Int(p.add(X)); note.Int(p.x)         p = P{7, 8}                         p.x = 7
+note.Int(t.p.plus(X))                     t = t2                              t.p.x = 7
+note.Int(u.p.plus(X))                     u = u2                              *u = t2                             u.p.x = 7
+note.Int(u.p.add(X)); note.Int(u.p.x)     u = u2                              *u = t2                             u.p.x = 7
+note.Int(lp[0].plus(X))                   lp = []P{{7, 8}}                    lp[0].x = 7
+note.Int(lp[n].add(X)); note.Int(lp[1].x)  n = 2                               lp = []P{{7, 8}, {8, 7}}            lp[1].x = 7
+note.Int(lq[0].plus(X))                   lq[0] = &P{7, 8}                    lq[0].x = 7
+note.Int(lq[n].add(X))                    n = 2                               lq[1] = &P{7, 8}                    lq[1].x = 7
+note.Int(mp["a"].plus(X))                 mp["a"] = P{7, 8}
+note.Int(ap[n].plus(X))                   n = 2                               ap[1].x = 7
+note.Int(ap[n].add(X))                    n = 2                               ap[1].x = 7
+note.Int(P.plus(p, X))                    p = P{7, 8}                         p.x = 7
+note.Int((*P).plus(q, X))                 q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
+note.Int(EV.plus(ev, X))                  ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int((*EV).plus(&ev, X))              ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int(EP.plus(ep, X))                  ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+note.Int((*P).add(q, X))                  q = &P{7, 8}                        q.x = 7                             *q = P{7, 8}
+note.Int(P{n, 5}.plus(X))                 n = 2
+note.Int((&P{n, 5}).add(X))               n = 2
+note.Int(ep.plus(X))                      ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+note.Int(ep.add(X))                       ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+ep.x OP X                                 ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+ep.P.y = X                                ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+note.Int(ep.P.plus(X))                    ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+note.Int(ep.x + X)                        ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+k := ep.sum() + X; note.Int(k)            ep = EP{&P{7, 8}}                   ep.P = &P{7, 8}                     ep.x = 7
+note.Int(ev.plus(X))                      ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int(ev.add(X))                       ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+ev.x OP X                                 ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+ev.P.y = X                                ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int(ev.P.plus(X))                    ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int(ev.x + X)                        ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+k := ev.sum() + X; note.Int(k)            ev = EV{P{7, 8}}                    ev.P = P{7, 8}                      ev.x = 7
+note.Int(pp.plus(X))                      pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+note.Int(pp.add(X))                       pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+pp.x OP X                                 pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+pp.P.y = X                                pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+note.Int(pp.P.plus(X))                    pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+note.Int(pp.x + X)                        pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+k := pp.sum() + X; note.Int(k)            pp = &EP{&P{7, 8}}                  pp.P = &P{7, 8}                     pp.x = 7                      *pp = EP{&P{7, 8}}
+note.Int(pv.plus(X))                      pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+note.Int(pv.add(X))                       pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+pv.x OP X                                 pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+pv.P.y = X                                pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+note.Int(pv.P.plus(X))                    pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+note.Int(pv.x + X)                        pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+k := pv.sum() + X; note.Int(k)            pv = &EV{P{7, 8}}                   pv.P = P{7, 8}                      pv.x = 7                      *pv = EV{P{7, 8}}
+note.Int(ee.plus(X))                      ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+note.Int(ee.add(X))                       ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+ee.x OP X                                 ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+ee.P.y = X                                ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+note.Int(ee.P.plus(X))                    ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+note.Int(ee.x + X)                        ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+k := ee.sum() + X; note.Int(k)            ee = EE{EP{&P{7, 8}}, 7}            ee.P = &P{7, 8}                     ee.x = 7                      ee.EP = EP{&P{7, 8}}
+note.Int(pe.plus(X))                      pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+note.Int(pe.add(X))                       pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+pe.x OP X                                 pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+pe.P.y = X                                pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+note.Int(pe.P.plus(X))                    pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+note.Int(pe.x + X)                        pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+k := pe.sum() + X; note.Int(k)            pe = &EE{EP{&P{7, 8}}, 7}           pe.P = &P{7, 8}                     pe.x = 7                      *pe = EE{EP{&P{7, 8}}, 7}  pe.EP = EP{&P{7, 8}}
+note.Int(u.q.plus(X))                     u = u2                              *u = t2                             u.q = &P{7, 8}                u.q.x = 7
+note.Int(u.q.add(X))                      u = u2                              *u = t2                             u.q = &P{7, 8}                u.q.x = 7
+note.Int(t.q.plus(X))                     t = t2                              t.q = &P{7, 8}                      t.q.x = 7
+note.Int(mp["a"].plus(X))                 delete(mp, "a")                     clear(mp)
+note.Int(ll[0][0] + X)                    copy(ll[0], []int{7})               ll = append(ll[:0], []int{7})
+note.Int(fn(X))                           fn = func(k int) int { return 9 }
+note.Int(fs[0](X))                        fs[0] = func(k int) int { return 9 }  fs = []func(int) int{func(k int) int { return 9 }}
+note.Int(fs[n](X))                        n = 0
+note.Int(mf["a"](X))                      mf["a"] = func(k int) int { return 9 }  mf = map[string]func(int) int{"a": func(k int) int { return 9 }}
+t.g = fn; note.Int(t.g(X))                t.g = func(k int) int { return 9 }
+u.g = fn; note.Int(u.g(X))                u.g = func(k int) int { return 9 }  u = &N{g: func(k int) int { return 9 }}
+note.Int(fn(n) + X)                       n = 2                               fn = func(k int) int { return 9 }
+note.Int(X + fn(n))                       n = 2                               fn = func(k int) int { return 9 }
+g0 := fn; note.Int(g0(X))                 fn = func(k int) int { return 9 }
+for k := range l[X:] { note.Int(l[k]) }   l = []int{7, 8, 9, 10}              l[0] = 7
+for k := n; k < X+3; k++ { note.Int(k) }  n = 2
+for n < X+1 { n++; note.Int(n) }          n = 2
+for _, k := range []int{n, X, n} { note.Int(k) }  n = 2
+for k := range X + n { note.Int(k) }      n = 2
+if k := n; X == k { note.Int(k) }         n = 2
+if n == X { note.Int(n) }                 n = 2
+switch { case n == X: note.Int(n); case n == 2: note.Int(5) }  n = 2
+switch k := n; k + X { case n: note.Int(n); case 2: note.Int(5) }  n = 2
+switch n { case X, n: note.Int(1); case 2: note.Int(5) }  n = 2
+note.Int(copy(l, l[X:]))                  l = []int{7, 8, 9, 10}              l[2] = 7
+note.Int(copy(l[n:], []int{X, 5}))        n = 2                               l = []int{7, 8, 9, 10}
+note.Int(copy(l, []int{n, X}))            n = 2                               l = []int{7, 8, 9, 10}
+delete(m, strconv.Itoa(X))                m = map[string]int{"b": 7}
+delete(m, s+strconv.Itoa(X)[1:])          s = "xyzw"                          m = map[string]int{"b": 7}
+note.Int(n + X + n)                       n = 2
+note.Int(X + n*2 + X)                     n += 3
+note.Int(n*X + n)                         n = 2
+note.Int(-n + X)                          n = 2
+note.Int(n - (X + n))                     n = 2
+note.Int(n<<X + n)                        n = 2
+note.Int((n + 1) * (X + 1))               n = 2
+note.Int(max(n, X, n+1))                  n = 2
+note.Bool(n == 1 && X == 1 && n == 2)     n = 2
+note.Bool(n == 2 || X == 2 || n == 2)     n = 2
+x, y := n == 1 && X == 1, n; note.Bool(x); note.Int(y)  n = 2
+x, y := n, n == 1 && X == 1; note.Int(x); note.Bool(y)  n = 2
+x, y, z := X, n, X; note.Int(x); note.Int(y); note.Int(z)  n += 3
+x, y, z := n, X, n; note.Int(x); note.Int(y); note.Int(z)  n += 3
+give := func() (r, k int) { r = 1; set := func() int { r = 5; return 2 }; return r, set() }; note.Int(X); x, y := give(); note.Int(x); note.Int(y)  n = 2
+give := func() (r int, k int) { r = 1; set := func() int { r = 5; return 2 }; return set(), r }; note.Int(X); x, y := give(); note.Int(x); note.Int(y)  n = 2
+give := func() (r P) { r.x = 1; set := func() int { r.y = 5; return 2 }; return P{r.y, set()} }; note.Int(X); x := give(); note.Int(x.x); note.Int(x.y)  n = 2
+give := func() (r []int) { set := func() int { r = append(r, 5); return 2 }; return append(r, set()) }; note.Int(X); for _, k := range give() { note.Int(k) }  n = 2
+text := strings.Repeat(s, X) + s; note.Text(text)  s = "xyzw"
+text := s + strings.Repeat("-", X); note.Text(text)  s = "xyzw"
+text := strings.Join([]string{s, strconv.Itoa(X)}, s); note.Text(text)  s = "xyzw"
+text := strings.Join(ls, strconv.Itoa(X)); note.Text(text)  ls[0] = "xyz"                       ls = []string{"xyz", "u"}
+note.Bool(strings.Contains(s, strconv.Itoa(X)))  s = "1"
+note.Text(s[:n] + strconv.Itoa(X) + s[n:])  n = 2                               s = "xyzw"
+
+# Variables of the function itself. They bring the call along.
+x := 1; f := func() int { x = 7; return 1 }; both(x, f())
+x := 1; f := func() int { x++; return x }; both(x+x, f())
+x := 1; both(x, func() int { x = 7; return 1 }())
+x := 1; set := func(k int) { x = k }; f := func() int { set(7); return 1 }; both(x, f())
+x := 1; f := []func() int{func() int { x = 7; return 1 }}; both(x, f[0]())
+x := 1; call := func(f func() int) int { return f() }; both(x, call(func() int { x = 7; return 1 }))
+x, y := 1, 2; f := func() int { x, y = y, x; return x }; both(x, f()); both(y, f())
+x := []int{1, 2}; f := func() int { x[0] = 7; return 1 }; both(x[0], f())
+x := []int{1, 2}; f := func() int { x = []int{7}; return 1 }; both(x[0], f())
+x := [2]int{1, 2}; f := func() int { x[0] = 7; return 1 }; both(x[0], f())
+x := P{1, 2}; f := func() int { x.x = 7; return 1 }; both(x.x, f())
+x := P{1, 2}; y := &x; f := func() int { y.x = 7; return 1 }; both(x.x, f())
+x := P{1, 2}; f := x.add; both(x.x, f(6))
+x := P{1, 2}; both(x.x, x.add(6))
+x := P{1, 2}; both(x.sum(), x.add(6))
+x := &P{1, 2}; both(x.x, x.add(6))
+x := struct{ a, b int }{1, 2}; f := func() int { x.a = 7; return 1 }; both(x.a+x.b, f())
+x := map[string]int{"a": 1}; f := func() int { x["a"] = 7; return 1 }; both(x["a"], f())
+x := "abc"; f := func() int { x = "xyz"; return 1 }; both(int(x[0]), f())
+x := true; f := func() int { x = false; return 1 }; y, z := !x, f(); note.Bool(y); note.Int(z)
+for x := 0; x < 3; x++ { f := func() int { x++; return 1 }; both(x, f()) }
+for _, x := range []int{1, 2} { f := func() int { x = 7; return 1 }; both(x, f()) }
+f := func(x int) { g := func() int { x = 7; return 1 }; both(x, g()) }; f(1)
+f := func() (x int) { x = 1; g := func() int { x = 7; return 1 }; both(x, g()); return }; both(f(), 0)
+f := func() (x, y int) { x = 1; g := func() int { x = 7; return 1 }; return x, g() }; both(f())
+var x int; var f func() int; f = func() int { if x++; x < 4 { return f() }; return 1 }; both(x, f())

@@ -1,0 +1,29 @@
+# How to show the variables of declared.txt after a line that changes them.
+n    note.Int(n)
+f    note.Float(f)
+b    note.Bool(b)
+s    note.Text(s)
+c    note.Int(int(c))
+d    note.Int(int(d))
+l    note.Int(len(l)); for _, k := range l { note.Int(k) }
+by   note.Text(string(by))
+a    for _, k := range a { note.Int(k) }
+p    note.Int(p.x); note.Int(p.y)
+q    if q != nil { note.Int(q.x); note.Int(q.y) }
+m    note.Int(len(m)); for _, k := range []string{"a", "b", "abc", "xyzw"} { note.Int(m[k]) }
+mp   note.Int(len(mp)); note.Int(mp["a"].x); note.Int(mp["a"].y)
+ml   note.Int(len(ml)); for _, k := range ml["a"] { note.Int(k) }
+ll   for _, k := range ll { note.Int(len(k)); for _, k := range k { note.Int(k) } }
+lp   for _, k := range lp { note.Int(k.x); note.Int(k.y) }
+lq   for _, k := range lq { note.Int(k.x); note.Int(k.y) }
+ls   for _, k := range ls { note.Text(k) }
+aa   for _, k := range aa { note.Int(k[0]); note.Int(k[1]) }
+ap   for _, k := range ap { note.Int(k.x); note.Int(k.y) }
+t    note.Int(t.p.x); note.Int(t.a[1]); note.Int(t.a[2]); note.Int(t.l[0]); note.Int(t.q.x); note.Int(t.m["a"]); note.Int(t.m["abc"])
+u    note.Int(u.p.x); note.Int(u.a[1]); note.Int(u.a[2]); note.Int(u.l[0]); note.Int(u.q.x); note.Int(u.m["a"]); note.Int(u.m["abc"])
+ep   note.Int(ep.x); note.Int(ep.y)
+ev   note.Int(ev.x); note.Int(ev.y)
+pp   note.Int(pp.x); note.Int(pp.y)
+pv   note.Int(pv.x); note.Int(pv.y)
+ee   note.Int(ee.x); note.Int(ee.y)
+pe   note.Int(pe.x); note.Int(pe.y)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -40,7 +41,11 @@ func (c *checker) samples(seed uint64, count int) []sample {
 	list := make([]sample, count)
 	each(count, 4, func(i int) error {
 		n := seed + uint64(i)
-		list[i] = sample{fmt.Sprint("page ", n), c.without(generate(n))}
+		code := c.without(generate(n))
+		if c.split && code != "" {
+			code = c.apart(code, n)
+		}
+		list[i] = sample{fmt.Sprint("page ", n), code}
 		return nil
 	})
 	return slices.DeleteFunc(list, func(s sample) bool { return s.code == "" })
@@ -63,7 +68,7 @@ func each(count, limit int, f func(int) error) error {
 }
 
 // newPlatform builds the translator of the Go Web in the directory goweb.
-func newPlatform(dir, goweb string) (platform, error) {
+func newPlatform(c *checker, dir, goweb string) (platform, error) {
 	path, err := filepath.Abs(filepath.Join(goweb, "platform"))
 	if err != nil {
 		return platform{}, err
@@ -74,22 +79,46 @@ func newPlatform(dir, goweb string) (platform, error) {
 	}
 	_, module, _ := strings.Cut(string(text), "module ")
 	module, _, _ = strings.Cut(module, "\n")
-	dir = filepath.Join(dir, "translate")
-	p := platform{dir: path, module: strings.TrimSpace(module), tool: filepath.Join(dir, "translate.exe")}
-	if err := errors.Join(p.write(filepath.Join(dir, "main.go"), translate), p.write(filepath.Join(dir, "go.mod"), p.goMod("example.test/translate"))); err != nil {
-		return p, err
-	}
-	_, err = command(dir, "go", "build", "-o", p.tool, ".")
-	return p, err
+	p := platform{c: c, dir: path, module: strings.TrimSpace(module), limit: usual}
+	return p, p.build(filepath.Join(dir, "translate"), translateAll)
 }
 
-// compareAll compares any number of pages, see compare.
+// build builds a program that translates pages.
+func (p *platform) build(dir, main string) error {
+	p.tool = filepath.Join(dir, "translate.exe")
+	options, err := os.ReadFile(filepath.Join(p.dir, "emit", "page.go"))
+	if err != nil {
+		return err
+	}
+	divide := ""
+	if strings.Contains(string(options), "\tDivided\n") {
+		divide = divideAll
+	}
+	for name, text := range map[string]string{"translate.go": strings.Replace(translate, "DIVIDE", divide, 1), "main.go": main, "between/main.go": between, "go.mod": p.goMod("example.test/translate")} {
+		if err := p.write(filepath.Join(dir, name), text); err != nil {
+			return err
+		}
+	}
+	name := "go"
+	if runtime.GOOS == "windows" {
+		name = "go.exe"
+	}
+	_, err1 := command(dir, usual, "go", "build", "-o", filepath.Join(dir, "between", name), "./between")
+	_, err2 := command(dir, usual, "go", "build", "-o", p.tool, ".")
+	return errors.Join(err1, err2)
+}
+
+// compareAll compares any number of pages, see compare. Go has to accept all of them. Otherwise the repair would take
+// out what is wrong in them, and the rest would seem to be right.
 func (p platform) compareAll(pages []sample, repair func(string, ...int) string) ([]answer, error) {
 	answers := make([]answer, len(pages))
 	err := each((len(pages)+batch-1)/batch, 3, func(i int) error {
 		first := i * batch
 		var codes []string
 		for _, s := range pages[first:min(first+batch, len(pages))] {
+			if errs := p.c.check(s.code).errs; len(errs) > 0 {
+				return fmt.Errorf("Go doesn't accept the page %s: %w", s.name, errs[0])
+			}
 			codes = append(codes, s.code)
 		}
 		some, err := p.compare(codes, repair)
@@ -103,7 +132,7 @@ func (p platform) compareAll(pages []sample, repair func(string, ...int) string)
 func count(titles []string, lists ...[]answer) string {
 	var b strings.Builder
 	line := func(first string, cells ...string) {
-		text := fmt.Sprintf("%-24s", first)
+		text := fmt.Sprintf("%-25s", first)
 		for _, cell := range cells {
 			text += fmt.Sprintf("  %-16s", cell)
 		}
@@ -123,5 +152,14 @@ func count(titles []string, lists ...[]answer) string {
 		}
 		line(v.String(), cells...)
 	}
+	var cells []string
+	for _, list := range lists {
+		n := 0
+		for _, a := range list {
+			n += a.results
+		}
+		cells = append(cells, fmt.Sprint(n))
+	}
+	line("Results compared", cells...)
 	return b.String()
 }

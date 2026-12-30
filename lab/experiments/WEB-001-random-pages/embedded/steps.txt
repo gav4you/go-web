@@ -1,0 +1,85 @@
+# What happens to V, in two halves: the first one, then something else, then the second one.
+-                                                     V.x = 5
+-                                                     V.x++
+-                                                     V.y += V.x
+-                                                     V.P = P{5, 6}
+-                                                     V.P = &P{5, 6}
+-                                                     *V.P = P{5, 6}
+-                                                     V.P.x = 5
+-                                                     V = TWO
+-                                                     note.Int(V.add(4))
+-                                                     V.replace()
+-                                                     V.self2().y = 5
+-                                                     note.Int(V.plus(3) + V.x)
+-                                                     note.Int(T.sum(V))
+-                                                     note.Int((*T).add(&V, 4))
+-                                                     setP(&V.P)
+-                                                     setP(V.P)
+-                                                     V.x, V.y = V.y, V.x
+-                                                     V.k = 5
+-                                                     V.EV = EV{P{5, 6}}
+-                                                     V.EV.P = P{5, 6}
+-                                                     V.EP = EP{&P{5, 6}}
+-                                                     V.EV = &EV{P{5, 6}}
+-                                                     V.EP = &EP{&P{5, 6}}
+-                                                     V.EP.P = &P{5, 6}
+-                                                     V.EV.x = 5
+-                                                     V.z = 5
+-                                                     V.Li[0] = 5
+-                                                     V.Li = append(V.Li, 5)
+-                                                     V.Li = nil; V.Li = Li{5}
+-                                                     V.Ar[1] = 5
+-                                                     V.Ar = Ar{5, 6}
+-                                                     V.Ma["b"] = 5
+-                                                     delete(V.Ma, "a")
+-                                                     V.Ca = 5
+-                                                     V.Ca++
+-                                                     V.Fu = func(k int) int { return k - 5 }
+w9 := V                                               show(w9)
+w9 := V                                               w9.x = 5; show(w9)
+w9 := V                                               w9 = TWO; show(w9)
+w9 := V                                               note.Int(w9.add(4)); show(w9)
+w9 := V.P                                             w9.x = 5; note.Int(w9.sum())
+w9 := V.P                                             note.Int(w9.add(4)); note.Int(w9.x)
+w9 := *V.P                                            w9.x = 5; note.Int(w9.x)
+r9 := &V                                              note.Int(r9.x)
+r9 := &V                                              r9.x = 5
+r9 := &V                                              *r9 = TWO
+r9 := &V                                              note.Int(r9.add(4))
+r9 := &V.P                                            note.Int(r9.x); note.Int(r9.sum())
+r9 := &V.P                                            r9.x = 5
+r9 := &V.P                                            *r9 = P{5, 6}
+r9 := V.P                                             r9.x = 5; note.Bool(r9 == V.P)
+r9 := V.self2()                                       note.Int(r9.x); r9.y = 5
+r9 := &V.EV                                           r9.x = 5; note.Int(r9.sum())
+r9 := &V.EV                                           *r9 = EV{P{5, 6}}
+r9 := &V.EV.P                                         r9.x = 5; note.Int(r9.sum())
+r9 := V.EV                                            r9.x = 5; note.Int(r9.sum())
+r9 := V.EP                                            r9.x = 5; note.Int(r9.sum())
+r9 := &V.EP                                           r9.P = &P{5, 6}; note.Int(r9.sum())
+f9 := V.sum                                           note.Int(f9())
+f9 := V.plus                                          note.Int(f9(3))
+f9 := V.first                                         note.Int(f9())
+f9 := V.add                                           note.Int(f9(4)); note.Int(f9(4))
+f9 := V.replace                                       f9()
+f9 := V.P.first                                       note.Int(f9())
+f9 := T.sum                                           note.Int(f9(V))
+f9 := (*T).first                                      note.Int(f9(&V))
+f9 := V.twice                                         note.Int(f9())
+f9 := V.head                                          note.Int(f9())
+f9 := V.Ar.last                                       note.Int(f9())
+f9 := V.at                                            note.Int(f9("a"))
+f9 := V.next                                          note.Int(f9())
+f9 := V.call                                          note.Int(f9(3))
+f9 := V.Fu                                            note.Int(f9(3))
+f9 := func() int { return V.x }                       note.Int(f9())
+f9 := func() { V.x += 5 }                             f9(); f9()
+w9 := V.Li                                            w9[0] = 5; note.Int(len(w9))
+w9 := V.Ar                                            w9[0] = 5; note.Int(w9[1])
+w9 := V.Ma                                            w9["b"] = 5; note.Int(len(w9))
+w9 := []T{V}                                          w9[0].x = 5; show(w9[0])
+w9 := map[string]T{"a": V}                            show(w9["a"])
+w9 := struct{ T9 T }{V}                               w9.T9.x = 5; show(w9.T9)
+w9 := struct{ T }{V}                                  w9.x = 5; show(w9.T); note.Int(w9.sum())
+w9 := TWO; w9 = V                                     w9.P = P{5, 6}; show(w9)
+w9 := V                                               note.Bool(w9 == V)

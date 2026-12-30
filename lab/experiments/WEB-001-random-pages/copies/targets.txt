@@ -1,0 +1,45 @@
+# Where the copy of E goes, and which expression W it is then. T is its type, and REST stands for what happens after.
+define      w                w := E; REST
+assign      w                var w T; w = E; REST
+together    w                w, k9 := E, 1; REST; _ = k9
+swap        w                w, w9 := T{}, E; w, w9 = w9, w; REST; _ = w9
+again       w                w9 := E; w := w9; REST
+field       w.v              var w holder; w.v = E; REST
+struct      w.v              w := holder{E, 1}; REST
+pointer     w.v              w := &holder{v: E}; REST
+inner       w.v.v            var w struct{ v holder }; w.v.v = E; REST
+new         (*w)             w := new(T); *w = E; REST
+target      (*w)             w := &T{}; *w = E; REST
+element     w[1]             w := make([]T, 2); w[1] = E; REST
+list        w[0]             w := []T{E}; REST
+listinlist  w[0][0]          w := [][]T{{E}}; REST
+array       w[1]             w := [2]T{{}, E}; REST
+arraypart   w[1]             var w [2]T; w[1] = E; REST
+map         w["a"]           w := map[string]T{}; w["a"] = E; REST
+mapvalue    w["a"]           w := map[string]T{"a": E}; REST
+append      w[0]             w := append([]T{}, E); REST
+appendroom  w[0]             w := append(make([]T, 0, 4), E); REST
+appendlist  w[1]             w := append([]T(nil), []T{E, E}...); REST
+copy        w[0]             w := make([]T, 1); copy(w, []T{E}); REST
+argument    w                func(w T) { REST }(E)
+function    w                f9 := func(w T) { REST }; f9(E)
+variadic    w[0]             func(w ...T) { REST }(E)
+spread      w[0]             l9 := []T{E}; func(w ...T) { REST }(l9...)
+result      w                w := func() T { return E }(); REST
+named       w                w := func() (v T) { v = E; return }(); REST
+results     w                w, k9 := func() (T, int) { return E, 1 }(); REST; _ = k9
+range       w                for _, w := range []T{E} { REST }
+rangearray  w                for _, w := range [1]T{E} { REST }
+rangemap    w                for _, w := range map[string]T{"a": E} { REST }
+rangelist   w                l9 := []T{E, E}; for _, w := range l9 { REST }; show(l9[0])
+whole       w[0]             l9 := [2]T{E}; w := l9; REST; show(l9[0])
+wholefield  w.v              l9 := holder{v: E}; w := l9; REST; show(l9.v)
+closure     w                w := E; f9 := func() T { return w }; REST; show(f9())
+closured    w                var w T; func() { w = E }(); REST
+receiver    w.v              w := holder{v: E}.self(); REST
+method      w.v              w9 := holder{v: E}; f9 := w9.self; w := f9(); REST; show(w9.v); show(f9().v)
+embedded    w.T9             type T9 T; type H struct{ T9; k int }; w := H{T9: T9(E)}; REST
+converted   w                type T9 T; w := T9(E); REST
+if          w                if w := E; b0 { REST }
+switch      w                switch w := E; { default: REST }
+for         w                for w, k9 := E, 0; k9 < 2; k9++ { REST }

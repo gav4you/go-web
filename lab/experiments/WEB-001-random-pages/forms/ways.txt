@@ -1,0 +1,66 @@
+# Ways to change a value: what is read, its type, and what the call does. Each goes with each of the calls.
+n           int         n = 7  n++  n += 6  n, k0 = 7, 0  k0, n = n, 7  for n = 0; n < 7; n++ { }  for n < 7 { n++ }
+n           int         if k := 7; k > n { n = k }  switch { case n < 7: n = 7 }  func() { n = 7 }()  f := func() { n = 7 }; f()
+n           int         json.Unmarshal([]byte("7"), &n)  _ = json.Unmarshal([]byte("7"), &n)
+n           int         if json.Unmarshal([]byte("7"), &n) != nil { k0 = 1 }
+s           string      s = "xyz"  s += "x"  s = s[1:]  json.Unmarshal([]byte(`"xyz"`), &s)
+l[0]        int         l[0] = 7  l[0]++  l[0] += 6  l = []int{7}  l = l[1:]  copy(l, []int{7})  copy(l, l[1:])
+l[0]        int         l2 := l; l2[0] = 7  l2 := l[:1]; l2[0] = 7  _ = append(l[:0], 7)  l = append(l[:0], 7)
+l[0]        int         l = append(l[:0], l[1:]...)  l[0], l[1] = l[1], l[0]  for i := range l { l[i] = 7 }
+l[0]        int         for i := 0; i < 3; i++ { l[i] *= 7 }  setList(l)  setAll(l...)  sameList(l)[0] = 7
+l[0]        int         json.Unmarshal([]byte("[7]"), &l)  l = nil; l = []int{7}  ll2 := [][]int{l}; ll2[0][0] = 7
+l[0]        int         t2 := N{l: l}; t2.l[0] = 7  k0, l[0] = 1, 7  m2 := map[string][]int{"a": l}; m2["a"][0] = 7
+l           []int       l = []int{7}  l = l[1:]  l = append(l, 4)  l = nil  json.Unmarshal([]byte("[7]"), &l)
+l           []int       l, k0 = []int{7}, 1
+len(l)      int         l = []int{7}  l = l[1:]  l = append(l, 4)  l = nil  json.Unmarshal([]byte("[7]"), &l)
+string(by)  string      by = []byte("xyz")  by[0] = 'x'  by[0]++  by = append(by, 65)  copy(by, "xyz")  copy(by, by[1:])
+string(by)  string      setBytes(by)  _ = append(by[:0], 65)  for i := range by { by[i] = 65 }  by[0], by[1] = by[1], by[0]
+a[0]        int         a[0] = 7  a[0]++  a = [3]int{7}  for i := range a { a[i] = 7 }  a[0], a[1] = a[1], a[0]
+a[0]        int         json.Unmarshal([]byte("[7]"), &a)  a, k0 = [3]int{7}, 1
+a           [3]int      a[0] = 7  a[1]++  a = [3]int{7}  for i := range a { a[i] = 7 }  json.Unmarshal([]byte("[7]"), &a)
+p.x         int         p.x = 7  p.x++  p = P{7, 8}  p.add(6)  r := &p; r.x = 7  r := &p; *r = P{7, 8}  setP(&p)  (&p).replace()
+p.x         int         p.x, p.y = p.y, p.x  lq2 := []*P{&p}; lq2[0].x = 7  same(&p).x = 7  p = lp[1]  p = *lq[1]  p = mp["b"]
+p           P           p.x = 7  p.y++  p = P{7, 8}  p.add(6)  r := &p; r.x = 7  (&p).replace()
+q.x         int         q.x = 7  q.x++  q = &P{7, 8}  *q = P{7, 8}  q.add(6)  q.replace()  r := q; r.x = 7  setP(q)
+q.x         int         same(q).x = 7  *same(q) = P{7, 8}  q = lq[1]  q = &lp[1]  lq2 := []*P{q}; lq2[0].x = 7
+q.x         int         m2 := map[string]*P{"a": q}; m2["a"].x = 7  e2 := EP{q}; e2.x = 7  e2 := EP{q}; e2.add(6)
+q.x         int         t2 := N{q: q}; t2.q.x = 7  for _, r := range []*P{q} { r.x = 7 }  l2 := [1]*P{q}; l2[0].x = 7
+q.x         int         q.x, q.y = q.y, q.x  f := q.replace; f()  (*P).replace(q)  f := (*P).replace; f(q)
+*q          P           q.x = 7  q.y++  q = &P{7, 8}  *q = P{7, 8}  q.add(6)  q.replace()  r := q; r.x = 7  e2 := EP{q}; e2.x = 7
+q.sum       func() int  q.x = 7  q.y++  q = &P{7, 8}  *q = P{7, 8}  q.add(6)  q.replace()
+m["a"]      int         m["a"] = 7  m["a"]++  m["a"] += 6  delete(m, "a")  clear(m)  m = map[string]int{"a": 7}  m = nil
+m["a"]      int         m2 := m; m2["a"] = 7  setMap(m)  drop(m)  json.Unmarshal([]byte(`{"a":7}`), &m)
+m["a"]      int         for k := range m { m[k] = 7 }  for k := range m { delete(m, k) }  t2 := N{m: m}; t2.m["a"] = 7
+m["a"]      int         k0, m["a"] = 1, 7
+len(m)      int         m["b"] = 7  delete(m, "a")  clear(m)  m = map[string]int{"a": 7, "b": 8}  m = nil  m2 := m; m2["b"] = 7
+len(m)      int         drop(m)  json.Unmarshal([]byte(`{"b":7}`), &m)  m["b"]++
+mp["a"].x   int         mp["a"] = P{7, 8}  delete(mp, "a")  clear(mp)  mp = nil  mp2 := mp; mp2["a"] = P{7, 8}
+mp["a"].x   int         for k, v := range mp { v.x = 7; mp[k] = v }
+mp["a"]     P           mp["a"] = P{7, 8}  delete(mp, "a")  clear(mp)  mp = nil  mp["a"], k0 = P{7, 8}, 1
+lp[0].x     int         lp[0].x = 7  lp[0] = P{7, 8}  lp = []P{{7, 8}}  lp = lp[1:]  r := &lp[0]; r.x = 7  lp[0].add(6)
+lp[0].x     int         lp[0].replace()  copy(lp, lp[1:])  copy(lp, []P{{7, 8}})  _ = append(lp[:0], P{7, 8})
+lp[0].x     int         lp[0], lp[1] = lp[1], lp[0]  for i := range lp { lp[i].x = 7 }  q = &lp[0]; q.x = 7
+lp[0].x     int         lp[0].x, lp[1].x = lp[1].x, lp[0].x
+lp[0]       P           lp[0].x = 7  lp[0] = P{7, 8}  lp = lp[1:]  r := &lp[0]; r.x = 7  lp[0].add(6)  copy(lp, lp[1:])
+lp[0]       P           _ = append(lp[:0], P{7, 8})
+lq[0].x     int         lq[0].x = 7  lq[0] = &P{7, 8}  *lq[0] = P{7, 8}  lq = lq[1:]  copy(lq, lq[1:])
+lq[0].x     int         for _, r := range lq { r.x = 7 }  lq[0], lq[1] = lq[1], lq[0]  lq[0].add(6)  _ = append(lq[:0], &P{7, 8})
+ll[0][0]    int         ll[0][0] = 7  ll[0] = []int{7}  ll = ll[1:]  copy(ll[0], []int{7})  copy(ll, ll[1:])
+ll[0][0]    int         l2 := ll[0]; l2[0] = 7  for _, r := range ll { r[0] = 7 }  setList(ll[0])  _ = append(ll[0][:0], 7)
+ll[0][0]    int         _ = append(ll[:0], []int{7})  ll[0], ll[1] = ll[1], ll[0]  json.Unmarshal([]byte("[[7]]"), &ll)
+ll[0][0]    int         json.Unmarshal([]byte("[7]"), &ll[0])
+t.p.x       int         t.p.x = 7  t.p = P{7, 8}  t = N{p: P{7, 8}}  t.set()  t.p.add(6)  r := &t; r.p.x = 7  r := &t.p; r.x = 7
+t.p.x       int         (&t).set()  f := t.set; f()
+u.p.x       int         u.p.x = 7  u.p = P{7, 8}  u = &N{p: P{7, 8}}  *u = N{p: P{7, 8}}  u.set()  u.p.add(6)  r := &u.p; r.x = 7
+u.p.x       int         setP(&u.p)
+u.l[0]      int         u.l[0] = 7  u.l = []int{7}  u.set()  setList(u.l)  copy(u.l, []int{7})  r := u.l; r[0] = 7
+u.l[0]      int         u = &N{l: []int{7}}
+u.a[0]      int         u.a[0] = 7  u.a = [3]int{7}  u.set()  for i := range u.a { u.a[i] = 7 }  *u = N{a: [3]int{7}}
+u.q.x       int         u.q.x = 7  u.q = &P{7, 8}  *u.q = P{7, 8}  u.set()  u.q.add(6)  setP(u.q)  u.q = q; u.q.x = 7
+u.m["a"]    int         u.m["a"] = 7  u.m = nil  u.set()  delete(u.m, "a")  clear(u.m)  setMap(u.m)
+u.in.v      int         u.in.v = 7  u.in = struct{ v, w int }{7, 8}  u.set()  *u = N{in: struct{ v, w int }{7, 8}}
+ep.x        int         ep.x = 7  ep.P = &P{7, 8}  ep.P.x = 7  ep = EP{&P{7, 8}}  *ep.P = P{7, 8}  ep.add(6)  ep.replace()
+ep.x        int         ep.P.add(6)  r := ep.P; r.x = 7  r := &ep; r.P = &P{7, 8}  r := &ep; r.x = 7
+j.X         int         json.Unmarshal([]byte(`{"X":7}`), j)  json.Unmarshal([]byte(`{"X":7}`), &j)  *j = J{7, 8}  j = &J{7, 8}
+j.X         int         r := []*J{j}; json.Unmarshal([]byte(`[{"X":7}]`), &r)  j.X = 7
+*j          J           json.Unmarshal([]byte(`{"Y":7}`), j)
