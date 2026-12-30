@@ -1,11 +1,14 @@
-// Lets visitors open a page while its new version is on one of two servers, and says what they see. It ends with
-// 3 when the browser isn't here.
+// Lets visitors open a page while its new version is on one of two servers, and says what they see. Others come when
+// all servers have the new version, but nginx stands in front and still remembers what the old one said. It ends with 3
+// when the browser isn't here.
 //
 //	node run.mjs SITES.json chrome|firefox [PROGRAM]
 //
 // It prints JSON with an answer for each visitor.
-import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { dirname, join } from "node:path";
 import { chrome, Missing, sleep } from "../WEB-002-ordinary-pages/chrome.mjs";
 import { share } from "../WEB-002-ordinary-pages/share.mjs";
 import { webdriver } from "../WEB-002-ordinary-pages/webdriver.mjs";
@@ -37,15 +40,79 @@ const chance = (...parts) => {
 };
 
 let visitor; // who is there now, and how often they asked for each file
+let release; // or the files that somebody has asked for since the release began
 const kinds = { js: "text/javascript", css: "text/css", json: "application/json" };
 const server = createServer((request, response) => {
 	const { pathname } = new URL(request.url, "http://localhost");
-	const n = (visitor.asked[pathname] = (visitor.asked[pathname] || 0) + 1);
-	const site = chance(visitor.number, visitor.part, pathname.replace(/[0-9a-f]{16}/, ""), n) < visitor.part ? fresh : old;
+	const file = /^\/(static|hand)\/./.test(pathname);
+	let site;
+	if (release) {
+		// Every server has the new version. Only the first question for each file still came to an old one.
+		site = file && !release.has(pathname) ? old : fresh;
+		release.add(pathname);
+	} else {
+		const n = (visitor.asked[pathname] = (visitor.asked[pathname] || 0) + 1);
+		site = chance(visitor.number, visitor.part, pathname.replace(/[0-9a-f]{16}/, ""), n) < visitor.part ? fresh : old;
+	}
 	const body = site[pathname];
-	if (body == undefined) return response.writeHead(404, { "Cache-Control": "no-store" }).end("404 page not found");
-	response.writeHead(200, { "Content-Type": `${kinds[pathname.split(".")[1]] || "text/html"}; charset=utf-8`, "Cache-Control": "no-store" }).end(body);
+	// What the platform's server says about how long a file can be kept, and about one that isn't there. A server for
+	// files that somebody writes by hand says nothing about the second.
+	const missing = pathname.startsWith("/static/") ? fresh.missing : "";
+	const rule = !file || !release ? "no-store" : body == undefined ? missing : fresh.found;
+	response.writeHead(body == undefined ? 404 : 200, {
+		"Content-Type": `${body == undefined ? "text/plain" : kinds[pathname.split(".")[1]] || "text/html"}; charset=utf-8`,
+		...(rule && { "Cache-Control": rule }),
+	});
+	response.end(body ?? "404 page not found");
 });
+
+// front starts nginx in front of the server. It keeps the files, as the services do that give out websites from
+// computers all over the world. How long is from the example in its manual, for the directive proxy_cache_valid. Some
+// services leave out what stands behind the ? of an address, such as CloudFront with its policy CachingOptimized.
+const front = async (to, remembers) => {
+	const spare = createServer();
+	const port = await new Promise((yes) => spare.listen(0, "127.0.0.1", () => yes(spare.address().port)));
+	await new Promise((yes) => spare.close(yes));
+	const dir = mkdtempSync(join(dirname(sitesFile), "nginx-"));
+	writeFileSync(join(dir, "nginx.conf"), `daemon off;
+master_process off;
+pid nginx.pid;
+events {}
+http {
+	access_log off;
+	client_body_temp_path body;
+	fastcgi_temp_path fastcgi;
+	proxy_temp_path proxy;
+	scgi_temp_path scgi;
+	uwsgi_temp_path uwsgi;
+	proxy_cache_path cache keys_zone=files:1m;
+	server {
+		listen 127.0.0.1:${port};
+		location / {
+			proxy_pass http://127.0.0.1:${to};
+			proxy_cache files;
+			proxy_cache_key $scheme$proxy_host${remembers == "all" ? "$request_uri" : "$uri"};
+			proxy_cache_valid 200 302 10m;
+			proxy_cache_valid 404      1m;
+		}
+	}
+}
+`);
+	const child = spawn("nginx", ["-e", "stderr", "-p", dir, "-c", join(dir, "nginx.conf")], { stdio: ["ignore", "ignore", "inherit"] });
+	process.on("exit", () => child.kill());
+	const failed = new Promise((_, no) => {
+		child.on("error", no);
+		child.on("exit", (status) => no(Error("nginx ended with " + status)));
+	});
+	const url = `http://127.0.0.1:${port}/`;
+	const answers = async () => {
+		for (const end = Date.now() + 10000; Date.now() < end; await sleep(50)) if (await fetch(url).then((r) => r.ok, () => false)) return;
+		throw Error("nginx doesn't answer");
+	};
+	await Promise.race([answers(), failed]);
+	failed.catch(() => {});
+	return { url, stop: () => child.kill() };
+};
 
 // seen is what somebody sees: the message that a part is missing, or what the page's code says.
 const seen = `(() => {
@@ -66,7 +133,7 @@ const look = async (t, works, seconds) => {
 	return "SILENT";
 };
 
-const visit = async ({ number, part, page }) => {
+const visit = async ({ number, part, page, behind }, address = server.url) => {
 	visitor = { number, part, asked: {} };
 	const hand = page == "/hand";
 	const t = await browser.tab();
@@ -79,9 +146,11 @@ const visit = async ({ number, part, page }) => {
 		return Number(await t.run("document.getElementById('number')?.textContent").catch(() => "")) > 0;
 	};
 	const press = () => t.run("document.getElementById('send').click()");
-	const answer = { part, page };
+	const answer = { part, page, behind };
 	await open();
 	answer.opened = await look(t, opens, hand ? 2 : 25);
+	// It takes a minute until nginx forgets what the old server said, and nobody waits for that here.
+	if (behind && answer.opened != "works") return await t.close(), answer;
 	// Whoever reads that a part is missing loads the page again.
 	for (answer.loads = 1; answer.loads < 30 && !(await opens()); answer.loads++) await open(), await look(t, opens, hand ? 2 : 25);
 	await press();
@@ -91,15 +160,30 @@ const visit = async ({ number, part, page }) => {
 	return answer;
 };
 
-let address, browser;
-const start = async () => {
-	await new Promise((yes) => server.listen(0, "127.0.0.1", yes));
-	address = `http://127.0.0.1:${server.address().port}/`;
-	browser = await (kind == "chrome" ? chrome(path) : webdriver(kind, path));
-	return { name: browser.name, answer: visit, close: () => browser.close() };
+// after lets ten visitors come one after the other when a release is over.
+const after = async ({ page, behind }) => {
+	const visits = [];
+	release = new Set();
+	try {
+		const service = await front(server.address().port, behind);
+		for (let number = 1; number <= 10; number++) visits.push(await visit({ number, part: 1, page, behind }, service.url));
+		service.stop();
+	} catch (e) {
+		if (e.code != "ENOENT" || process.env.CI) throw e; // otherwise, nginx isn't here
+	}
+	release = undefined;
+	return visits;
 };
 
-const list = [];
+let browser;
+const start = async () => {
+	await new Promise((yes) => server.listen(0, "127.0.0.1", yes));
+	server.url = `http://127.0.0.1:${server.address().port}/`;
+	browser = await (kind == "chrome" ? chrome(path) : webdriver(kind, path));
+	return { name: browser.name, answer: (item) => (item.behind ? after(item) : visit(item)), close: () => browser.close() };
+};
+
+const list = [{ page: "/", behind: "all" }, { page: "/", behind: "path" }, { page: "/hand", behind: "all" }];
 for (const part of [0, 0.25, 0.5, 0.75, 1]) for (const page of ["/", "/hand"]) for (let number = 1; number <= (part % 1 ? visitors : 5); number++) list.push({ number, part, page });
 const { name, answers } = await share(list, 8, start).catch((e) => {
 	if (!(e instanceof Missing)) throw e;
@@ -107,4 +191,4 @@ const { name, answers } = await share(list, 8, start).catch((e) => {
 	process.exit(3);
 });
 // Without the callback, the end of a long text can get lost.
-process.stdout.write(JSON.stringify({ name, answers }), () => process.exit(0));
+process.stdout.write(JSON.stringify({ name, answers: answers.flat() }), () => process.exit(0));

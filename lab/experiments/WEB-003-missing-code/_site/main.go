@@ -61,12 +61,22 @@ func write() error {
 	if err != nil {
 		return err
 	}
-	for _, file := range files {
-		address := "/" + filepath.ToSlash(file)
+	get := func(address string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		code.ServeHTTP(w, httptest.NewRequest("GET", address, nil))
-		site[address] = w.Body.String()
+		return w
 	}
-	site["policy"] = page.Policy() // not an address, because those start with /
+	const keep = "Cache-Control"
+	for _, file := range files {
+		address := "/" + filepath.ToSlash(file)
+		w := get(address)
+		site[address] = w.Body.String()
+		if filepath.Ext(file) == ".js" {
+			site["found"] = w.Header().Get(keep)
+		}
+	}
+	// These aren't addresses, because those start with /.
+	site["missing"] = get("/static/order-0123456789abcdef.js").Header().Get(keep)
+	site["policy"] = page.Policy()
 	return json.NewEncoder(os.Stdout).Encode(site)
 }
