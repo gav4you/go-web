@@ -1,6 +1,7 @@
 package parts
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/web"
@@ -19,6 +20,7 @@ var Usual = page{Open: usual, Actions: []action{
 	{Name: "write", On: "input", Form: "later", Do: quietly, Optional: true},
 	{Name: "photos", On: "submit", Form: "photos", Do: photos},
 	{Name: "picture", On: "change", ID: "picture", Do: quietly},
+	{Name: "down", On: "pointerdown", ID: "heard", Do: quietly}, // nothing follows the finger, so it may scroll
 }}
 
 func usual(s *State, b *web.Browser, start web.Start) {
@@ -49,6 +51,67 @@ func usual(s *State, b *web.Browser, start web.Start) {
 }
 
 func quietly(s *State, b *web.Browser, e web.Event) {}
+
+// Missed waits for events in places where they never come, or where the browser
+// does something, too.
+var Missed = page{Open: missed, Actions: []action{
+	{Name: "away", On: "click", ID: "away", Do: quietly},
+	{Name: "word", On: "click", ID: "word", Do: quietly},
+	{Name: "top", On: "click", ID: "top", Do: quietly},
+	{Name: "boosted", On: "click", ID: "boosted", Do: quietly, Prevent: true},
+	{Name: "both", On: "click", ID: "both", Do: quietly, Prevent: true},
+	{Name: "menu", On: "contextmenu", Do: quietly},
+	{Name: "press", On: "keydown", ID: "sheet", Do: quietly},
+	{Name: "carry", On: "dragstart", ID: "sheet", Do: quietly},
+	{Name: "typed", On: "input", ID: "sheet", Do: quietly},
+	{Name: "looked", On: "focus", ID: "sheet", Do: quietly},
+	{Name: "opened", On: "toggle", ID: "sheet", Do: quietly},
+	{Name: "closed", On: "close", ID: "sheet", Do: quietly},
+	{Name: "rolled", On: "scroll", ID: "sheet", Do: quietly},
+	{Name: "down", On: "pointerdown", ID: "sheet", Do: quietly},
+	{Name: "move", On: "pointermove", Do: quietly},
+	{Name: "hold", On: "mousedown", ID: "sheet", Do: quietly},
+	{Name: "turn", On: "mousemove", Do: quietly},
+	{Name: "rows", On: "dragstart", ID: "rows", Do: quietly},
+	{Name: "is", Do: quietly},
+
+	// These are right, although they look a little like the mistakes.
+	{Name: "fill", On: "click", ID: "fill", Do: fill, Prevent: true},
+	{Name: "place", On: "click", ID: "place", Do: quietly},
+	{Name: "tab", On: "click", ID: "tab", Do: quietly},
+	{Name: "file", On: "click", ID: "file", Do: quietly},
+	{Name: "mail", On: "click", ID: "mail", Do: quietly},
+	{Name: "own menu", On: "contextmenu", ID: "board", Do: quietly, Prevent: true},
+	{Name: "press board", On: "keydown", ID: "board", Do: quietly},
+	{Name: "look at board", On: "focus", ID: "board", Do: quietly},
+	{Name: "down board", On: "pointerdown", ID: "board", Do: quietly},
+	{Name: "roll board", On: "scroll", ID: "board", Do: quietly},
+	{Name: "press form", On: "keydown", ID: "within", Do: quietly},
+	{Name: "typed form", On: "input", ID: "within", Do: quietly},
+	{Name: "carry cards", On: "dragstart", ID: "cards", Do: quietly},
+	{Name: "open more", On: "toggle", ID: "more", Do: quietly},
+	{Name: "close dialog", On: "close", ID: "dialog", Do: quietly},
+	{Name: "choose", On: "click", ID: "choices", Do: quietly},
+}}
+
+func missed(s *State, b *web.Browser, start web.Start) {
+	for _, condition := range []string{
+		"(min-width: 600)", "print, (min-widht: 600px)", "screen and (hover: maybe)",
+		"print", "not print", "(max-width: 1px)", "not (min-width: 1px)", "screen and (min-width: 99999px)",
+		"only screen and (max-width: 1px)", "(max-width: 1px), print", "(max-width: 1px) and (hover: none)", "all",
+	} {
+		b.Match("is", condition)
+	}
+	b.SetText("sheet", "Sheet")
+	b.SetAttr("sheet", "style", "color: red; left: "+strconv.Itoa(len(start.Data))+"; top: 5px")
+	b.SetAttr("within", "style", "--wide: 5; color: red !important; background: url(data:image/png;base64,AAAA); left: calc(1px + 2em);")
+}
+
+// fill puts something into a list, and nobody can drag it.
+func fill(s *State, b *web.Browser, e web.Event) {
+	b.Add("rows", "li", "row")
+	b.SetText("row", "Row")
+}
 
 // help does what is right, although it looks a little like the mistakes, and then
 // three more of them.

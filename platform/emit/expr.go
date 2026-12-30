@@ -1296,12 +1296,12 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		return
 	}
 	switch ask {
-	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After":
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "ReadText", "Cancel", "Fire", "After", "Match", "Measure":
 		name := f.p.info.Types[args[0]].Value
 		if name != nil && !f.b.actions[constant.StringVal(name)] {
 			f.b.fail(args[0].Pos(), "the page has no action %s", name)
 		}
-		if name != nil && (ask == "Fire" || ask == "After") {
+		if name != nil && slices.Contains([]string{"Fire", "After", "Match", "Measure"}, ask) {
 			f.d.fires = append(f.d.fires, constant.StringVal(name))
 		}
 		sends := ask == "Put" || strings.HasPrefix(ask, "Post")
@@ -1311,6 +1311,11 @@ func (f *fn) asks(callee *types.Func, args []ast.Expr) {
 		if ask == "Put" || ask == "Post" {
 			if body := f.p.info.Types[args[2]].Value; body != nil && constant.StringVal(body) != "" && !json.Valid([]byte(constant.StringVal(body))) {
 				f.b.fail(args[2].Pos(), "%s sends JSON, and this isn't JSON. PostForm sends the fields of a form", ask)
+			}
+		}
+		if condition := f.p.info.Types[args[len(args)-1]].Value; ask == "Match" && condition != nil {
+			if wrong := wrongCondition(constant.StringVal(condition)); wrong != "" {
+				f.b.fail(args[1].Pos(), "%s", wrong)
 			}
 		}
 		if last := args[len(args)-1]; sends || strings.HasSuffix(strings.ToLower(ask), "fetch") {

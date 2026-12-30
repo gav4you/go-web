@@ -467,6 +467,49 @@ export default [
 			await end("late-" + id);
 		},
 	})),
+	...both.map(([id, name, options]) => ({
+		id: "swap-asks-" + id,
+		area: "Correctness",
+		name: `With ${name}, the browser asks before somebody leaves a page where something isn't saved`,
+		run: async (t) => {
+			const site = await website(t, options);
+			const { page, shows, follow, mark, same } = await visit(t, site, "/parts/Asking/");
+			if (!page.mouse) throw new NotHere("nobody can answer the browser in a browser without a driver");
+			const asked = [];
+			let stays = true;
+			page.on("dialog", async (d) => (asked.push(d.type()), await (stays ? d.dismiss() : d.accept())));
+			await mark();
+			await page.fill("#field", "x");
+			await follow("one");
+			await eventually("the browser's question", () => asked.length == 1);
+			await sleep(300);
+			await same();
+			is(await page.evaluate(() => [field.value, location.pathname]), ["x", "/parts/Asking/"], "the page after somebody stays");
+			stays = false;
+			await follow("one");
+			await shows('open "one" 1 after ');
+			is([asked, await page.evaluate(() => globalThis.marked)], [["beforeunload", "beforeunload"], undefined], "questions, and whether the browser has loaded the next page itself");
+			// Nothing is asked when a script only fetches a part of the page, or when all is saved.
+			await page.goto(site.origin + "/parts/Asking/");
+			await mark();
+			await page.fill("#field", "x");
+			if (id == "htmx") {
+				await page.evaluate(() => {
+					part.innerHTML = '<a id="bit" href="/plain/" hx-get="/bit" hx-target="#bits" hx-boost="false">bit</a><div id="bits"></div>';
+					htmx.process(part);
+				});
+				site.extra["/bit"] = "a bit";
+				await page.click("#bit");
+				await until(page, "a part of the page", () => bits.textContent == "a bit");
+				is([asked.length, await page.evaluate(() => field.value)], [2, "x"], "questions and the text after that");
+			}
+			await page.click("#button");
+			await follow("one");
+			await until(page, "the next page", () => location.pathname == "/parts/Again/");
+			await same();
+			is(asked.length, 2, "questions when all is saved");
+		},
+	})),
 	{
 		id: "swap-part",
 		area: "Correctness",

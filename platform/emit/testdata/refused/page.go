@@ -277,6 +277,10 @@ func requests(s *State, b *web.Browser, e web.Event) {
 	b.SetAttr("x", "aria-hidden", "false")
 	b.ReadText("request", web.File{}) // refused: the page has no action "request"
 	b.SetCookie("two words", "x", 1)  // refused: a cookie can't be called "two words"
+	b.Match("nothing", "print")       // refused: the page has no action "nothing"
+	b.Match("requests", "width: 9px") // refused: a condition stands in brackets
+	b.Match("requests", "(hover)")
+	b.Measure("nothing", "x") // refused: the page has no action "nothing"
 
 	b.Send(web.Request{Action: "requests", Address: "/x", Timeout: 0})
 	b.Send(web.Request{Address: "/x"})                                                // refused: this request needs an Action

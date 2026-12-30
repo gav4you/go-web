@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/emit"
@@ -58,9 +59,14 @@ var small = map[string]web.Page[parts.State]{
 	"Order": parts.Order, "Nested": parts.Nested, "Inner": parts.Inner, "Swapped": parts.Swapped, "Upper": parts.Upper, "Price": parts.Price, "Short": parts.Short, "Number": parts.Number,
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing, "NoForm": parts.NoForm,
-	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual,
+	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual, "Missed": parts.Missed,
 	"Sent": parts.Sent, "Replied": parts.Replied, "Upload": parts.Upload, "Chosen": parts.Chosen, "Cookies": parts.Cookies, "Opens": parts.Opens, "Elsewhere": parts.Elsewhere, "Last": parts.Last,
+	"Pulled": parts.Pulled, "Touched": parts.Touched, "Held": parts.Held, "Within": parts.Within, "Link": parts.Link, "Together": parts.Together, "Wheel": parts.Wheel, "Dropped": parts.Dropped,
+	"Pasted": parts.Pasted, "Opened": parts.Opened, "Rich": parts.Rich, "Scrolled": parts.Scrolled, "Sized": parts.Sized, "Resized": parts.Resized, "Matched": parts.Matched, "Measured": parts.Measured, "Placed": parts.Placed, "Asking": parts.Asking,
 }
+
+// moving lists those of them that need things to pull, scroll and open.
+var moving = []string{"Pulled", "Touched", "Held", "Link", "Wheel", "Dropped", "Opened", "Rich", "Scrolled", "Sized", "Measured"}
 
 func main() {
 	err := errors.New("run replay build DIR, replay check FILE... or replay lines")
@@ -215,6 +221,10 @@ func write(dir string) error {
 		content := fields
 		if name == "Usual" {
 			content = usual
+		} else if name == "Missed" {
+			content = missed
+		} else if slices.Contains(moving, name) {
+			content = things + fields
 		}
 		return writePage(dir, "parts/"+to, out, "fetch", content, nonce)
 	}
@@ -256,7 +266,7 @@ func writePage(dir, name string, out *emit.Output, data any, content, nonce stri
 		return err
 	}
 	page.Report, page.Nonce, page.Trace = "/mistakes", nonce, true
-	page.NoHints = name != "parts/Usual" && os.Getenv("GOWEB_HINTS") == ""
+	page.NoHints = name != "parts/Usual" && name != "parts/Missed" && os.Getenv("GOWEB_HINTS") == ""
 	body, err := page.Body("conform", data)
 	if err != nil {
 		return err
@@ -324,6 +334,28 @@ two</textarea>
 <form id="ask"><input id="asked"></form></div>
 ` + odd
 
+// things can be pulled, scrolled and opened.
+const things = `
+<style>
+#area { position: relative; width: 200px; height: 100px; border: 10px solid gray; touch-action: none; }
+#area.small { width: 100px; }
+#spot { position: absolute; left: 20px; top: 20px; width: 50px; height: 50px; background: gray; }
+#pane { width: 120px; height: 60px; overflow: scroll; }
+#tall { width: 400px; height: 500px; }
+#done { width: 200px; background: silver; }
+</style>
+<div id="area"><b id="spot">spot</b></div>
+<div id="pane"><div id="tall"></div></div>
+<ul id="cards"><li id="one" draggable="true">One</li><li draggable="true">Two</li></ul>
+<div id="done"><p id="last">Last</p> <input id="note"> <input id="attach" type="file"></div>
+<p><a id="more" href="../Elements/">More</a> <a id="jump" href="#tall">Jump</a>
+<svg id="picture" width="50" height="20" viewBox="0 0 50 20"><a id="drawn" href="../Elements/"><text id="word" y="15">Drawn</text></a></svg></p>
+<details id="details"><summary id="summary">More</summary>Text</details>
+<dialog id="dialog"><form method="dialog"><button id="yes" value="yes">Yes</button></form></dialog>
+<div id="popover" popover="manual">Popover</div>
+<div id="rich" contenteditable>text</div>
+`
+
 // usual is for the page that makes the usual mistakes.
 const usual = `
 <p><button id="double">A</button> <button id="double">B</button> <progress id="bar" max="7"></progress></p>
@@ -338,6 +370,22 @@ const usual = `
 <dialog id="dialog" hidden>Not open</dialog>
 <ul id="list"></ul>
 <style>#styled { display: none; } #flexible { display: flex; }</style>
+`
+
+// missed is for the page that waits for events in the wrong places.
+const missed = `
+<p><a id="away" href="../Elements/">Away</a> <a href="../Elements/"><b id="word">word</b></a> <a id="top" href="#">Top</a>
+<span hx-boost="true"><a id="boosted" href="../Elements/">Boosted</a></span> <a id="fill" href="#">Fill</a>
+<a id="place" href="#list">Place</a> <a id="tab" href="../Elements/" target="_blank">Tab</a> <a id="file" href="reply.json" download>File</a> <a id="mail" href="mailto:shop@shop.example">Mail</a></p>
+<div id="sheet"></div>
+<ul id="rows"></ul>
+<div id="board" tabindex="0" style="touch-action: none; overflow: auto">Board</div>
+<p id="within"><input id="inside"></p>
+<p id="both"><a href="#list">Link</a> <input type="checkbox"></p>
+<ul id="cards"><li draggable="true">Card</li></ul>
+<details id="more"><summary>More</summary>Text</details>
+<dialog id="dialog">Dialog</dialog>
+<p id="choices"><a href="#list">Link</a> <input type="checkbox"></p>
 `
 
 // odd has fields that browsers don't show as the page says, in all possible ways.

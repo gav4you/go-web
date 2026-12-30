@@ -5,8 +5,11 @@
 // A page only gets the parts that it uses. Those between "goweb:if" and
 // "goweb:end" are left out unless page code can ask for one of the operations
 // that stand there. "on:click" stands for an action that waits for this event,
-// "form" for one that waits for a form, "native" for one whose form the browser
-// may send itself, "event:Files" for page code that looks at this field of a
+// "on:drag" for one that waits for any part of dragging and dropping, "form" for
+// one that waits for a form, "native" for one whose form or link the browser may
+// take itself, "prevent" for one with Prevent, "together" for one with keys that
+// are pressed together, "editable" for one that can hear of a text that somebody
+// writes into the page, "event:Files" for page code that looks at this field of a
 // web.Event, "saved" for an Open function that looks at what was stored before,
 // "late" for code that is downloaded after the opening, and "throws" for a panic
 // with a value that something could recover: its text is only asked for when
@@ -54,7 +57,7 @@ export default (p) => {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform send read after cancel
+	//goweb:if fetch put post postform send read after cancel match
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -143,7 +146,7 @@ export default (p) => {
 		}
 	};
 
-	//goweb:if fetch put post postform send read after cancel fire
+	//goweb:if fetch put post postform send read after cancel fire match measure
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -165,7 +168,8 @@ export default (p) => {
 
 	//goweb:if native
 	// The browser sends a form itself, as it does without page code. forms holds the
-	// last form of each action, with the button that was pressed.
+	// last form of each action, with the button that was pressed. A link that page
+	// code answers stands there, too.
 	const forms = new Map();
 	let native = false;
 	const submit = ([form, button]) => {
@@ -262,7 +266,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send read after cancel
+	//goweb:if fetch put post postform send read after cancel match
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -425,8 +429,10 @@ export default (p) => {
 			if (name == "srcdoc" || (name.startsWith("on") && name in x)) throw Error(`page code can't set ${e.Name}, because that holds code`);
 			// An address can come from a visitor, so it must not hold code, either.
 			const code = /^(href|src|action|formaction|data|xlink:href)$/.test(name) && /^javascript:/i.test(e.Text.replace(/[\0- ]/g, ""));
-			if (e.On) x.setAttribute(e.Name, code ? "about:invalid" : e.Text);
-			else x.removeAttribute(e.Name);
+			if (!e.On) x.removeAttribute(e.Name);
+			// A page can have rules (Content-Security-Policy) that refuse this attribute.
+			else if (name == "style" && x.style) x.style.cssText = e.Text;
+			else x.setAttribute(e.Name, code ? "about:invalid" : e.Text);
 			// As attributes, these only say how something starts. They no longer show once
 			// someone has used it.
 			if (/^(checked|selected|muted)$/.test(name) && name in x) x[name] = e.On;
@@ -597,7 +603,50 @@ export default (p) => {
 			fire(e.ID, {});
 		},
 		//goweb:end
+		//goweb:if ask
+		ask: (e) => {
+			asks = e.On;
+			(asks ? addEventListener : removeEventListener)("beforeunload", ask);
+		},
+		//goweb:end
+		//goweb:if match
+		match: (e) => {
+			const query = matchMedia(e.Name);
+			const tell = () => fire(e.ID, { ID: e.Name, OK: query.matches });
+			hold(e.ID, () => query.removeEventListener("change", tell));
+			attach(query, "change", tell);
+			tell();
+		},
+		//goweb:end
+		//goweb:if measure
+		measure: (e) => {
+			known(e.ID);
+			const x = document.getElementById(e.Name);
+			const { left = 0, top = 0, width = 0, height = 0 } = x?.getBoundingClientRect() || {};
+			fire(e.ID, { ID: e.Name, OK: !!x?.getClientRects().length, X: Math.round(left), Y: Math.round(top), Width: Math.round(width), Height: Math.round(height) });
+		},
+		//goweb:end
 	};
+
+	//goweb:if ask
+	let asks = false;
+	const ask = (e) => {
+		e.preventDefault();
+		// Browsers before 2023 only look at this.
+		e.returnValue = "?";
+	};
+	// The next page in this document has nothing to ask.
+	end.signal.addEventListener("abort", () => removeEventListener("beforeunload", ask));
+	// Turbo and HTMX put the next page into this document, and then no browser asks. So
+	// the browser has to follow the link itself.
+	const follow = (e, to) => {
+		if (!asks || !to) return;
+		e.preventDefault();
+		location.href = to;
+	};
+	attach(window, "turbo:before-visit", (e) => follow(e, e.detail.url));
+	attach(window, "htmx:beforeRequest", (e) => follow(e, e.detail.boosted && e.target.href));
+	//goweb:end
 
 	// An adapter can put a function into leaving. When someone leaves the page, it
 	// runs before the page's own action for that.
@@ -610,8 +659,18 @@ export default (p) => {
 
 	//goweb:if on:keydown on:keyup
 	// uses says whether an element needs a key itself, such as a field all letters.
-	const uses = (t, key) => {
+	const uses = (t, key, e) => {
 		const kind = t.localName == "input" ? t.type : t.localName;
+		//goweb:if together
+		if (e.ctrlKey || e.metaKey || e.altKey) {
+			if (key.endsWith("+Enter")) return kind == "a" && t.href;
+			if (!t.isContentEditable && !/^(text(area)?|search|url|tel|password|email|number)$/.test(kind)) return false;
+			// On a Mac, letters with Alt are others.
+			const other = e.key.length == 1 && !key.endsWith("+" + e.key.toLowerCase());
+			return e.ctrlKey || e.metaKey ? /\+([acvxyz]|Arrow.*|Home|End|Backspace|Delete|Insert)$/.test(key) : other || /\+(Arrow.*|Backspace|Delete)$/.test(key);
+		}
+		key = key.replace("Shift+", "");
+		//goweb:end
 		const press = /^(Space|Enter)$/.test(key);
 		const move = /^(Arrow|Home$|End$|Page)/.test(key);
 		if (/^(button|submit|reset|image|file|color|checkbox|summary)$/.test(kind)) return press;
@@ -631,10 +690,57 @@ export default (p) => {
 	let restored = false;
 	//goweb:end
 
+	//goweb:if event:X event:Y event:Width event:Height
+	// where says how far something is from the upper left corner of an element or of the
+	// window, and how large that is, or how far it is scrolled and can go.
+	const where = (on, here, e) => {
+		// This is the body on a page without <!doctype html>.
+		const root = document.scrollingElement || document.documentElement;
+		const all = here == window;
+		const box = all ? root : here;
+		let [x, y, width, height] = [0, 0, box.scrollWidth - box.clientWidth, box.scrollHeight - box.clientHeight];
+		if (/^scroll/.test(on)) {
+			// On pages from right to left, a browser counts below zero.
+			[x, y] = all ? [Math.abs(scrollX), scrollY] : [Math.abs(here.scrollLeft), here.scrollTop];
+			// At the end, a part of a pixel can be missing.
+			if (width - x < 1) x = width;
+			if (height - y < 1) y = height;
+		} else {
+			const r = all ? { left: 0, top: 0, width: root.clientWidth, height: root.clientHeight } : here.getBoundingClientRect();
+			const { clientX = r.left, clientY = r.top } = e.changedTouches?.[0] || e;
+			[x, y, width, height] = [clientX - r.left, clientY - r.top, r.width, r.height];
+		}
+		return { X: Math.round(x), Y: Math.round(y), Width: Math.round(width), Height: Math.round(height) };
+	};
+	//goweb:end
+
+	//goweb:if on:drag on:paste
+	// A script can send an event without any data.
+	const plainText = (data) => text((data?.getData("text/plain") || "").replace(/\r\n?/g, "\n"));
+	//goweb:end
+
+	//goweb:if on:drag
+	// dragged is the id of the element that somebody drags on this page.
+	let dragged = "";
+	attach(window, "dragstart", ({ target: t, dataTransfer }) => {
+		dragged = (t.draggable && t.getAttribute("id")) || "";
+		// Firefox only lets go of something that has data.
+		if (!dataTransfer?.types.length) dataTransfer?.setData("text/x-goweb", "");
+	}, true);
+	attach(window, "dragend", () => (dragged = ""));
+	//goweb:end
+
+	//goweb:if on:drop
+	// takes says that a field takes a text or a file itself.
+	const holdsFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+	const takes = (e, t) => !dragged && (holdsFiles(e) ? t.type == "file" : t.isContentEditable || /^(text(area)?|search|url|tel|password|email|number)$/.test(t.type));
+	//goweb:end
+
 	// places finds the elements again that actions listen on.
 	const places = [];
 	// listen turns a browser event into a web.Event. is has 1 for a form, 2 for one
-	// that the browser may send itself, and 4 for an element that can be missing.
+	// that the browser may send itself, 4 for an element that can be missing, and 8
+	// for an event that the browser must not react to.
 	const listen = ([name, , on, id, keys, is]) => {
 		if (!on) return;
 		const form = is & 1;
@@ -663,9 +769,57 @@ export default (p) => {
 			//goweb:end
 			if (stopped && (gone || on != "submit")) return;
 			const x = { ID: id || "" };
-			const t = e.target;
+			let t = e.target;
+			//goweb:if on:drag
+			// In Firefox, this can be a text.
+			if (t.nodeType == 3) t = t.parentNode;
+			//goweb:end
 			//goweb:if form
 			if (far && t != here && (!here || (t.form || t.closest?.("form")) != here)) return;
+			//goweb:end
+			//goweb:if event:Target
+			// The picture in a button is a part of that button.
+			x.Target = (t.closest?.("button,a[href],summary") || t).closest?.("[id]")?.getAttribute("id") || "";
+			//goweb:end
+			//goweb:if on:drop
+			// A field inside of the place takes a text or a file itself.
+			if (on == "drop" && t != here && takes(e, t)) return;
+			//goweb:end
+			//goweb:if prevent
+			if (is & 8) {
+				const link = on == "click" && t.closest?.("a[href],area[href]");
+				if (link) {
+					// Somebody opens it in a new tab.
+					if (native || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !/^(_self)?$/i.test(link.getAttribute("target") || "")) return;
+					// Links in pictures (SVG) have no click.
+					if (link.click) {
+						// The browser has followed it before this code was here.
+						if (e.at && link.href.split("#")[0] != e.at) return;
+						forms.set(name, [{ requestSubmit: () => link.click() }]);
+					}
+				}
+				e.preventDefault();
+			}
+			//goweb:end
+			//goweb:if event:X event:Y event:Width event:Height
+			Object.assign(x, where(on, here, e));
+			//goweb:end
+			//goweb:if event:Ctrl event:Shift event:Alt
+			Object.assign(x, { Ctrl: !!(e.ctrlKey || e.metaKey), Shift: !!e.shiftKey, Alt: !!e.altKey });
+			//goweb:end
+			//goweb:if event:Buttons
+			x.Buttons = (/(up|click|menu)$/.test(on) ? [1, 4, 2, 8, 16][e.button] : e.buttons) || 0;
+			//goweb:end
+			//goweb:if on:pointermove
+			// Whoever draws or pulls something can leave the element on the way. For a finger,
+			// browsers do this by themselves.
+			if (on == "pointerdown" && id && p.actions.some((a) => a[2] == "pointermove" && a[3] == id)) {
+				try {
+					t.setPointerCapture(e.pointerId);
+				} catch {
+					// A script has made this event.
+				}
+			}
 			//goweb:end
 			//goweb:if on:input on:change
 			if (restored) x.Restored = true;
@@ -684,9 +838,24 @@ export default (p) => {
 				if (!e.key || e.isComposing || e.keyCode == 229) return;
 				x.Value = e.key == " " ? "Space" : text(e.key);
 				if (keys) {
+					let pressed = [];
+					if (!e.ctrlKey && !e.metaKey && !e.altKey && !(e.shiftKey && x.Value.length > 1)) pressed = [x.Value];
+					//goweb:if together
+					// On Windows, AltGr is Ctrl and Alt, and types a sign.
+					else if (!(e.ctrlKey && e.metaKey) && !e.getModifierState("AltGraph")) {
+						const shift = e.shiftKey ? "Shift+" : "";
+						const first = (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "");
+						// A letter goes by its key, also in alphabets that have others there.
+						const { keyCode: n } = e;
+						const letter = ((n > 64 && n < 91) || (n > 47 && n < 58) ? String.fromCharCode(n) : x.Value).toLowerCase();
+						pressed = x.Value.length > 1 ? [first + shift + x.Value] : [first + x.Value, first + shift + letter];
+					}
+					//goweb:end
+					const found = pressed.find((x) => keys.split(" ").includes(x));
 					// There is no path when the event is over.
 					const inner = e.composedPath()[0] || t;
-					if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && x.Value.length > 1) || !keys.split(" ").includes(x.Value) || (inner != here && uses(inner, x.Value))) return;
+					if (!found || (inner != here && uses(inner, found, e))) return;
+					x.Value = found;
 					e.preventDefault();
 				}
 			} else
@@ -713,24 +882,71 @@ export default (p) => {
 				x.Value = document.visibilityState;
 			} else
 			//goweb:end
+			//goweb:if on:drag
+			if (/^(drag|drop)/.test(on)) {
+				x.Value = dragged || plainText(e.dataTransfer);
+			} else
+			//goweb:end
+			//goweb:if on:paste
+			if (on == "paste") {
+				x.Value = plainText(e.clipboardData);
+			} else
+			//goweb:end
+			//goweb:if on:wheel
+			if (on == "wheel") {
+				// In Firefox, this is a number of lines if nobody asks for the pixels first.
+				const turned = e.deltaY || e.deltaX;
+				x.Num = Math.round(turned * [1, 20, innerHeight][e.deltaMode]);
+			} else
+			//goweb:end
+			//goweb:if on:toggle on:beforetoggle
+			if (/toggle$/.test(on)) {
+				x.OK = e.newState ? e.newState == "open" : t.open;
+			} else
+			//goweb:end
+			//goweb:if on:close
+			if (on == "close") {
+				x.Value = text(t.returnValue || "");
+			} else
+			//goweb:end
 			if (t.currentTime >= 0) {
 				x.Num = Math.round(t.currentTime * 1000);
 			} else if (typeof t.value == "string") {
 				x.Value = text(t.value);
 				x.OK = t.type == "checkbox" ? t.checked : !t.validity?.badInput;
 			}
+			//goweb:if editable
+			// Browsers keep an empty line at the end of a text with contenteditable.
+			else if (t.isContentEditable && /^(input|blur|focusout)$/.test(on)) x.Value = text(t.innerText.replace(/\n$/, ""));
+			//goweb:end
 			//goweb:if event:Files
 			const from = form ? [...document.querySelectorAll("input[type=file]")].filter((x) => x.form == here && x.name) : t.files ? [t] : [];
 			if (from.length) x.Files = p.list(from.flatMap((x) => (x.matches(":disabled") ? [] : describe(x.files, x.name))));
+			//goweb:if on:drop on:paste
+			if (/^(drop|paste)$/.test(on)) x.Files = p.list(describe((e.dataTransfer || e.clipboardData)?.files || [], ""));
+			//goweb:end
 			//goweb:end
 			fire(name, x);
 		};
+		//goweb:if on:wheel on:touchstart on:touchmove
+		// The browser scrolls without waiting for this code, unless that should be prevented.
+		const passive = /^(wheel|touch)/.test(on) && !(is & 8);
+		const attach = (target, on, f) => target.addEventListener(on, f, { passive, signal: end.signal });
+		//goweb:end
+		//goweb:if on:resize
+		// Only a window tells its size itself. Without the frame, a browser complains when
+		// the action changes the size once more.
+		const sizes = on == "resize" && id && new ResizeObserver(() => requestAnimationFrame(() => hear({ target: here })));
+		//goweb:end
 		const place = () => {
 			const x = document.getElementById(id);
 			if (x == here) return;
 			here?.removeEventListener(on, hear);
 			here = x;
 			if (!far && here) attach(here, on, hear);
+			//goweb:if on:resize
+			if (sizes) sizes.disconnect(), here && sizes.observe(here);
+			//goweb:end
 		};
 		if (id) {
 			place();
@@ -814,6 +1030,21 @@ export default (p) => {
 		add(p.adapters);
 		p.start();
 		p.actions.forEach(listen);
+		//goweb:if on:drop
+		// Something can only go where the page says so. And a file that misses the place would
+		// open in the browser, and the page would be gone.
+		const lets = (e) => {
+			const { target: t, defaultPrevented } = e;
+			const at = t.nodeType == 3 ? t.parentNode : t;
+			if (!stopped && !defaultPrevented && !takes(e, at)) {
+				const here = p.actions.some(([, , on, id]) => on == "drop" && (!id || document.getElementById(id)?.contains(at)));
+				if (here || holdsFiles(e)) e.preventDefault();
+				if (!here && holdsFiles(e)) e.dataTransfer.dropEffect = "none";
+			}
+			if (e.type == "drop") dragged = "";
+		};
+		for (const on of ["dragenter", "dragover", "drop"]) attach(window, on, lets);
+		//goweb:end
 		let Saved = "";
 		let Blocked = false;
 		//goweb:if saved

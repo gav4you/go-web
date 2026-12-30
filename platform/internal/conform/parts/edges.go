@@ -270,6 +270,10 @@ func wrong(s *State, b *web.Browser, start web.Start) {
 		b.SetAttr("out", "not a name", "text")
 	case "action":
 		b.Do(web.Effect{Op: "after", ID: "nobody"})
+	case "measure":
+		b.Do(web.Effect{Op: "measure", ID: "nobody", Name: "out"})
+	case "match":
+		b.Do(web.Effect{Op: "match", ID: "nobody", Name: "print"})
 	case "operation":
 		b.Do(web.Effect{Op: "nothing"})
 	case "code":

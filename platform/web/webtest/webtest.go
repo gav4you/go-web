@@ -103,7 +103,7 @@ func (s *Session[S]) run(name string, input any) []web.Effect {
 	list := s.browser.Take()
 	for _, e := range list {
 		switch e.Op {
-		case "fetch", "put", "post", "postform", "send", "read", "after", "cancel", "fire":
+		case "fetch", "put", "post", "postform", "send", "read", "after", "cancel", "fire", "match", "measure":
 			s.action(e.ID) // a name that the page doesn't have stops it in a browser, too
 		}
 	}

@@ -53,13 +53,24 @@ type Action[S any] struct {
 	Form string
 	// Keys limits a "keydown" action to these keys, separated by spaces. The
 	// browser's own reaction to them is switched off. "Space" is the space bar.
+	// Keys that are pressed together stand there as "Ctrl+s", "Ctrl+Shift+z",
+	// "Alt+ArrowUp" or "Shift+Enter". Ctrl is also the Command key of a Mac. The
+	// action only runs for exactly these: "s" doesn't count with Ctrl, nor "Enter"
+	// with Shift.
 	//
 	// The action doesn't run when a field, button or link inside of the element, or
 	// anywhere on the page for an action without an ID, has the focus and needs the
-	// key itself. A field needs all letters, for example. Keys pressed together with
-	// Ctrl, Alt or the Windows or Command key don't count, nor those with a name,
-	// such as Enter, together with Shift.
+	// key itself. A field needs all letters, for example, and Ctrl+z.
 	Keys string
+	// Prevent switches off what the browser does by itself at this event, such as
+	// following a link, opening the menu of the right mouse button, or scrolling. A
+	// browser has to know that at once, so Do can't decide it.
+	//
+	// A link stays with the browser when somebody opens it in a new tab, such as with
+	// Ctrl. The browser also follows it before the page's code is there, when the code
+	// of the action can't be downloaded, and after the page has stopped. So it should
+	// lead to something that your server understands.
+	Prevent bool
 	// Native is for a "submit" of a form that the server also understands without
 	// page code. The browser then sends the form itself before the page's code is
 	// there, when the code of the action can't be downloaded, and after the page has
@@ -105,14 +116,41 @@ type Load struct {
 // those that the browser fills in again after Back, or when the page is loaded
 // again. Then Restored is true: the page should show what fits, but not send
 // anything a second time.
+//
+// Target tells in which row of a list something happened, or which field has the
+// focus, when the action listens on the whole list, or on the window. What stands in
+// a button or a link belongs to that, so a picture there makes no difference.
+//
+// X and Y say how far a mouse, finger or pen is from the upper left corner of the
+// element that the action listens on, or of the window, and Width and Height how
+// large that is. For "scroll", X and Y are how far it is scrolled, and Width and
+// Height how far that can go. For "resize", Width and Height are the new size: an
+// element also tells the one that it has at the start. All four are pixels as in
+// CSS.
+//
+// An element with actions for "pointerdown" and "pointermove" hears of each move
+// until the finger or button is up, also outside of it. On phones, a finger scrolls
+// the page, unless the element has the style touch-action: none.
+//
+// Something can only be dropped where an action waits for "drop". Then Value is the
+// id of the element that was dragged, which needs draggable="true", and Target says
+// where it was dropped. A text from elsewhere is in Value, and files are in Files.
 type Event struct {
 	Name     string // the name of the action
 	ID       string // the id of the element, or of the field of a form that changed. For a reply, the address
-	Value    string // the value of a field or button, or the key. For a form, use Form
-	Num      int    // for media, the position in milliseconds
-	OK       bool   // false when something the page asked for failed. For a field, see above
+	Target   string // the id of the innermost element with an id where it happened, see above
+	Value    string // the value of a field or button, the key, or the text that was pasted or dropped. For a form, use Form
+	Num      int    // for media, the position in milliseconds. For "wheel", how many pixels it turned down
+	OK       bool   // false when something the page asked for failed. For "toggle", whether it is open now. For a field, see above
 	Restored bool   // nobody changed the field now, but the browser filled it in as on an earlier visit
-	Files    []File // the files in a field or in a form. It is only nil if there is no field for files
+	X, Y     int    // where it happened, see above
+	Width    int    // how wide that place is, see above
+	Height   int    // how high it is
+	Buttons  int    // the buttons of the mouse that are down: 1 is the left one, a finger or a pen, 2 the right one, 4 the middle one, 8 and 16 those for Back and forward. When one is let go, only that one
+	Ctrl     bool   // the key Ctrl was down, or Command on a Mac
+	Shift    bool   // the key Shift was down
+	Alt      bool   // the key Alt was down, or Option on a Mac
+	Files    []File // the files in a field or a form, or that were pasted or dropped. It is only nil if there is no place for files
 	Status   int    // the HTTP status of a reply, or 0 if there was none
 	Header   Header // the headers of a reply
 	Address  string // where a reply came from. It differs from ID when the server sent the browser on to another address
@@ -385,6 +423,27 @@ func (b *Browser) OpenWebsite(address string) {
 func (b *Browser) SetCookie(name, value string, days int) {
 	b.Do(Effect{Op: "cookie", Name: name, Text: value, Num: days})
 }
+
+// AskBeforeLeaving says whether the browser asks before somebody leaves the page,
+// because something there isn't saved. It has its own words for that, and only
+// asks those who have clicked or typed something. An iPhone never asks, so keep
+// a long text with Save, too.
+func (b *Browser) AskBeforeLeaving(on bool) { b.Do(Effect{Op: "ask", On: on}) }
+
+// Match asks whether a condition of a style sheet is true for this visitor, such as
+// "(max-width: 600px)", "(prefers-color-scheme: dark)" or
+// "(prefers-reduced-motion: reduce)". The named action hears of it at once, and
+// each time that it changes, with the condition in Event.ID and the answer in OK.
+// That ends with Cancel. For a browser that doesn't know the condition, it is false:
+// "(width >= 600px)" needs one of 2023, and "(min-width: 600px)" doesn't.
+func (b *Browser) Match(action, condition string) {
+	b.Do(Effect{Op: "match", ID: action, Name: condition})
+}
+
+// Measure asks how large an element is and where it stands. The named action gets
+// that in X, Y, Width and Height, counted from the upper left corner of the window,
+// with the element in Event.ID. OK is false if the page doesn't show it.
+func (b *Browser) Measure(action, id string) { b.Do(Effect{Op: "measure", ID: action, Name: id}) }
 
 // Cancel drops requests, timers and events that wait for the named action. What
 // has not run yet will not run.

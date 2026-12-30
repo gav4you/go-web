@@ -164,6 +164,48 @@ keys, and a form that they send. If your server also understands a form without 
 the page's code isn't there, when the form's code can't be loaded, or when the page has stopped. The
 landing page's order form works that way.
 
+### Clicks, keys and dragging
+
+An action can wait for every event that a browser knows. The event tells where on the element it
+happened, in which row of a list (`Target`), which keys were down, and what somebody pasted or dropped.
+
+```go
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "more", On: "click", ID: "more", Prevent: true, Do: More},        // a link
+	{Name: "save", On: "keydown", Keys: "Ctrl+s", Do: Save},                 // also Command and S on a Mac
+	{Name: "menu", On: "contextmenu", ID: "notes", Prevent: true, Do: Menu}, // the right button of the mouse
+	{Name: "done", On: "drop", ID: "done", Do: Done},                        // a card, a text or files
+	{Name: "phone", Do: Phone},
+}}
+
+func Open(s *State, b *web.Browser, start web.Start) {
+	b.Match("phone", "(max-width: 600px)")
+}
+
+// Phone runs at once, and each time that the window becomes narrower or wider than that.
+func Phone(s *State, b *web.Browser, e web.Event) { b.Show("sidebar", !e.OK) }
+
+func Menu(s *State, b *web.Browser, e web.Event) {
+	b.SetAttr("menu", "style", "left: "+strconv.Itoa(e.X)+"px; top: "+strconv.Itoa(e.Y)+"px")
+	b.Show("menu", true)
+}
+```
+
+* `Prevent` switches off what the browser does by itself, such as following a link. Whoever presses
+  Ctrl still gets the link in a new tab. The browser also follows it before the page's code is there,
+  so give it an address that your server answers, such as `/notes?page=2`.
+* An action with `Keys` doesn't take them away from a field that needs them, such as letters or Ctrl+Z.
+* To let people pull something, wait for `pointerdown`, `pointermove` and `pointerup` on the same
+  element. They come from a mouse, a finger and a pen. With the style `touch-action: none`, a finger
+  doesn't scroll the page there.
+* Cards that people drag from one list to another need `draggable="true"` and an `id`. The action for
+  `drop` finds this `id` in `Value`, and files from the computer in `Files`.
+* iPhones send no `contextmenu`, and never ask before somebody leaves. So let people open such a menu
+  in another way, too, and keep a long text with `Save`.
+* `AskBeforeLeaving(true)` lets the browser ask before somebody leaves something that isn't saved.
+* `Measure` asks how large an element is and where it stands. Actions for `resize` and `scroll` with an
+  `ID` hear when that element gets another size, and how far it is scrolled.
+
 ### Requests, files and cookies
 
 `Fetch`, `Post`, `Put` and `PostForm` send the usual requests. `Send` can do the rest: headers, other
@@ -242,7 +284,10 @@ can still save something or send it to the server. One document can have one pag
 * HTMX only takes the body of the next page, for example with `hx-boost`. So put `.Head` at the
   beginning of the body instead, or use HTMX's extension `head-support`. If you forget it, the page
   says that a part of it is missing.
-* With `hx-boost`, HTMX also sends the forms that page code handles. Give those `hx-boost="false"`.
+* With `hx-boost`, HTMX also sends the forms that page code handles, and follows links in spite of
+  `Prevent`. Give those `hx-boost="false"`.
+* After `AskBeforeLeaving(true)`, the browser follows links itself, so that it can ask. It can't ask
+  whoever goes back to a page that such a script has shown before.
 * These scripts keep copies of pages, and show them to whoever goes back. A copy has none of the
   page's variables, so page code asks both to keep none of its page. Whoever goes back stays on the
   page before until your server has answered, and then finds the page as far down as it was, with the

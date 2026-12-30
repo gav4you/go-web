@@ -362,8 +362,9 @@ const x = find(e.ID);
 const name = e.Name.toLowerCase();
 if (name == "srcdoc" || (name.startsWith("on") && name in x)) throw Error(`page code can't set ${e.Name}, because that holds code`);
 const code = /^(href|src|action|formaction|data|xlink:href)$/.test(name) && /^javascript:/i.test(e.Text.replace(/[\0- ]/g, ""));
-if (e.On) x.setAttribute(e.Name, code ? "about:invalid" : e.Text);
-else x.removeAttribute(e.Name);
+if (!e.On) x.removeAttribute(e.Name);
+else if (name == "style" && x.style) x.style.cssText = e.Text;
+else x.setAttribute(e.Name, code ? "about:invalid" : e.Text);
 if (/^(checked|selected|muted)$/.test(name) && name in x) x[name] = e.On;
 if (name == "value" && x.localName == "input" && x.type != "file") x.value = e.Text;
 },
@@ -422,7 +423,7 @@ const read = (e) => {
 if (plain && (native || stopped)) return;
 if (stopped && (gone || on != "submit")) return;
 const x = { ID: id || "" };
-const t = e.target;
+let t = e.target;
 if (far && t != here && (!here || (t.form || t.closest?.("form")) != here)) return;
 if (restored) x.Restored = true;
 if (form) {
@@ -517,4 +518,4 @@ stopped = true;
 end.abort();
 };
 })({state,browser,event:()=>({Value:"",OK:false,Status:0,Body:""}),take:()=>F($o(browser)),start(){},open:$j,loading:$l,actions:[["example",$k,"submit","examples","",3],["typed","form","input","order","",1],["send","form","submit","order","",3],["answer","form"],["slow","form"]],adapters:[],shared:{$Slice:B,$fault:Q,$get:S,$items:F,$list:G,$read:V,$rmap:X,$robj:Y,$room:I,$rtext:Z,$str:J,$type:D,web$Effect$zero:E,web$Event$copy:$f,web$Event$Form:$m,web$Form$Get:$n,web$Browser$Do:C,web$Browser$SetText:$p,web$Browser$SetAttr:K,web$Browser$RemoveAttr:$q,web$Browser$Show:$r,$nil:A,in$$json$InvalidUnmarshalError:L,in$$json$SyntaxError:M,in$$json$UnmarshalTypeError:N}}))($b(),$d())}));
-//# sourceMappingURL=landing-e7091081ca978964.js.map
+//# sourceMappingURL=landing-0cb9c5c3e11884b1.js.map

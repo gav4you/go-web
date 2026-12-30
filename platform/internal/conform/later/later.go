@@ -16,6 +16,7 @@ var Page = web.Page[note.State]{Open: open, Loading: loading, Actions: []web.Act
 	{Name: "one", On: "click", ID: "button", Do: one.Say},
 	{Name: "two", On: "click", ID: "press", Do: two.Say},
 	{Name: "three", On: "click", ID: "none", Do: constructor.Say},
+	{Name: "four", On: "click", ID: "there", Prevent: true, Do: constructor.Say},
 }}
 
 func open(s *note.State, b *web.Browser, start web.Start) {}

@@ -98,6 +98,7 @@ type action struct {
 	form               bool // id is that of a form, and its fields come along
 	native             bool // the browser may send the form itself
 	optional           bool // the page may lack the element
+	prevent            bool // the browser must not react to the event
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -219,7 +220,7 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			}
 		}
 		custom := false
-		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Custom": &custom} {
+		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Prevent": &a.prevent, "Custom": &custom} {
 			if e := fields[field]; e != nil {
 				value := p.info.Types[e].Value
 				if value == nil {
@@ -248,13 +249,30 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
 		case a.on != "submit" && a.native:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
+		case a.native && a.prevent:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Native and Prevent, so the browser should send the form itself, and it shouldn't", a.name)
+		case a.prevent && a.on == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q has Prevent, but no event to wait for", a.name)
+		case a.prevent && a.on == "keydown" && a.id == "" && a.keys == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q takes all keys away from the browser, also Tab and F5. Keys says which ones it needs", a.name)
+		case a.prevent && a.on == "click" && a.id == "" && form == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q switches off all links, boxes and buttons of the page. ID says which one is meant", a.name)
+		case a.on == "keyup" && strings.Contains(a.keys, "+") && a.keys != "+":
+			return nil, prog.errorf(entry.Pos(), "the action %q waits for keyup, and nobody lets go of two keys at once: use keydown", a.name)
 		case a.id == "" && form == "" && a.optional:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Optional, but no element that could be missing", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
 		}
 		if a.on != "" && !custom {
-			if wrong := wrongEvent(a.on); wrong != "" {
+			wrong := wrongEvent(a.on)
+			if wrong == "" {
+				wrong = wrongPlace(a.on, a.id != "", form != "")
+			}
+			if wrong == "" && a.prevent {
+				wrong = wrongPrevent(a.on)
+			}
+			if wrong != "" {
 				return nil, prog.errorf(fields["On"].Pos(), "%s", wrong)
 			}
 		}
@@ -1074,7 +1092,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
 		is := 0
-		for bit, set := range []bool{a.form, a.native, a.optional} {
+		for bit, set := range []bool{a.form, a.native, a.optional, a.prevent} {
 			if set {
 				is |= 1 << bit
 			}
@@ -1222,11 +1240,15 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
 func (l *layout) adapterCode(file, js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved(), "throws": l.b.byKey["$throws"] != nil}
+	uses := map[string]bool{"late": late, "form": false, "native": false, "prevent": false, "together": false, "editable": false, "saved": l.saved(), "throws": l.b.byKey["$throws"] != nil}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
+		uses["on:drag"] = uses["on:drag"] || a.on == "drop" || strings.HasPrefix(a.on, "drag")
 		uses["form"] = uses["form"] || a.form
-		uses["native"] = uses["native"] || a.native
+		uses["native"] = uses["native"] || a.native || a.prevent && a.on == "click"
+		uses["prevent"] = uses["prevent"] || a.prevent
+		uses["editable"] = uses["editable"] || !a.form && slices.Contains([]string{"input", "blur", "focusout"}, a.on)
+		uses["together"] = uses["together"] || strings.Contains(strings.ReplaceAll(" "+a.keys, " +", ""), "+")
 	}
 	for name, on := range l.looks {
 		uses["event:"+name] = on

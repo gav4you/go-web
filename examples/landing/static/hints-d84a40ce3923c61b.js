@@ -18,13 +18,43 @@ export default (actions, steps, files) => {
 		if (document.querySelectorAll(`[id="${CSS.escape(id)}"]`).length > 1) say(`two elements have the id ${quote(id)}. Page code only finds the first one`);
 	};
 	const waits = (on, id) => actions.some((a) => a[2] == on && (a[3] == id || !a[3]));
+	const chosen = "a[href],area[href],button,input,select,textarea,summary,iframe,audio[controls],video[controls],[tabindex],[contenteditable]";
+	const never = (on, x) => {
+		const has = (what) => x.matches(what) || x.querySelector(what);
+		if (/^key/.test(on) && !has(chosen)) return 'it can\'t have the focus. Give it tabindex="0"';
+		if (/^drag(start|end)?$/.test(on) && !has('[draggable="true"],a[href],img')) return 'nobody can drag it. Give it draggable="true"';
+		if (/^(input|change)$/.test(on) && !has("input,select,textarea,[contenteditable]")) return "it has no field";
+		if (/^(focus|blur)$/.test(on) && !x.matches(chosen)) return "it can't have the focus itself. focusin and focusout also come from what stands in it";
+		if (/^(before)?toggle$/.test(on) && !x.matches("details,dialog,[popover]")) return "only <details>, <dialog> and elements with the attribute popover send it";
+		if (on == "close" && !x.matches("dialog")) return "only <dialog> sends it";
+		const { overflowX, overflowY } = getComputedStyle(x);
+		if (on == "scroll" && !/auto|scroll|hidden/.test(overflowX + overflowY)) return "the page is scrolled, and not this element. Without ID, the action hears of the page";
+	};
+	const follows = (name, id, x, is) => {
+		const link = x.closest("a[href],area[href]");
+		if (is & 8 && x.querySelector("input[type=checkbox],input[type=radio],input[type=file],summary")) return `with Prevent, the action ${name} also switches off the boxes in the element ${quote(id)}. Give it the ID of the link or button that is meant`;
+		if (!link) return;
+		if (is & 8) {
+			if (globalThis.htmx && link.closest("[hx-boost]")?.getAttribute("hx-boost") == "true") return `HTMX follows the link ${quote(id)}, too. Give it hx-boost="false"`;
+			return;
+		}
+		const to = link.getAttribute("href");
+		const keeps = `If it shouldn't, give the action ${name} Prevent: true`;
+		if (to == "#") return `a click on the link ${quote(id)} also takes people to the top of the page. ${keeps}`;
+		if (to[0] != "#" && /^(_self)?$/i.test(link.target) && !link.hasAttribute("download") && /^https?:$/.test(link.protocol)) return `a click on the link ${quote(id)} also opens its address, so the browser leaves this page. ${keeps}`;
+	};
 	const seen = new Set();
 	const listeners = () => {
 		for (const [name, , on, id, , is] of actions) {
 			const x = on && id && !seen.has(name) && find(id);
 			if (!x) continue;
+			const why = !(is & 1) && never(on, x);
+			if (why && !x.firstChild && /^(key|drag|input|change)/.test(on)) continue;
 			seen.add(name);
 			once(id);
+			if (why) say(`the event ${on} never comes from the element ${quote(id)}, because ${why}`);
+			if (on == "pointerdown" && waits("pointermove", id) && /^(auto|manipulation)$/.test(getComputedStyle(x).touchAction)) say(`a finger on the element ${quote(id)} scrolls the page, and then no more pointermove comes. The style touch-action: none keeps the page where it is`);
+			if (on == "mousedown" && waits("mousemove", id)) say("no mousemove comes from a finger that moves. pointerdown, pointermove and pointerup come from a mouse, a finger and a pen");
 			if (is & 1 && x.localName != "form") say(`the element ${quote(id)} isn't a form, and the action ${name} needs one`);
 			else if (is & 1) {
 				for (const y of document.querySelectorAll("input,textarea,select")) {
@@ -38,6 +68,9 @@ export default (actions, steps, files) => {
 				const also = `the button ${quote(id)} also sends the form that it stands in`;
 				if (form && waits("submit", form)) say(`${also}. If it shouldn't, give it type="button"`);
 				else say(`${also}, and the browser loads another page then. If page code should have the form, wait for it with On: "submit" and Form in place of the click. If it shouldn't be sent, give the button type="button"`);
+			} else if (on == "click") {
+				const also = follows(name, id, x, is);
+				if (also) say(also);
 			}
 		}
 	};
@@ -60,6 +93,13 @@ export default (actions, steps, files) => {
 			const name = e.Name.toLowerCase();
 			const asked = `SetAttr(${quote(e.ID)}, ${quote(e.Name)}, ${quote(e.Text)})`;
 			if (/^(false|no|off|0)$/i.test(e.Text) && /^(async|auto(focus|play)|checked|controls|default|defer|disabled|(form)?novalidate|hidden|inert|ismap|loop|multiple|muted|open|playsinline|readonly|required|reversed|selected)$/.test(name)) return `${asked} switches it on, because this attribute is on as soon as it is there. RemoveAttr switches it off`;
+			if (name == "style") {
+				const strange = e.Text.split(";").find((part) => {
+					const [, what, value] = /^\s*([\w-]+)\s*:\s*([^]*?)\s*(!\s*important\s*)?$/.exec(part) || [];
+					return value && !CSS.supports(what, value);
+				});
+				if (strange) return `${asked}: the browser doesn't know ${quote(strange.trim())}, and leaves it out. A length needs a unit, such as 5px`;
+			}
 			if (name == "value" && /^(textarea|select)$/.test(x.localName)) return `${asked} changes nothing in an element <${x.localName}>. SetValue does`;
 		},
 		show: (e, x) => {
@@ -114,8 +154,16 @@ export default (actions, steps, files) => {
 		} catch {
 		}
 	};
+	const understood = (part) => {
+		const it = part.trim().replace(/^(not|only)\s+/i, "");
+		return [it, `not all and ${it}`, `not all and (${it})`, `not ${it}`].some((x) => matchMedia(x).matches);
+	};
+	const matches = (e) => {
+		if (!e.Name.split(",").every(understood)) return `Match(${quote(e.ID)}, ${quote(e.Name)}) is never true, because the browser doesn't understand this condition. A length needs a unit, such as 600px`;
+	};
 	const requests = {
 		save: shared,
+		match: matches,
 		fetch: (e) => limit(e.On ? "Refetch" : "Fetch", e),
 		put: (e) => limit("Put", e) || json("Put", e.Text),
 		post: (e) => limit("Post", e) || json("Post", e.Text),
@@ -161,6 +209,9 @@ export default (actions, steps, files) => {
 		}
 		listeners();
 	};
+	for (const [name, , on, , , is] of actions) {
+		if (on == "contextmenu" && !(is & 8)) say(`the browser also opens its own menu when the action ${name} runs. If it shouldn't, give the action Prevent: true`);
+	}
 	if (!find("goweb-stopped")) say(`the page has no element with the id "goweb-stopped". It would tell people when page code has stopped`);
 	let batch = steps.splice(0);
 	steps.push = (step) => {

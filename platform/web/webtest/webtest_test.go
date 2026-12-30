@@ -35,7 +35,6 @@ var page = web.Page[state]{
 		{Name: "third", Do: log},
 		{Name: "fourth", Do: log},
 		{Name: "never", Do: log},
-		{Name: "typo", Do: func(s *state, b *web.Browser, e web.Event) { b.After("frist", 100) }},
 	},
 }
 
@@ -48,13 +47,32 @@ func TestOrder(t *testing.T) {
 
 // A browser stops the page when it names an action that doesn't exist.
 func TestUnknownAction(t *testing.T) {
-	s := webtest.Open(page, web.Start{})
-	defer func() {
-		if x := recover(); x != `the page has no action "frist"` {
-			t.Errorf("the test went on: %v", x)
+	for name, ask := range map[string]func(b *web.Browser){
+		"After":    func(b *web.Browser) { b.After("frist", 100) },
+		"Cancel":   func(b *web.Browser) { b.Cancel("frist") },
+		"Fetch":    func(b *web.Browser) { b.Fetch("frist", "/x", 5000) },
+		"Fire":     func(b *web.Browser) { b.Fire("frist") },
+		"Match":    func(b *web.Browser) { b.Match("frist", "print") },
+		"Measure":  func(b *web.Browser) { b.Measure("frist", "x") },
+		"Post":     func(b *web.Browser) { b.Post("frist", "/x", "{}", 5000) },
+		"PostForm": func(b *web.Browser) { b.PostForm("frist", "/x", nil, 5000) },
+		"Put":      func(b *web.Browser) { b.Put("frist", "/x", "{}", 5000) },
+		"ReadText": func(b *web.Browser) { b.ReadText("frist", web.File{}) },
+		"Send":     func(b *web.Browser) { b.Send(web.Request{Action: "frist", Address: "/x"}) },
+	} {
+		page := web.Page[state]{
+			Open:    func(s *state, b *web.Browser, start web.Start) {},
+			Actions: []web.Action[state]{{Name: "typo", Do: func(s *state, b *web.Browser, e web.Event) { ask(b) }}},
 		}
-	}()
-	s.Fire("typo", web.Event{})
+		func() {
+			defer func() {
+				if x := recover(); x != `the page has no action "frist"` {
+					t.Errorf("%s: the test went on: %v", name, x)
+				}
+			}()
+			webtest.Open(page, web.Start{}).Fire("typo", web.Event{})
+		}()
+	}
 }
 
 func TestRequest(t *testing.T) {

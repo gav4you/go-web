@@ -40,6 +40,8 @@ const mistakes = {
 	document: /can't set srcdoc/,
 	name: /attribute|name|character/i, // the browser's own words
 	action: /has no action nobody/,
+	measure: /has no action nobody/,
+	match: /has no action nobody/,
 	operation: /no adapter for nothing/,
 	code: /on purpose/,
 	wait: /all goroutines are asleep/,
@@ -255,6 +257,18 @@ export default [
 				Once: { scripts: [does("[button.click(), button.click()]")], shows: "press button seven ok 0 " },
 				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
 			});
+			// The browser follows a link in that time. One to a place on the page only waits.
+			await compare(t, { Link: { scripts: [does("jump.click()")], shows: "jump jump " } });
+			const links = await t.site("conform", { base: "/" });
+			const tells = () => addEventListener("goweb", ({ detail: [name] }) => navigator.sendBeacon("/did-" + name));
+			const away = await (await t.profile({ scripts: [tells, does("globalThis.more && more.click()")] })).newPage();
+			// Page code doesn't answer it as well, when it's there before the next page. Firefox
+			// lets no code come any more by then.
+			const did = (name) => links.log.some(({ path }) => path == "/did-" + name);
+			links.fault = ({ path }) => (path.endsWith("/Elements/") ? { wait: Promise.race([eventually("the page's code", () => did("open")).then(() => sleep(300)), sleep(3000)]) } : {});
+			await away.goto(links.url + "parts/Link/");
+			await until(away, "following the link", () => location.pathname == "/parts/Elements/" && out.textContent == '"fetch"');
+			ok(!did("more"), "page code answered a link that the browser had followed");
 			// The same when something on the way gives the page's code another address.
 			await compare(t, {
 				Pressed: {
@@ -336,7 +350,7 @@ export default [
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
 			site.extra["/parts/Usual/reply.json"] = "{}";
-			const page = await (await t.profile({ record: true })).newPage();
+			let page = await (await t.profile({ record: true })).newPage();
 			await page.goto(site.url + "parts/Usual/");
 			const hints = async (name, want) => {
 				await until(page, "the hints", (n) => qa.problems.length >= n, want.length);
@@ -394,6 +408,35 @@ export default [
 			await choose(page, "#picture", cat);
 			await hints("a field for files", ['"picture" is a field for files, and the action picture doesn\'t look at Files in the web.Event. Value only has a name that the browser made up']);
 			await t.replay(t.save("hints", { page: "Usual", steps: await page.evaluate(() => gowebSteps) }));
+			// The next page waits for events in the wrong places. It doesn't need HTMX for that.
+			page = await (await t.profile({ record: true, scripts: ["globalThis.htmx = {};"] })).newPage();
+			await page.goto(site.url + "parts/Missed/");
+			await hints("events that don't come, or not alone", [
+				"the browser also opens its own menu when the action menu runs. If it shouldn't, give the action Prevent: true",
+				...asked(
+					"open",
+					["(min-width: 600)", "print, (min-widht: 600px)", "screen and (hover: maybe)"].map((x) => `Match("is", "${x}") is never true, because the browser doesn't understand this condition. A length needs a unit, such as 600px`),
+				),
+				...asked("open", ['SetAttr("sheet", "style", "color: red; left: 7; top: 5px"): the browser doesn\'t know "left: 7", and leaves it out. A length needs a unit, such as 5px']),
+				'a click on the link "away" also opens its address, so the browser leaves this page. If it shouldn\'t, give the action away Prevent: true',
+				'a click on the link "word" also opens its address, so the browser leaves this page. If it shouldn\'t, give the action word Prevent: true',
+				'a click on the link "top" also takes people to the top of the page. If it shouldn\'t, give the action top Prevent: true',
+				'HTMX follows the link "boosted", too. Give it hx-boost="false"',
+				'with Prevent, the action both also switches off the boxes in the element "both". Give it the ID of the link or button that is meant',
+				...[
+					["keydown", 'it can\'t have the focus. Give it tabindex="0"'],
+					["dragstart", 'nobody can drag it. Give it draggable="true"'],
+					["input", "it has no field"],
+					["focus", "it can't have the focus itself. focusin and focusout also come from what stands in it"],
+					["toggle", "only <details>, <dialog> and elements with the attribute popover send it"],
+					["close", "only <dialog> sends it"],
+					["scroll", "the page is scrolled, and not this element. Without ID, the action hears of the page"],
+				].map(([on, why]) => `the event ${on} never comes from the element "sheet", because ${why}`),
+				'a finger on the element "sheet" scrolls the page, and then no more pointermove comes. The style touch-action: none keeps the page where it is',
+				"no mousemove comes from a finger that moves. pointerdown, pointermove and pointerup come from a mouse, a finger and a pen",
+			]);
+			await page.click("#fill");
+			await hints("something new in a list", ['the event dragstart never comes from the element "rows", because nobody can drag it. Give it draggable="true"']);
 			if (!page.route) return;
 			// The maker can have a certificate, too. Visitors come to other addresses, and download nothing of this.
 			for (const [origin, own] of [["https://localhost:8443", true], ["https://my-shop.test", true], ["http://shop.example", false], ["https://localhost.shop.example", false]]) {

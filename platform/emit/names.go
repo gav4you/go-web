@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -105,8 +106,9 @@ func wrongKey(key string) string {
 	if name := strings.TrimSuffix(key, ","); name != key {
 		return `"` + name + `" has a comma behind it: only spaces belong between keys`
 	}
-	if before, _, ok := strings.Cut(key, "+"); ok && before != "" {
-		return `"` + key + `" isn't one key, and keys that are pressed together with Ctrl or Alt don't count here`
+	// The key can be a plus sign itself.
+	if i := strings.LastIndex(strings.TrimSuffix(key, "+"), "+"); i > 0 {
+		return wrongTogether(key, strings.Split(key[:i], "+"), key[i+1:])
 	}
 	meant := usual[strings.ToLower(key)]
 	if name, ok := strings.CutPrefix(key, "Key"); ok && len(name) == 1 { // that is KeyboardEvent.code
@@ -117,6 +119,126 @@ func wrongKey(key string) string {
 		meant = nearest(key, keys)
 	}
 	return `no key is called "` + key + `".` + perhaps(meant)
+}
+
+// held has the names that people give to the keys Ctrl, Alt and Shift, in small letters.
+var held = map[string]string{
+	"ctrl": "Ctrl", "control": "Ctrl", "strg": "Ctrl", "mod": "Ctrl", "cmdorctrl": "Ctrl", "commandorcontrol": "Ctrl",
+	"cmd": "Ctrl", "command": "Ctrl", "meta": "Ctrl", "super": "Ctrl", "win": "Ctrl", "windows": "Ctrl",
+	"alt": "Alt", "option": "Alt", "opt": "Alt", "shift": "Shift",
+}
+
+// wrongTogether says what is wrong with keys that are pressed together, or "".
+func wrongTogether(all string, with []string, key string) string {
+	down := map[string]bool{}
+	for _, name := range with {
+		if held[strings.ToLower(name)] == "" {
+			return `"` + all + `": keys can only be pressed together with Ctrl, Alt and Shift`
+		}
+		down[held[strings.ToLower(name)]] = true
+	}
+	if held[strings.ToLower(key)] != "" {
+		return `"` + all + `" has no key besides Ctrl, Alt and Shift`
+	}
+	r, _ := utf8.DecodeRuneInString(key)
+	sign := utf8.RuneCountInString(key) == 1
+	letter := sign && unicode.IsLetter(r)
+	if sign && !down["Ctrl"] && !down["Alt"] {
+		if letter {
+			return `Shift makes a capital letter. Write "` + strings.ToUpper(key) + `" instead of "` + all + `"`
+		}
+		return `"` + all + `": write the sign that Shift gives, such as "?"`
+	}
+	if sign && !letter && !unicode.IsDigit(r) {
+		down["Shift"] = false // it belongs to the sign on some keyboards
+	}
+	right := ""
+	for _, name := range []string{"Ctrl", "Alt", "Shift"} {
+		if down[name] {
+			right += name + "+"
+		}
+	}
+	if letter {
+		key = strings.ToLower(key)
+	} else if !sign {
+		if wrong := wrongKey(key); wrong != "" {
+			return wrong
+		}
+	}
+	if right += key; right != all {
+		return `write "` + right + `" instead of "` + all + `"`
+	}
+	// See IsReservedCommandOrKey in Chromium.
+	if down["Ctrl"] && !down["Alt"] && slices.Contains([]string{"n", "t", "w", "Tab", "PageUp", "PageDown"}, key) {
+		return `browsers keep "` + all + `" for themselves, and a page never hears of it`
+	}
+	return ""
+}
+
+// prevented are the events at which a page can stop what the browser does by itself.
+var prevented = strings.Fields(`
+	auxclick beforecopy beforecut beforeinput beforeinstallprompt beforepaste
+	beforetoggle cancel click command contextmenu copy cut dblclick drag dragenter
+	dragover dragstart drop error gesturechange gestureend gesturestart interest invalid
+	keydown keypress keyup mousedown paste pointerdown reset selectstart submit touchend
+	touchmove touchstart unhandledrejection webglcontextlost wheel`)
+
+// instead has what can do what Prevent can't.
+var instead = map[string]string{
+	"input":     `wait for "beforeinput"`,
+	"toggle":    `wait for "beforetoggle"`,
+	"scroll":    `wait for "wheel" and "touchmove"`,
+	"mousemove": `wait for "mousedown"`, "pointermove": "the style touch-action: none keeps a finger from scrolling",
+	"focus": `wait for "mousedown"`, "focusin": `wait for "mousedown"`,
+	"mouseup": `wait for "click"`, "pointerup": `wait for "click"`,
+	"pagehide": "AskBeforeLeaving makes the browser ask", "visibilitychange": "AskBeforeLeaving makes the browser ask",
+}
+
+// wrongPrevent says why an action can't prevent anything, or "".
+func wrongPrevent(on string) string {
+	if slices.Contains(prevented, on) {
+		return ""
+	}
+	why := `at "` + on + `", there is nothing that Prevent could stop`
+	if instead[on] != "" {
+		why += ": " + instead[on]
+	}
+	return why
+}
+
+// elementEvents are those that only reach the element to which they happen.
+var elementEvents = strings.Fields(`
+	beforetoggle canplay canplaythrough close cuechange durationchange emptied encrypted
+	ended invalid loadeddata loadedmetadata mouseenter mouseleave pause play playing
+	pointerenter pointerleave ratechange seeked seeking stalled suspend timeupdate toggle
+	volumechange waiting waitingforkey`)
+
+// windowEvents are those that never reach an element.
+var windowEvents = strings.Fields(`
+	afterprint appinstalled beforeinstallprompt beforeprint devicemotion deviceorientation
+	deviceorientationabsolute freeze gamepadconnected gamepaddisconnected hashchange
+	languagechange offline online orientationchange pagehide pagereveal pageshow pageswap
+	popstate prerenderingchange readystatechange rejectionhandled resume storage
+	unhandledrejection visibilitychange`)
+
+// wrongPlace says why an action never hears of an event, or "". It listens on an
+// element, on a form, or on the window.
+func wrongPlace(on string, element, form bool) string {
+	switch {
+	case on == "beforeunload":
+		return "page code is too late for this event. AskBeforeLeaving says beforehand whether the browser asks"
+	case on == "unload":
+		return `browsers don't send "unload" any more when they keep the page for Back. Wait for "pagehide"`
+	case on == "DOMContentLoaded":
+		return "this event can be over when page code starts. Open runs as soon as the page is there"
+	case form && on == "focus", form && on == "blur":
+		return `the form doesn't hear of "` + on + `" in its fields. Wait for "` + map[string]string{"focus": "focusin", "blur": "focusout"}[on] + `"`
+	case !element && slices.Contains(elementEvents, on):
+		return `"` + on + `" only reaches the element itself, so the action needs its ID`
+	case (element || form) && slices.Contains(windowEvents, on):
+		return `"` + on + `" only reaches the window, so the action must not have an ID or a Form`
+	}
+	return ""
 }
 
 // wrongEvent says what is wrong with a name for On, or "".
@@ -131,6 +253,27 @@ func wrongEvent(on string) string {
 		meant = nearest(name, events)
 	}
 	return `no browser has an event "` + on + `".` + perhaps(meant) + " If another script sends it, the action needs Custom: true"
+}
+
+// wrongCondition says what is wrong with a condition for Match, or "".
+func wrongCondition(text string) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), "@media") {
+		return `leave out "@media" and what stands behind the condition, such as "(max-width: 600px)"`
+	}
+	for part := range strings.SplitSeq(strings.ToLower(text), ",") {
+		words := strings.Fields(part)
+		if len(words) == 2 && (words[0] == "not" || words[0] == "only") {
+			words = words[1:]
+		}
+		switch {
+		case len(words) == 1 && slices.Contains([]string{"all", "print", "screen"}, words[0]):
+		case !strings.Contains(part, "("):
+			return `a condition stands in brackets, such as "(max-width: 600px)"`
+		case strings.Count(part, "(") != strings.Count(part, ")"):
+			return "a bracket is missing in this condition"
+		}
+	}
+	return ""
 }
 
 // methods are those of requests, in small letters.

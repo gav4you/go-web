@@ -120,7 +120,9 @@ than a page can use.
   `Esc` or `className`, an attribute like `disabled` with the value `false`, a time limit below 100
   milliseconds, text for `Post` and `Put` that isn't JSON, and a `web.Request` that no browser sends
   as it stands there, such as one with a `Body` for `GET` or with the header `Cookie`, as far as these
-  are constants. An event that another script sends needs `Custom: true` in its action.
+  are constants. Also `Keys` that a browser keeps for itself, such as `Ctrl+n`, `Prevent` where nothing
+  can be prevented, and a condition for `Match` without brackets. An event that another script sends
+  needs `Custom: true` in its action.
 * **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
   version, all rounds of a loop share its variables. A loop there is refused if a function literal
   or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).
@@ -200,7 +202,7 @@ that it uses:
 | File | What it does |
 |---|---|
 | `start.js` | Starts the page's code, and starts it anew with new variables when another script, such as Turbo, puts the same page into the document again. Tells the code before that its page is gone, also when that is in another file. Keeps what people had written into the fields of a page that such a script takes away, and puts it back after Back. With HTMX, it also remembers how far down that page was, and sees to answers that come too late or not at all. Loads a page again whose old copy shows. Stops when there are two pages at once. |
-| `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
+| `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests, sizes, conditions of a style sheet, and the question before somebody leaves. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
 | `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there, also for a page that another script puts into the document. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
@@ -238,9 +240,9 @@ const request = (e, init) => { /* ... */ };
 
 The lines in between are left out unless the page's code can send one of these operations. For that,
 `Op` has to be written as a constant wherever the page's code makes an `Effect`. If one isn't, every
-part stays. In `web.js`, a few more words stand for what a page can use: `on:click` for an action with
-this event, `form` for one with a form, `native` for one whose form the browser may send itself, `saved` for an
-`Open` that looks at what was stored, and `late` for code that comes after the opening.
+part stays. In `web.js`, a few more words stand for what a page can use, such as `on:click` for an
+action with this event, `form` for one with a form, `event:Files` for page code that looks at this
+field of a `web.Event`, and `late` for code that comes after the opening. Its first lines name them all.
 
 ## How a mistake leads to its line
 

@@ -145,6 +145,12 @@ func TestBadPages(t *testing.T) {
 			func Send(s *S, b *web.Browser, e web.Event) { send(b) }
 			func send(b *web.Browser) { b.Put("c", "x", "", 1) }
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `page.go:13:64: the action "a" sends something when a field changes`},
+		{"sent again by a condition", `func Ask(s *S, b *web.Browser, e web.Event) { b.Match("b", "print") }
+			func Send(s *S, b *web.Browser, e web.Event) { b.Put("c", "x", "", 1000) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `the action "a" sends something when a field changes`},
+		{"sent again by a size", `func Ask(s *S, b *web.Browser, e web.Event) { b.Measure("b", "x") }
+			func Send(s *S, b *web.Browser, e web.Event) { b.Put("c", "x", "", 1000) }
+			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}}`, `the action "a" sends something when a field changes`},
 		{"misspelled event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "clik", Do: Do}}}`, `no browser has an event "clik". Is it "click"? If another script sends it, the action needs Custom: true`},
 		{"event as an attribute", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "onKeyDown", Do: Do}}}`, `no browser has an event "onKeyDown". Is it "keydown"?`},
 		{"event with a capital letter", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "Click", Do: Do}}}`, `Is it "click"?`},
@@ -153,10 +159,19 @@ func TestBadPages(t *testing.T) {
 		{"key in small letters", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "arrowleft", Do: Do}}}`, `Is it "ArrowLeft"?`},
 		{"code of a key", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "KeyA", Do: Do}}}`, `no key is called "KeyA". Is it "a"?`},
 		{"comma between keys", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Escape, Tab", Do: Do}}}`, `"Escape" has a comma behind it`},
-		{"two keys at once", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Ctrl+s", Do: Do}}}`, `"Ctrl+s" isn't one key`},
+		{"keys in another order", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: "Shift+Ctrl+s", Do: Do}}}`, `write "Ctrl+Shift+s" instead of "Shift+Ctrl+s"`},
+		{"two keys let go", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keyup", Keys: "Ctrl+s", Do: Do}}}`, `nobody lets go of two keys at once: use keydown`},
+		{"native and prevented", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "submit", Form: "x", Native: true, Prevent: true, Do: Do}}}`, `has Native and Prevent`},
+		{"prevented without an event", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Prevent: true, Do: Do}}}`, `has Prevent, but no event`},
+		{"all clicks", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Prevent: true, Do: Do}}}`, `switches off all links, boxes and buttons`},
+		{"all keys", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Prevent: true, Do: Do}}}`, `takes all keys away from the browser`},
+		{"nothing to prevent", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Prevent: true, Do: Do}}}`, `at "input", there is nothing that Prevent could stop: wait for "beforeinput"`},
+		{"event of an element", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "toggle", Do: Do}}}`, `"toggle" only reaches the element itself, so the action needs its ID`},
+		{"event of the window", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "popstate", ID: "x", Do: Do}}}`, `"popstate" only reaches the window`},
+		{"before leaving", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "beforeunload", Do: Do}}}`, `AskBeforeLeaving says beforehand`},
 		{"space for the space bar", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "keydown", Keys: " ", Do: Do}}}`, `The space bar is called Space`},
 		{"click on a form", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "click", Form: "x", Do: Do}}}`, "waits for click, which does not bring the fields of a form along"},
-		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, Do}}}`, "written with the names of its fields"},
+		{"unkeyed", `var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{"a", "", "", "", "", false, false, false, false, Do}}}`, "written with the names of its fields"},
 		{"no variable", `var Other = web.Page[S]{Open: Open}`, "site has no variable Page"},
 		{"unkeyed page", `var Page = web.Page[S]{Open, nil, nil}`, "a page has to be written with the names of its fields"},
 		{"Loading closure", `var Page = web.Page[S]{Open: Open, Loading: func(s *S, b *web.Browser, load web.Load) {}}`, "name a function here"},
@@ -451,8 +466,12 @@ func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
 func read(s *S, start web.Start) { s.N = len(start.Saved) }
 
 func Open(s *S, b *web.Browser, start web.Start) { `
-	action := func(fields string) string {
-		return `, Actions: []web.Action[S]{{Name: "a", Do: Do` + fields + `}}`
+	action := func(fields ...string) string {
+		list := ""
+		for i, more := range fields {
+			list += `{Name: "` + string(rune('a'+i)) + `", Do: Do` + more + `}, `
+		}
+		return `, Actions: []web.Action[S]{` + list + `}`
 	}
 	marks := map[string]string{
 		"requests":  "fetch(",
@@ -482,6 +501,27 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"cookies":   "cookie: (e)",
 		"gone":      "if (gone && ",
 		"leaving":   "leaving.forEach((f) => f());",
+		"asking":    `"beforeunload"`,
+		"matching":  "matchMedia(",
+		"measuring": "measure: (e)",
+		"inside":    "x.Target = ",
+		"places":    "const where = ",
+		"held":      "Shift: !!e.shiftKey",
+		"buttons":   "x.Buttons = ",
+		"prevent":   "if (is & 8) {",
+		"together":  `getModifierState("AltGraph")`,
+		"itself":    "const forms = new Map()",
+		"dragging":  "let dragged = ",
+		"dropping":  "const takes = ",
+		"pasting":   "plainText(e.clipboardData)",
+		"plain":     "const plainText = ",
+		"turning":   "e.deltaMode",
+		"toggling":  "e.newState",
+		"closing":   "t.returnValue",
+		"written":   "t.innerText",
+		"pulling":   "setPointerCapture",
+		"sizes":     "new ResizeObserver",
+		"scrolling": "const passive = ",
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -507,8 +547,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring`},
 		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
 		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
 		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
@@ -518,7 +558,39 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"open a website", `b.OpenWebsite("x")`, ``, `addresses leading`},
 		{"cookie", `b.SetCookie("a", "x", 1)`, ``, `cookies gone leaving`},
 		{"form", ``, action(`, On: "submit", Form: "x"`), `form`},
-		{"input", ``, action(`, On: "input", ID: "x"`), `filled`},
+		{"input", ``, action(`, On: "input", ID: "x"`), `filled written`},
+		{"ask", `b.AskBeforeLeaving(true)`, ``, `asking`},
+		{"match", `b.Match("a", "print")`, action(``), `matching`},
+		{"measure", `b.Measure("a", "x")`, action(``), `measuring`},
+		{"inside", `var e web.Event; s.N = len(e.Target)`, action(``), `inside`},
+		{"place", `var e web.Event; s.N = e.Y`, action(``), `places`},
+		{"size", `var e web.Event; s.N = e.Width`, action(``), `places`},
+		{"held", `var e web.Event; if e.Alt { s.N++ }`, action(``), `held`},
+		{"buttons", `var e web.Event; s.N = e.Buttons`, action(``), `buttons`},
+		{"native", ``, action(`, On: "submit", Form: "x", Native: true`), `form itself`},
+		{"prevent", ``, action(`, On: "contextmenu", Prevent: true`), `prevent`},
+		{"prevent one of two", ``, action(`, On: "contextmenu", Prevent: true`, `, On: "scroll"`), `prevent`},
+		{"all keys of an element", ``, action(`, On: "keydown", ID: "x", Prevent: true`), `keys prevent`},
+		{"some keys", ``, action(`, On: "keydown", Keys: "Tab", Prevent: true`), `keys prevent`},
+		{"link", ``, action(`, On: "click", ID: "x", Prevent: true`), `clicks prevent itself`},
+		{"together", ``, action(`, On: "keydown", Keys: "Enter Ctrl++"`), `keys together`},
+		{"together in one of two", ``, action(`, On: "keydown", Keys: "Ctrl+s"`, `, On: "keydown", Keys: "Escape"`), `keys together`},
+		{"plus", ``, action(`, On: "keydown", Keys: "a +"`), `keys`},
+		{"plus let go", ``, action(`, On: "keyup", Keys: "+"`), `keys`},
+		{"custom", ``, action(`, On: "shop:full", Custom: true, Prevent: true`), `prevent`},
+		{"drag", ``, action(`, On: "dragstart", ID: "x"`), `dragging plain`},
+		{"drop", ``, action(`, On: "drop", ID: "x"`), `dragging dropping plain`},
+		{"drag in one of two", ``, action(`, On: "dragstart", ID: "x"`, `, On: "scroll"`), `dragging plain`},
+		{"paste", ``, action(`, On: "paste"`), `pasting plain`},
+		{"wheel", ``, action(`, On: "wheel"`), `turning scrolling`},
+		{"finger", ``, action(`, On: "touchmove"`), `scrolling`},
+		{"toggle", ``, action(`, On: "toggle", ID: "x"`), `toggling`},
+		{"close", ``, action(`, On: "close", ID: "x"`), `closing`},
+		{"left", ``, action(`, On: "focusout", ID: "x"`), `written`},
+		{"lost", ``, action(`, On: "blur", ID: "x"`, `, On: "scroll"`), `written`},
+		{"left in a form", ``, action(`, On: "focusout", Form: "x"`), `form`},
+		{"pull", ``, action(`, On: "pointermove", ID: "x"`), `pulling`},
+		{"resize", ``, action(`, On: "resize", ID: "x"`), `sizes`},
 		{"change", ``, action(`, On: "change", Form: "x"`), `form filled`},
 		{"click", ``, action(`, On: "click", ID: "x"`), `clicks`},
 		{"keydown", ``, action(`, On: "keydown", ID: "x", Keys: "Enter"`), `keys`},
@@ -585,7 +657,7 @@ func Open(s *S, b *web.Browser, start web.Start) {}
 var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", Do: Do}}}
 
 func Do(s *S, b *web.Browser, e web.Event) { `
-	const all = "Name ID Value Num OK Restored Files Status Header Address Body Time"
+	const all = "Name ID Target Value Num OK Restored X Y Width Height Buttons Ctrl Shift Alt Files Status Header Address Body Time"
 	for _, c := range []struct{ name, do, want string }{
 		{"nothing", `s.N++`, ""},
 		{"one", `s.N += e.Num`, "Num"},

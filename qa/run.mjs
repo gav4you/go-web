@@ -20,6 +20,7 @@ import { parseArgs } from "node:util";
 import { launch, NotHere, platform, run, Test } from "./lib.mjs";
 import delivery from "./checks/delivery.mjs";
 import edges from "./checks/edges.mjs";
+import events from "./checks/events.mjs";
 import failures from "./checks/failures.mjs";
 import landing from "./checks/landing.mjs";
 import native from "./checks/native.mjs";
@@ -49,7 +50,7 @@ const world = { name: flags.browser, program: flags.program, out, goweb: join(ou
 
 const only = flags.only.split(",").filter(Boolean);
 const [part, of] = flags.part.split("/").map(Number);
-const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...requests, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
+const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...requests, ...events, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
 if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.
