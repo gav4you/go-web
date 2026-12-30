@@ -12,6 +12,9 @@ func swapper(x any) func(i, j int)
 // lengthOf returns the length of the slice in x.
 func lengthOf(x any) int
 
+// anyLength does the same, and Go also takes a text, an array or a map there.
+func anyLength(x any) int
+
 func Slice(x any, less func(i, j int) bool) {
 	n := lengthOf(x)
 	pdqsort_func(lessSwap{less, swapper(x)}, 0, n, bits.Len(uint(n)))
@@ -22,7 +25,7 @@ func SliceStable(x any, less func(i, j int) bool) {
 }
 
 func SliceIsSorted(x any, less func(i, j int) bool) bool {
-	for i := lengthOf(x) - 1; i > 0; i-- {
+	for i := anyLength(x) - 1; i > 0; i-- {
 		if less(i, i-1) {
 			return false
 		}

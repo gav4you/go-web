@@ -118,6 +118,20 @@ func Sorts(s *State, seed, n int) {
 	s.L(fmt.Sprint(x))
 	s.Show(sort.Search(n, func(i int) bool { s.I(i); return m[i] >= 2 }))
 	s.Show(sort.Find(n, func(i int) int { s.I(i); return 2 - m[i] }))
+
+	// This one also takes what isn't a slice.
+	type word string
+	text, table, asked := "", map[int]int{}, 0
+	for i, r := range rows {
+		text += string(rune('À' + r.Key))
+		table[i/2] = r.Key
+	}
+	var few [3]int
+	copy(few[:], l)
+	for _, list := range []any{text, table, few, [0]int{}, word("ab"), m, ""} {
+		s.Show(sort.SliceIsSorted(list, func(i, j int) bool { asked = asked*31 + i; return roll(9) == 0 }), asked)
+	}
+	s.B(sort.SliceIsSorted(text, func(i, j int) bool { return text[i] < text[j] }))
 }
 
 // Slowly sorts numbers that are decided while they are compared, so that sorting them takes

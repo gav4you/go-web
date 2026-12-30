@@ -59,6 +59,7 @@ func init() {
 		"$sortTexts":              `const $sortTexts=s=>$sortBy(s,$Compare)`,
 		"$Len32":                  `const $Len32=x=>32-Math.clz32(x)`,
 		"$lengthOf":               `const $lengthOf=x=>x?.$ instanceof $Slice?x.$.n:$limit("package sort takes only slices here")`,
+		"$anyLength":              `const $anyLength=x=>{const v=x?.$;return typeof v=="string"?$len(v):Array.isArray(v)&&x.$kind!=8?v.length:v instanceof Map?v.size:$lengthOf(x)}`,
 		// $replacer looks at each place for the first of the strings that is there. A regular
 		// expression does the same, unless one of them is empty: see fn.replacer.
 		"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>s.replace(r,x=>m.get(x))}`,
