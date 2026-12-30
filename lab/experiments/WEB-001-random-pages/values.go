@@ -288,7 +288,7 @@ func (c *checker) values() (pages []sample, err error) {
 	add("math with one number", declared, float.loop("a", float.many), 10*count, calls["a"])
 	add("math with two numbers", declared, float.loop("a", float.many)+float.loop("b", float.many), 5*count*count, calls["b"])
 	add("math with bits", declared, whole.loop("n", whole.many), 5*len(whole.many), calls["n"])
-	pages = append(pages, sample{"every letter", withImports(letterPage)})
+	pages = append(pages, sample{"every letter", withImports(letterPage)}, sample{"numbers in texts", withImports(digitPage)})
 	return pages, err
 }
 
@@ -316,6 +316,27 @@ func body() {
 		note.Int(less)
 		note.Int(len(all))
 		note.Int(utf8.RuneCountInString(all))
+	}
+}
+`
+
+// digitPage reads the numbers around 2⁵³, 2⁶³ and 2⁶⁴ from texts, with and without something before and after them.
+const digitPage = `
+func body() {
+	numbers := strings.Fields("0 7 00 999999999999999999 9999999999999999999 99999999999999999999 123456789012345678901234567890 " +
+		"9007199254740991 9007199254740992 9007199254740993 9223372036854775806 9223372036854775807 9223372036854775808 " +
+		"9223372036854775809 18446744073709551614 18446744073709551615 18446744073709551616 18446744073709551617 18446744073709551620 " +
+		"0000000000000000000000000000012 00000000000018446744073709551615 00000000000018446744073709551616")
+	for _, before := range []string{"", "+", "-", "--", "+-", " ", "x"} {
+		for _, number := range append(numbers, "") {
+			for _, after := range []string{"", "x", " ", ".5", "_0", "-", "é", "\x00", "e3", "１", "\n"} {
+				n, err := strconv.Atoi(before + number + after)
+				note.Int(n)
+				if err != nil {
+					note.Text(err.Error())
+				}
+			}
+		}
 	}
 }
 `

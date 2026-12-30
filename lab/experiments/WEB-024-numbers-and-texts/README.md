@@ -44,36 +44,60 @@ them that no version before it did, such as `Round`, `Mod` and `Float64bits`:
   the next operator.
 - **All 65,536 pairs** of numbers with 8 bits for each operator, all numbers with 16 bits next to a constant, and
   random pairs of every type: 51,200 of integers and 2,000 of floating ones for each operator.
-- **90 texts,** alone, in all pairs, and with ten others as a third one, in 29 lines that have everything Go Web can do
+- **94 texts,** alone, in all pairs, and with ten others as a third one, in 29 lines that have everything Go Web can do
   with a text: comparing, cutting, joining, searching, counting letters, and reading a number.
+- **1,771 numbers in texts:** 23 numbers at the edges of 53, 63 and 64 bits, with seven beginnings such as `-` or `+0`,
+  and eleven endings such as `x` or `_0`.
 - **Every letter of Unicode,** as a large and a small one, and whether it is a space.
 - **22 functions of package `math`,** with 39 floating numbers, all pairs of them, and the bits of 18 more. Among them
   are the numbers that are hard to round, such as 0.49999999999999994 and 4503599627370497.5.
 
 A division by zero and a negative shift would stop a page, so they are left out. So are floating numbers that don't fit
-an integer type, because Go doesn't say what comes out. That gives 1,425 pages.
+an integer type, because Go doesn't say what comes out. That gives 1,426 pages.
 
 **The case that has to fail** is an old version, `50db315`.
 
 ## Result
 
+**One new kind of mistake showed up, and it's about texts.** When a text begins with a number that is too large, and
+goes on with something else, `strconv.Atoi` gave another answer:
+
+```go
+n, err := strconv.Atoi("99999999999999999999x")
+// Go:     9223372036854775807, strconv.Atoi: parsing "99999999999999999999x": value out of range
+// Go Web: 0, strconv.Atoi: parsing "99999999999999999999x": invalid syntax
+```
+
+Go reads one digit after the other, and stops at the one with which the number no longer fits into 64 bits. It never
+comes to the `x`. Go Web looked at the whole text first. Both say that this is no number, but a page that only looks at
+`n`, or shows the message, does something else. The repair is one line, and with it all pages are right. It isn't on
+GitHub yet. The page is [small now](../WEB-001-random-pages/testdata/atoi-too-big-then-more.go), and WEB-001 asks it
+each time.
+
 On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d62660):
 
 | | Pages |
 |---|---:|
-| The same as in Go | 1,425 |
-| **Another answer, a crash, or a stop where Go goes on** | **0** |
-| All | **1,425** |
+| The same as in Go | 1,424 |
+| **Another answer, both for this reason** | **2** |
+| All | **1,426** |
 
-They write down about RESULTS24 million results. Go Web refused nothing in any of their lines.
+They write down 10,589,766 results. Go Web refused nothing in any of their lines.
+
+**The first table hadn't shown it.** Its 1,425 pages were all right. Then small mistakes went into the JavaScript that Go
+Web adds to pages, one at a time, as in [WEB-007](../WEB-007-what-random-pages-miss). Nobody noticed when a number in the
+code for letters was one too large, or when the message of `strconv.Atoi` was wrong. So the table had no text of 64
+bytes or more, no letter at the edges of UTF-8, and never showed that message. Four texts, the message and one page about
+numbers in texts came after that. One of the four texts begins with 60 digits and goes on with letters.
+
+PLANTED24
 
 **The old version gave no wrong answer,** so it doesn't show that these pages notice one. Of every twentieth page, 71 in
 all, `50db315` refused something on 35, because it knew integers only up to 2^53, and gave Go's answers on the other 36.
-PLANTED24
 
 **What went wrong on the way:**
 
-- The first run, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1), looked the same, but it proved less
+- The first run, with [a7727b1](https://github.com/gav4you/go-web/commit/a7727b1), looked right, but it proved less
   than half of that. The program kept only the first 3,000 results of a page, and 60 of 100 came after them. Now it
   compares all, and says so if a page ever has too many.
 - At first the old version seemed to crash on all 71 pages. That was a mistake of the test, too: a helper of its own
@@ -81,17 +105,19 @@ PLANTED24
 
 ### What the prediction was worth
 
-- **No new kind of mistake showed up.** I had given that 75 of 100.
+- **A new kind of mistake showed up, and it's about texts.** I had given 25 of 100 to the first, and 65 to the second.
+  But the table that I had made for it didn't find it.
 - **Go Web refused nothing,** and I had given that only 50 of 100.
 - **Go never disagreed with itself.**
 - **The old version got no page wrong.** I had given 85 of 100 for more than ten.
-- **The functions of package `math` are right, too.** I had given that 85 of 100.
+- **The functions of package `math` are right.** I had given that 85 of 100.
 
 ## What this doesn't show
 
 - **Texts that aren't valid UTF-8.** Go Web stops with a message there, and its guide says so.
 - **Functions that Go Web refuses,** such as `math.Sin` or `strings.Title`, and the bits or the sign of a NaN, where it
   stops with a message.
-- **Other browsers.** Upper and lower case come from the browser, and Go Web corrects what differs in the one that I
-  asked. Its own tests ask the others.
+- **Other engines.** Upper and lower case come from the browser, and Go Web corrects what differs. This ran in Node.js,
+  which has the engine of Chrome. [WEB-030](../WEB-030-random-pages-in-browsers) ran the same pages in Firefox and in
+  the engine of Safari, and they were right there, too.
 - **How long it takes.**

@@ -3,7 +3,7 @@ note.Int(len(s)); note.Bool(len(s) == 0); note.Bool(len(s) > 0); note.Bool(s == 
 note.Text(strings.ToLower(s)); note.Text(strings.ToUpper(s)); note.Text(strings.ToLower(strings.ToUpper(s)))
 note.Text(strings.TrimSpace(s)); note.Int(len(strings.TrimSpace(s)))
 l := strings.Fields(s); note.Int(len(l)); for _, w := range l { note.Text(w) }
-n, err := strconv.Atoi(s); note.Int(n); note.Bool(err == nil)
+n, err := strconv.Atoi(s); note.Int(n); note.Bool(err == nil); if err != nil { note.Text(err.Error()) }
 note.Int(utf8.RuneCountInString(s))
 for i, r := range s { note.Int(i); note.Int(int(r)); note.Text(string(r)) }
 for i := range s { note.Text(s[i:]); note.Text(s[:i]); note.Int(int(s[i])) }

@@ -152,6 +152,11 @@ func takenOut(answers []answer) string {
 // notices returns an error if an old version with some of the mistakes seems to be right, because then this
 // program wouldn't notice a mistake.
 func notices(c *checker, dir string, samples []sample) error {
+	for _, name := range oldMistakes {
+		if !slices.ContainsFunc(samples, func(s sample) bool { return s.name == name }) {
+			return fmt.Errorf("testdata has no %s, which the old version gets wrong", name)
+		}
+	}
 	if err := getOld(dir); err != nil {
 		return err
 	}
