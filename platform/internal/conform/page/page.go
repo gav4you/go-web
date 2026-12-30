@@ -4,6 +4,7 @@ package page
 
 import (
 	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/careful"
 	"github.com/gav4you/go-web/platform/internal/conform/echo"
 	"github.com/gav4you/go-web/platform/internal/conform/faces"
 	"github.com/gav4you/go-web/platform/internal/conform/formats"
@@ -105,6 +106,9 @@ var Page = web.Page[conform.State]{
 		{Name: "words", On: "words", Custom: true, Do: tools.Words},
 		{Name: "locks", On: "locks", Custom: true, Do: tools.Locks},
 		{Name: "settings", On: "settings", Custom: true, Do: tools.Settings},
+		{Name: "parsing", On: "parsing", Custom: true, Do: careful.Parsing},
+		{Name: "cleaning", On: "cleaning", Custom: true, Do: careful.Cleaning},
+		{Name: "failing", On: "failing", Custom: true, Do: careful.Failing},
 		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},

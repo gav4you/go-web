@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -72,22 +73,28 @@ func Open(s *State, b *web.Browser, start web.Start) {
 func next(s *State) int { s.Count++; return s.Count }
 
 func concurrency(s *State, b *web.Browser, e web.Event) {
-	go next(s)                   // refused: go: ask the Browser
-	defer next(s)                // refused: defer
-	c := make(chan int)          // refused: chan int
-	c <- 1                       // refused: channel
-	<-c                          // refused: the operator <-
-	select {}                    // refused: channel
-	var m sync.Map               // refused: sync.Map
-	m.Clear()                    // refused: sync.Map
-	defer func() { recover() }() // refused: defer
-	n, ok := <-c                 // refused: the operator <-
+	go next(s) // refused: go: ask the Browser
+	defer next(s)
+	c := make(chan int) // refused: chan int
+	c <- 1              // refused: channel
+	<-c                 // refused: the operator <-
+	select {}           // refused: channel
+	var m sync.Map      // refused: sync.Map
+	m.Clear()           // refused: sync.Map
+	defer func() { recover() }()
+	defer runtime.GC()       // refused: runtime.GC
+	defer debug.PrintStack() // refused: debug.PrintStack
+	var wg sync.WaitGroup
+	defer wg.Done()
+	n, ok := <-c // refused: the operator <-
 	_, _ = n, ok
 }
 
 func types(s *State, b *web.Browser, e web.Event) {
 	var z complex128 = 1 // refused: complex128
 	_ = z
+	var huge [1 << 28]bool // refused: an array with 268435456 elements
+	_ = huge
 	var a any = z                   // refused: complex128
 	_ = a.(complex128)              // refused: complex128
 	_, _ = a.(*uintptr)             // refused: uintptr
@@ -174,7 +181,9 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	h := fmt.Sscan      // refused: fmt.Sscan: packages strconv and strings
 	_ = h
 	_ = unsafe.Pointer(nil) // refused: unsafe
-	_ = recover()           // refused: recover here
+	_ = recover()
+	_ = runtime.NumGoroutine() // refused: runtime.NumGoroutine
+	_ = debug.Stack()          // refused: debug.Stack
 }
 
 type wrap struct{ *Point }
@@ -198,7 +207,8 @@ again: // refused: a label here
 		s.Count = int(real(x))
 	}
 	for x := range slices.Values(s.List) {
-		defer println(x) // refused: defer
+		defer println(x)
+		defer println(s.List) // refused: println for []int: fmt.Println shows everything
 	}
 	pull, _ := iter.Pull(none) // refused: iter.Pull
 	_ = pull

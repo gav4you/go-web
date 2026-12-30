@@ -158,6 +158,9 @@ func (b *builder) method(user *decl, m *types.Func) string {
 				for i := range m.Signature().Params().Len() {
 					params = append(params, short(i, lowercase))
 				}
+				if b.prog.catches(m.Name()) {
+					params = append(params, short(len(params), lowercase)) // the panic, see defer.go
+				}
 				list := strings.Join(params, ",")
 				return "function(" + list + "){return " + b.promoted(g, s, call("this.$"), list) + "}"
 			},

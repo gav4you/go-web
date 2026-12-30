@@ -7,7 +7,9 @@
 // that stand there. "on:click" stands for an action that waits for this event,
 // "form" for one that waits for a form, "native" for one whose form the browser
 // may send itself, "saved" for an Open function that looks at what was stored
-// before, and "late" for code that is downloaded after the opening.
+// before, "late" for code that is downloaded after the opening, and "throws" for
+// a panic with a value that something could recover: its text is only asked for
+// when nothing did.
 //
 // The page object p comes from translated Go code:
 //
@@ -96,6 +98,11 @@ export default (p) => {
 				queue.shift()[0]();
 			} catch (e) {
 				stopped = true;
+				//goweb:if throws
+				e.say?.();
+				// A deferred call can fail on the way of another mistake.
+				for (let c = e; (c = c.cause); e.message += `, after: ${c.message}`) c.say?.();
+				//goweb:end
 				// Thrown once more, so that it counts as an error of the page and those who
 				// collect such errors hear of it. Firefox names the script that made the error,
 				// which can be another one, so package pages looks at this.

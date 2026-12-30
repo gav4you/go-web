@@ -10,10 +10,10 @@ around it. When anything is refused, no file is written.
 | | |
 |---|---|
 | Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, slices, arrays, pointers to all of these and to each other, maps whose keys are strings, integers, booleans or pointers, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
-| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break` and `continue`, with labels where needed, `return` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break` and `continue`, with labels where needed, `return`, `defer` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
-| Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
+| Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, `recover`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions in Go's order |
 | `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `io` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
@@ -22,6 +22,7 @@ around it. When anything is refused, no file is written.
 | `encoding/json` | `Marshal`, and `Unmarshal` into whatever a pointer leads to, with the types that aren't named below. `Number`, and the types of the errors, without the fields |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `iter` | `Seq`, `Seq2` |
+| `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
 | `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
 | `embed` | `//go:embed` for the text of one file in a `string` or `[]byte` |
 
@@ -41,6 +42,14 @@ Generic code is translated once for each set of types that a page uses it with, 
 only these. So `Sum[int8]` wraps around like an `int8`, and `Sum[float32]` rounds like a `float32`.
 Something in it can work for one type and not for another. The message then says for which one, and
 which line of your code needs it.
+
+`defer`, `panic` and `recover` do what they do in Go. The last deferred call runs first, also when a
+panic ends the function, and it can change results that have names. `recover` works in the function
+that was deferred, and nowhere else. It returns what went into `panic`, and for Go's own mistakes a
+`runtime.Error` of the same type and with the same words. So a parser that gives up with a panic
+works as it stands, and so does a function that turns every panic into an error. A page's first
+`defer` adds about 200 bytes after compression, and `recover` 300 more. A deferred call takes less
+than a tenth of a microsecond, and a panic with its `recover` about 3.
 
 A loop can go over a function, such as an `iter.Seq`, and every way out of it works as in Go, also
 `return` and `continue` with a label from several such loops inside of each other. If the function
@@ -74,8 +83,8 @@ than a page can use.
 
 ## What is refused
 
-* **Waiting:** `go`, channels, `select`, `defer`, `recover`. Ask the `Browser` for something and
-  handle the event that follows.
+* **Waiting:** `go`, channels, `select`. Ask the `Browser` for something and handle the event that
+  follows.
 * **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, maps with other keys, and types from the
   standard library, except interfaces, plain numbers such as `time.Duration`, and those in the table.
   A pointer also can't be converted to one for another struct type, because then one struct would have
@@ -129,7 +138,8 @@ long texts. A loop over the bytes of a text takes time in proportion to its leng
 loop that goes back and forth between more than eight long texts reads them again and again.
 
 A JavaScript string can't hold every byte, and a browser has less room than Go. Page code stops with
-an error in these cases. It never goes on with a different answer:
+an error in these cases, also where a `recover` waits for it. It never goes on with a different
+answer:
 
 * a string cut in the middle of a character, or made from bytes that are not valid UTF-8. The
   functions of `bytes` work with any bytes, and a `strings.Builder` can get a character in several
@@ -139,6 +149,8 @@ an error in these cases. It never goes on with a different answer:
   room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
+* a list with more than 100 million elements. A string can have about 500 million letters. What gets
+  longer than that step by step stops the page with the browser's own words,
 * calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
   10,000, where Go goes on for millions. A loop over a function takes the room of four calls.
 
@@ -168,6 +180,8 @@ These differences remain:
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, or when the page's code has ended.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
+* When a deferred call fails on the way of another panic, the message names both mistakes, but the
+  calls that led there only for the last one.
 * When a mistake such as a nil pointer stops the page in the middle of a line, Go may have made a
   call further right in this line already, and a browser not yet. Go allows both.
 

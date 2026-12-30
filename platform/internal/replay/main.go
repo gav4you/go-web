@@ -154,7 +154,7 @@ func lines() error {
 }
 
 // inner is what Go adds to the name of a function for one that stands in it.
-var inner = regexp.MustCompile(`(\.func\d+|-range\d+)(\.func\d+|\.\d+|-range\d+)*$`)
+var inner = regexp.MustCompile(`(\.func\d+|\.deferwrap\d+|-range\d+)(\.func\d+|\.\d+|-range\d+)*$`)
 
 // calls runs f, which panics, and returns the calls in the packages of the test
 // page that led there.

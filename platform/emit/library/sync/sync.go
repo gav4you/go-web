@@ -101,30 +101,43 @@ func (o *Once) Do(f func()) {
 		deadlock() // f calls Do
 	}
 	o.begun = true
-	f()
+	again := attempt(f)
 	o.done = true
+	if again != nil {
+		again()
+	}
 }
+
+// attempt calls f. If f panics, the result is a function that goes on with this panic, and
+// otherwise nil.
+func attempt(f func()) func()
 
 func OnceFunc(f func()) func() {
 	o := new(Once)
-	return func() { o.Do(f) }
+	var again func()
+	return func() {
+		o.Do(func() { again = attempt(f) })
+		if again != nil {
+			again()
+		}
+	}
 }
 
 func OnceValue[T any](f func() T) func() T {
-	o := new(Once)
 	var v T
+	once := OnceFunc(func() { v = f() })
 	return func() T {
-		o.Do(func() { v = f() })
+		once()
 		return v
 	}
 }
 
 func OnceValues[T1, T2 any](f func() (T1, T2)) func() (T1, T2) {
-	o := new(Once)
 	var v1 T1
 	var v2 T2
+	once := OnceFunc(func() { v1, v2 = f() })
 	return func() (T1, T2) {
-		o.Do(func() { v1, v2 = f() })
+		once()
 		return v1, v2
 	}
 }

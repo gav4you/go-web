@@ -75,6 +75,10 @@ func stops(f func()) (stopped any) {
 			stopped = text
 		case string:
 			stopped = x
+		case error: // Go asks for the text when nobody has recovered
+			stopped = x.Error()
+		case fmt.Stringer:
+			stopped = x.String()
 		}
 	}()
 	f()

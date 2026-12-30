@@ -75,6 +75,7 @@ type fn struct {
 	at       token.Pos           // the code that is being translated, see from
 	unused   ast.Expr            // a call whose results nobody needs
 	first    []string            // what the parameters need at the beginning of a body, see param
+	ends     []ending            // what the functions around the current code need for defer and recover
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -263,6 +264,22 @@ func (f *fn) nothing(x *ast.StarExpr) types.Type {
 		return f.typeOf(x) // no other one gives a pointer to a type
 	}
 	return nil
+}
+
+// inner returns e without the brackets around it, for those who translate it in a shorter
+// way together with what it is for. It is nil if the value of e has a name already: then
+// what e is made of can be different by now.
+func (f *fn) inner(e ast.Expr) ast.Expr {
+	for {
+		if f.kept[e] != "" {
+			return nil
+		}
+		x, ok := e.(*ast.ParenExpr)
+		if !ok {
+			return e
+		}
+		e = x.X
+	}
 }
 
 // expr translates e. The result may still belong to another variable.
@@ -958,7 +975,7 @@ var one = constant.MakeInt64(1)
 
 // lenOf returns the text t if e is len(t) and not a constant.
 func (f *fn) lenOf(e ast.Expr) ast.Expr {
-	x, ok := ast.Unparen(e).(*ast.CallExpr)
+	x, ok := f.inner(e).(*ast.CallExpr)
 	if !ok || !f.p.info.Types[x.Fun].IsBuiltin() || f.p.info.Types[x].Value != nil {
 		return nil
 	}
@@ -1050,6 +1067,9 @@ func (f *fn) operand(e ast.Expr, t types.Type) js {
 func (f *fn) hasCall(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
+		if e, ok := n.(ast.Expr); ok && f.kept[e] != "" {
+			return false
+		}
 		if x, ok := n.(*ast.CallExpr); ok && !f.p.info.Types[x.Fun].IsType() && f.p.info.Types[x].Value == nil {
 			found = true
 		}
@@ -1137,7 +1157,7 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 // bytesOf returns an Array with the bytes of the text e. A part of a text can begin or end
 // inside of a letter. A browser can't have it as a text, but its bytes.
 func (f *fn) bytesOf(e ast.Expr, t types.Type) string {
-	if x, ok := ast.Unparen(e).(*ast.SliceExpr); ok {
+	if x, ok := f.inner(e).(*ast.SliceExpr); ok {
 		return f.use("$slab") + "(" + f.partOf(x) + ")"
 	}
 	return f.use("$bytes") + "(" + f.operand(e, t).s + ")"
@@ -1159,7 +1179,7 @@ func (f *fn) partOf(x *ast.SliceExpr) string {
 
 // fromBytes returns b if e is string(b) and b is a list of bytes.
 func (f *fn) fromBytes(e ast.Expr) ast.Expr {
-	x, ok := ast.Unparen(e).(*ast.CallExpr)
+	x, ok := f.inner(e).(*ast.CallExpr)
 	if !ok || !f.p.info.Types[x.Fun].IsType() || classOf(f.typeOf(x)) != text {
 		return nil
 	}
@@ -1184,51 +1204,80 @@ func (f *fn) call(x *ast.CallExpr) js {
 	} else if tv.IsBuiltin() {
 		return f.builtin(x)
 	}
-	fun := ast.Unparen(x.Fun)
+	if callee := f.fromLibrary(x); callee != nil {
+		if !(len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0]))) {
+			sig := callee.Signature()
+			if code, ok := f.inline(callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }); ok {
+				return code
+			}
+		}
+		return f.standard(x, callee)
+	}
+	fun, args := f.parts(x, false)
+	return call(fun.at(precCall) + "(" + args + ")")
+}
+
+// fromLibrary returns the function of the standard library that x calls, or nil if it is
+// one of the page, a method or a value.
+func (f *fn) fromLibrary(x *ast.CallExpr) *types.Func {
+	var name *ast.Ident
+	switch y := ast.Unparen(x.Fun).(type) {
+	case *ast.Ident:
+		name = y
+	case *ast.SelectorExpr:
+		if f.p.info.Selections[y] != nil {
+			return nil
+		}
+		name = y.Sel
+	default:
+		return nil
+	}
+	if callee, _ := f.p.info.Uses[name].(*types.Func); callee != nil && f.b.prog.standard(callee.Pkg()) {
+		return callee
+	}
+	return nil
+}
+
+// parts returns the function that x calls and its arguments. If the call is a deferred one,
+// they stand in a list for $run, and there an interface has to have a value already.
+func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
 	sig, _ := f.typeOf(x.Fun).Underlying().(*types.Signature)
 	var callee *types.Func
 	recv := ""
-	switch y := fun.(type) {
+	switch y := ast.Unparen(x.Fun).(type) {
 	case *ast.Ident:
 		callee, _ = f.p.info.Uses[y].(*types.Func)
 	case *ast.SelectorExpr:
 		callee, _ = f.p.info.Uses[y.Sel].(*types.Func)
 		if s := f.p.info.Selections[y]; s != nil && s.Kind() == types.MethodVal {
 			if m := through(f.p, y); m != nil {
+				if waits {
+					return f.dynamicValue(y, s), f.args(x, sig)
+				}
 				v := f.b.bearer(f.d, f.expr(y.X), s)
 				if slices.ContainsFunc(x.Args, f.hasCall) {
 					v = call("(" + v.at(precUnary) + "??" + f.use("$none") + ")")
 				}
-				return call(v.at(precCall) + "." + f.b.method(f.d, m) + "(" + f.args(x, sig) + ")")
+				return call(v.at(precCall) + "." + f.b.method(f.d, m)), f.args(x, sig)
 			}
 			if f.b.prog.callee(f.p, y) == nil {
-				return f.refuse(y.X, x, "%s", callee.FullName()) // as in time.Now().String()
+				return f.refuse(y.X, x, "%s", callee.FullName()), "" // as in time.Now().String()
 			}
 			recv = f.receiver(y, s)
 		} else if s != nil && s.Kind() == types.MethodExpr {
 			callee = nil
 		}
 	}
-	if callee != nil {
-		if recv == "" && !(len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0]))) {
-			if code, ok := f.inline(callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) }); ok {
-				return code
-			}
-		}
-		if recv == "" && f.b.prog.standard(callee.Pkg()) {
-			return f.standard(x, callee)
-		}
-		callee = f.b.prog.callee(f.p, fun)
-		f.asks(callee, x.Args)
-		args := f.args(x, sig)
-		if recv != "" && args != "" {
-			args = recv + "," + args
-		} else {
-			args = recv + args
-		}
-		return call(f.ref(f.b.function(callee)) + "(" + args + ")")
+	if callee == nil {
+		return f.expr(ast.Unparen(x.Fun)), f.args(x, sig)
 	}
-	return call(f.expr(fun).at(precCall) + "(" + f.args(x, sig) + ")")
+	callee = f.b.prog.callee(f.p, ast.Unparen(x.Fun))
+	f.asks(callee, x.Args)
+	args = f.args(x, sig)
+	if recv != "" && args != "" {
+		recv += ","
+	}
+	return call(f.ref(f.b.function(callee))), recv + args
 }
 
 // asks notes the operation of a call of Browser.Do. For the other functions of
@@ -1438,7 +1487,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	case "copy":
 		if classOf(f.typeOf(x.Args[1])) == text {
 			from := arg(0).at(precAssign) + ","
-			if e, ok := ast.Unparen(x.Args[1]).(*ast.SliceExpr); ok {
+			if e, ok := f.inner(x.Args[1]).(*ast.SliceExpr); ok {
 				return call(f.use("$pour") + "(" + from + f.partOf(e) + ")")
 			}
 			return call(f.use("$pour") + "(" + from + f.look(x.Args[1]) + ",0)")
@@ -1452,17 +1501,25 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		t := f.typeOf(x)
 		switch classOf(t) {
 		case table:
+			if len(x.Args) > 1 && !f.p.idle(x.Args[1]) {
+				return call("(" + arg(1).at(precAssign) + ",new Map())")
+			}
 			return call("new Map()")
 		case slice:
+			last := ",()=>" + f.b.zero(f.d, elemOf(t))
+			if f.b.prog.sizes.Sizeof(elemOf(t)) == 0 {
+				last += ",1/0" // there is always room for nothing
+			}
+			last += ")"
 			n := arg(1).at(precAssign)
 			c := n
 			if len(x.Args) > 2 {
 				c = arg(2).at(precAssign)
 			} else if f.p.info.Types[x.Args[1]].Value == nil {
 				v := f.temp()
-				return call("(" + v + "=>" + f.own(f.use("$make")+"("+v+","+v+",()=>"+f.b.zero(f.d, elemOf(t))+")") + ")(" + n + ")")
+				return call("(" + v + "=>" + f.own(f.use("$make")+"("+v+","+v+last) + ")(" + n + ")")
 			}
-			return call(f.use("$make") + "(" + n + "," + c + ",()=>" + f.b.zero(f.d, elemOf(t)) + ")")
+			return call(f.use("$make") + "(" + n + "," + c + last)
 		}
 	case "new":
 		t := pointee(f.typeOf(x))
@@ -1525,11 +1582,21 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		return f.writes(line)
 	case "print":
 		return f.unsupported(x, "print here: println and fmt.Print write to the browser's console")
+	case "recover":
+		// For Go, the body of a loop over a function is a function that is called by another.
+		if p := f.end().caught; p != "" && f.over(-1) == nil {
+			return call(f.use("$recover") + "(" + p + ")")
+		}
+		return call("null")
 	case "panic":
 		if t := f.typeOf(x.Args[0]); types.Identical(t, types.Typ[types.String]) || types.Identical(t, types.Typ[types.UntypedString]) {
 			return call(f.use("$panic") + "(" + f.operand(x.Args[0], types.Typ[types.String]).at(precAssign) + ")")
 		}
-		return call(f.use("$throw") + "(" + f.boxed(x.Args[0], true).at(precAssign) + ")")
+		throw := "$throw"
+		if f.b.waits() {
+			throw = "$throws"
+		}
+		return call(f.use(throw) + "(" + f.boxed(x.Args[0], true).at(precAssign) + ")")
 	}
 	return f.unsupported(x, "%s here", name)
 }

@@ -53,6 +53,7 @@ export default async (page) => {
 				try {
 					run(state, browser, Object.assign(event(), { Name: name, Num: number }));
 				} catch (e) {
+					e.say?.(); // web.js asks for the text of a panic, too
 					// JavaScript has words of its own for a nil pointer.
 					why = words = String(e.message ?? e).replace(/^runtime error: /, "");
 					if (e instanceof TypeError) why = "invalid memory address or nil pointer dereference";

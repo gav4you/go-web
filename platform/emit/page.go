@@ -569,7 +569,7 @@ func (f *fn) startValue(i *types.Initializer) {
 
 // startInit translates an init function.
 func (f *fn) startInit(src *ast.FuncDecl) {
-	if !returns(src.Body) {
+	if defers, _ := f.p.ends(src.Body); !defers && !returns(src.Body) {
 		f.block(src.Body.List)
 		return
 	}
@@ -1104,7 +1104,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names.
 func (l *layout) adapterCode(file, js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved()}
+	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved(), "throws": l.b.byKey["$throws"] != nil}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
 		uses["form"] = uses["form"] || a.form

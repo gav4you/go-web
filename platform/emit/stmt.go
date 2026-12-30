@@ -94,10 +94,14 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 	f.sigs = append(f.sigs, sig)
 	f.around = append(f.around, nil)
 	f.named = append(f.named, named)
+	if caught := f.open(sig, body); caught != "" {
+		params = append(params, caught)
+	}
 	return strings.Join(params, ",")
 }
 
 func (f *fn) leave() {
+	f.close()
 	f.indent--
 	f.sigs = f.sigs[:len(f.sigs)-1]
 	f.around = f.around[:len(f.around)-1]
@@ -183,7 +187,7 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.BranchStmt:
 		f.branch(x)
 	case *ast.DeferStmt:
-		f.unsupported(x, "defer")
+		f.deferStmt(x)
 	case *ast.GoStmt:
 		f.unsupported(x, "go: ask the Browser for something and handle the event instead")
 	case *ast.SelectStmt, *ast.SendStmt:
@@ -809,14 +813,15 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 		f.give("")
 		return
 	}
-	// The function that a loop goes over can still change the results that have names.
-	named := f.outlives(results) || f.over(-1) != nil && results.At(0).Name() != ""
+	// The function that a loop goes over can still change the results that have names, and
+	// so can a deferred one.
+	named := f.outlives(results) || (f.over(-1) != nil || f.end().list != "") && results.At(0).Name() != ""
 	var list []string
 	if len(x.Results) > 0 {
 		if len(x.Results) == 1 && n > 1 {
 			code := f.tuple(x.Results[0], results, false)
 			if !named {
-				f.give(stay(code))
+				f.give(f.stay(code))
 				return
 			}
 			for range n {
@@ -832,7 +837,7 @@ func (f *fn) ret(x *ast.ReturnStmt) {
 					f.b.now = r.Pos()
 					list = append(list, f.into(f.local(v), v.Type(), t))
 				} else if n == 1 && !named {
-					list = append(list, stay(f.valueJS(r, t)))
+					list = append(list, f.stay(f.valueJS(r, t)))
 				} else {
 					list = append(list, f.value(r, t))
 				}
@@ -892,6 +897,11 @@ func (f *fn) give(result string) {
 		f.line("return[" + result + "];")
 		return
 	}
+	if e := f.end(); e.result != "" {
+		result = e.result + "=" + result
+	} else if e.list != "" {
+		result = "" // it comes from the variables, after the deferred calls
+	}
 	f.line(together("return", result) + ";")
 }
 
@@ -905,10 +915,11 @@ func together(word, code string) string {
 
 // stay returns the code of a result. When a function ends with a call, Safari
 // forgets the function before the call begins. A mistake in there would then lead
-// to the wrong line, so the call must not be the last that a function does.
-func stay(x js) string {
+// to the wrong line, so the call must not be the last that a function does. With a defer
+// it isn't.
+func (f *fn) stay(x js) string {
 	code := bare(x.s)
-	if !strings.HasSuffix(code, ")") || strings.HasPrefix(code, "new ") || x.prec > precAnd && x.prec < precCall {
+	if f.end().list != "" || !strings.HasSuffix(code, ")") || strings.HasPrefix(code, "new ") || x.prec > precAnd && x.prec < precCall {
 		return x.s
 	}
 	return x.at(precCall) + "??null"

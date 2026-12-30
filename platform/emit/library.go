@@ -85,7 +85,8 @@ func (prog *Program) readLibrary(l *listed) (*pkg, error) {
 	return p, nil
 }
 
-// checkLibrary runs the type checker on what readLibrary has read, if there is anything.
+// checkLibrary runs the type checker on what readLibrary has read, if there is anything. std
+// is nil if page code can't name what is in there.
 func (prog *Program) checkLibrary(p *pkg, std types.Importer) error {
 	if p == nil || len(p.files) == 0 {
 		return nil
@@ -104,6 +105,9 @@ func (prog *Program) checkLibrary(p *pkg, std types.Importer) error {
 	prog.lib[name] = p
 	prog.libs = append(prog.libs, p)
 
+	if std == nil {
+		return nil
+	}
 	// The fields of both types are one place for order.go.
 	real, err := std.Import(name)
 	if err != nil {
@@ -265,7 +269,7 @@ func (prog *Program) shortened(t types.Type) bool {
 		return false
 	}
 	p := prog.lib[n.Obj().Pkg().Path()]
-	return p != nil && p.types == n.Obj().Pkg() && (prog.other[n.Obj()] || p.path == "fmt" && n.Obj().Name() == "pp")
+	return p != nil && p.types == n.Obj().Pkg() && (prog.other[n.Obj()] || p.path == "fmt" && n.Obj().Name() == "pp" || n.Obj().Name() == "boundsError")
 }
 
 // canon returns the type of the directory library that stands for t, if t is a type

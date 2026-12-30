@@ -400,7 +400,7 @@ func (f *fn) unmarshal(x *ast.CallExpr) js {
 		return f.unsupported(x, "%s", bad)
 	}
 	src := ""
-	if c, ok := ast.Unparen(x.Args[0]).(*ast.CallExpr); ok && f.p.info.Types[c.Fun].IsType() && classOf(f.typeOf(c.Args[0])) == text {
+	if c, ok := f.inner(x.Args[0]).(*ast.CallExpr); ok && f.p.info.Types[c.Fun].IsType() && classOf(f.typeOf(c.Args[0])) == text {
 		src = f.operand(c.Args[0], types.Typ[types.String]).at(precAssign) // []byte(s)
 	} else {
 		src = f.use("$text") + "(" + f.use("$items") + "(" + f.expr(x.Args[0]).s + "))"

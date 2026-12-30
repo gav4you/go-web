@@ -168,11 +168,14 @@ func (f *fn) rangeOver(x *ast.RangeStmt, key, value *types.Var, label string) {
 	}
 	if pass {
 		result := ""
-		switch sig := f.sigs[len(f.sigs)-1]; {
+		switch sig, e := f.sigs[len(f.sigs)-1], f.end(); {
 		case outer != nil:
 			outer.returns = outer.returns || o.returns
 			result = next
 		case sig.Results().Len() == 0:
+		case e.result != "":
+			result = e.result + "=" + next + "[0]"
+		case e.list != "": // it comes from the variables, after the deferred calls
 		case sig.Results().At(0).Name() != "":
 			result = f.results()
 		default:

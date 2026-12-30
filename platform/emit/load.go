@@ -48,8 +48,9 @@ type Program struct {
 	// other places that something points to, see pointers.go.
 	arrays, sliced map[string]bool
 	aimed          map[place]bool
-	asks           bool        // a type has a method As(any) bool, see simpleAs
-	sizes          types.Sizes // of values in native Go on a computer with 64 bits
+	asks           bool            // a type has a method As(any) bool, see simpleAs
+	catching       map[string]bool // the methods that call recover, by their names, see catches
+	sizes          types.Sizes     // of values in native Go on a computer with 64 bits
 	// nameless are the struct types without a name, each one once. first leads from
 	// the fields of the same type at another place in the source to its fields.
 	nameless []*types.Struct
@@ -304,7 +305,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		return os.Open(export[path])
 	})
 	// go list -deps prints a package after everything it imports.
-	library, wanted := map[string]*pkg{}, map[string]bool{}
+	library, wanted := map[string]*pkg{}, map[string]bool{"runtime": true} // for recover
 	for _, l := range slices.Backward(list) {
 		imports := l.Imports
 		if l.Standard {
@@ -319,6 +320,15 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		}
 		for _, path := range imports {
 			wanted[path] = true
+		}
+	}
+	if library["runtime"] == nil { // nothing here imports a package of Go
+		p, err := prog.readLibrary(&listed{ImportPath: "runtime"})
+		if err != nil {
+			return nil, err
+		}
+		if err := prog.checkLibrary(p, nil); err != nil {
+			return nil, err
 		}
 	}
 	for _, p := range list {

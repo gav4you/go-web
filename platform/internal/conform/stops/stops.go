@@ -10,6 +10,7 @@ import (
 	"iter"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
@@ -18,10 +19,10 @@ import (
 
 // Panics counts the cases in which Go panics, too. They come first. In the last
 // two of them, Go 1.26 goes on.
-const Panics = 72
+const Panics = 76
 
 // Cases counts all cases.
-const Cases = 82
+const Cases = 87
 
 // Stop runs the case with the number in s.Count.
 func Stop(s *conform.State, b *web.Browser, e web.Event) {
@@ -236,34 +237,44 @@ func run(s *conform.State, n int) {
 	case 70:
 		s.Int(slices.Insert(list, three+1, 5)...)
 	case 71:
+		s.Int(closes(s, list, three))
+	case 72:
+		endsBadly(s, list, three)
+	case 73:
+		repeats(zero - 1)
+	case 74:
+		s.Int(replaces(s, list, three))
+	case 75:
 		// An element makes the list shorter that it belongs to.
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[{}]},{}]}`), &kids[0]) == nil)
-	case 72:
+	case 76:
 		kids := make([]branch, 3)
 		kids[0].Kids = kids
 		s.Bool(json.Unmarshal([]byte(`{"Kids":[{"Kids":[]}]}`), &kids[0]) == nil)
 
-	case 73:
-		s.Text("é"[:1])
-	case 74:
-		s.Text(string([]byte{0xff}))
-	case 75:
-		s.Int(append(list[:0:0], 1, 2, 3, 4, 5)[:6]...)
-	case 76:
-		s.Int(int(1e300 * float64(three)))
 	case 77:
-		s.Int(int(int8(127.5 + float64(three))))
+		s.Text("é"[:1])
 	case 78:
-		s.Int(int(uint32(float64(zero) - 1)))
+		s.Text(string([]byte{0xff}))
 	case 79:
-		s.Int(int(int16(float64(zero) / float64(zero))))
+		s.Int(append(list[:0:0], 1, 2, 3, 4, 5)[:6]...)
 	case 80:
-		s.Int(int(uint64(float64(zero) - 1)))
+		s.Int(int(1e300 * float64(three)))
 	case 81:
-		s.Int(int(-3.1e18 * float64(three)))
+		s.Int(int(int8(127.5 + float64(three))))
 	case 82:
+		s.Int(int(uint32(float64(zero) - 1)))
+	case 83:
+		s.Int(int(int16(float64(zero) / float64(zero))))
+	case 84:
+		s.Int(int(uint64(float64(zero) - 1)))
+	case 85:
+		s.Int(int(-3.1e18 * float64(three)))
+	case 86:
+		s.Bool(saved("é") == nil)
+	case 87:
 		s.Int(depth(1_000_000))
 	}
 }
@@ -348,6 +359,45 @@ func depth(n int) int {
 		return 0
 	}
 	return 1 + depth(n-1)
+}
+
+// Functions with deferred calls. What fails in one of these fails where the function ends.
+
+func closes(s *conform.State, list []int, n int) int {
+	defer s.Text("closed")
+	return list[n]
+}
+
+func endsBadly(s *conform.State, list []int, n int) {
+	defer func() {
+		s.Int(list[n])
+	}()
+	s.Int(n)
+}
+
+func repeats(n int) {
+	defer strings.Repeat("a", n)
+	defer func() { recover() }()
+	strings.Repeat("b", n)
+}
+
+// replaces fails, and so does what it still has to do then. Go lists the calls of both.
+func replaces(s *conform.State, list []int, n int) int {
+	defer func() { s.Int(1 / len(list[n:])) }()
+	defer func() { panic(failure(n)) }()
+	return list[n]
+}
+
+// failure has a text that only counts when nobody recovers.
+type failure int
+
+func (f failure) Error() string { return "failure number " + strconv.Itoa(int(f)) }
+
+// saved recovers. But nothing can go on when a browser can't do what Go does.
+func saved(text string) (err any) {
+	defer func() { err = recover() }()
+	text = text[:1]
+	return nil
 }
 
 // Loops over functions.

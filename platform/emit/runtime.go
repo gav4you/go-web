@@ -3,6 +3,7 @@ package emit
 import (
 	"regexp"
 	goruntime "runtime"
+	"strconv"
 	"strings"
 )
 
@@ -30,6 +31,17 @@ var runtime = map[string]string{
 	"$fault": `const $fault=(m,k=0)=>{const e=Error(m);e.$=k;throw e}`,
 	"$limit": `const $limit=m=>$fault(m,null)`,
 	"$throw": `const $throw=x=>$fault(x?x.$say():"panic called with nil argument",x||` + nilPanic + `)`,
+	// $throws is the same for a page that may still recover. Go asks the value for its text
+	// only when nothing has, after all deferred calls. web.js does it then. Chrome has the
+	// text of an error in its stack, too.
+	"$throws": `const $throws=x=>{const e=Error(x?"":"panic called with nil argument");e.$=x||` + nilPanic + `;if(x)e.say=()=>{let m;try{m=x.$say()}catch(f){m="panic while printing panic value: "+f.message}e.message=m;e.stack=e.stack.replace(/^Error(?=\n)/,()=>"Error: "+m)};throw e}`,
+	// $run makes the calls in the list d of a function that has ended, see defer.go. d.p is
+	// its panic. Another one takes its place, and $recover ends it. A limit of a browser, a
+	// full stack or a mistake of the browser's own leaves the page at once.
+	"$run":     `const $run=d=>{let p=d.p&&{e:d.p};for(;;){if(p&&p.over)p=0;if(p&&(p.e.$===null||p.e.constructor!==Error&&!(p.e instanceof TypeError))||!d.length)break;const[f,...a]=d.pop();try{f(...a,p)}catch(e){if(p)e.cause=p.e;p={e}}}if(p)throw p.e}`,
+	"$recover": `const $recover=p=>{if(!p||p.over)return null;p.over=1;const e=p.e,k=e.$,m=e.message;return e instanceof TypeError?$go{runtime.caught}("invalid memory address or nil pointer dereference",0):k&&k!==1?k:$go{runtime.caught}(m,(k??2)||(/^(index|slice|cannot)/.test(m)?3:0))}`,
+	"$attempt": `const $attempt=f=>{try{f()}catch(e){return()=>{throw e}}return null}`,
+	"$nilText": "const $nilText=()=>" + strconv.Quote(new(goruntime.PanicNilError).Error()),
 	// What Go says about places outside of a list. Below 0, it doesn't tell the length.
 	"$range":   `const $range=(i,n)=>$fault("index out of range ["+i+"]"+(i<0?"":" with length "+n))`,
 	"$outside": `const $outside=(s,what,n)=>$fault("slice bounds out of range ["+s+"]"+(what?" with "+what+" "+n:""))`,
@@ -71,8 +83,9 @@ var runtime = map[string]string{
 	"$Slice": `class $Slice{constructor(a,o,n,c,u){this.a=a;this.o=o;this.n=n;this.c=c;this.u=u}toJSON(){return this===$nil?null:this.a.slice(this.o,this.o+this.n)}}`,
 	"$nil":   `const $nil=new $Slice([],0,0,0)`,
 	"$list":  `const $list=a=>new $Slice(a,0,a.length,a.length)`,
-	// Go has no list with more than 2**48 bytes, and says so.
-	"$make": `const $make=(n,c,z)=>n<0||c<n||c>2**48?$fault("makeslice: "+(n<0||n>2**48?"len":"cap")+" out of range"):n>=2**32?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
+	// Go has no list with more than 2**48 bytes, and says so. Chrome stops at 112,813,858
+	// elements, because it always makes room for half as many again.
+	"$make": `const $make=(n,c,z,m=2**48)=>n<0||c<n||c>m?$fault("makeslice: "+(n<0||n>m?"len":"cap")+" out of range"):n>1e8?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
 	// Chrome gives an Array slow elements if it has to have more than 32 million at once.
 	"$fill": `const $fill=(n,z)=>{const a=n<1e7?Array(n):[];for(let i=0;i<n;i++)a[i]=z();return a}`,
 	"$at":   `const $at=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:$range(i,s.n)`,
@@ -221,7 +234,7 @@ var runtime = map[string]string{
 
 	// Package fmt. The numbers of $kindOf, $accessTo and $try are those of show.go in
 	// library/fmt.
-	"$repeat":       `const $repeat=(s,n)=>n<0?$fault("strings: negative Repeat count",1):s&&s.repeat(Number(n))`,
+	"$repeat":       `const $repeat=(s,n)=>n<0?$panic("strings: negative Repeat count"):s&&s.repeat(Number(n))`,
 	"$letters":      `const $letters=s=>[...s].length`,
 	"$first":        `const $first=(s,n)=>n<0?s:[...s].slice(0,n).join("")`,
 	"$after":        `const $after=(s,n)=>s.slice(n)`,

@@ -1,11 +1,11 @@
 // The page code does the same in the browser as in native Go.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
+import { eventually, is, match, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks settings words counting kits rules echo both late again both started".split(" ");
-const stops = 82;
+const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks settings parsing cleaning failing words counting kits rules echo both late again both started".split(" ");
+const stops = 87;
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
@@ -75,6 +75,7 @@ export default [
 		["generic", "generic/", "Generic functions and types do the same as in native Go with every kind of type: every operation on a T, values of generic types, their methods, and their names"],
 		["pointers", "pointers/", "Pointers to values of every type do the same as in native Go, wherever these have their place, and so do slices of arrays and lists, up to the end of their room, and what Go stops with stops the page with the same words"],
 		["packages", "packages/", "Every function, method and variable of Go's own packages for texts, bytes, letters, lists, maps, sorting, queues, bits, readers and writers does the same as in native Go, with values of every kind, and so does what page code gives them to call"],
+		["ends", "ends/", "Deferred calls and recover do the same as in native Go, for results of every type, every kind of call that can be deferred and every way to leave a function, also with a panic, and a panic that nobody recovers stops the page with the same words"],
 		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,
@@ -152,13 +153,31 @@ export default [
 			const { Stops, Late } = JSON.parse(await run(t.world.replay, "lines"));
 			is(found.pop(), Late[0], "the calls that lead to the mistake in later code");
 			const source = readFileSync(join(platform, "internal", "conform", "stops", "stops.go"), "utf8").split("\n");
+			const line = (text, from = 0) => source.findIndex((l, i) => i >= from && l.startsWith(text)) + 1;
 			for (const [i, calls] of found.entries()) {
 				// Go itself goes on in the last cases, so their lines are looked up.
 				const n = i + 1;
-				const line = source.indexOf(`\tcase ${n}:`) + 2;
-				if (Stops[i]) is(calls, Stops[i], `the calls that lead to the mistake in case ${n}`);
+				const at = line(`\tcase ${n}:`) + 1;
+				const go = Stops[i];
+				const other = (n) => go[0].replace(/\d+\)$/, n + ")");
+				if (source[at - 1].includes("repeats(")) {
+					// Go shows that strings.Repeat was called, but not where the defer statement is. Go's
+					// library has no lines in page code, so there it's the other way round.
+					go.unshift(other(line("\tdefer strings.Repeat(")));
+				}
+				if (source[at - 1].includes("replaces(")) {
+					// Go also shows where the two mistakes before were made. Page code shows that the
+					// function has come to its end.
+					go.splice(1, 2, other(line("}", line("func replaces("))));
+					const text = /^Error: integer divide by zero, after: failure number 3, after: index out of range \[3\] with length 3\n/;
+					match(page.mistakes()[i], text, "what the server hears when deferred calls fail after a mistake");
+				}
+				if (go) is(calls, go, `the calls that lead to the mistake in case ${n}`);
 				else if (n == stops) ok(/^stops\.depth /.test(calls[0]), `case ${n}, calls without an end, leads to ${calls[0]}`);
-				else ok(calls[0]?.endsWith(`/stops.go:${line})`), `case ${n} leads to ${calls[0]} instead of line ${line}`);
+				else {
+					const call = calls[source[at - 1].includes("saved(") ? 1 : 0]; // this one stops in a function
+					ok(call?.endsWith(`/stops.go:${at})`), `case ${n} leads to ${call} instead of line ${at}`);
+				}
 			}
 		},
 	})),

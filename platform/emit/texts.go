@@ -36,9 +36,9 @@ func init() {
 		// SplitN makes a list for n parts, but for no more than there can be in s.
 		"$splits": `const $splits=(s,p,q,n)=>{if(!n)return $nil;const l=p?s.split(p):[...s],m=p?$len(s)+1:l.length;if(n>0&&l.length>n)l.push(l.splice(n-1).join(p));for(let i=0;i<l.length-1;i++)l[i]+=q;return new $Slice(l,0,l.length,n<0?l.length:n<m?n:m)}`,
 		"$Join":   `const $Join=(s,p)=>$items(s).join(p)`,
-		"$Repeat": `const $Repeat=(s,n)=>n<0?$fault("strings: negative Repeat count",1):s.length*Number(n)<2**29-24?s.repeat(Number(n)):$long(s,n)`,
+		"$Repeat": `const $Repeat=(s,n)=>n<0?$panic("strings: negative Repeat count"):s.length*Number(n)<2**29-24?s.repeat(Number(n)):$long(s,n)`,
 		// Chrome has no longer texts than this. Go counts bytes, and has other reasons to stop.
-		"$long":       `const $long=(s,n)=>{const z=BigInt($byteLen(s))*BigInt(n);z>>63n?$fault("strings: Repeat output length overflow",1):z>2n**48n?$fault("makeslice: len out of range"):$limit("a browser can't have a text with "+z+" bytes")}`,
+		"$long":       `const $long=(s,n)=>{const z=BigInt($byteLen(s))*BigInt(n);z>>63n?$panic("strings: Repeat output length overflow"):z>2n**48n?$fault("makeslice: len out of range"):$limit("a browser can't have a text with "+z+" bytes")}`,
 		"$ReplaceAll": `const $ReplaceAll=(s,a,b)=>a?s.split(a).join(b):b+[...s].map(c=>c+b).join("")`,
 		"$Replace":    `const $Replace=(s,a,b,n)=>{const l=a?s.split(a):["",...s,""];if(n<0||n>=l.length)n=l.length-1;return l.slice(0,n+1).join(b)+(n<l.length-1?a+l.slice(n+1).join(a):"")}`,
 

@@ -80,6 +80,7 @@ type order struct {
 
 	// Functions that are used as values.
 	local    map[*types.Var][]*ast.FuncLit // what a variable of a function is set to, with nil for anything else
+	given    map[*types.Var]bool           // variables of functions that are used for something else than a call
 	lits     map[*ast.FuncLit]*decl        // see literal
 	literals []body                        // those without a name
 	outer    map[*types.Var]bool           // variables that they use, but don't declare
@@ -99,7 +100,7 @@ type body struct {
 
 func (b *builder) checkOrder(parts []*decl) {
 	o := &order{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, methods: places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
-		local: map[*types.Var][]*ast.FuncLit{}, lits: map[*ast.FuncLit]*decl{}}
+		local: map[*types.Var][]*ast.FuncLit{}, given: map[*types.Var]bool{}, lits: map[*ast.FuncLit]*decl{}}
 	for _, d := range b.decls {
 		for _, x := range d.bodies() {
 			o.pointers(x)
@@ -178,10 +179,13 @@ func (o *order) pointers(x body) {
 	})
 }
 
-// locals finds the functions that variables are set to.
+// locals finds the functions that variables are set to, and the variables of which only
+// calls make use.
 func (o *order) locals(x body) {
+	calls := map[*ast.Ident]bool{}
 	set := func(e, value ast.Expr) {
 		if id, ok := e.(*ast.Ident); ok {
+			calls[id] = true
 			if v, ok := x.p.info.ObjectOf(id).(*types.Var); ok {
 				lit, _ := ast.Unparen(value).(*ast.FuncLit)
 				if _, born := x.p.info.Defs[id]; !born && o.local[v] == nil {
@@ -215,6 +219,14 @@ func (o *order) locals(x body) {
 				} else {
 					set(id, nil)
 				}
+			}
+		case *ast.CallExpr:
+			if id, ok := ast.Unparen(n.Fun).(*ast.Ident); ok {
+				calls[id] = true
+			}
+		case *ast.Ident:
+			if v, ok := x.p.info.Uses[n].(*types.Var); ok && !calls[n] {
+				o.given[v] = true
 			}
 		}
 		return true
@@ -265,10 +277,8 @@ func (o *order) leads(p *pkg, e ast.Expr) *decl {
 	case *ast.FuncLit:
 		return o.literal(x)
 	case *ast.Ident:
-		if v, ok := p.info.Uses[x].(*types.Var); ok && !o.pointed(v) {
-			if list := o.local[v]; len(list) == 1 && list[0] != nil {
-				return o.literal(list[0])
-			}
+		if lit := o.only(p, x); lit != nil {
+			return o.literal(lit)
 		}
 	}
 	return o.kind(p.info.TypeOf(e))
@@ -280,6 +290,19 @@ func (o *order) literal(n *ast.FuncLit) *decl {
 		o.lits[n] = &decl{}
 	}
 	return o.lits[n]
+}
+
+// only returns the function of the variable that e names if it has no other one, and nil for
+// everything else.
+func (o *order) only(p *pkg, e ast.Expr) *ast.FuncLit {
+	if id, ok := ast.Unparen(e).(*ast.Ident); ok {
+		if v, ok := p.info.ObjectOf(id).(*types.Var); ok && !o.pointed(v) {
+			if list := o.local[v]; len(list) == 1 {
+				return list[0]
+			}
+		}
+	}
+	return nil
 }
 
 // kind stands for all functions with the signature of t that are used as values. A
@@ -307,6 +330,14 @@ func (o *order) kind(t types.Type) *decl {
 // it calls without knowing which.
 func (o *order) functions(d *decl, x body) {
 	calls := map[ast.Expr]bool{}
+	// here says that a function is called where it stands, or by the name of a variable that
+	// is used for nothing else. Nobody else can call it.
+	here := map[*ast.FuncLit]bool{}
+	bound := func(id ast.Expr) {
+		if lit := o.only(x.p, id); lit != nil && !o.given[x.p.info.ObjectOf(id.(*ast.Ident)).(*types.Var)] {
+			here[lit] = true
+		}
+	}
 	// literal looks at a function without a name, of type t.
 	literal := func(n ast.Node, code *ast.BlockStmt, t types.Type) {
 		o.literals = append(o.literals, body{x.p, code})
@@ -326,8 +357,10 @@ func (o *order) functions(d *decl, x body) {
 			}
 		}
 		o.direct[lit] = set
-		k := o.kind(t)
-		o.more[k] = append(o.more[k], lit)
+		if n, ok := n.(*ast.FuncLit); !ok || !here[n] {
+			k := o.kind(t)
+			o.more[k] = append(o.more[k], lit)
+		}
 		ast.Inspect(code, func(m ast.Node) bool {
 			switch m := m.(type) {
 			case *ast.CallExpr:
@@ -351,8 +384,21 @@ func (o *order) functions(d *decl, x body) {
 	}
 	ast.Inspect(x.node, func(n ast.Node) bool {
 		switch n := n.(type) {
+		case *ast.AssignStmt:
+			if n.Tok == token.DEFINE {
+				for _, l := range n.Lhs {
+					bound(l)
+				}
+			}
+		case *ast.ValueSpec:
+			for _, id := range n.Names {
+				bound(id)
+			}
 		case *ast.CallExpr:
 			calls[ast.Unparen(n.Fun)] = true
+			if lit, ok := ast.Unparen(n.Fun).(*ast.FuncLit); ok {
+				here[lit] = true
+			}
 			if o.unknown(x.p, n) {
 				o.more[d] = append(o.more[d], o.leads(x.p, n.Fun))
 			}

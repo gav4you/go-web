@@ -60,7 +60,7 @@ func TestBuilds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := map[emit.Mode]int{emit.Auto: 8, emit.Bundle: 1}[mode]; len(out.Modules) != want {
+		if want := map[emit.Mode]int{emit.Auto: 9, emit.Bundle: 1}[mode]; len(out.Modules) != want {
 			t.Errorf("mode %d: %d modules, want %d", mode, len(out.Modules), want)
 		}
 	}

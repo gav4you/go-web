@@ -12,8 +12,9 @@
 // generic functions, and what else can depend on the types that such a function is used
 // with. The fifth one, in loops, has loops inside of each other, most of them over
 // functions, and every way to leave them. The sixth one, in pointers, has pointers to every
-// kind of value in every place. And the seventh one, in packages, asks everything that Go's
-// own packages have for page code.
+// kind of value in every place. The seventh one, in packages, asks everything that Go's own
+// packages have for page code. And the eighth one, in ends, has functions with deferred calls,
+// the ways to leave them and to go on after a panic.
 //
 // Run it in the directory of this module. The functions of the pages are written
 // to out/_grid, out/_interfaces and so on first, which are none of the module's packages
@@ -42,12 +43,12 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers or packages")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages or ends")
 		os.Exit(2)
 	}
 	// All pages work at the same time.
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
