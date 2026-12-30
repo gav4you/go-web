@@ -227,8 +227,16 @@ func local() any {
 	return kit.Some(own{1})
 }
 
+// These have the names of their own type parameters.
+func same[same any](x same) same { return x }
+
+type holder[E any] struct{ v E }
+
+func (h holder[get]) get() get { return h.v }
+
 // Names prints types with names that need care.
 func Names(s *conform.State, b *web.Browser, e web.Event) {
+	s.Text(same("a"), holder[string]{"b"}.get(), fmt.Sprintf("%T %T", same(holder[any]{}), same[error]))
 	for _, x := range odd.Values() {
 		s.Text(fmt.Sprintf("%T", x), fmt.Sprintf("%#v", x), fmt.Sprint(x))
 		s.Keep(x)

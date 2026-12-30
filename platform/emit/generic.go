@@ -475,7 +475,7 @@ func (prog *Program) instantiate(of *types.Func, args []types.Type) *instance {
 	for k, t := range params {
 		c.args[t] = args[k]
 		if o := t.Obj(); o.Name() != "_" {
-			c.types[o] = o.Name() + own
+			c.types[o] = o.Name() + "·" + own // a function can have the name of its type parameter
 			scope.Insert(types.NewTypeName(o.Pos(), p.types, c.types[o], args[k]))
 		}
 	}
