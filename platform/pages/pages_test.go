@@ -179,6 +179,9 @@ func TestSet(t *testing.T) {
 		if w.Code != x.status || x.status != 200 && x.status != 405 && !strings.Contains(w.Body.String(), "not found") {
 			t.Errorf("%s %s: %d %s", x.method, x.path, w.Code, w.Body)
 		}
+		if keep := w.Header().Get("Cache-Control"); x.status == 404 && keep != "no-store" {
+			t.Errorf("%s %s: services in front may keep this answer: %q", x.method, x.path, keep)
+		}
 	}
 }
 

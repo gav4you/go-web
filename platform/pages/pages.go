@@ -362,12 +362,15 @@ func (s *Set) Where(stack string) string {
 }
 
 // ServeHTTP gives out the files of all pages. Their names change with what is in
-// them, so browsers keep them.
+// them, so browsers keep them. Nothing keeps the answer that a file isn't there:
+// while a new version reaches one server after the other, the next one can have it.
 func (s *Set) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name, _ := strings.CutPrefix(r.URL.Path, s.prefix)
 	f := s.files[name]
 	switch {
 	case f == nil:
+		// Without this, services in front of a website remember it for minutes.
+		w.Header().Set("Cache-Control", "no-store")
 		http.NotFound(w, r)
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		w.Header().Set("Allow", "GET, HEAD")
