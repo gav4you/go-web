@@ -52,6 +52,15 @@ var q9 []P                q9 = append(q9, p)                                    
 -                         for k := range a { a[k]++ }                                              -
 -                         delete(m, i)                                                             -
 -                         if m != nil { m[3] = 5 }; note.Int(m[3])                                 -
+-                         if m != nil { m[3] = 5 }                                                 -
+-                         if m != nil { m[3]++ }                                                   -
+-                         if m != nil { m[3], v = v, 8 }                                           -
+-                         w9 := m; delete(w9, 3); if w9 != nil { w9[3] += 4 }                      -
+-                         if w9 := (map[int]int)(m); w9 != nil { w9[3] = 6 }                       -
+-                         delete(m, i); put(m)                                                     -
+-                         f9 := func() { delete(m, 3); put(m) }; f9()                              -
+-                         if delete(m, i); m != nil { if json.Unmarshal([]byte("{\"3\": 8}"), &m) != nil { v++ } }  -
+-                         v += len(strconv.Itoa(i))                                                -
 -                         m = nil                                                                  -
 -                         clear(m)                                                                 -
 -                         i := i + 5; i++; note.Int(i)                                             -

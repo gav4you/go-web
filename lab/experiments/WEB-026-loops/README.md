@@ -5,7 +5,7 @@
 | **Question** | In Go, each round of a loop has variables of its own, a list or an array that a loop goes through may change on the way, and `continue` and `break` can mean an outer loop. Does Go Web get all of that right, also when two things happen in the same round? |
 | **Answer** | Open |
 | **Repeat it** | `go run ../WEB-001-random-pages -loops` on Linux |
-| **Date** | 29 December 2026 |
+| **Date** | 29 and 30 December 2026 |
 
 Random pages are full of loops, but most of them are plain. In [WEB-014](../WEB-014-copies-of-structs),
 [WEB-016](../WEB-016-embedded-structs) and [WEB-018](../WEB-018-value-next-to-a-call), the mistakes showed up where two
@@ -27,14 +27,14 @@ of WEB-016:
 
 `go run ../WEB-001-random-pages -loops` puts together the tables in [loops](../WEB-001-random-pages/loops):
 
-- **28 loops:** with a counter up or down, with two variables, through a number, a list, an array, a text or a map,
+- **29 loops:** with a counter up or down, with two variables, through a number, a list, an array, a text or a map,
   without a condition, one in the other, in a `switch`, and in a function.
-- **64 things that can happen in a round,** such as `i++`, `continue out`, `l = append(l, i)`, or a function that keeps
+- **73 things that can happen in a round,** such as `i++`, `continue out`, `l = append(l, i)`, or a function that keeps
   `i` and changes it when somebody calls it after the loop.
 
 One page has one loop and one thing that happens. In the same round, something else happens before it or after it: all
-other things, one after another, each in a function of its own. What Go doesn't compile is left out. That gives 1,491
-pages with 161,278 pairs.
+other things, one after another, each in a function of its own. What Go doesn't compile is left out. That gives 1,586
+pages with 177,108 pairs.
 
 A map has only one element here, because Go goes through a larger one in a different order each time.
 
@@ -42,19 +42,24 @@ A map has only one element here, because Go goes through a larger one in a diffe
 
 ## Result
 
-**No mistake showed up.** On 29 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d62660), which
+**No mistake showed up.** On 30 December 2026, with [6d62660](https://github.com/gav4you/go-web/commit/6d62660), which
 has the repairs that this is about, and those of the other experiments:
 
 | | Pages |
 |---|---:|
-| The same as in Go | 1,491 |
+| The same as in Go | 1,586 |
 | **Another answer, a crash, or a stop where Go goes on** | **0** |
-| All | **1,491** |
+| All | **1,586** |
 
-They were compared to their end, 1,999,656 results in all. Go Web refused fewer than 1 of 1,000 lines.
+They were compared to their end, 2,090,914 results in all. Go Web refused fewer than 1 of 1,000 lines.
 
-**The old version failed,** as it had to, but only once. Of every twentieth page, 75 in all, `50db315` got one wrong,
-because it never ended:
+**The first table had a gap.** It had 28 loops and 64 things that can happen, and all of its 1,491 pages were right, too.
+But nobody noticed when a small mistake went into the code that decides whether a loop may add something to its own map,
+see [WEB-028](../WEB-028-maps/README.md#result). Every loop called a function, and then Go Web always takes the careful
+way. The last loop and nine more things to do in it came after that.
+
+**The old version failed,** as it had to, but only once. Of every twentieth page of the first table, 75 in all,
+`50db315` got one wrong, because it never ended:
 
 ```go
 for i, v := range m {

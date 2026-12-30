@@ -33,7 +33,7 @@ func (c *checker) loops() (pages []sample, err error) {
 			loop = "rounds := 0; " + strings.ReplaceAll(loop, "ROUND", "if rounds++; rounds > 30 { break }")
 		}
 		loop = strings.Replace(loop, "BODY; ", code[1], 1)
-		return withImports(declared("func body() { "+code[0]+loop+"; "+code[2]+" }", ""))
+		return withImports(declared("func body() { "+code[0]+loop+"; "+code[2]+" }", "func put(m map[int]int) { if m != nil { m[3] = 7 } }"))
 	}
 	all, fit := make([][]sample, len(loops)), make([][]int, len(loops))
 	err = each(len(loops), 4, func(i int) error {
