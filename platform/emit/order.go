@@ -652,8 +652,10 @@ func (o *order) builtin(p *pkg, x *ast.CallExpr) places {
 		case "errors.As":
 			o.target(p, o.b.prog.simpleAs(p, x), set, nil)
 		case "crypto/rand.random", "fmt.Append", "fmt.Appendf", "fmt.Appendln", "slices.sortIntegers", "slices.sortTexts":
-			set[o.b.prog.elements(p.info.TypeOf(x.Args[0]))] = true
-			o.value(set, elemOf(p.info.TypeOf(x.Args[0])), o.b.prog.aimed[anElement(elemOf(p.info.TypeOf(x.Args[0])))])
+			if t := p.info.TypeOf(x.Args[0]); classOf(t) == slice { // and not nil
+				set[o.b.prog.elements(t)] = true
+				o.value(set, elemOf(t), o.b.prog.aimed[anElement(elemOf(t))])
+			}
 		case "sort.swapper": // a slice that is in an interface
 			for _, d := range o.b.made {
 				if classOf(d.t) == slice {
@@ -1141,21 +1143,26 @@ func (o *order) starts(parts []*decl) {
 	}
 
 	// uses returns the package variables that start-up code gets to. A variable of
-	// a package may hold what that package got from others when it started.
+	// a package may hold what that package got from others when it started. Two packages
+	// can lead to each other this way, because a call through an interface can go to a
+	// method of any package.
 	used := map[*decl]map[*decl]bool{}
-	var uses func(d *decl) map[*decl]bool
-	uses = func(d *decl) map[*decl]bool {
+	uses := func(d *decl) map[*decl]bool {
 		if used[d] == nil {
-			used[d] = map[*decl]bool{}
-			for v := range reachAny([]*decl{d}, nil) {
-				if v.kind != varDecl {
-					continue
-				}
-				used[d][v] = true
-				if s := of[v.pkg]; s != nil && s != d {
-					maps.Copy(used[d], uses(s))
+			set, seen := map[*decl]bool{}, map[*decl]bool{d: true}
+			for todo := []*decl{d}; len(todo) > 0; todo = todo[1:] {
+				for v := range reachAny(todo[:1], nil) {
+					if v.kind != varDecl {
+						continue
+					}
+					set[v] = true
+					if s := of[v.pkg]; s != nil && !seen[s] {
+						seen[s] = true
+						todo = append(todo, s)
+					}
 				}
 			}
+			used[d] = set
 		}
 		return used[d]
 	}

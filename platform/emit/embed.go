@@ -41,12 +41,15 @@ func (prog *Program) embed(l *listed, p *pkg, f *ast.File) error {
 			if v == nil || len(v.Names) != 1 {
 				continue
 			}
-			p.unset[v.Names[0].Name] = "go:embed only works for one file, named without * or ?, in a string or []byte"
+			p.unset[v.Names[0].Name] = "go:embed only works for one file, named without *, ?, [ or \\, in a string or []byte"
 			name := strings.TrimSpace(patterns)
 			if text, err := strconv.Unquote(name); err == nil {
 				name = text
 			} else if strings.ContainsAny(name, " \t") {
 				continue
+			}
+			if strings.ContainsAny(name, `*?[\`) {
+				continue // a pattern, also if there is a file with this name
 			}
 			name = strings.TrimPrefix(name, "all:")
 			kind := textKind(v.Type)

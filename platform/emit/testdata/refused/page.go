@@ -623,6 +623,7 @@ func ways(s *State, b *web.Browser, e web.Event) {
 	take(int(raw[0]), len(fmt.Appendf(raw[:0], "%d", 5))) // refused: next to the call on line
 	take(int(raw[0]), len(fmt.Appendln(raw[:0], 5)))      // refused: next to the call on line
 	take(int(raw[0]), random(raw[:]))                     // refused: next to the call on line
+	take(int(raw[0]), len(fmt.Append(nil, 5)))            // nil has nothing that could change
 	// The keys of a map, and the last index of a slice.
 	take(map[int]int{s.Count: 1}[5], next(s))        // refused: next to the call on line
 	take(len([]*map[int]int{{s.Count: 1}}), next(s)) // refused: next to the call on line

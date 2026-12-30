@@ -436,6 +436,69 @@ var Page = web.Page[S]{Open: Open}
 	}
 }
 
+// The start-up code of two packages can lead from one to the other and back. A page
+// is refused each time then, and not only now and then.
+func TestStartUpOrderAgain(t *testing.T) {
+	prog, err := Load(module(t, "1.26",
+		"page.go", `package site
+
+import (
+	_ "site/a"
+	_ "site/b"
+
+	"`+WebPath+`"
+)
+
+type S struct{}
+
+func Open(s *S, b *web.Browser, start web.Start) {}
+
+var Page = web.Page[S]{Open: Open}
+`,
+		"shared/shared.go", "package shared\n\ntype T struct{ N int }\n\nvar P = &T{}\n",
+		"extra/extra.go", `package extra
+
+import "site/shared"
+
+type Namer interface{ Name() string }
+
+func Call(n Namer) string { return n.Name() }
+
+type own struct{}
+
+func (own) Name() string { return "own" }
+
+var Mine = shared.P
+
+var name = Call(own{})
+`,
+		"a/a.go", `package a
+
+import "site/extra"
+
+type own struct{}
+
+func (own) Name() string { return name }
+
+var name = "a"
+
+func init() {
+	name += extra.Call(own{})
+	extra.Mine.N = 1
+}
+`,
+		"b/b.go", "package b\n\nimport \"site/shared\"\n\nfunc init() { println(shared.P.N) }\n",
+	), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 30 {
+		if _, err := prog.Page("site", "Page", Options{}); err == nil || !strings.Contains(err.Error(), "can't use P in the start-up code of both site/a and site/b") {
+			t.Fatalf("the %dth time, got %v", i+1, err)
+		}
+	}
+}
+
 // Package pages has to know which forms the browser must not send itself.
 func TestForms(t *testing.T) {
 	out, err := build(module(t, "1.26", "page.go", `package site
@@ -981,6 +1044,9 @@ var (
 
 	//go:linkname linked runtime.ncpu
 	linked int32
+
+	//go:embed terms[a].txt
+	pattern string
 )
 
 type text string
@@ -989,7 +1055,7 @@ func Do(s *S, b *web.Browser, e web.Event) {}
 
 func Open(s *S, b *web.Browser, start web.Start) { `
 	const end = " }\n\nvar Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: \"a\", Do: Do}}}\n"
-	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1", "logo.png", "\x89PNG"}
+	files := []string{"terms.txt", "Free for \"10\" days\r\n", "with space.txt", "a\\é", "data/one.txt", "1", "logo.png", "\x89PNG", "terms[a].txt", "The name of this one is a pattern", "termsa.txt", "for this one"}
 	out, err := build(module(t, "1.26", append(files, "page.go", page+`b.SetText("x", terms); s.N = len(raw)`+end)...))
 	if err != nil {
 		t.Fatal(err)
@@ -998,11 +1064,12 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		t.Errorf("the texts of the files are missing: %s", code[:min(len(code), 2000)])
 	}
 	for use, want := range map[string]string{
-		"x := many; _ = x":                "page.go:41:57: page code can't use the standard library type embed.FS",
+		"x := many; _ = x":                "page.go:44:57: page code can't use the standard library type embed.FS",
 		`b.SetText("x", star)`:            "page.go:25:2: page code can't use the variable star: go:embed only works for one file",
 		`b.SetText("x", string(named))`:   "page.go:28:2: page code can't use the variable named: go:embed only works for one file",
 		"s.N = len(logo)":                 "page.go:31:2: page code can't use the variable logo: go:embed only works for text, and logo.png is not",
 		"s.N = int(linked)":               "page.go:34:2: page code can't use the variable linked: go:linkname",
+		`b.SetText("x", pattern)`:         "page.go:37:2: page code can't use the variable pattern: go:embed only works for one file",
 		`terms = "new"; s.N = len(terms)`: "",
 	} {
 		_, err := build(module(t, "1.26", append(files, "page.go", page+use+end)...))
