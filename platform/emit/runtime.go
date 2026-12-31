@@ -69,6 +69,14 @@ var runtime = map[string]string{
 	"$clr":   `const $clr=(a,b,u)=>$short(a,b)?a&~b:$wrap(BigInt(a)&~BigInt(b),u)`,
 	"$least": `const $least=(a,b)=>b<a?b:a`,
 	"$most":  `const $most=(a,b)=>b>a?b:a`,
+	// Package bits, with 128 bits in between.
+	"$high":         `const $high=x=>typeof x=="bigint"?Number(x>>32n):Math.floor(x/2**32)`,
+	"$Add64":        `const $Add64=(a,b,c)=>{const n=typeof a=="number"&&typeof b=="number"?a+b+c:2**53;if(n<2**53)return[n,0];a=BigInt(a)+BigInt(b)+BigInt(c);return[$wrap(a,1),a>>64n?1:0]}`,
+	"$Sub64":        `const $Sub64=(a,b,c)=>{a=BigInt(a)-BigInt(b)-BigInt(c);return[$wrap(a,1),a<0?1:0]}`,
+	"$Mul64":        `const $Mul64=(a,b)=>{const n=typeof a=="number"&&typeof b=="number"?a*b:2**53;if(n<2**53)return[0,n];a=BigInt(a)*BigInt(b);return[$wrap(a>>64n,1),$wrap(a,1)]}`,
+	"$quoRem":       `const $quoRem=(h,l,y)=>{h=BigInt(h)<<64n|BigInt(l);y=BigInt(y);return[$wrap(h/y,1),$wrap(h%y,1)]}`,
+	"$RotateLeft64": `const $RotateLeft64=(x,k)=>{x=BigInt(x);k=BigInt(k)&63n;return $wrap(x<<k|x>>64n-k,1)}`,
+
 	// Conversions: to another integer with 64 bits, to one with at most 32 of them,
 	// from a float, and to a float32, which must not be rounded twice.
 	"$as":     `const $as=(n,u)=>typeof n=="bigint"||u&&n<0?$wrap(BigInt(n),u):n`,

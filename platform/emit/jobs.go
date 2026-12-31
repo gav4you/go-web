@@ -244,7 +244,7 @@ func (l *layout) begins() (all, chance places) {
 			if d.v != nil {
 				x.reads[d.v] = true
 			}
-			if d.kind == runtimeDecl && slices.Contains([]string{"$clock", "$ticks", "$runtime_rand", "$random"}, d.name) {
+			if d.kind == runtimeDecl && slices.Contains([]string{"$clock", "$ticks", "$word32", "$random"}, d.name) {
 				x.chance = true
 			}
 		}

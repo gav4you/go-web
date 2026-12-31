@@ -1,6 +1,7 @@
 package values
 
 import (
+	v1 "math/rand"
 	"math/rand/v2"
 	"strings"
 )
@@ -109,6 +110,45 @@ func UnseededV2(s *State) {
 	list := []int{1, 2, 4}
 	rand.Shuffle(len(list), func(i, j int) { list[i], list[j] = list[j], list[i] })
 	s.Show(sum, list[0]+list[1]+list[2])
+}
+
+// Thirds asks for numbers below limits that need up to 64 bits, and counts how many come from
+// each third of what is possible.
+func Thirds(s *State) {
+	count := func(limit uint64, next func() uint64) {
+		var thirds [3]int
+		for range 900 {
+			thirds[next()/((limit-1)/3+1)]++
+		}
+		for _, n := range thirds {
+			s.B(n > 180 && n < 420)
+		}
+	}
+	for _, n := range []uint64{3, 3_000_000_000, 1<<32 - 1, 1 << 32, 1<<53 - 1, 1 << 53, 1<<53 + 1, 3 << 60, 3 << 62, 1<<64 - 1} {
+		count(n, func() uint64 { return rand.Uint64N(n) })
+		count(n, func() uint64 { return rand.N(n) })
+		if n < 1<<63 {
+			count(n, func() uint64 { return uint64(rand.Int64N(int64(n))) })
+			count(n, func() uint64 { return uint64(rand.IntN(int(n))) })
+			count(n, func() uint64 { return uint64(v1.Int63n(int64(n))) })
+			count(n, func() uint64 { return uint64(v1.Intn(int(n))) })
+		}
+		if n < 1<<32 {
+			count(n, func() uint64 { return uint64(rand.Uint32N(uint32(n))) })
+		}
+	}
+	count(1<<31-1, func() uint64 { return uint64(rand.Int32N(1<<31 - 1)) })
+	count(1<<31-1, func() uint64 { return uint64(v1.Int31n(1<<31 - 1)) })
+	// All numbers that a source without a limit gives.
+	count(1<<64-1, rand.Uint64)
+	count(1<<64-1, v1.Uint64)
+	count(1<<63, func() uint64 { return uint64(rand.Int64()) })
+	count(1<<63, func() uint64 { return uint64(v1.Int63()) })
+	count(1<<63, func() uint64 { return uint64(rand.Int()) })
+	count(1<<32, func() uint64 { return uint64(rand.Uint32()) })
+	count(1<<31, func() uint64 { return uint64(rand.Int32()) })
+	count(1<<53, func() uint64 { return uint64(rand.Float64() * (1 << 53)) })
+	count(1<<24, func() uint64 { return uint64(rand.Float32() * (1 << 24)) })
 }
 
 // UnlikelyV2 asks for what no source can give.

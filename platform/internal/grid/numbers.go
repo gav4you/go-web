@@ -71,7 +71,7 @@ func listNumbers() {
 	add("Sources", []string{"seed", "400"}, "Sources(s, seed)")
 	add("Unlikely", []string{"which", "9"}, "Unlikely(s, which)")
 	add("UnlikelyV2", []string{"which", "13"}, "UnlikelyV2(s, which)")
-	add("Unseeded", []string{"one", "3"}, "Unseeded(s)\nUnseededV2(s)\nSecrets(s)\n_ = one")
+	add("Unseeded", []string{"one", "3"}, "Unseeded(s)\nUnseededV2(s)\nThirds(s)\nSecrets(s)\n_ = one")
 }
 
 // addNumber adds the calls of a function of package math or math/cmplx.
