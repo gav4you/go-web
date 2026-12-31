@@ -3,6 +3,7 @@ package emit
 import (
 	"go/ast"
 	"go/types"
+	"strings"
 )
 
 // A struct and an array belong to one variable, so a pointer to one is the object or the
@@ -165,6 +166,9 @@ func (f *fn) looked(e ast.Expr) js {
 // to it.
 func put(value string, t types.Type) js {
 	if owned(t) {
+		if strings.HasPrefix(bare(value), yields_) {
+			return js{value, precAssign} // new(f()), where f may have to wait
+		}
 		return call(value)
 	}
 	return call("{$:" + value + "}")

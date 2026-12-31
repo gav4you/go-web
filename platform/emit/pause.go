@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,13 +81,20 @@ func (b *builder) starts(x flow) bool {
 }
 
 // halts reports whether a test wants the goroutine to stop at the beginning of the function x.
+// The locks rely on it that nothing comes in between while one of their functions runs.
 func (b *builder) halts(x flow) bool {
-	switch at, ok := x.(interface{ Pos() token.Pos }); x.(type) {
+	if b.pause == nil {
+		return false
+	}
+	switch x := x.(type) {
 	case *types.Func, *ast.FuncLit:
-		return ok && b.pause != nil && b.pause(b.prog.fset.Position(at.Pos()))
+		at := b.prog.fset.Position(x.(interface{ Pos() token.Pos }).Pos())
+		return !uninterrupted.MatchString(at.Filename) && b.pause(at)
 	}
 	return false
 }
+
+var uninterrupted = regexp.MustCompile(`^/library/(sync|internal/sync|runtime)/`)
 
 // halt writes that at the beginning of the current function.
 func (f *fn) halt() {
@@ -204,7 +212,7 @@ func (b *builder) atOnceIn(code string) string {
 		n := strings.IndexByte(code[i:], '}')
 		fn := b.prog.libraryFunction(code[i+4 : i+n])
 		if b.pauses(fn) && !strings.HasSuffix(code[:i], "yield*") {
-			end := i + n + 1 + closing(code[i+n+1:])
+			end := behind(code, i+n+1)
 			code = code[:i] + "$now(" + code[i:end] + ")" + code[end:]
 			i += len("$now(")
 		}
@@ -212,30 +220,25 @@ func (b *builder) atOnceIn(code string) string {
 	}
 }
 
-// closing returns the length of the arguments with which this JavaScript begins, with their
-// brackets.
-func closing(code string) int {
-	depth := 0
-	for i := 0; i < len(code); i++ {
-		switch c := code[i]; c {
-		case '"', '`', '\'':
-			for i++; code[i] != c; i++ {
-				if code[i] == '\\' {
-					i++
-				}
-			}
-		case '(':
-			depth++
-		case ')':
-			if depth--; depth == 0 {
-				return i + 1
-			}
-		}
-		if depth == 0 {
-			break
+// behind returns the place behind the text or the brackets that begin at i in this JavaScript.
+func behind(code string, i int) int {
+	begin := code[i]
+	text := strings.IndexByte("\"'`", begin) >= 0
+	for i++; i < len(code); {
+		switch c := code[i]; {
+		case c == '\\':
+			i += 2
+		case text && c == begin, !text && (c == ')' || c == ']' || c == '}'):
+			return i + 1
+		case begin == '`' && strings.HasPrefix(code[i:], "${"):
+			i = behind(code, i+1)
+		case !text && strings.IndexByte("([{\"'`", c) >= 0:
+			i = behind(code, i)
+		default:
+			i++
 		}
 	}
-	panic("emit: this isn't a call: " + code)
+	panic("emit: this has no end: " + code)
 }
 
 // refTo returns the name of a function without a receiver for a call, and the flow of that. A
@@ -290,11 +293,48 @@ func (f *fn) apply(params, body, args string) js {
 
 // generator returns the body of a generator for that of an arrow function.
 func generator(body string) string {
-	body = strings.ReplaceAll(body, yields_, "yield")
+	body = running(body)
 	if !strings.HasPrefix(bare(body), "{") {
 		body = "{return " + body + "}"
 	}
 	return body
+}
+
+// running returns the complete body of a generator. Behind each yield* in it stands a call. A
+// yield* takes everything that follows, so nothing else may stand there without brackets.
+func running(body string) string {
+	parts := strings.Split(body, yields_)
+	for i, at := 1, len(parts[0]); i < len(parts); i++ {
+		at += len(yields_)
+		if !onlyCall(body, at+len("*")) {
+			panic("emit: a yield* needs brackets here: " + body[at:min(at+200, len(body))])
+		}
+		at += len(parts[i])
+	}
+	return strings.Join(parts, "yield")
+}
+
+// onlyCall reports whether the expression that begins at i in this JavaScript is just a call.
+func onlyCall(code string, i int) bool {
+	called := false
+	for from := i; i < len(code); {
+		switch c := code[i]; {
+		case c == 0 || c == 1: // a name or a mark, which begins and ends with this byte
+			i += strings.IndexByte(code[i+1:], c) + 2
+			called = called && c == 1
+		case strings.HasPrefix(code[i:], "function*("):
+			i = behind(code, behind(code, i+len("function*")))
+		case c == '(' || c == '[' || c == '"' || c == '`':
+			called = c == '(' && bare(code[from:i]) != ""
+			i = behind(code, i)
+		case c == '.' || c == '_' || c == '$' || '0' <= c && c <= '9' || 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || c >= 0x80:
+			called = false
+			i++
+		default:
+			return called && strings.IndexByte(",;:)]}\n", c) >= 0
+		}
+	}
+	return called
 }
 
 // shape returns a text for t that is the same for identical types. Two types that are declared

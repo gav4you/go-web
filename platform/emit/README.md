@@ -325,7 +325,7 @@ These differences remain:
 * Settings in `GODEBUG` or in `//go:debug` lines change nothing. Page code does what Go does without
   them.
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
-  ends, or when the page's code has ended.
+  ends, and as a line of its own when the page's code has ended or waits.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 * Go takes the turn away from a goroutine after 10 milliseconds, and page code never does. After
   `runtime.Gosched`, Go sometimes lets one of the others go on earlier than page code does. The order
@@ -412,7 +412,13 @@ every method with this name and signature, and for a function value every one wi
 that is used as a value anywhere in the page. All other functions stay ordinary ones. `pause.go`
 works this out, and translates the page once more whenever it finds a function that nobody knew of.
 
-A goroutine is such a generator, and `turns.go` calls the next one when it stops.
+A goroutine is such a generator, and `turns.go` calls the next one when it stops. When a goroutine
+goes on, the browser goes through all of its functions that have begun and not ended. Each of them
+takes some 20 to 130 nanoseconds, and 400 in Firefox 79. So a goroutine that waits 1,000 calls deep
+needs about a tenth of a millisecond for that.
+
+Two checks keep the translator from forgetting one of these steps. Whoever calls a generator has to
+run it, and behind a `yield*` stands nothing but one call. Otherwise `goweb build` stops.
 
 ## How a mistake leads to its line
 

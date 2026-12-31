@@ -214,19 +214,48 @@ func (b *builder) ref(user, d *decl) string {
 // resolve replaces the references in code.
 func (b *builder) resolve(code string, name func(*decl) string) string {
 	var out strings.Builder
+	var last *decl
 	for {
 		i := strings.IndexByte(code, 0)
 		if i < 0 {
 			out.WriteString(code)
 			return out.String()
 		}
-		out.WriteString(code[:i])
+		before := code[:i]
+		out.WriteString(before)
 		code = code[i+1:]
 		j := strings.IndexByte(code, 0)
 		n, _ := strconv.Atoi(code[:j])
-		out.WriteString(name(b.decls[n]))
+		d := b.decls[n]
+		out.WriteString(name(d))
 		code = code[j+1:]
+		if strings.HasPrefix(code, "(") {
+			checkCall(d, last, before, code)
+		}
+		last = d
 	}
+}
+
+// checkCall stops the translator if it has forgotten that d is a generator, or that it is none.
+// Whoever calls a generator has to run what it gives, or hands it over to somebody who does. last
+// is the name before the code that stands before the call.
+func checkCall(d, last *decl, before, after string) {
+	before = bare(before[max(0, len(before)-100):])
+	waits := strings.HasSuffix(before, "yield*")
+	if !strings.HasPrefix(d.code, "function*") {
+		if !waits || d.kind != funcDecl {
+			return
+		}
+	} else if waits || before == "(" && last != nil && (last.name == "$may" || last.name == "$now") {
+		return
+	} else {
+		for _, end := range []string{"function*", "return ", "=>", " of ", "..."} {
+			if strings.HasSuffix(before, end) {
+				return
+			}
+		}
+	}
+	panic("emit: this isn't how to call " + d.name + ": " + before + d.name + after[:min(200, len(after))])
 }
 
 // use refers to a piece of the runtime.

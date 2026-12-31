@@ -283,6 +283,30 @@ marks, gone := map[[1]chan int]int{}, func(k int) int { delete(byName, 2); retur
 type road struct{ a, b chan int }; marks, gone := map[road]int{}, func(k int) int { delete(byName, 2); return k }; marks[road{byName[#1], byName[2]}] = gone(#2) = len(marks), marks[road{}], marks[road{chans[2], chans[2]}]
 type pipe struct{ a chan int; b, c, d, e bool }; pipes, gone := []pipe{{a: chans[1]}, {a: chans[2]}}, (*pipe)(nil); b = pipes[#1] == *gone = b
 type pipe struct{ a chan int; b, c, d, e bool }; pipes, gone := []pipe{{a: chans[1]}, {a: chans[2]}}, (*pipe)(nil); b = *gone == pipes[#1] = b
+x = new(<-lines[#1]).X + new(<-lines[#2]).X = x
+x = new(<-lines[#1]).Far(#2) = x
+f1 := new(<-lines[#1]).Far; x = f1(#2) = x
+b = new(<-lines[#1]) == new(<-lines[#2]) = b
+b = none == nil && new(<-lines[#1]) != nil = b
+b = none != nil || *new(<-lines[#1]) == <-lines[#2] = b
+b = *new(<-lines[#1]) == Line{#2, "a"} = b
+one, other := new(<-lines[#1]), new(<-lines[#2]); third := new(*one); third.X++; *other = *third = one.X, other.X, third.X
+new(<-lines[#1]).X = #2 = len(lines[1]), len(lines[2]), len(lines[3])
+new(<-lines[#1]).X++ = len(lines[1]), len(lines[2]), len(lines[3])
+*new(<-lines[#1]) = <-lines[#2] = len(lines[1]), len(lines[2]), len(lines[3])
+c = new(<-lines[#1]); x = c.(*Line).X + #2 = x
+marks := map[*Line]int{new(<-lines[#1]): #2}; for line, y := range marks { x = line.X + y } = x, len(marks)
+list := []*Line{new(<-lines[#1]), new(Line{3, "b"}), new(<-lines[#2])}; x = list[0].X; n = list[2].X = x, n
+switch new(<-lines[#1]) { case nil: x = 5; case new(<-lines[#2]): x = 6; default: x = 7 } = x, len(lines[3])
+x = add(new(<-lines[#1]).X, new(<-lines[#2]).X) = x
+x = new(func() Line { return <-lines[#1] }()).X = x
+fours := make(chan [4]int, 2); fours <- a; fours <- [4]int{5, 6, 7, 8}; x = new(<-fours)[#1] + 10*len(new(<-fours)) + 100*new(a)[#2] = x
+fours := make(chan [4]int, 2); fours <- a; for i, y := range new(<-fours) { if i == #1 { break }; x += y; n = #2 } = x, n
+fours := make(chan [4]int, 2); fours <- a; x = new(<-fours)[#1:][#2] = x
+x = *new(<-chans[#1]) + 10**new(<-chans[#2]) = x
+b = new(<-chans[#1]) != nil && *new(<-chans[#2]) == 1 = b
+b = *new(<-chans[#1] == #2) = b
+x = -*new(-<-chans[#1]) = x
 `), "\n")
 
 // startTalks has the variables that these statements use in addition.

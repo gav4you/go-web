@@ -42,7 +42,7 @@ func (f *fn) declaration(src *ast.FuncDecl, self *types.Func) string {
 	f.leave()
 	body := "(" + recv + params + "){" + f.out.String() + "\n}"
 	if f.b.pauses(self) {
-		return "function*" + f.ref(f.d) + strings.ReplaceAll(body, yields_, "yield")
+		return "function*" + f.ref(f.d) + running(body)
 	}
 	return "function " + f.ref(f.d) + body
 }
