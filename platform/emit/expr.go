@@ -82,6 +82,7 @@ type fn struct {
 	unused   ast.Expr            // a call whose results nobody needs
 	first    []string            // what the parameters need at the beginning of a body, see param
 	ends     []ending            // what the functions around the current code need for defer and recover
+	raws     map[string]raw      // the integers that wrap has brought into the range of their type, see sums.go
 	shared   map[*types.Var]bool // variables that something else than their name can lead to, see exposed
 	code     []body              // the start-up code that is being translated, or nil for all of d
 	heads    []ast.Expr          // the keys of kept that ahead added, see inTurn
@@ -91,7 +92,7 @@ type fn struct {
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
-	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}, copied: map[ast.Expr]bool{}, entries: map[ast.Expr]string{}, asked: map[ast.Expr]bool{}, did: map[ast.Expr]bool{}, looks: map[string]string{}}
+	return &fn{b: b, p: p, d: d, names: map[types.Object]string{}, taken: map[string]bool{}, lent: map[*types.Var]bool{}, kept: map[ast.Expr]string{}, copied: map[ast.Expr]bool{}, entries: map[ast.Expr]string{}, asked: map[ast.Expr]bool{}, did: map[ast.Expr]bool{}, looks: map[string]string{}, raws: map[string]raw{}}
 }
 
 func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
@@ -824,8 +825,8 @@ func (f *fn) index(x *ast.IndexExpr) js {
 	case slice:
 		return call(f.use("$at") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case array, pointer: // to an array
-		if f.p.info.Types[x.Index].Value != nil {
-			return call(f.expr(x.X).at(precCall) + "[" + f.expr(x.Index).s + "]")
+		if f.reaches(x) {
+			return call(f.array(x).at(precCall) + "[" + f.expr(x.Index).s + "]")
 		}
 		return call(f.use("$aat") + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case text:
@@ -1046,6 +1047,9 @@ func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst cons
 		return f.unsupported(n, "the operator %s on %s", op, typeName(t))
 	}
 	k := kindOf(t)
+	if v, ok := f.sum(n, op, k, l, r); ok {
+		return v
+	}
 	if k.wide() {
 		return f.wide(wideOps[op], k, l, r)
 	}
@@ -1249,20 +1253,7 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 	case to == noClass || src == noClass:
 		return f.unsupported(x, "a conversion from %s to %s", typeName(from), typeName(t))
 	case to == integer && src == integer:
-		a, b := kindOf(from), kindOf(t)
-		v := f.expr(e)
-		if b.wide() {
-			if a.signed == b.signed || !a.signed && !a.wide() {
-				return v
-			}
-			return f.wide("$as", b, v)
-		}
-		if a.wide() {
-			v = call(f.use("$low") + "(" + v.s + ")")
-		} else if a.bits < b.bits && (b.signed || !a.signed) || a == b {
-			return v
-		}
-		return wrap(v, b)
+		return f.resize(e, f.expr(e), kindOf(from), kindOf(t))
 	case to == integer && src == floating:
 		k := kindOf(t)
 		if k.wide() {
@@ -1270,7 +1261,7 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		}
 		a, b := intRange(k)
 		return call(f.use("$fit") + "(Math.trunc(" + f.expr(e).s + ")," + a + "," + b + ")")
-	case to == floating && src == integer && kindOf(from).wide():
+	case to == floating && src == integer && !f.ranges().of(e).exact():
 		if isFloat32(t) {
 			return call(f.use("$single") + "(" + f.expr(e).s + ")")
 		}
@@ -1920,7 +1911,13 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 				list = append(list, f.operand(a, t).at(precAssign))
 			}
 			if c == integer && kindOf(t).wide() {
-				return call(f.use(map[string]string{"min": "$least", "max": "$most"}[name]) + "(" + strings.Join(list, ",") + ")")
+				if s := f.ranges().of(x); !s.exact() || !f.exact(x.Args) {
+					v := list[0]
+					for _, w := range list[1:] {
+						v = f.use(map[string]string{"min": "$least", "max": "$most"}[name]) + "(" + v + "," + w + ")"
+					}
+					return call(v)
+				}
 			}
 			return call("Math." + name + "(" + strings.Join(list, ",") + ")")
 		} else if c == text {

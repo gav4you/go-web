@@ -109,8 +109,64 @@ func list() {
 	for _, t := range []string{"string", "Tag"} {
 		listText(t)
 	}
+	listBounds()
 	listLibrary()
 	listMemory()
+}
+
+// listBounds lists loops whose numbers page code knows before it runs: how large they get, and
+// that they never need more than JavaScript's operators.
+func listBounds() {
+	add("bounds_together", []string{"top", "60"}, `
+		a, b := 0, 1
+		for range top {
+			a, b = a+1, b*3
+		}
+		s.I(a)
+		s.I(b)
+		c, d := top, uint32(1)
+		for i := 0; i < top; i++ {
+			d, c = d*5+uint32(c), c-1
+			c, d = c+3, d^uint32(i)
+		}
+		s.I(c)
+		s.I(int(d))
+		for i, j, k := 0, top, 1; i < j; i, j = i+1, j-1 {
+			k, a = k-2, a*k
+			s.I(i*1000 + j)
+			s.I(a)
+		}`)
+	add("bounds_zeros", []string{"top", "3"}, `
+		for i := -2; i <= 2; i++ {
+			for j := 0; j <= top; j++ {
+				for _, x := range []int{i * j, j * i, i * 0, i % 2, i / 3, -j, -(i * j), j * -1, i &^ i, i >> 9 * 0} {
+					s.I(x)
+					s.B(math.Signbit(float64(x)))
+				}
+				i32, u8 := int32(i), uint8(j)
+				for _, x := range []float64{float64(i32 * int32(j)), float64(i32 % 2), float64(-int32(j)), float64(u8 * uint8(i)), float64(-u8)} {
+					s.B(math.Signbit(x))
+				}
+			}
+		}`)
+	add("bounds_down", []string{"top", "40"}, `
+		sum := 0
+		for i := top; i >= 0; i -= 3 {
+			sum = sum*7 + i
+		}
+		for i := uint8(top); i > 2; i -= 2 {
+			sum += int(i * 11)
+		}
+		for i := int8(top); i >= -100; i -= 9 {
+			sum = sum<<1 ^ int(i*3)
+		}
+		for i := uint32(top) + 5; i < 1<<31 && i > 0; i *= 3 {
+			sum += int(i*i) >> 3
+		}
+		for i := 1 << 40; i > top; i /= 7 {
+			sum ^= i * i
+		}
+		s.I(sum)`)
 }
 
 func one(t string) []string { return []string{"x", "X" + t} }
@@ -178,6 +234,40 @@ func listInteger(t integer) {
 		}`)
 	for word, op := range map[string]string{"plus_": "+", "minus_": "-", "not_": "^"} {
 		add(word+name, one(name), `s.I(int(OPx))`, name, op)
+	}
+	// Several operations in one line. Page code only goes back into the type where the next one
+	// needs that.
+	for _, op := range []string{"+", "-", "*"} {
+		add(words[op]+"_and_"+name, two(name), `
+			l := []int{5, 6, 7, 8}
+			s.I(int((x OP y) >> 1))
+			s.I(int((x OP y) >> (y & 7)))
+			s.I(int((x OP y) << 1))
+			s.I(int((x OP y) / 3))
+			s.I(int((x OP y) % 3))
+			s.I(int((x OP y) & 100 | y))
+			s.I(int((x OP y) ^ x &^ y))
+			s.I(int((x OP y) OP x))
+			s.I(int(-(x OP y)))
+			s.I(int(^(x OP y)))
+			s.B(x OP y < x)
+			s.B(x OP y == y OP x)
+			s.I(int(min(x OP y, y)))
+			s.I(int(max(x OP y, x OP 1)))
+			s.I(int(uint8(x OP y)))
+			s.I(int(int16(x OP y)))
+			s.I(int(uint32(x OP y)))
+			s.I(int(int64(x OP y)))
+			s.F(float64(x OP y))
+			s.B(math.Signbit(float64(x OP y)))
+			s.T(strconv.Itoa(int(x OP y)))
+			s.I(l[x OP y & 3])
+			switch x OP y {
+			case y:
+				s.I(1)
+			case 1, 100:
+				s.I(2)
+			}`, name, op)
 	}
 	for _, op := range []string{"++", "--"} {
 		add(map[string]string{"++": "inc_", "--": "dec_"}[op]+name, one(name), `

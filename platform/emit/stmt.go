@@ -748,7 +748,7 @@ func (f *fn) store(l ast.Expr, value string) string {
 		case slice:
 			name, i = "$set", f.expr(x.Index).at(precAssign)
 		case array, pointer: // to an array
-			if f.p.info.Types[x.Index].Value != nil {
+			if f.reaches(x) {
 				return f.expr(x).s + "=" + value
 			}
 			return f.use("$aset") + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + "," + value + ")"

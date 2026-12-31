@@ -229,6 +229,12 @@ page code goes on with a `BigInt`. So `int`, `int64`, `uint` and `uint64` give t
 Go, also when they wrap around. But such large numbers are slow: one operation takes about 50
 nanoseconds, where others take less than 3.
 
+Where the source shows that an integer stays small, page code calculates as if somebody had written the
+JavaScript by hand. That is so for the length of a list, an index in `range`, a variable that counts to
+a limit, a letter of a text, what is left of a division, and what a function makes of these with other
+small numbers. For parameters, fields, elements of a list, and variables that something points to, only
+the type counts. There, one with at most 32 bits is quicker than `int`.
+
 A JavaScript string has no bytes, so page code works them out and remembers them for the last eight
 long texts. A loop over the bytes of a text takes time in proportion to its length, as in Go. Only a
 loop that goes back and forth between more than eight long texts reads them again and again.

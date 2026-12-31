@@ -98,6 +98,7 @@ type builder struct {
 	pause    func(at token.Position) bool  // see Options
 	had      map[string]bool               // which pieces of extensions the last translation had, see turns.go
 	numbers  bool                          // JSON can put any bytes into a list
+	ranges   map[*pkg]*ranges              // see ranges.go
 }
 
 // silent reports whether d has no code: it only leads to others.
@@ -117,7 +118,7 @@ func (d *decl) label() string {
 }
 
 func newBuilder(prog *Program, path string) *builder {
-	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, hears: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, forCall: map[*ast.CallExpr]*decl{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}, follows: map[flow]map[flow]bool{}}
+	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, hears: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, forCall: map[*ast.CallExpr]*decl{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}, follows: map[flow]map[flow]bool{}, ranges: map[*pkg]*ranges{}}
 }
 
 // typeKey returns a text for t that no other type has. The name alone is not

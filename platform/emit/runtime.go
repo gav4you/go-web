@@ -67,8 +67,8 @@ var runtime = map[string]string{
 	"$or":    `const $or=(a,b,u)=>$short(a,b)?a|b:$wrap(BigInt(a)|BigInt(b),u)`,
 	"$xor":   `const $xor=(a,b,u)=>$short(a,b)?a^b:$wrap(BigInt(a)^BigInt(b),u)`,
 	"$clr":   `const $clr=(a,b,u)=>$short(a,b)?a&~b:$wrap(BigInt(a)&~BigInt(b),u)`,
-	"$least": `const $least=(...a)=>{let m=a[0];for(const x of a)if(x<m)m=x;return m}`,
-	"$most":  `const $most=(...a)=>{let m=a[0];for(const x of a)if(x>m)m=x;return m}`,
+	"$least": `const $least=(a,b)=>b<a?b:a`,
+	"$most":  `const $most=(a,b)=>b>a?b:a`,
 	// Conversions: to another integer with 64 bits, to one with at most 32 of them,
 	// from a float, and to a float32, which must not be rounded twice.
 	"$as":     `const $as=(n,u)=>typeof n=="bigint"||u&&n<0?$wrap(BigInt(n),u):n`,

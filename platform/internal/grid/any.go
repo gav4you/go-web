@@ -308,6 +308,15 @@ func listAny() {
 			s.A(c)
 		}
 		s.A(x)`)
+	// Here nothing but errors.As gives the variable a value.
+	add("errors_large", []string{"i", "7"}, `
+		var x error = Long([]uint64{0, 2, 1<<53 - 1, 1 << 53, 1<<53 + 1, 1 << 63, 1<<64 - 1}[i])
+		var to Long
+		s.B(errors.As(x, &to))
+		s.I(int(to + 1))
+		s.I(int(to * 3))
+		s.I(int(to - 5))
+		s.B(to > 1)`)
 	for i, to := range []string{"Tag", "Long", "Loose", "Outer", "Shell", "*Boxed", "*strconv.NumError", "error", "Shape", "interface{ Unwrap() []error }", "Mover", "interface{ Is(error) bool }"} {
 		add(fmt.Sprintf("errors_as_%02d", i), []string{"x", "Errors"}, strings.ReplaceAll(`
 			var to TYPE
