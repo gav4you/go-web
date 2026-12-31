@@ -432,8 +432,8 @@ func (prog *Program) sameFields(a, b types.Type) {
 		return
 	}
 	for i := range t.NumFields() {
-		if t.Field(i) != s.Field(i) {
-			prog.first[t.Field(i)] = s.Field(i)
+		if f, g := prog.field(s.Field(i)), prog.field(t.Field(i)); f != g {
+			prog.first[g] = f
 		}
 	}
 }

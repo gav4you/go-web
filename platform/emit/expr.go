@@ -1320,9 +1320,6 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		return call(f.use("$arrayOf") + "(" + f.expr(e).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + f.b.duplicate(f.d, a.Elem()) + ")")
 	case to == pointer && src == slice:
 		return f.unsupported(x, "a conversion from %s to %s: a browser has no array that is a part of a slice", typeName(from), typeName(t))
-	case to == pointer && src == pointer && classOf(pointee(t)) == object && !types.Identical(pointee(from), pointee(t)):
-		// The check of the order could not tell any more what changes what.
-		return f.unsupported(x, "a conversion from %s to %s: one struct would have two types. Without a pointer, it is a copy", typeName(from), typeName(t))
 	case to == src && types.ConvertibleTo(from, t):
 		return f.expr(e)
 	}

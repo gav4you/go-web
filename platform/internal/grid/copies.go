@@ -185,6 +185,25 @@ var waysToChange = [][2]string{
 	{"number_interface", "var i interface{ next() } = &X\ni.next()"},
 	{"number_interfaces", "list := []interface{ next() }{&X}\nfor _, i := range list {\ni.next()\n}"},
 	{"list_method", "X.fill()"},
+	{"twin", "p := (*other)(&X)\np.A = 9"},
+	{"twin_tags", "p := (*tagged)(&X)\np.L[0], p.N.U = 9, 9"},
+	{"twin_whole", "p := (*other)(&X)\n*p = other{A: 9}"},
+	{"twin_part", "p := &(*tagged)(&X).N.K[1]\n*p = 9"},
+	{"twin_back", "p := (*One)((*other)(&X))\np.A = 9"},
+	{"twin_json", "s.B(json.Unmarshal([]byte(`{\"a\": 9, \"b\": \"c\"}`), (*tagged)(&X)) == nil)"},
+	{"twin_method", "(*twin)(&X).put()"},
+	{"twin_method_value", "f := (*twin)(&X).put\nf()"},
+	{"twin_method_expression", "f := (*twin).put\nf((*twin)(&X))"},
+	{"twin_embedded", "o := struct{ *twin }{(*twin)(&X)}\no.put()\no.B = \"c\""},
+	{"twin_interface", "var i interface{ put() } = (*twin)(&X)\ni.put()"},
+	{"twin_interfaces", "list := []interface{ put() }{(*twin)(&X)}\nfor _, i := range list {\ni.put()\n}"},
+	{"twin_generic", "PutAt((*other)(&X), other{A: 9})"},
+	{"twin_inner", "p := (*within)(&X.N)\np.U = 9"},
+	{"twin_inner_tags", "p := (*marked)(&X.N)\np.K[1] = 9"},
+	{"twin_list", "p := (*three)(&X.L)\np[0] = 9"},
+	{"twin_list_part", "p := (*three)(&X.L)[1:]\np[0] = 9"},
+	{"twin_number", "p := (*tally)(&X.A)\n*p = 9"},
+	{"twin_number_method", "(*tally)(&X.A).up()"},
 	{"list_interface", "var i interface{ fill() } = &X\ni.fill()"},
 	{"list_interfaces", "list := []interface{ fill() }{&X}\nfor _, i := range list {\ni.fill()\n}"},
 }
@@ -205,6 +224,13 @@ var copyTypes = [][2]string{
 	{"give", "func give(t One) One { return t }"},
 	{"other", "type other One"},
 	{"tagged", "type tagged struct {\n\tA int `json:\"a\"`\n\tB string `json:\"b\"`\n\tL [3]int\n\tN inner `x:\"n\"`\n}"},
+	{"twin", "type twin One"},
+	{"put", "func (t *twin) put() { t.A, t.L[2] = 9, 9 }"},
+	{"within", "type within inner"},
+	{"marked", "type marked struct {\n\tU int `json:\"u\"`\n\tK [2]int `json:\"k\"`\n}"},
+	{"three", "type three [3]int"},
+	{"tally", "type tally int"},
+	{"up", "func (t *tally) up() { *t += 9 }"},
 	{"outer", "type outer struct{ F One }"},
 	{"deep", "type deep struct{ G outer }"},
 	{"embeds", "type embeds struct{ One }"},
@@ -260,6 +286,6 @@ func addCopy(name, body, over, size string) {
 		}
 	}
 	// All these names belong to this case alone.
-	own := regexp.MustCompile(`\b(One|inner|other|tagged|outer|deep|embeds|global|give|base|number|numbers)\b`)
+	own := regexp.MustCompile(`\b(One|inner|other|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|base|number|numbers)\b`)
 	fns = append(fns, fn{name: name, over: []string{over, size}, body: own.ReplaceAllString(body, "${1}_"+name), code: own.ReplaceAllString(code, "${1}_"+name)})
 }

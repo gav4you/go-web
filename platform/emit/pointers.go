@@ -77,13 +77,13 @@ func (prog *Program) spot(p *pkg, e ast.Expr) place {
 // field returns the field that stands for v and the same one of all types that are the same
 // as its struct.
 func (prog *Program) field(v *types.Var) *types.Var {
-	if f := prog.first[v]; f != nil {
-		return f
+	for prog.first[v] != nil {
+		v = prog.first[v]
 	}
 	return v
 }
 
-func anElement(t types.Type) place { return "an element " + types.TypeString(t, nil) }
+func anElement(t types.Type) place { return "an element " + shape(t) }
 
 // elemIn returns the type of the elements of a slice, an array, or an array behind a
 // pointer, and nil for other types.
@@ -115,7 +115,7 @@ func arrayIn(t types.Type) *types.Array {
 // can be converted to one for another type with the same underlying type, so these count as
 // one.
 func values(t types.Type) place {
-	return "values of " + types.TypeString(types.Unalias(t).Underlying(), nil)
+	return "values of " + shape(types.Unalias(t).Underlying())
 }
 
 // boxed reports whether something points to the variable v, so that its value is in $.

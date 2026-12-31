@@ -308,9 +308,9 @@ func (prog *Program) findShared(p *pkg) {
 			case *ast.SliceExpr:
 				if t := p.info.TypeOf(x.X); classOf(t) == array {
 					mark(x.X, true)
-					prog.sliced[types.TypeString(t.Underlying().(*types.Array).Elem(), nil)] = true
+					prog.sliced[shape(t.Underlying().(*types.Array).Elem())] = true
 				} else if classOf(t) == pointer {
-					prog.sliced[types.TypeString(pointee(t).Underlying().(*types.Array).Elem(), nil)] = true
+					prog.sliced[shape(pointee(t).Underlying().(*types.Array).Elem())] = true
 				}
 			case *ast.SelectorExpr:
 				// x.M() with a pointer receiver takes the address of x, or of what is
@@ -429,7 +429,7 @@ func (prog *Program) lend(f *types.Var) {
 
 // arrayKey stands for an array type and all others that a pointer to it can be converted
 // to.
-func arrayKey(t types.Type) string { return types.TypeString(types.Unalias(t).Underlying(), nil) }
+func arrayKey(t types.Type) string { return shape(types.Unalias(t).Underlying()) }
 
 // sharedStruct reports whether values of the struct type t have to be changed
 // in place.

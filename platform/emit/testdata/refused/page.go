@@ -575,7 +575,7 @@ func values(s *State, b *web.Browser, e web.Event) {
 	pointers = nil
 	_ = pointers
 	func(x unsafe.Pointer) {}(nil) // refused: unsafe.Pointer
-	twins := (*twin)(&s.Point)     // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
+	twins := (*twin)(&s.Point)
 	twins.X = 1
 	take := func(list ...int) {}
 	take(twin(s.Point).X, next(s), len(s.List), next(s)) // a value has a copy of its own

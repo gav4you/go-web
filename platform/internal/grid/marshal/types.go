@@ -325,6 +325,79 @@ func (w *Wrong) UnmarshalText(s string) { w.N = len(s) }
 func (w Wrong) String() string          { return "a Wrong" }
 func (w *Wrong) IsZero(sure bool) bool  { return true }
 
+// Dressed reads and writes itself with the help of a second type that has no methods, which is the
+// usual way, and has one field that looks different in JSON.
+type Dressed struct {
+	X int
+	Y string `json:"other,omitempty"`
+	A Deg
+	L []int
+	N *Inner
+}
+
+func (d Dressed) MarshalJSON() ([]byte, error) {
+	type plain Dressed
+	return json.Marshal(struct {
+		plain
+		A string
+	}{plain(d), fmt.Sprint(d.A, "°")})
+}
+
+func (d *Dressed) UnmarshalJSON(b []byte) error {
+	type plain Dressed
+	more := struct {
+		*plain
+		A string
+	}{plain: (*plain)(d)}
+	if err := json.Unmarshal(b, &more); err != nil {
+		return err
+	}
+	if more.A != "" {
+		d.A = Deg(len(more.A))
+	}
+	return nil
+}
+
+// Ready has values already where the text has none.
+type Ready struct {
+	X int
+	L []string
+	N *Inner
+}
+
+func (r *Ready) UnmarshalJSON(b []byte) error {
+	type plain Ready
+	*r = Ready{X: 3, L: []string{"begin"}, N: &Inner{X: 4}}
+	return json.Unmarshal(b, (*plain)(r))
+}
+
+// Renamed has other names in JSON, by a type whose tags are different.
+type Renamed struct {
+	X int
+	Y string
+	L []struct{ X int }
+}
+
+func (r *Renamed) UnmarshalJSON(b []byte) error {
+	return json.Unmarshal(b, (*struct {
+		X int    `json:"N"`
+		Y string `json:"other"`
+		L []struct {
+			X int `json:"Y"`
+		} `json:"X"`
+	})(r))
+}
+
+func (r Renamed) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		X int    `json:"n"`
+		Y string `json:"y,omitempty"`
+		L []struct {
+			X int `json:",string"`
+		} `json:"l"`
+	}(r))
+}
+
 // Interfaces that values are read into.
 type (
 	Reads interface{ UnmarshalJSON(b []byte) error }

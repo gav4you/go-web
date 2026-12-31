@@ -45,7 +45,9 @@ With other keys it takes two to five times as long, which is a quarter of a micr
 
 A pointer can lead to everything that has a place in Go: to a variable, a field, an element of a slice
 or an array, and to another pointer. A slice can look into an array, can go on behind its length,
-and can have less room than its list (`s[:n:n]`).
+and can have less room than its list (`s[:n:n]`). A pointer to a struct can become one for another type
+with the same fields. So your own `UnmarshalJSON` can read into a second type that has no methods, as
+usual: `type plain Options`, and then `json.Unmarshal(data, (*plain)(o))`.
 
 The same goes for interfaces. A value keeps its type in one, a nil pointer in an interface isn't nil,
 and an assertion that fails stops the page with Go's message, or gives `false`. A page downloads the
@@ -174,9 +176,7 @@ than a page can use.
   code leaves them, and errors from `errors.New` work.
 * **Types:** `unsafe.Pointer`, and types from the standard library, except interfaces, plain numbers
   such as `time.Duration`, and those in the table.
-  A pointer also can't be converted to one for another struct type, because then one struct would have
-  two types. Converting the struct itself makes a copy, and that works. So does a conversion of a
-  slice to an array, but not to a pointer to one.
+  A slice can be converted to an array, but not to a pointer to one.
 * **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: an
   `fs.FileMode` in an interface, if something calls `String` on such an interface.
 * **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor

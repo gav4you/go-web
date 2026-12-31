@@ -44,8 +44,8 @@ func (p places) meets(q places) bool {
 func (o *tracker) firsts(set places) places {
 	list := places{}
 	for k := range set {
-		if v, ok := k.(*types.Var); ok && o.b.prog.first[v] != nil {
-			k = o.b.prog.first[v]
+		if v, ok := k.(*types.Var); ok {
+			k = o.b.prog.field(v)
 		}
 		list[k] = true
 	}
@@ -513,7 +513,7 @@ func (o *tracker) value(set places, t types.Type, pointed bool) {
 // also be a pointer to an array.
 func (prog *Program) elements(t types.Type) place {
 	if a := arrayIn(t); a != nil {
-		if prog.sliced[types.TypeString(a.Elem(), nil)] {
+		if prog.sliced[shape(a.Elem())] {
 			t = types.NewSlice(a.Elem())
 		} else {
 			t = a
@@ -521,7 +521,7 @@ func (prog *Program) elements(t types.Type) place {
 	} else if c, ok := types.Unalias(t).Underlying().(*types.Chan); ok {
 		t = types.NewChan(types.SendRecv, c.Elem())
 	}
-	return "elements of " + types.TypeString(types.Unalias(t).Underlying(), nil)
+	return "elements of " + shape(types.Unalias(t).Underlying())
 }
 
 // changes returns what the code in n changes, without the functions it calls.

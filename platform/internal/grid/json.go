@@ -23,7 +23,7 @@ var jsonTypes = [][2]string{
 	{"nothing", "struct{}"}, {"Inner", "marshal.Inner"}, {"Plain", "marshal.Plain"}, {"Tagged", "marshal.Tagged"}, {"Cases", "marshal.Cases"}, {"Embeds", "marshal.Embeds"}, {"Pointed", "marshal.Pointed"}, {"Closed", "marshal.Closed"},
 	{"Clash", "marshal.Clash"}, {"Outer", "marshal.Outer"}, {"Tree", "marshal.Tree"}, {"Funcs", "marshal.Funcs"}, {"Dated", "marshal.Dated"}, {"Placed", "marshal.Placed"}, {"Upped", "marshal.Upped"},
 	{"Upper", "marshal.Upper"}, {"Hex", "marshal.Hex"}, {"Point", "marshal.Point"}, {"Temp", "marshal.Temp"}, {"Heat", "marshal.Heat"}, {"Spot", "marshal.Spot"}, {"Literal", "marshal.Literal"}, {"Fails", "marshal.Fails"}, {"Unsure", "marshal.Unsure"},
-	{"Adds", "marshal.Adds"}, {"Zeroed", "marshal.Zeroed"}, {"Zeroing", "marshal.Zeroing"}, {"Several", "marshal.Several"}, {"Half", "marshal.Half"}, {"Wrong", "marshal.Wrong"},
+	{"Adds", "marshal.Adds"}, {"Zeroed", "marshal.Zeroed"}, {"Zeroing", "marshal.Zeroing"}, {"Several", "marshal.Several"}, {"Half", "marshal.Half"}, {"Wrong", "marshal.Wrong"}, {"Dressed", "marshal.Dressed"}, {"Ready", "marshal.Ready"}, {"Renamed", "marshal.Renamed"},
 	{"raw", "json.RawMessage"}, {"number", "json.Number"}, {"numbers", "[]json.Number"}, {"raws", "map[string]json.RawMessage"}, {"time", "time.Time"}, {"toTime", "*time.Time"}, {"span", "time.Duration"}, {"month", "time.Month"},
 	{"Reads", "marshal.Reads"}, {"Says", "marshal.Says"}, {"Writes", "marshal.Writes"}, {"Texts", "marshal.Texts"}, {"error", "error"}, {"func", "func()"},
 }
@@ -43,7 +43,7 @@ var (
 // Structs, and names for their fields.
 var jsonNames = [][2]string{
 	{"Plain", "EmbedsKeys"}, {"Tagged", "TaggedKeys"}, {"Cases", "CasesKeys"}, {"Embeds", "EmbedsKeys"}, {"Pointed", "EmbedsKeys"}, {"Closed", "EmbedsKeys"}, {"Clash", "EmbedsKeys"}, {"Outer", "EmbedsKeys"},
-	{"Funcs", "EmbedsKeys"}, {"Dated", "EmbedsKeys"}, {"Placed", "EmbedsKeys"}, {"Upped", "EmbedsKeys"}, {"Zeroed", "EmbedsKeys"}, {"Half", "EmbedsKeys"}, {"Waved", "EmbedsKeys"},
+	{"Funcs", "EmbedsKeys"}, {"Dated", "EmbedsKeys"}, {"Placed", "EmbedsKeys"}, {"Upped", "EmbedsKeys"}, {"Zeroed", "EmbedsKeys"}, {"Half", "EmbedsKeys"}, {"Waved", "EmbedsKeys"}, {"Dressed", "EmbedsKeys"}, {"Ready", "EmbedsKeys"}, {"Renamed", "EmbedsKeys"},
 }
 
 // listJSON asks everything about JSON. Its types and texts are in package marshal.

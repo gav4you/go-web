@@ -398,6 +398,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	for _, p := range prog.all() {
 		prog.talk(p)
 	}
+	for _, p := range prog.all() {
+		prog.link(p)
+	}
 	prog.settle()
 	prog.asks = slices.ContainsFunc(prog.all(), (*pkg).asks)
 	for _, p := range prog.all() {

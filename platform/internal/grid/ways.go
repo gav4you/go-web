@@ -211,6 +211,32 @@ o, n := map[int][]int{}, 1; o[n] = append(o[n], waySet5(&n), n); s.All(o)
 o, n := map[int]string{}, 1; o[n+1] = o[n+1] + strconv.Itoa(waySet5(&n)); s.All(o)
 o, n := map[int]int{}, 1; o[n+1] += waySet5(&n); s.All(o)
 o, n := map[int]int{}, 1; o[n+1]++; o[n+waySet5(&n)]++; s.All(o)
+take(e.Point.X, waySecond(&e.Point))
+take(e.Point.X, wayTagged(&e.Point))
+take(e.Point.Y, wayWhole(&e.Point))
+x, y := e.Point, waySecond(&e.Point); s.All(x, y)
+copied(e.Point, wayTagged(&e.Point))
+q := (*WaySecond)(&e.Point); take(q.X, e.Point.Move())
+q := (*WayTagged)(&e.Point); take(q.X, e.Point.Move(), q.X)
+q := (*WayTagged)(&e.Point); take(q.Y, wayWhole((*WayPoint)(q)), e.Point.Y)
+q := (*WayTagged)(&e.Point); copied(WayPoint(*q), waySecond(&e.Point))
+list := []WayPoint{{1, 2}, {3, 4}}; take(list[1].X, waySecond(&list[1]))
+list := []WayPoint{{1, 2}, {3, 4}}; copied(list[1], wayTagged(&list[1]))
+list := [2]WayPoint{{1, 2}, {3, 4}}; take(list[1].X, wayWhole(&list[1]))
+o := map[WayPoint]int{}; e.Point.X, o[e.Point] = waySecond(&e.Point), 1; s.All(o)
+take(e.Count, (*WayNumber)(&e.Count).set())
+take(e.List[0], (*WayNumber)(&e.List[0]).set())
+row := [3]int{1, 2, 3}; take(row[1], wayRow(&row))
+row := [3]int{1, 2, 3}; part := row[:]; take(part[1], wayRow(&row))
+row := WayRow{1, 2, 3}; part := (*[3]int)(&row)[1:]; take(row[1], wayPoke2(part), row[1])
+take(e.Point.X, (*WayTagged)(&e.Point).Jump(), e.Point.X)
+var m WayMover = &e.Point; take((*WaySecond)(&e.Point).X, m.Move())
+var m interface{ Jump() int } = (*WayTagged)(&e.Point); take(e.Point.X, m.Jump())
+box := struct{ In struct{ X int "a:\"1\"" } }{}; take(box.In.X, wayReset((*struct{ X int })(&box.In)))
+box := []struct{ X int "b:\"2\"" }{{1}}; take(box[0].X, wayFirst(([]struct{ X int })(box)))
+box := map[string]*struct{ X int "b:\"2\"" }{"a": {1}}; take(box["a"].X, wayReset((map[string]*struct{ X int })(box)["a"]))
+q := (*WayTagged)(&e.Point); s.All(any(q) == any(&e.Point), any((*WayPoint)(q)) == any(&e.Point), (*WayPoint)(q) == &e.Point)
+var none *WayPoint; q := (*WayTagged)(none); s.All(q == nil, any(q) == nil); take(1, q.Jump())
 `), "\n")
 
 // besides are what these lines need.
@@ -266,6 +292,23 @@ func (e *Way) add(string) func(string) int {
 }
 
 var wayBumps, wayLoose int
+
+// Second types for a WayPoint, and others for the same values.
+type (
+	WaySecond WayPoint
+	WayTagged struct {
+		X int "json:\"x\""
+		Y int "json:\"y\""
+	}
+	WayRow [3]int
+)
+
+func (p *WayTagged) Jump() int { p.X += 10; return p.X }
+func waySecond(p *WayPoint) int { (*WaySecond)(p).X = 90; return 1 }
+func wayTagged(p *WayPoint) int { q := (*WayTagged)(p); q.X += 10; return q.X }
+func wayWhole(p *WayPoint) int  { *(*WayTagged)(p) = WayTagged{70, 80}; return 1 }
+func wayRow(p *[3]int) int      { (*WayRow)(p)[1] = 90; return 1 }
+func wayFirst(l []struct{ X int }) int { l[0].X = 9; return 1 }
 
 func wayNext(e *Way) int                 { e.Count++; return e.Count }
 func wayReplace(e *Way) int              { e.Next = &Way{Point: WayPoint{70, 80}}; return 1 }

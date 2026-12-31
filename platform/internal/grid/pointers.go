@@ -66,6 +66,10 @@ var spots = []place{
 	{name: "embedded", code: "type base struct { F TYPE }\ntype top struct { base; N int }\nh1 := top{base{VALUE}, 1}\nh2 := h1\np := &h1.F", at: "h1.base.F", end: "s.A(h2.F)"},
 	{name: "embedded_pointer", code: "type base struct { F TYPE }\ntype top struct { N int; *base }\nh1 := top{1, &base{VALUE}}\nh2 := h1\np := &h1.F", at: "h1.F", end: "s.A(h2.F)"},
 	{name: "embedded_itself", code: "h1 := struct { TYPE; N int }{VALUE, 1}\nh2 := h1\np := &h1.SHORT", at: "h1.SHORT", end: "s.A(h2.SHORT)", only: embeds},
+	{name: "converted", code: "type twin TYPE\nvar v1 twin = twin(VALUE)\np := (*TYPE)(&v1)", at: "(*(*TYPE)(&v1))", end: "s.A((TYPE)(v1))"},
+	{name: "converted_there", code: "type twin TYPE\nvar v1 TYPE = VALUE\nq1 := (*twin)(&v1)\np := (*TYPE)(q1)", at: "v1", end: "s.A((TYPE)(*q1))"},
+	{name: "converted_field", code: "type twin struct { A int; F TYPE }\nvar h1 struct { A int `json:\"x\"`; F TYPE `json:\"y\"` }\nq1 := (*twin)(&h1)\nh2 := *q1\nh1.F = VALUE\np := &q1.F", at: "h1.F", end: "s.All(q1.F, h2.F)"},
+	{name: "converted_list", code: "type twin struct { F TYPE }\nl1 := []struct { F TYPE `json:\"y\"` }{{OTHER}, {VALUE}}\nl2 := ([]struct { F TYPE })(l1)\nq1 := (*twin)(&l2[1])\np := &q1.F", at: "l1[1].F", end: "s.All(l2[1].F, q1.F)"},
 	{name: "generic", code: "var v1 TYPE = VALUE\np := Addr(v1)\nq1 := p", at: "(*q1)", end: "s.A(v1)"},
 	{name: "generic_field", code: "var v1 TYPE = VALUE\nh1 := Two[int, TYPE]{1, v1}\np := h1.Seconds()", at: "h1.Second", end: "s.A(v1)"},
 }

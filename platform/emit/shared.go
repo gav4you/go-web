@@ -82,24 +82,27 @@ func (b *builder) shares() bool {
 		}
 	}
 	for v := range s.grown {
-		if s.shared[v] || !v.IsField() && !s.known[v] || v.IsField() && slices.ContainsFunc(s.copied, func(t types.Type) bool { return hasField(t, v) }) {
+		if s.shared[v] || !v.IsField() && !s.known[v] || v.IsField() && slices.ContainsFunc(s.copied, func(t types.Type) bool { return s.hasField(t, v) }) {
 			return true
 		}
 	}
-	return slices.ContainsFunc(s.copied, func(t types.Type) bool { return hasField(t, nil) })
+	return slices.ContainsFunc(s.copied, func(t types.Type) bool { return s.hasField(t, nil) })
 }
 
+// field returns the field that stands for v and for all others that have the same places.
+func (s *sharing) field(v *types.Var) *types.Var { return s.b.prog.field(v).Origin() }
+
 // hasField reports whether a value of type t has the field v in itself, or, if v is nil, a bytes.Buffer.
-func hasField(t types.Type, v *types.Var) bool {
+func (s *sharing) hasField(t types.Type, v *types.Var) bool {
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Array:
-		return hasField(u.Elem(), v)
+		return s.hasField(u.Elem(), v)
 	case *types.Struct:
 		if v == nil && types.TypeString(types.Unalias(t), nil) == "bytes.Buffer" {
 			return true
 		}
 		for f := range u.Fields() {
-			if v != nil && f.Origin() == v || hasField(f.Type(), v) {
+			if v != nil && s.field(f) == v || s.hasField(f.Type(), v) {
 				return true
 			}
 		}
@@ -121,7 +124,7 @@ func (s *sharing) place(e ast.Expr) *types.Var {
 		return v
 	case *ast.SelectorExpr:
 		if v, ok := s.info.ObjectOf(x.Sel).(*types.Var); ok {
-			return v.Origin()
+			return s.field(v)
 		}
 	}
 	return nil
@@ -338,7 +341,7 @@ func (s *sharing) look(n ast.Node) {
 				f, e = s.info.Uses[kv.Key.(*ast.Ident)].(*types.Var), kv.Value
 			}
 			if s.isBytes(e) && !s.isNew(e) {
-				s.shared[f.Origin()] = true
+				s.shared[s.field(f)] = true
 			}
 		}
 	case *ast.UnaryExpr:
