@@ -178,8 +178,7 @@ func (f *fn) signed(v *types.Var) bool {
 	}
 	if !s.asked {
 		f.wished("", s.loops)
-		h := f.b.heat
-		s.asked, s.is = true, h != nil && f.d.heat+s.loops >= most && (h.job || !f.b.library(f.d))
+		s.asked, s.is = true, f.busy(s.loops)
 	}
 	return s.is
 }

@@ -48,23 +48,26 @@ type heat struct {
 }
 
 // most is the number of loops around code that is as hot as it gets.
-const most = 2
+const most = 3
 
-// need returns how many loops there have to be around code that gets second forms. In a page,
-// they are for loops in loops, so that one that only adds up a few prices doesn't get larger. A
-// job is there to calculate, so all of its loops count.
-func need(job bool) int {
+// enough reports whether code runs so often that second forms are worth it. outside is the number
+// of loops around the calls of its function, and inside that of the loops around it in there.
+//
+// A job is there to calculate, so all of its loops count. In a page, most loops are for a few
+// rows, and so are the functions that they call. So it takes a loop in a loop, or one more with
+// calls in between.
+func enough(job bool, outside, inside int) bool {
 	if job {
-		return 1
+		return outside+inside >= 1
 	}
-	return most
+	return inside >= 2 || outside+inside >= 3
 }
 
 // often returns the piece that second is a form of, or second itself where that is worth it.
 func (f *fn) often(second string) string {
 	f.wish(second)
 	h := f.b.heat
-	if h != nil && (listForm(second) && h.lists || !listForm(second) && h.second[second] && f.warmth() >= need(h.job)) {
+	if h != nil && (listForm(second) && h.lists || !listForm(second) && h.second[second] && enough(h.job, f.d.heat, f.loops())) {
 		return f.use(second)
 	}
 	return f.use(firstForm[second])
@@ -87,21 +90,31 @@ func (f *fn) wished(second string, loops int) {
 	}
 }
 
-// warmth returns how many loops are around the current code, with those around calls of the
-// function that it is in.
-func (f *fn) warmth() int { return f.d.heat + f.loops() }
-
 // hot reports whether the current code runs so often that it is worth to have what small pieces
-// do in place of calls. Go's library has loops in loops everywhere. In a page, they stay as they
-// are, since most pages use little of it.
+// do in place of calls.
 func (f *fn) hot() bool {
 	f.wish("")
-	h := f.b.heat
-	return h != nil && f.warmth() >= most && (h.job || !f.b.library(f.d))
+	return f.busy(f.loops())
 }
 
-// library reports whether d is a part of Go's library.
-func (b *builder) library(d *decl) bool { return d.pkg != nil && b.prog.lib[d.pkg.path] == d.pkg }
+// busy is hot for code with that many loops around it in the function. Go's library and package web
+// have loops in loops everywhere. In a page, they stay as they are, since most pages use little
+// of them.
+func (f *fn) busy(loops int) bool {
+	switch h := f.b.heat; {
+	case h == nil:
+		return false
+	case h.job:
+		return f.d.heat+loops >= 2
+	default:
+		return enough(false, f.d.heat, loops) && !f.b.library(f.d)
+	}
+}
+
+// library reports whether d is a part of Go's library, or of package web.
+func (b *builder) library(d *decl) bool {
+	return d.pkg != nil && (b.prog.lib[d.pkg.path] == d.pkg || strings.HasPrefix(d.pkg.path+"/", WebPath+"/"))
+}
 
 // loops returns how many loops are around the current code. A function in the code counts
 // as one if it is there to be called again and again.
@@ -142,8 +155,8 @@ func (b *builder) warm(job bool) *heat {
 	found := false
 	for _, d := range b.decls {
 		for second, n := range d.wishes {
-			// Go's library only gets the forms that the page's own code brings along.
-			if d.heat+n < need(job) || !job && b.library(d) {
+			// A library only gets the forms that the page's own code brings along.
+			if !enough(job, d.heat, n) || !job && b.library(d) {
 				continue
 			}
 			found = true
