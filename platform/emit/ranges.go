@@ -180,11 +180,20 @@ type counted struct {
 	k    intKind
 	is   span          // its bounds, as far as they are known
 	from []func() span // the values that it gets
+	hops []hop         // and those that it gets from another variable
 	// The largest steps down and up. They are constants, and only time limits them.
 	down, up float64
-	changes  int      // how many places give it a value
-	made     bool     // its declaration is one of them
-	loop     *counter // the loop that counts with it
+	with     []*counted // the variables that count together with it, and itself
+	changes  int        // how many places give it a value
+	made     bool       // its declaration is one of them
+	loop     *counter   // the loop that counts with it
+}
+
+// A hop is an assignment such as j = i+1.
+type hop struct {
+	from *counted
+	by   float64
+	is   func() span // the bounds of what stands on the right
 }
 
 // A counter is a loop such as
@@ -210,13 +219,15 @@ type ranges struct {
 	again bool       // something has changed
 	held  map[*types.Var]*ast.FuncLit
 	often map[token.Pos]bool // where functions in the code begin that run again and again, see calls
+	small map[string]span    // bounds that some expressions have for a moment, see limited
+	signs map[*types.Var]*sign
 }
 
 // ranges returns what is known about the variables of f's package.
 func (f *fn) ranges() *ranges {
 	r := f.b.ranges[f.p]
 	if r == nil {
-		r = &ranges{b: f.b, p: f.p, vars: map[*types.Var]*counted{}, held: map[*types.Var]*ast.FuncLit{}, often: map[token.Pos]bool{}}
+		r = &ranges{b: f.b, p: f.p, vars: map[*types.Var]*counted{}, held: map[*types.Var]*ast.FuncLit{}, often: map[token.Pos]bool{}, signs: map[*types.Var]*sign{}}
 		f.b.ranges[f.p] = r
 		for _, file := range f.p.files {
 			for _, d := range file.Decls {
@@ -250,7 +261,48 @@ func (r *ranges) look(d ast.Decl) {
 		}
 		r.list = append(r.list, c)
 	}
+	r.together()
 	r.solve()
+	r.bits(d)
+}
+
+// together finds the variables that count together, such as i and j in
+//
+//	for i < n {
+//		j := i + 1
+//		i = j
+//	}
+//
+// Each can get the value of each other one with small steps in between, and only time limits
+// how many. All other values that a variable gets from another one are nothing special.
+func (r *ranges) together() {
+	reach := map[*counted]map[*counted]bool{} // what each gets something from, on whatever way
+	for _, c := range r.list {
+		seen := map[*counted]bool{}
+		var look func(c *counted)
+		look = func(c *counted) {
+			for _, h := range c.hops {
+				if !seen[h.from] && r.vars[h.from.v] == h.from {
+					seen[h.from] = true
+					look(h.from)
+				}
+			}
+		}
+		look(c)
+		reach[c] = seen
+	}
+	for _, c := range r.list {
+		for _, o := range r.list {
+			if reach[c][o] && reach[o][c] {
+				c.with = append(c.with, o)
+			}
+		}
+		for _, h := range c.hops {
+			if !slices.Contains(c.with, h.from) {
+				c.from = append(c.from, h.is)
+			}
+		}
+	}
 }
 
 // solve finds out between which bounds each variable stays, whatever the code does. It
@@ -309,15 +361,29 @@ func (k intKind) further(s, before span) span {
 // next returns the bounds of what the code gives c, by what is known now. last says that
 // nothing is new any more.
 func (r *ranges) next(c *counted, last bool) span {
-	s := never
+	s, down, up := never, c.down, c.up
 	for _, from := range c.from {
 		s = s.join(from())
 	}
-	o := c.loop
-	if s.empty() || o == nil {
-		if !s.empty() {
-			s = c.k.fit(span{s.lo - c.down*ages, s.hi + c.up*ages})
+	for _, m := range c.with {
+		for _, from := range m.from {
+			s = s.join(from())
 		}
+		down, up = max(down, m.down), max(up, m.up)
+		for _, h := range m.hops {
+			if slices.Contains(c.with, h.from) {
+				down, up = max(down, -h.by), max(up, h.by)
+			}
+		}
+		if m.loop != nil {
+			down, up = max(down, -m.loop.step), max(up, m.loop.step)
+		}
+	}
+	o := c.loop
+	if !s.empty() && (down > 0 || up > 0) {
+		s = c.k.fit(span{s.lo - down*ages, s.hi + up*ages})
+	}
+	if s.empty() || o == nil {
 		return s
 	}
 	limit, all := anything, c.k.all()
@@ -399,6 +465,28 @@ func (r *ranges) gets(e ast.Expr, from func() span) {
 	}
 }
 
+// follows notes that the variable l gets the value of e, which can be that of another one, or
+// lie a small step from it.
+func (r *ranges) follows(l, e ast.Expr) {
+	is := func() span { return r.of(e) }
+	c, from, by := r.variable(l), e, 0.0
+	if x, ok := ast.Unparen(e).(*ast.BinaryExpr); ok && (x.Op == token.ADD || x.Op == token.SUB) {
+		n, known := r.constant(x.Y)
+		if from, by = x.X, n; x.Op == token.SUB {
+			by = -n
+		}
+		if !known || math.Abs(n) > largest {
+			c = nil
+		}
+	}
+	if o := r.variable(from); c != nil && o != nil && o != c {
+		c.changes++
+		c.hops = append(c.hops, hop{o, by, func() span { return c.k.fit(is()) }})
+		return
+	}
+	r.gets(l, is)
+}
+
 // goes notes that a constant is added to c, or taken away.
 func (c *counted) goes(op token.Token, n float64) {
 	if op == token.SUB {
@@ -434,7 +522,7 @@ func (r *ranges) note(n ast.Node) {
 					continue
 				}
 			}
-			r.gets(l, func() span { return r.of(n.Rhs[i]) })
+			r.follows(l, n.Rhs[i])
 		}
 	case *ast.UnaryExpr:
 		if n.Op == token.AND {
@@ -453,7 +541,7 @@ func (r *ranges) note(n ast.Node) {
 				r.gets(name, just(0, 0))
 			case len(n.Names):
 				r.holds(name, n.Values[i])
-				r.gets(name, func() span { return r.of(n.Values[i]) })
+				r.follows(name, n.Values[i])
 			default:
 				r.gets(name, unknown)
 			}
@@ -603,6 +691,11 @@ func (r *ranges) of(e ast.Expr) span {
 	}
 	if n, ok := r.constant(e); ok {
 		return span{n, n}
+	}
+	if r.small != nil {
+		if s, ok := r.small[types.ExprString(ast.Unparen(e))]; ok {
+			return s
+		}
 	}
 	k := kindOf(t)
 	switch x := ast.Unparen(e).(type) {

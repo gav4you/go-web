@@ -83,6 +83,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 		params = append(params, f.param(v))
 	}
 	var named []*types.Var
+	f.spares, f.begins = append(f.spares, nil), append(f.begins, f.out.Len())
 	f.indent++
 	f.begin()
 	for i := range sig.Results().Len() {
@@ -109,6 +110,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 
 func (f *fn) leave() {
 	f.close()
+	f.spared()
 	f.indent--
 	f.sigs = f.sigs[:len(f.sigs)-1]
 	f.starts = f.starts[:len(f.starts)-1]
@@ -675,7 +677,7 @@ func (f *fn) assignOne(l, r ast.Expr) []string {
 		list, rest := f.appended(x)
 		return append(code, f.upon(l, list, func(old, x js) string { return f.use("$append") + "(" + old.s + "," + x.s + rest + ")" }))
 	}
-	return append(code, f.put(l, f.value(r, t)))
+	return append(code, f.put(l, f.value(r, t), r))
 }
 
 // replaces reports whether a call in r may replace a struct or array that l is a
@@ -715,11 +717,14 @@ func (f *fn) inPlace(l ast.Expr, t types.Type) bool {
 	return f.b.pointed(t)
 }
 
-// put returns the statement that puts a value into l.
-func (f *fn) put(l ast.Expr, value string) string { return f.start(f.store(l, value)) }
+// put returns the statement that puts a value into l. from has what the value is made of, if
+// that isn't there yet.
+func (f *fn) put(l ast.Expr, value string, from ...ast.Expr) string {
+	return f.start(f.store(l, value, from...))
+}
 
 // store returns the expression that puts a value into l.
-func (f *fn) store(l ast.Expr, value string) string {
+func (f *fn) store(l ast.Expr, value string, from ...ast.Expr) string {
 	l = ast.Unparen(l)
 	t := f.typeOf(l)
 	if f.inPlace(l, t) {
@@ -733,7 +738,7 @@ func (f *fn) store(l ast.Expr, value string) string {
 			}
 			return f.setVariable(v, value)
 		}
-		return f.local(v) + "=" + value
+		return f.local(v) + "=" + f.lowest(v, value)
 	}
 	switch x := l.(type) {
 	case *ast.StarExpr:
@@ -745,11 +750,17 @@ func (f *fn) store(l ast.Expr, value string) string {
 		var name, i string
 		switch classOf(at) {
 		case slice:
+			if code, ok := f.slotted(x, "$set", value, from); ok {
+				return code
+			}
 			i = f.expr(x.Index).at(precAssign)
 			name = f.accessor("$set", at)
 		case array, pointer: // to an array
 			if f.reaches(x) {
 				return f.expr(x).s + "=" + value
+			}
+			if code, ok := f.slotted(x, "$aset", value, from); ok {
+				return code
 			}
 			return f.accessor("$aset", at) + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + "," + value + ")"
 		case table:
@@ -974,7 +985,7 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 	if (c == text || c == floating && !isFloat32(t)) && f.plainTarget(l) {
 		return append(code, f.start(left.s+op.String()+"="+right.at(precAssign)))
 	}
-	return append(code, f.put(l, f.arith(n, op, t, left, right, f.known(r)).at(precAssign)))
+	return append(code, f.put(l, f.arith(n, op, t, left, right, f.known(r)).at(precAssign), l, r))
 }
 
 // plainTarget reports whether l is written as a JavaScript name or property.
@@ -1004,7 +1015,7 @@ func (f *fn) incDec(x *ast.IncDecStmt) []string {
 		return append(code, f.upon(x.X, "", func(old, _ js) string { return step(old) }))
 	}
 	code = append(code, f.hold(x.X, nil)...)
-	return append(code, f.put(x.X, step(f.expr(x.X))))
+	return append(code, f.put(x.X, step(f.expr(x.X)), x.X))
 }
 
 func (f *fn) ret(x *ast.ReturnStmt) {
@@ -1225,7 +1236,7 @@ func (f *fn) clause(s ast.Stmt) string {
 			// i, j = i+1, j-1
 			var values []string
 			for i, r := range x.Rhs {
-				values = append(values, f.value(r, f.typeOf(x.Lhs[i])))
+				values = append(values, f.lowest(f.target(x.Lhs[i]), f.value(r, f.typeOf(x.Lhs[i]))))
 			}
 			return "[" + strings.Join(names, ",") + "]=[" + strings.Join(values, ",") + "]"
 		}

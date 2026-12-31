@@ -3,9 +3,6 @@ package emit
 import (
 	"go/token"
 	"go/types"
-	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -41,14 +38,70 @@ func init() {
 	}
 }
 
-// often stands for the piece that second is a form of. warm chooses the form, and gets the
-// number of loops around this place.
-func (f *fn) often(second string) string {
-	return "\x01" + second[1:] + " " + strconv.Itoa(min(f.loops(), 9)) + "\x01"
+// A heat says what runs often in a page or a job. The first round of the translation finds that
+// out, and the second one needs it.
+type heat struct {
+	job    bool
+	of     map[types.Object]int // how many loops are around the calls of a function, up to most
+	second map[string]bool      // the second forms that are worth it
+	lists  bool                 // whether those for lists are
 }
 
-// The number of a line stands between two \x01, too, see lines.go.
-var formMark = regexp.MustCompile("\x01([a-zA-Z]+) ([0-9])\x01")
+// most is the number of loops around code that is as hot as it gets.
+const most = 2
+
+// need returns how many loops there have to be around code that gets second forms. In a page,
+// they are for loops in loops, so that one that only adds up a few prices doesn't get larger. A
+// job is there to calculate, so all of its loops count.
+func need(job bool) int {
+	if job {
+		return 1
+	}
+	return most
+}
+
+// often returns the piece that second is a form of, or second itself where that is worth it.
+func (f *fn) often(second string) string {
+	f.wish(second)
+	h := f.b.heat
+	if h != nil && (listForm(second) && h.lists || !listForm(second) && h.second[second] && f.warmth() >= need(h.job)) {
+		return f.use(second)
+	}
+	return f.use(firstForm[second])
+}
+
+// listForm reports whether a second form is for lists. Numbers are apart from the rest at all
+// places or at none.
+func listForm(second string) bool {
+	return strings.HasSuffix(second, "Int") || strings.HasSuffix(second, "Float")
+}
+
+// wish notes that the code at this place could have a second form, or "" for code in place of a
+// call.
+func (f *fn) wish(second string) { f.wished(second, f.loops()) }
+
+// wished notes that for a place with that many loops around it.
+func (f *fn) wished(second string, loops int) {
+	if n, ok := f.d.wishes[second]; !ok || n < loops {
+		f.d.wishes[second] = loops
+	}
+}
+
+// warmth returns how many loops are around the current code, with those around calls of the
+// function that it is in.
+func (f *fn) warmth() int { return f.d.heat + f.loops() }
+
+// hot reports whether the current code runs so often that it is worth to have what small pieces
+// do in place of calls. Go's library has loops in loops everywhere. In a page, they stay as they
+// are, since most pages use little of it.
+func (f *fn) hot() bool {
+	f.wish("")
+	h := f.b.heat
+	return h != nil && f.warmth() >= most && (h.job || !f.b.library(f.d))
+}
+
+// library reports whether d is a part of Go's library.
+func (b *builder) library(d *decl) bool { return d.pkg != nil && b.prog.lib[d.pkg.path] == d.pkg }
 
 // loops returns how many loops are around the current code. A function in the code counts
 // as one if it is there to be called again and again.
@@ -65,6 +118,43 @@ func (f *fn) loops() int {
 		}
 	}
 	return n
+}
+
+// warm returns what runs often in the code of b, or nil if nothing there is worth another round.
+func (b *builder) warm(job bool) *heat {
+	h := &heat{job: job, of: map[types.Object]int{}, second: map[string]bool{}, lists: job}
+	for more := true; more; {
+		more = false
+		for _, d := range b.decls {
+			for r, n := range d.loops {
+				if r != d { // a function that calls itself does it in one more loop, but only once
+					n += d.heat
+				}
+				if n = min(n, most); n > r.heat {
+					r.heat, more = n, true
+				}
+			}
+		}
+	}
+	for o, d := range b.byObj {
+		h.of[o] = d.heat
+	}
+	found := false
+	for _, d := range b.decls {
+		for second, n := range d.wishes {
+			// Go's library only gets the forms that the page's own code brings along.
+			if d.heat+n < need(job) || !job && b.library(d) {
+				continue
+			}
+			found = true
+			h.second[second] = true
+			h.lists = h.lists || listForm(second)
+		}
+	}
+	if !found {
+		return nil
+	}
+	return h
 }
 
 // step translates an operation with 64 bits that needs help.
@@ -91,69 +181,15 @@ func (f *fn) accessor(name string, t types.Type) string {
 	return f.use(name)
 }
 
-// warm chooses the form of each piece. In a page, the second one is for loops in loops, so
-// that a page that only adds up a few prices doesn't get larger. Go's library has such loops
-// everywhere, and only gets the forms that the page's own code brings along. A job is there to
-// calculate, so all of its loops count, and also functions that they call.
-func (b *builder) warm(job bool) {
-	need := 2
-	if job {
-		need = 1
-		for more := true; more; {
-			more = false
-			for _, d := range b.decls {
-				for r, n := range d.loops {
-					if d.heat+n > 0 && r.heat == 0 {
-						r.heat, more = 1, true
-					}
-				}
-			}
-		}
+// edited returns the code of a piece as it is where something runs often.
+func (h *heat) edited(name, code string) string {
+	if h != nil && h.lists && apart[name] != nil {
+		code = strings.NewReplacer(apart[name]...).Replace(code)
 	}
-	library := func(d *decl) bool { return d.pkg != nil && b.prog.lib[d.pkg.path] == d.pkg }
-	// read returns the second form that m stands for, whether it is one for lists, and whether
-	// it runs often.
-	read := func(d *decl, m string) (second string, list, hot bool) {
-		x := formMark.FindStringSubmatch(m)
-		return "$" + x[1], strings.HasSuffix(x[1], "Int") || strings.HasSuffix(x[1], "Float"), d.heat+int(x[2][0]-'0') >= need
+	if h != nil && h.job && jobEdits[name] != nil {
+		code = strings.NewReplacer(jobEdits[name]...).Replace(code)
 	}
-	lists := job // Numbers are apart from the rest at all places or at none.
-	for _, d := range b.decls {
-		for _, m := range formMark.FindAllString(d.code+d.value, -1) {
-			_, list, hot := read(d, m)
-			lists = lists || list && hot && !library(d)
-		}
-	}
-	for _, last := range []bool{false, true} {
-		for _, d := range slices.Clone(b.decls) {
-			if library(d) != last {
-				continue
-			}
-			b.now = d.pos
-			for _, code := range []*string{&d.code, &d.value} {
-				*code = formMark.ReplaceAllStringFunc(*code, func(m string) string {
-					second, list, hot := read(d, m)
-					if list && lists || !list && hot && (job || !last || b.byKey[second] != nil) {
-						return b.use(d, second)
-					}
-					return b.use(d, firstForm[second])
-				})
-			}
-		}
-	}
-	change := func(all map[string][]string) {
-		for name, edits := range all {
-			if d := b.byKey[name]; d != nil {
-				d.code = strings.NewReplacer(edits...).Replace(d.code)
-			}
-		}
-	}
-	if lists {
-		change(apart)
-	}
-	if job {
-		change(jobEdits)
-	}
+	return code
 }
 
 // jobEdits has quicker code for what pages hardly ever do.

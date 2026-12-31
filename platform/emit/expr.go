@@ -83,6 +83,9 @@ type fn struct {
 	first    []string            // what the parameters need at the beginning of a body, see param
 	ends     []ending            // what the functions around the current code need for defer and recover
 	raws     map[string]raw      // the integers that wrap has brought into the range of their type, see sums.go
+	spares   [][]string          // the variables for a moment that the functions around the current code have, see spare
+	begins   []int               // where the bodies of these functions begin in out
+	whole    bool                // the code around has asked already whether all numbers are small, see together
 	shared   map[*types.Var]bool // variables that something else than their name can lead to, see exposed
 	code     []body              // the start-up code that is being translated, or nil for all of d
 	heads    []ast.Expr          // the keys of kept that ahead added, see inTurn
@@ -379,7 +382,7 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 			}
 			return code
 		}
-		return call(f.local(o))
+		return f.got(o)
 	case *types.Func:
 		return f.funcValue(x, o)
 	}
@@ -737,7 +740,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		if name == "" {
 			return in
 		}
-		return call(in.at(precCall) + "." + name)
+		return f.readAs(call(in.at(precCall)+"."+name), f.typeOf(x))
 	case types.MethodVal:
 		// The receiver is evaluated once, when the method value is made. Each call gets
 		// a copy of its own.
@@ -832,14 +835,22 @@ func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 	return f.b.copying(f.d, want, code.at(precCall))
 }
 
-func (f *fn) index(x *ast.IndexExpr) js {
+func (f *fn) index(x *ast.IndexExpr) js { return f.readAs(f.elementAt(x), f.typeOf(x)) }
+
+func (f *fn) elementAt(x *ast.IndexExpr) js {
 	t := f.typeOf(x.X)
 	switch classOf(t) {
 	case slice:
+		if o, ok := f.slot(x, ""); ok {
+			return call("(" + o.first + o.ask + "?" + o.quick + ":" + f.accessor("$at", t) + "(" + o.args + "))")
+		}
 		return call(f.accessor("$at", t) + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case array, pointer: // to an array
 		if f.reaches(x) {
 			return call(f.array(x).at(precCall) + "[" + f.expr(x.Index).s + "]")
+		}
+		if o, ok := f.slot(x, ""); ok {
+			return call("(" + o.first + o.ask + "?" + o.quick + ":" + f.accessor("$aat", t) + "(" + o.args + "))")
 		}
 		return call(f.accessor("$aat", t) + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case text:
@@ -1016,17 +1027,17 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 		return f.compare(x)
 	case token.SHL, token.SHR:
-		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.count(x.Y), f.known(x.Y))
+		return f.together(x, func() js { return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.count(x.Y), f.known(x.Y)) })
 	}
 	t := f.typeOf(x)
-	l, r := f.valueJS(x.X, t), f.valueJS(x.Y, t)
 	if classOf(t) == text {
+		l, r := f.valueJS(x.X, t), f.valueJS(x.Y, t)
 		if !f.b.loose {
 			return binary(l, "+", precAdd, r) // border looks at everything in x.X
 		}
 		return f.cat(l, r, f.border(x.X), f.border(x.Y))
 	}
-	return f.arith(x, x.Op, t, l, r, f.known(x.Y))
+	return f.together(x, func() js { return f.arith(x, x.Op, t, f.valueJS(x.X, t), f.valueJS(x.Y, t), f.known(x.Y)) })
 }
 
 // count translates the number of places of a shift. As a constant it can be written as 1+0i, too.
@@ -1278,7 +1289,7 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		if isFloat32(t) {
 			return call(f.use("$single") + "(" + f.expr(e).s + ")")
 		}
-		return call("Number(" + f.expr(e).s + ")")
+		return f.together(e, func() js { return call("Number(" + f.expr(e).s + ")") })
 	case to == floating && (src == integer || src == floating):
 		if isFloat32(t) && !(src == floating && isFloat32(from)) {
 			return call("Math.fround(" + f.expr(e).s + ")")
@@ -2077,6 +2088,8 @@ func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js
 		return js{"NaN", precCall}, true
 	case "math.Mod":
 		return binary(arg(0), "%", precMul, arg(1)), true
+	case "math/bits.RotateLeft32":
+		return f.rotated(args, arg)
 	}
 	return js{}, false
 }

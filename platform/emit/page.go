@@ -132,12 +132,14 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 		}
 	}()
 	// While everything is translated, a text can turn out to have loose bytes, code to wait, and
-	// the page to need a piece of the runtime that changes others, see extensions.
-	translate := func(t *pageTable, collect func(l *layout)) *layout {
+	// the page to need a piece of the runtime that changes others, see extensions. When all that
+	// is settled, it shows what runs often.
+	translate := func(t *pageTable, job bool, collect func(l *layout)) *layout {
 		loose, had, paused := false, map[string]bool{}, map[flow]bool{}
+		var hot *heat
 		for {
 			b = newBuilder(prog, path)
-			b.readable, b.loose, b.had, b.paused, b.pause = opts.Readable, loose, had, paused, opts.Pause
+			b.readable, b.loose, b.had, b.paused, b.pause, b.heat = opts.Readable, loose, had, paused, opts.Pause, hot
 			for _, a := range t.actions {
 				b.actions[a.name] = true
 				b.hears[a.on] = true
@@ -157,19 +159,25 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 					had[name] = true
 				}
 			}
-			if loosens := !loose && l.loosens(); loosens {
-				loose = true
-			} else if !more {
+			settled := !more
+			if !loose && l.loosens() {
+				loose, settled = true, false
+			}
+			if !settled {
+				hot = nil
+			} else if hot != nil {
+				return l
+			} else if hot = b.warm(job); hot == nil {
 				return l
 			}
 			paused = all
 		}
 	}
-	page := translate(t, (*layout).collect)
+	page := translate(t, false, (*layout).collect)
 	errs := b.errs
 	works := make([]*layout, len(t.jobs))
 	for i, j := range t.jobs {
-		works[i] = translate(&pageTable{pkg: prog.of[j.fn.Pkg()], pos: j.pos}, func(l *layout) { l.work(j) })
+		works[i] = translate(&pageTable{pkg: prog.of[j.fn.Pkg()], pos: j.pos}, true, func(l *layout) { l.work(j) })
 		errs = append(errs, b.errs...)
 	}
 	if len(errs) == 0 {
@@ -473,7 +481,6 @@ func (l *layout) collect() {
 	l.look(named("Event"))
 	b.drain()
 	l.takeTurns()
-	b.warm(false)
 	l.changing = b.track()
 	for _, a := range t.actions {
 		if a.links && !l.looks["Address"] {

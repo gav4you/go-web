@@ -18,6 +18,9 @@ type raw struct {
 	js
 	span
 	bits int // how many of the lowest bits are right
+
+	// It is a value that nothing has calculated yet, with |0 behind it.
+	read bool
 }
 
 // word is what the operators of JavaScript for bits give.
@@ -26,16 +29,16 @@ var word = span{-1 << 31, 1<<31 - 1}
 // raw returns the integer v of the type k as it was before its wrap, if it has one. s has
 // its bounds.
 func (f *fn) raw(v js, s span, k intKind) raw {
-	if o, ok := f.raws[v.s]; ok && o.bits >= k.bits {
+	if o, ok := f.raws[v.s]; ok && o.bits >= k.bits && !o.read {
 		return o
 	}
-	return raw{v, s, 64}
+	return raw{js: v, span: s, bits: 64}
 }
 
 // wrap brings v, which lies in s, into the range of the type k.
 func (f *fn) wrap(v js, s span, k intKind) js {
 	w := wrap(v, k)
-	f.raws[w.s] = raw{v, s, k.bits}
+	f.raws[w.s] = raw{js: v, span: s, bits: k.bits}
 	return w
 }
 
@@ -67,6 +70,9 @@ func (f *fn) sum(n ast.Node, op token.Token, k intKind, l, r js) (js, bool) {
 				return v, true
 			}
 			return f.wrap(v, word, k), true
+		}
+		if op != token.MUL {
+			x, y = f.asWord(l, x), f.asWord(r, y)
 		}
 		if s = exactly(op, x.span, y.span); !k.wide() && s.exact() {
 			return f.wrap(binary(x.js, op.String(), prec, y.js), s, k), true

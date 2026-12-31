@@ -179,6 +179,8 @@ func (f *fn) let(v *types.Var, value string) string {
 	name := f.name(v)
 	if f.b.prog.boxed(v) {
 		value = put(value, v.Type()).s
+	} else {
+		value = f.lowest(v, value)
 	}
 	return "let " + name + "=" + value
 }

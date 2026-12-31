@@ -57,8 +57,10 @@ type decl struct {
 	noJSON string // why page code can't have the JSON of a type, see there
 
 	where map[*decl]token.Pos // where refs come from, to explain a download
-	loops map[*decl]int       // how many loops are around refs
-	heat  int                 // 1 for a function that a loop calls, see warm
+	// For what runs often, see heat.go.
+	loops  map[*decl]int  // how many loops are around refs
+	wishes map[string]int // and around places that could have a second form
+	heat   int            // how many loops are around calls of this function
 }
 
 // builder translates the code that one page needs.
@@ -101,6 +103,7 @@ type builder struct {
 	had      map[string]bool               // which pieces of extensions the last translation had, see turns.go
 	numbers  bool                          // JSON can put any bytes into a list
 	ranges   map[*pkg]*ranges              // see ranges.go
+	heat     *heat                         // nil in the first round, see heat.go
 }
 
 // silent reports whether d has no code: it only leads to others.
@@ -196,7 +199,7 @@ func (b *builder) add(kind declKind, name string) *decl {
 		name = base + "$" + strconv.Itoa(i)
 	}
 	b.names[name] = true
-	d := &decl{index: len(b.decls), kind: kind, name: name, where: map[*decl]token.Pos{}, loops: map[*decl]int{}}
+	d := &decl{index: len(b.decls), kind: kind, name: name, where: map[*decl]token.Pos{}, loops: map[*decl]int{}, wishes: map[string]int{}}
 	b.decls = append(b.decls, d)
 	return d
 }
@@ -272,7 +275,7 @@ func (b *builder) piece(name string) *decl {
 		if b.loose {
 			src = loosened(name)
 		}
-		src = b.atOnceIn(b.extended(name, src))
+		src = b.heat.edited(name, b.atOnceIn(b.extended(name, src)))
 		b.hopes = b.hopes || hopeful[name]
 		if b.prog.letters != "" && lettered[name] {
 			b.fail(b.now, "%s", b.prog.letters)
@@ -318,6 +321,9 @@ func (b *builder) function(fn *types.Func) *decl {
 		d.title = p.types.Name() + "." + made.name
 	}
 	b.byObj[fn] = d
+	if b.heat != nil {
+		d.heat = b.heat.of[fn]
+	}
 	b.adapter(d)
 	src := p.funcs[fn]
 	d.src = src
