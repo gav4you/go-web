@@ -56,6 +56,7 @@ func TestAloneConsole(t *testing.T) {
 		{`os.Stderr.Close()`, writes, "", "the variable os.Stderr"},
 		{`os.Stderr = os.Stdout`, writes, "", "the variable os.Stderr"},
 		{`os.Stdout = nil`, `fmt.Println("x")`, "", "the variable os.Stdout"},
+		{`log.SetFlags(0)`, `hook("x")`, "var hook func(s string)\n\nvar own = log.New(os.Stderr, \"own: \", 0)\n\nfunc init() { own.Println(\"x\"); hook = func(s string) { log.Println(s) } }", "the standard logger of package log"},
 	}
 	var codes [][3]string
 	for _, c := range cases {
