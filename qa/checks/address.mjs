@@ -302,8 +302,10 @@ const pages = {
 			await leaves();
 			await page.evaluate(() => {
 				document.documentElement.style.scrollBehavior = "smooth";
+				// The event about the place where it is now can still be on its way.
+				const now = scrollY;
 				globalThis.places = [];
-				addEventListener("scroll", () => places.push(scrollY));
+				addEventListener("scroll", () => scrollY == now || places.push(scrollY));
 			});
 			await tall(3000);
 			await returns();
