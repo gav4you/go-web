@@ -95,7 +95,7 @@ var runtime = map[string]string{
 	// elements, because it always makes room for half as many again.
 	"$make": `const $make=(n,c,z,m=2**48)=>n<0||c<n||c>m?$fault("makeslice: "+(n<0||n>m?"len":"cap")+" out of range"):n>1e8?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
 	// Chrome gives an Array slow elements if it has to have more than 32 million at once.
-	"$fill": `const $fill=(n,z)=>{const a=n<1e7?Array(n):[];for(let i=0;i<n;i++)a[i]=z();return a}`,
+	"$fill": `const $fill=(n,z)=>{const a=[];for(let i=0;i<n;i++)a[i]=z();return a}`,
 	"$at":   `const $at=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:$range(i,s.n)`,
 	"$set":  `const $set=(s,i,v)=>{i>=0&&i<s.n||$range(i,s.n);s.a[s.o+i]=v}`,
 	"$aat":  `const $aat=(a,i)=>i>=0&&i<a.length?a[i]:$range(i,a.length)`,

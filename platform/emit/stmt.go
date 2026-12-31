@@ -741,27 +741,28 @@ func (f *fn) store(l ast.Expr, value string) string {
 	case *ast.SelectorExpr:
 		return f.expr(x).s + "=" + value
 	case *ast.IndexExpr:
-		name := ""
 		at := f.typeOf(x.X)
-		var i string
+		var name, i string
 		switch classOf(at) {
 		case slice:
-			name, i = "$set", f.expr(x.Index).at(precAssign)
+			i = f.expr(x.Index).at(precAssign)
+			name = f.accessor("$set", at)
 		case array, pointer: // to an array
 			if f.reaches(x) {
 				return f.expr(x).s + "=" + value
 			}
-			return f.use("$aset") + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + "," + value + ")"
+			return f.accessor("$aset", at) + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + "," + value + ")"
 		case table:
 			if e := f.entries[x]; e != "" {
 				return e + "[1]=" + value
 			}
-			name, i = "$put", f.value(x.Index, types.Unalias(at).Underlying().(*types.Map).Key())
+			i = f.value(x.Index, types.Unalias(at).Underlying().(*types.Map).Key())
+			name = f.use("$put")
 		default:
 			f.unsupported(x, "an assignment to an element of %s", f.b.prog.described(at))
 			return ""
 		}
-		return f.use(name) + "(" + f.expr(x.X).at(precAssign) + "," + i + "," + value + ")"
+		return name + "(" + f.expr(x.X).at(precAssign) + "," + i + "," + value + ")"
 	}
 	f.unsupported(l, "an assignment to this")
 	return ""

@@ -7,11 +7,17 @@ import { compare, opens } from "./parts.mjs";
 
 const count = (n) => `count primes part 200 ${n} %|`;
 
+/** What the page Exact calculates by itself, and then once more in a job. */
+const sums =
+	"[3681344799 1692376323 2712783873 510108831 3874601143 2878551327] [835605700 2735140634 1382653486 3778582624 991843070 3651400118]" +
+	"[1.875 2 0.5 2.25 2.375] 45 1344 [[0 0 0 0 -1] [0 0 -7.875 -8 -6.625] [0 -15.75 -22.875 -18 -6.625] [-23.625 -22 -22.25 -8 15.25]] [  0 1]";
+
 const pages = {
 	Done: {
 		shows: `${[0, 25, 50, 75, 100].map(count).join("")}count primes ok 200 2262|words 15 end 81 3|fail fails part 200 |fail fails part 200 almost|fail fails part 200 |fail fails no 200 fails: there is nothing|last early ok 200 [140 30 5] 8\ufffdx\ufffd|19`,
 	},
 	Several: { shows: "799980000" },
+	Exact: { shows: `${sums}|result sums ok 200 ${sums}` },
 	Ended: {
 		act: async (page) => {
 			await until(page, "the job", () => document.getElementById("out").textContent == "turn forever part 200 turn 1");

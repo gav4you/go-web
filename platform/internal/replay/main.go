@@ -78,7 +78,7 @@ var small = map[string]web.Page[parts.State]{
 }
 
 // beside lists the pages of package jobs.
-var beside = map[string]web.Page[parts.State]{"Done": jobs.Done, "Several": jobs.Several, "Ended": jobs.Ended, "Fallen": jobs.Fallen, "Lost": jobs.Lost, "Lasting": jobs.Lasting, "Slowly": jobs.Slowly}
+var beside = map[string]web.Page[parts.State]{"Done": jobs.Done, "Several": jobs.Several, "Ended": jobs.Ended, "Fallen": jobs.Fallen, "Lost": jobs.Lost, "Lasting": jobs.Lasting, "Slowly": jobs.Slowly, "Exact": jobs.Exact}
 
 // waiting lists the pages of package waits.
 var waiting = map[string]web.Page[kit.State]{

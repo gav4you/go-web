@@ -363,6 +363,7 @@ that it uses:
 | `numbers.go` | Reads numbers and quoted texts. The browser reads the digits of decimal numbers. |
 | `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
 | `random.go` | Numbers by chance, from the browser's own. |
+| `heat.go` | Quicker forms of some pieces, for jobs, and for pages that have loops in loops. |
 | `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
 | `turns.go` | Lets the goroutines of a page take turns, gives the browser its own turn every 10 milliseconds, and keeps timers and those who wait for a lock. |
 | `channels.go` | Channels: sending, receiving, `select` and `close`. |

@@ -487,6 +487,9 @@ func Doubles(input string, tell func(text string)) (string, error) {
   change, and names it. Hand over what the job needs in its input.
 * Starting a job takes the browser 5 to 40 milliseconds, so short work stays in the action. In the
   console on your own computer, you find the actions that take too long.
+* Whole numbers up to 2⁵³ are quick in a browser, and larger ones, as in many hashes, aren't.
+  [What else is quick](platform/emit/README.md#where-a-browser-differs-from-go) depends on what page
+  code can see in the source.
 * If your `Content-Security-Policy` only trusts scripts with a nonce, a page with jobs also needs
   `worker-src 'self'` there.
 

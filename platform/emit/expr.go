@@ -109,8 +109,21 @@ func (f *fn) refuse(e ast.Expr, n ast.Node, format string, args ...any) js {
 	return js{"null", precCall}
 }
 
-func (f *fn) use(name string) string { return f.b.use(f.d, name) }
-func (f *fn) ref(d *decl) string     { return f.b.ref(f.d, d) }
+func (f *fn) use(name string) string {
+	if name == "" {
+		return ""
+	}
+	return f.b.use(f.d, name)
+}
+
+func (f *fn) ref(d *decl) string {
+	n := f.loops()
+	if d == f.d {
+		n++ // it calls itself
+	}
+	f.d.loops[d] = max(f.d.loops[d], n)
+	return f.b.ref(f.d, d)
+}
 
 func (f *fn) typeOf(e ast.Expr) types.Type { return f.p.info.TypeOf(e) }
 
@@ -823,12 +836,12 @@ func (f *fn) index(x *ast.IndexExpr) js {
 	t := f.typeOf(x.X)
 	switch classOf(t) {
 	case slice:
-		return call(f.use("$at") + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+		return call(f.accessor("$at", t) + "(" + f.expr(x.X).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case array, pointer: // to an array
 		if f.reaches(x) {
 			return call(f.array(x).at(precCall) + "[" + f.expr(x.Index).s + "]")
 		}
-		return call(f.use("$aat") + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
+		return call(f.accessor("$aat", t) + "(" + f.array(x).at(precAssign) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case text:
 		return call(f.use("$byte") + "(" + f.look(x.X) + "," + f.expr(x.Index).at(precAssign) + ")")
 	case table:
@@ -1051,7 +1064,7 @@ func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst cons
 		return v
 	}
 	if k.wide() {
-		return f.wide(wideOps[op], k, l, r)
+		return f.step(op, k, l, r)
 	}
 	nonzero := konst != nil && constant.Sign(konst) != 0
 	args := func(name string) js {

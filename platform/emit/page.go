@@ -473,6 +473,7 @@ func (l *layout) collect() {
 	l.look(named("Event"))
 	b.drain()
 	l.takeTurns()
+	b.warm(false)
 	l.changing = b.track()
 	for _, a := range t.actions {
 		if a.links && !l.looks["Address"] {

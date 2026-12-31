@@ -99,6 +99,7 @@ func (l *layout) work(j job) {
 	l.startup()
 	b.drain()
 	l.takeTurns()
+	b.warm(true)
 	l.changing = b.track()
 }
 

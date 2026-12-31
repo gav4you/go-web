@@ -57,6 +57,8 @@ type decl struct {
 	noJSON string // why page code can't have the JSON of a type, see there
 
 	where map[*decl]token.Pos // where refs come from, to explain a download
+	loops map[*decl]int       // how many loops are around refs
+	heat  int                 // 1 for a function that a loop calls, see warm
 }
 
 // builder translates the code that one page needs.
@@ -194,7 +196,7 @@ func (b *builder) add(kind declKind, name string) *decl {
 		name = base + "$" + strconv.Itoa(i)
 	}
 	b.names[name] = true
-	d := &decl{index: len(b.decls), kind: kind, name: name, where: map[*decl]token.Pos{}}
+	d := &decl{index: len(b.decls), kind: kind, name: name, where: map[*decl]token.Pos{}, loops: map[*decl]int{}}
 	b.decls = append(b.decls, d)
 	return d
 }
