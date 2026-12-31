@@ -103,8 +103,9 @@ func (b *builder) halts(x flow) bool {
 }
 
 // Pieces of the runtime such as $quoted call functions of the directory library that they get.
-// They don't wait for them, because these never have to wait.
-var uninterrupted = regexp.MustCompile(`^/library/((sync|internal/sync|runtime)/|\S+ func\((r rune\) bool|text string\) (any|string)|name string\) error)$)`)
+// They don't wait for them, because these never have to wait, and neither do those that they
+// call: strconv.Quote and errors.New.
+var uninterrupted = regexp.MustCompile(`^/library/((sync|internal/sync|runtime)/|strconv/quote\.go |\S+ func\((r rune\) bool|text string\) (any|string|error)|name string\) error)$)`)
 
 // halt writes that at the beginning of the current function.
 func (f *fn) halt() {
