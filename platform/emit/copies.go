@@ -24,7 +24,7 @@ func (prog *Program) still(t types.Type) bool {
 	if !known {
 		p, s := prog.of[n.Obj().Pkg()], n.Underlying().(*types.Struct)
 		// JavaScript that comes with a package may change what it gets and gives.
-		is = p != nil && p.adapter == "" && prog.lib[p.path] != p && !prog.shared[n] && !prog.changed[outline(s)] && !(prog.sets && isError(n))
+		is = p != nil && p.adapter == "" && prog.lib[p.path] != p && !prog.changed[outline(s)]
 		for f := range s.Fields() {
 			is = is && !(f.Embedded() && prog.reached(f)) // see lend
 		}
@@ -52,9 +52,49 @@ func (prog *Program) reached(f *types.Var) bool {
 func outline(s *types.Struct) string {
 	var names []string
 	for f := range s.Fields() {
-		names = append(names, f.Name())
+		names = append(names, f.Id())
 	}
 	return strings.Join(names, " ")
+}
+
+// spread notes the outlines of all other types whose structs can change: something points to
+// one of them, so that giving it a new value changes it in place, or it has no name or comes
+// from somewhere else, or errors.As may change it.
+func (prog *Program) spread() {
+	change := func(t types.Type) {
+		if s, ok := types.Unalias(t).Underlying().(*types.Struct); ok {
+			prog.changed[outline(s)] = true
+		}
+	}
+	for n := range prog.shared {
+		change(n)
+	}
+	for _, p := range prog.pkgs {
+		declared := map[ast.Expr]bool{} // struct types that get a name
+		for _, file := range p.files {
+			ast.Inspect(file, func(n ast.Node) bool {
+				if x, ok := n.(*ast.TypeSpec); ok && !x.Assign.IsValid() {
+					declared[x.Type] = true
+					if t := p.info.TypeOf(x.Name); prog.sets && isError(t) {
+						change(t)
+					}
+				}
+				return true
+			})
+		}
+		for e, tv := range p.info.Types {
+			switch t := types.Unalias(tv.Type).(type) {
+			case *types.Struct:
+				if !declared[e] && t.NumFields() > 0 {
+					change(t)
+				}
+			case *types.Named:
+				if from := prog.of[t.Obj().Pkg()]; from == nil || from.adapter != "" || prog.lib[from.path] == from {
+					change(t)
+				}
+			}
+		}
+	}
 }
 
 // findChanged notes which structs the code of p changes. That is so when it gives a value to

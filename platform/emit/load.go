@@ -412,6 +412,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 			prog.fillPointed(p)
 		}
 	}
+	prog.spread()
 	starting := 0
 	for _, p := range prog.pkgs {
 		if len(p.inits) > 0 || slices.ContainsFunc(p.info.InitOrder, func(i *types.Initializer) bool { return !p.plain(i.Rhs) }) {

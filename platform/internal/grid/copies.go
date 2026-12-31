@@ -86,6 +86,24 @@ var behindPointers = [][2]string{
 	{"append_behind", "q := &One{A: 5}\nlist := append([]One(nil), *q)\nCHANGE\ns.T(list[0].show() + q.show())"},
 }
 
+// otherTypes are the ways from a One to a place of another type that has the same fields, and back.
+// Only the One that is named first here changes, so nothing says that a struct of the other type can.
+var otherTypes = [][3]string{
+	{"other", "v", "w := other(v)\nCHANGE\ns.T(v.show() + One(w).show())"},
+	{"other_param", "v", "func(w other) {\nCHANGE\ns.T(v.show() + One(w).show())\n}(other(v))"},
+	{"other_result", "v", "get := func() other { return other(v) }\nw := get()\nCHANGE\ns.T(v.show() + One(w).show())"},
+	{"other_list", "v", "list := []other{other(v)}\nCHANGE\ns.T(v.show() + One(list[0]).show())"},
+	{"other_field", "v", "o := struct{ F other }{other(v)}\nCHANGE\ns.T(v.show() + One(o.F).show())"},
+	{"other_any", "v", "var i any = other(v)\nCHANGE\ns.T(v.show() + One(i.(other)).show())"},
+	{"other_back", "w", "o := other(v)\nw := One(o)\nCHANGE\ns.T(v.show() + w.show() + One(o).show())"},
+	{"other_from_list", "list[0]", "list := []One{v}\nw := other(list[0])\nCHANGE\ns.T(list[0].show() + One(w).show())"},
+	{"unnamed", "v", "var w nameless = v\nCHANGE\ns.T(v.show() + One(w).show())"},
+	{"unnamed_param", "v", "func(w nameless) {\nCHANGE\ns.T(v.show() + One(w).show())\n}(v)"},
+	{"unnamed_back", "w", "o := nameless(v)\nvar w One = o\nCHANGE\ns.T(v.show() + w.show() + One(o).show())"},
+	{"unnamed_set", "v", "var o nameless = v\nw := One(o)\no = nameless{A: 7}\nCHANGE\ns.T(v.show() + w.show() + One(o).show())"},
+	{"unnamed_list", "v", "list := []nameless{v, v}\nw := One(list[0])\nlist[0], list[1].A = nameless{A: 7}, 8\nCHANGE\ns.T(v.show() + w.show() + One(list[0]).show() + One(list[1]).show())"},
+}
+
 // withoutPlace are the ways to copy what a nil pointer q leads to. All of them have to fail.
 var withoutPlace = strings.Split(`w := *q; s.I(w.A)
 s.T(q.show())
@@ -203,6 +221,8 @@ var waysToChange = [][2]string{
 	{"two", "X.A, X.B = 9, \"z\""},
 	{"elements", "X.L[0], X.L[2] = X.L[2], X.L[0]"},
 	{"whole", "X = One{A: 9}"},
+	{"whole_pointed", "p := &X\nX = One{A: 9}\ns.T(p.show())"},
+	{"swapped_pointed", "o := One{A: 9}\np, q := &X, &o\nX, o = o, X\ns.T(p.show() + q.show())"},
 	{"generic", "PutAt(&X, One{A: 9})"},
 	{"generic_field", "PutAt(&X.A, 9)"},
 	{"generic_inner", "PutAt(&X.N, inner{U: 9})"},
@@ -276,6 +296,7 @@ var copyTypes = [][2]string{
 	{"me", "func (t *One) me() *One { return t }"},
 	{"give", "func give(t One) One { return t }"},
 	{"other", "type other One"},
+	{"nameless", "type nameless = struct {\n\tA int\n\tB string\n\tL [3]num\n\tN inner\nEMBEDDED}"},
 	{"tagged", "type tagged struct {\n\tA int `json:\"a\"`\n\tB string `json:\"b\"`\n\tL [3]num\n\tN inner `x:\"n\"`\n}"},
 	{"twin", "type twin One"},
 	{"put", "func (t *twin) put() { t.A, t.L[2] = 9, 9 }"},
@@ -299,6 +320,11 @@ func listCopies() {
 		for i, place := range secondPlaces {
 			if (i*8+j)%5 == 0 { // all of them take a minute
 				addCopy(place[0]+"_and_"+change[0], start+"if back == 0 {\n"+changed(place[1], change[1], "v")+"\n} else {\n"+changed(place[1], change[1], "w")+"\n}\ns.T(v.show())", "back", "2")
+			}
+		}
+		for i, place := range otherTypes {
+			if (i*8+j)%2 == 0 {
+				addCopy(place[0]+"_and_"+change[0], start+changed(place[2], change[1], place[1]), "once", "1")
 			}
 		}
 		// q stands for &X, and *q for X.
@@ -346,7 +372,7 @@ func addCopy(name, body, over, size string) {
 	// All these names belong to this case alone, also those of the fields, because a type also
 	// counts as changed when that happens to another one with the same fields, and that of the
 	// elements, because an array counts together with all others of its type.
-	own := regexp.MustCompile(`\b(One|inner|other|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|mistake|base|num|number|numbers|(s\.)?[ABFGKLNUZ])\b`)
+	own := regexp.MustCompile(`\b(One|inner|other|nameless|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|mistake|base|num|number|numbers|(s\.)?[ABFGKLNUZ])\b`)
 	mine := func(code string) string {
 		return own.ReplaceAllStringFunc(code, func(word string) string {
 			if strings.HasPrefix(word, "s.") {

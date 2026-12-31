@@ -25,6 +25,7 @@ type ending struct {
 	result string    // that with the results, or "" if they have names or there are none
 	caught string    // the parameter with the panic, or "" without a recover
 	saves  bool      // whether a deferred call may recover, so that somebody sees the results
+	whole  bool      // whether a loop over a function returns something, see halfway
 	waits  bool      // whether one may have to wait, see pause.go
 	at     token.Pos // where the function ends
 }
@@ -116,7 +117,7 @@ func (f *fn) open(sig *types.Signature, body *ast.BlockStmt) string {
 			e.result = f.temp()
 			f.line("let " + e.result + "=" + value + ";")
 		}
-		e.saves = f.saves(body)
+		e.saves, e.whole = f.saves(body), f.loopReturns(body)
 		e.list = f.temp()
 		f.line("const " + e.list + "=[];")
 		f.line("try{")
@@ -144,13 +145,38 @@ func (f *fn) saves(body *ast.BlockStmt) bool {
 	return found
 }
 
+// loopReturns reports whether a loop over a function in this body returns a value. Its body is
+// a function of its own for Go, which leads to the results then.
+func (f *fn) loopReturns(body ast.Node) bool {
+	found := false
+	var look func(n ast.Node, over bool)
+	look = func(n ast.Node, over bool) {
+		ast.Inspect(n, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.ReturnStmt:
+				found = found || over && len(n.Results) > 0
+			case *ast.RangeStmt:
+				if !over && classOf(f.typeOf(n.X)) == function {
+					look(n.Body, true)
+					return false
+				}
+			}
+			return !found
+		})
+	}
+	look(body, false)
+	return found
+}
+
 // halfway returns the literal r if Go's compiler gives its value to the result v field by
 // field, and somebody can see that: when one of the fields fails, and a deferred call
-// recovers, the caller gets those that came before it. See oaslit in Go's
-// cmd/compile/internal/walk/complit.go.
+// recovers, the caller gets those that came before it. Go doesn't do that if the result is
+// in memory. See oaslit in Go's cmd/compile/internal/walk/complit.go.
 func (f *fn) halfway(v *types.Var, r ast.Expr) *ast.CompositeLit {
 	x, ok := f.inner(r).(*ast.CompositeLit)
-	if !ok || !f.end().saves || !owned(v.Type()) || !types.Identical(v.Type(), f.typeOf(x)) || f.over(-1) != nil || f.exposed(v) {
+	if e := f.end(); !ok || !e.saves || e.whole || !owned(v.Type()) || !types.Identical(v.Type(), f.typeOf(x)) || f.exposed(v) {
 		return nil
 	}
 	ast.Inspect(x, func(n ast.Node) bool {
@@ -240,17 +266,18 @@ func (f *fn) partly(list []ast.Expr, results *types.Tuple) []string {
 		return nil
 	}
 	// Go has all other results before.
+	at := func(i int) part { return part{e: list[i], to: results.At(i).Type()} }
 	code := f.ahead(true, func(t *turns) {
-		for _, r := range list {
-			t.early(part{e: r})
+		for i := range list {
+			t.early(at(i))
 		}
-		for _, r := range list {
-			t.read(part{e: r})
+		for i := range list {
+			t.read(at(i))
 		}
 	})
 	for i, r := range list {
-		if o := (part{e: r, to: results.At(i).Type()}); i != first && f.p.info.Types[r].Value == nil && !f.p.info.Types[r].IsNil() {
-			code = append(code, f.rest(o)...)
+		if i != first && f.p.info.Types[r].Value == nil && !f.p.info.Types[r].IsNil() {
+			code = append(code, f.rest(at(i))...)
 			name, t := f.temp(), types.Default(f.typeOf(r)) // the return statement puts it into an interface
 			code = append(code, "let "+name+"="+f.value(r, t))
 			f.keepAs(r, name)

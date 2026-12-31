@@ -51,6 +51,14 @@ func row(names []string, i int) (person, any, error) {
 	return person{name: names[i], age: 7}, address{town: names[0]}, &lost{i}
 }
 
+// renamed reads a name for its second result before the third one changes it.
+func renamed(names []string, i int) (person, any, int) {
+	defer func() { recover() }()
+	return person{name: names[i], age: 7}, address{town: names[0]}, shout(names)
+}
+
+func shout(names []string) int { names[0] += "!"; return len(names) }
+
 func (l *log) number(n int) int     { l.word(strconv.Itoa(n)); return n }
 func (l *log) word(s string) string { l.lines = append(l.lines, s); return s }
 
@@ -96,6 +104,8 @@ func Halfway(s *conform.State, b *web.Browser, e web.Event) {
 		s.Text(fmt.Sprintf("%+v %+v", x, y))
 		who, where, why := row(names, at[0])
 		s.Text(fmt.Sprintf("%+v %+v %v", who, where, why))
+		who, where, n = renamed(slices.Clone(names), at[0])
+		s.Text(fmt.Sprintf("%+v %+v %d", who, where, n))
 	}
 
 	var none *person
