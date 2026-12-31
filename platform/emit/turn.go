@@ -783,58 +783,194 @@ func (f *fn) exposed(v *types.Var) bool {
 	if f.shared == nil {
 		f.shared = map[*types.Var]bool{}
 		o := &tracker{b: f.b, open: f.shared}
-		used, changed := map[*types.Var]bool{}, map[*types.Var]bool{}
+		c := copies{seen: map[*types.Var]bool{}, changed: map[*types.Var]bool{}, loops: map[*types.Var]int{}, again: map[types.Object]bool{}}
 		all := f.code
 		if all == nil {
 			all = f.d.bodies()
 		}
 		for _, x := range all {
 			o.pointers(x)
+			c.p, c.info = x.p, x.p.info
 			ast.Inspect(x.node, func(n ast.Node) bool {
-				var body ast.Node
-				var targets []ast.Expr
-				switch n := n.(type) {
-				case *ast.FuncLit:
-					body = n
-				case *ast.RangeStmt:
-					if classOf(x.p.info.TypeOf(n.X)) == function {
-						body = n.Body
-					}
-					targets = []ast.Expr{n.Key, n.Value}
-				case *ast.AssignStmt:
-					for _, l := range n.Lhs {
-						if id, ok := l.(*ast.Ident); !ok || x.p.info.Defs[id] == nil {
-							targets = append(targets, l)
-						}
-					}
-				case *ast.IncDecStmt:
-					targets = []ast.Expr{n.X}
-				}
-				for _, l := range targets {
-					if l != nil {
-						changed[root(x.p, l)] = true
-					}
-				}
-				if body != nil {
-					ast.Inspect(body, func(n ast.Node) bool {
-						if id, ok := n.(*ast.Ident); ok {
-							if v, _ := x.p.info.Uses[id].(*types.Var); v != nil && !v.IsField() && (v.Pos() < body.Pos() || v.Pos() >= body.End()) {
-								used[v] = true
-							}
-						}
-						return true
-					})
+				if x, ok := n.(*ast.BranchStmt); ok && x.Tok == token.GOTO && c.info.Uses[x.Label].Pos() < x.Pos() {
+					c.again[c.info.Uses[x.Label]] = true
 				}
 				return true
 			})
+			ast.Walk(c, x.node)
 		}
-		for v := range used {
-			if changed[v] || v.Kind() == types.ResultVar || f.b.prog.sizes.Sizeof(v.Type()) > 128 {
+		for v := range c.seen {
+			if c.changed[v] || v.Kind() == types.ResultVar || f.b.prog.sizes.Sizeof(v.Type()) > 128 {
 				f.shared[v] = true
 			}
 		}
 	}
 	return f.shared[v]
+}
+
+// copies finds the variables that change while a function literal leads to them. Go gives the
+// literal a copy of all others. They can change before the first literal that uses them, if no
+// loop begins between the variable and this literal. See flowClosure and reassigned in Go's
+// cmd/compile/internal/escape. Here, it walks through the code in the same order.
+type copies struct {
+	p       *pkg
+	info    *types.Info
+	depth   int                 // in how many loops of its function the code is
+	seen    map[*types.Var]bool // variables that a literal uses
+	changed map[*types.Var]bool
+	loops   map[*types.Var]int    // the depth of a variable, if it isn't 0
+	again   map[types.Object]bool // labels that a goto goes back to
+}
+
+func (c copies) Visit(n ast.Node) ast.Visitor {
+	inner := c
+	inner.depth++
+	switch n := n.(type) {
+	case *ast.FuncLit:
+		c.use(n)
+		c.depth = 0
+	case *ast.BlockStmt:
+		c.each(n.List)
+		return nil
+	case *ast.CaseClause:
+		if v, ok := c.info.Implicits[n].(*types.Var); ok {
+			c.loops[v] = c.depth
+		}
+		for _, e := range n.List {
+			ast.Walk(c, e)
+		}
+		c.each(n.Body)
+		return nil
+	case *ast.CommClause:
+		if n.Comm != nil {
+			ast.Walk(c, n.Comm)
+		}
+		c.each(n.Body)
+		return nil
+	case *ast.ForStmt:
+		if n.Init != nil {
+			ast.Walk(c, n.Init)
+			if x, ok := n.Init.(*ast.AssignStmt); ok { // each round has variables of its own
+				inner.declare(x.Lhs)
+			}
+		}
+		// With variables of its own, a round begins with what stands last.
+		if n.Post != nil && n.Init != nil {
+			ast.Walk(inner, n.Post)
+		}
+		if n.Cond != nil {
+			ast.Walk(inner, n.Cond)
+		}
+		if n.Post != nil && n.Init == nil {
+			ast.Walk(inner, n.Post)
+		}
+		ast.Walk(inner, n.Body)
+		return nil
+	case *ast.RangeStmt:
+		ast.Walk(c, n.X)
+		to := []ast.Expr{n.Key, n.Value}
+		if classOf(c.info.TypeOf(n.X)) == function { // it calls the body
+			c.use(n.Body)
+			inner.depth = 0
+			if n.Tok == token.ASSIGN {
+				for _, l := range to {
+					if l != nil {
+						c.use(l)
+					}
+				}
+			}
+		}
+		inner.set(to)
+		for _, l := range to {
+			if l != nil && inner.depth > 0 {
+				c.changed[root(c.p, l)] = true // also a new one
+			}
+		}
+		ast.Walk(inner, n.Body)
+		return nil
+	case *ast.AssignStmt:
+		for _, e := range n.Lhs {
+			ast.Walk(c, e)
+		}
+		for _, e := range n.Rhs {
+			ast.Walk(c, e)
+		}
+		c.set(n.Lhs)
+		return nil
+	case *ast.IncDecStmt:
+		ast.Walk(c, n.X)
+		c.set([]ast.Expr{n.X})
+		return nil
+	case *ast.ValueSpec:
+		for _, id := range n.Names {
+			c.declare([]ast.Expr{id})
+		}
+	}
+	return c
+}
+
+// each walks through the statements of a block, and returns the depth at its end. A label that
+// a goto goes back to begins a loop, which only ends with the statement around it.
+func (c copies) each(list []ast.Stmt) int {
+	for _, x := range list {
+		for {
+			at, ok := x.(*ast.LabeledStmt)
+			if !ok {
+				break
+			}
+			if c.again[c.info.Defs[at.Label]] {
+				c.depth++
+			}
+			x = at.Stmt
+		}
+		if b, ok := x.(*ast.BlockStmt); ok {
+			c.depth = c.each(b.List)
+		} else {
+			ast.Walk(c, x)
+		}
+	}
+	return c.depth
+}
+
+// declare notes the depth of the new variables in a list.
+func (c copies) declare(list []ast.Expr) {
+	for _, e := range list {
+		if id, ok := e.(*ast.Ident); ok {
+			if v, ok := c.info.Defs[id].(*types.Var); ok {
+				c.loops[v] = c.depth
+			}
+		}
+	}
+}
+
+// set notes that something gets a value.
+func (c copies) set(list []ast.Expr) {
+	c.declare(list)
+	for _, e := range list {
+		if e == nil {
+			continue
+		}
+		if id, ok := e.(*ast.Ident); ok && c.info.Defs[id] != nil {
+			continue
+		}
+		c.changed[root(c.p, e)] = true
+	}
+}
+
+// use notes the variables that a function literal, or something like it, takes from around it.
+func (c copies) use(lit ast.Node) {
+	ast.Inspect(lit, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			v, _ := c.info.Uses[id].(*types.Var)
+			if v != nil && !v.IsField() && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) && !c.seen[v] {
+				c.seen[v] = true
+				if c.loops[v] == c.depth {
+					delete(c.changed, v)
+				}
+			}
+		}
+		return true
+	})
 }
 
 // read notes the order in which page code does what is in o.
