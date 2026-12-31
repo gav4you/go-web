@@ -207,7 +207,9 @@ if (self.document) {
 	// Where a policy forbids the requests of a worker, it would shut the website out. So it
 	// has to reach its own file first.
 	addEventListener("install", (e) => e.waitUntil(fetch(location.href).then(() => skipWaiting())));
-	addEventListener("activate", (e) => e.waitUntil(clients.claim()));
+	// Nothing waits for claim. In Firefox it waits for the jobs that a page has just begun, and
+	// their code comes through this worker, but only when that is active.
+	addEventListener("activate", () => clients.claim());
 	addEventListener("message", (e) => {
 		const [port] = e.ports;
 		if (port) e.waitUntil(next(() => keep(e.data), true).then((why) => (port.postMessage(why ? "" + why : ""), next(() => tidy(e.source.id)))));

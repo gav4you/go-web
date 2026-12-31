@@ -101,6 +101,7 @@ const keeps = async (page, want, what, of = (kept) => kept) => {
 		if (isDeepStrictEqual(now, want) || performance.now() > end) return is(now, want, what);
 	}
 };
+const sums = (page) => until(page, "the result of the job", () => document.getElementById("out").textContent == "799980000");
 const nothing = { pages: [], files: [], worker: false };
 const fixed = /-[0-9a-f]{16}\.js$/;
 const code = ["page", "page-constructor", "page-twin", "page-twin"];
@@ -195,9 +196,10 @@ export default [
 			site.gone = false;
 			site.extra["/shop/job/"] = html(site, "KeptJob", "job");
 			is(await visited(page, site, "shop/job/"), "", "what speaks against keeping a page with a job");
+			await sums(page); // when a page is left while its jobs begin, Firefox 79 never finishes the next one
 			site.gone = true;
 			await visit(page, site, "shop/job/");
-			await until(page, "the result of the job", () => document.getElementById("out").textContent == "799980000");
+			await sums(page);
 
 			// A page without page code only has the script, and that can come late.
 			site.gone = false;
@@ -206,6 +208,21 @@ export default [
 			site.gone = true;
 			await visit(page, site, "shop/plain/");
 			is(await page.evaluate(() => [document.title, getComputedStyle(document.body).outlineColor, !!document.documentElement.dataset.offline]), ["plain", "rgb(1, 2, 3)", true], "a page without page code, without a connection");
+		},
+	},
+	{
+		id: "offline-first",
+		area: "Delivery",
+		name: "On the first visit, the service worker and a job of the page begin at the same time, and none waits for the other",
+		run: async (t) => {
+			// In Firefox, both waited for a minute in one of ten visits.
+			const page = await (await profile(t)).newPage();
+			for (let i = 0; i < 20; i++) {
+				const site = await shop(t);
+				site.extra["/shop/"] = html(site, "KeptJob", "job");
+				is(await visited(page, site), "", "what speaks against keeping the page");
+				await sums(page);
+			}
 		},
 	},
 	{
