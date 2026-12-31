@@ -240,6 +240,24 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	switch s.List { // refused: a switch on []int
 	case nil:
 	}
+	// What never runs may use anything.
+	const tracing = false
+	if tracing {
+		fmt.Println(debug.Stack())
+	}
+	switch runtime.GOOS {
+	case "windows", "darwin":
+		debug.PrintStack()
+	default:
+		debug.PrintStack() // refused: debug.PrintStack
+	}
+	if w.X > 1 {
+		return
+		debug.PrintStack()
+	}
+	if w.X > 2 && tracing || s.Count > 3 {
+		debug.PrintStack() // refused: debug.PrintStack
+	}
 }
 
 func library(s *State, b *web.Browser, e web.Event) {

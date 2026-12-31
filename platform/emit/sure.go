@@ -2,10 +2,8 @@ package emit
 
 import (
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
-	"slices"
 )
 
 // What is in an interface is only known when a page runs. But often it can be nothing else
@@ -297,9 +295,6 @@ func (h *holdings) putAll(lhs, rhs []ast.Expr) {
 
 // look goes through a function and notes what its variables get.
 func (h *holdings) look(n ast.Node) {
-	if n == nil {
-		return
-	}
 	info := h.p.info
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -328,122 +323,9 @@ func (h *holdings) look(n ast.Node) {
 					}
 				}
 			}
-		// The compiler has left out what never runs by then, as far as it sees that at once.
-		case *ast.BlockStmt:
-			h.lookAll(n.List)
-			return false
-		case *ast.CaseClause:
-			for _, e := range n.List {
-				h.look(e)
-			}
-			h.lookAll(n.Body)
-			return false
-		case *ast.IfStmt:
-			if always, left := h.decided(n.Cond); always != 0 {
-				if n.Init != nil {
-					h.look(n.Init)
-				}
-				for _, e := range left {
-					h.look(e)
-				}
-				if always > 0 {
-					h.look(n.Body)
-				} else if n.Else != nil {
-					h.look(n.Else)
-				}
-				return false
-			}
-		case *ast.ForStmt:
-			if n.Cond == nil {
-				break
-			}
-			if always, _ := h.decided(n.Cond); always < 0 {
-				if n.Init != nil {
-					h.look(n.Init)
-				}
-				return false
-			}
-		case *ast.SwitchStmt:
-			if body, ok := h.chosen(n); ok {
-				if n.Init != nil {
-					h.look(n.Init)
-				}
-				h.lookAll(body)
-				return false
-			}
 		}
 		return true
 	})
-}
-
-// lookAll does so for a list of statements. Those after a return, a goto or a panic are left
-// out if there is no label among them.
-func (h *holdings) lookAll(list []ast.Stmt) {
-	labeled := func(s ast.Stmt) bool {
-		_, ok := s.(*ast.LabeledStmt)
-		return ok
-	}
-	for i, s := range list {
-		if i > 0 && h.ends(list[i-1]) && !slices.ContainsFunc(list[i:], labeled) {
-			return
-		}
-		h.look(s)
-	}
-}
-
-// ends reports whether Go's compiler sees at once that nothing comes after s.
-func (h *holdings) ends(s ast.Stmt) bool {
-	switch s := s.(type) {
-	case *ast.BranchStmt:
-		return s.Tok == token.GOTO
-	case *ast.ReturnStmt:
-		return true
-	case *ast.ExprStmt:
-		x, ok := ast.Unparen(s.X).(*ast.CallExpr)
-		return ok && h.p.info.Types[x.Fun].IsBuiltin() && ownName(x) == "panic"
-	case *ast.IfStmt:
-		always, _ := h.decided(s.Cond)
-		return (always < 0 || h.ends(s.Body)) && (always > 0 || h.ends(s.Else))
-	case *ast.BlockStmt:
-		for _, s := range slices.Backward(s.List) {
-			if _, empty := s.(*ast.EmptyStmt); !empty {
-				return h.ends(s)
-			}
-		}
-	}
-	return false
-}
-
-// chosen returns what a switch does if that is always the same.
-func (h *holdings) chosen(n *ast.SwitchStmt) (body []ast.Stmt, ok bool) {
-	is := constant.MakeBool(true)
-	if n.Tag != nil {
-		if is = h.p.info.Types[n.Tag].Value; is == nil {
-			return nil, false
-		}
-	}
-	found := false
-	for _, s := range n.Body.List {
-		c := s.(*ast.CaseClause)
-		if c.List == nil {
-			body = c.Body
-		}
-		for _, e := range c.List {
-			v := h.p.info.Types[e].Value
-			if v == nil {
-				return nil, false
-			}
-			if found = constant.Compare(is, token.EQL, v); found {
-				body = c.Body
-				break
-			}
-		}
-		if found {
-			break
-		}
-	}
-	_, on := falls(body)
-	return body, !on
 }
 
 // loop does so for the variables of a loop with range.
@@ -467,33 +349,4 @@ func (h *holdings) loop(n *ast.RangeStmt) {
 	}
 	h.put(n.Key, holding{t: key})
 	h.put(n.Value, holding{t: value})
-}
-
-// decided returns 1 if the condition e is always true, -1 if it is always false, and 0 if nobody
-// knows, with those parts of e that the compiler leaves then.
-func (h *holdings) decided(e ast.Expr) (always int, left []ast.Expr) {
-	if v := h.p.info.Types[e].Value; v != nil {
-		if constant.BoolVal(v) {
-			return 1, nil
-		}
-		return -1, nil
-	}
-	left = []ast.Expr{e}
-	x, ok := e.(*ast.BinaryExpr)
-	if !ok || x.Op != token.LAND && x.Op != token.LOR {
-		return 0, left
-	}
-	last := 1 // what decides a || b, and -1 for a && b
-	if x.Op == token.LAND {
-		last = -1
-	}
-	a, first := h.decided(x.X)
-	if a == last {
-		return a, first
-	}
-	b, second := h.decided(x.Y)
-	if a != 0 || b == last {
-		return b, append(first, second...)
-	}
-	return 0, left
 }

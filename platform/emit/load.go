@@ -393,6 +393,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 			prog.asked = append(prog.asked, Package{p.ImportPath, p.Name})
 		}
 	}
+	for _, p := range prog.all() {
+		p.prune()
+	}
 	prog.expand()
 	for _, p := range prog.all() {
 		prog.age(p)

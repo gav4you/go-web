@@ -60,6 +60,11 @@ In a module that asks for Go 1.21 or older, or names no version, all rounds of a
 variables, as they did in Go before 1.22. That is so in page code, too, and a file with a line such
 as `//go:build go1.21` at its top has the rules of that version.
 
+What can never run isn't part of a page, as in a native program: what stands behind `if debug` where
+`debug` is a constant that is false, the other cases of `switch runtime.GOOS`, and what follows a
+`return`. It costs a page nothing, and it may use anything that Go has. In a page, `runtime.GOOS` is
+`"js"`.
+
 Generic code is translated once for each set of types that a page uses it with, and the page gets
 only these. So `Sum[int8]` wraps around like an `int8`, and `Sum[float32]` rounds like a `float32`.
 Something in it can work for one type and not for another. The message then says for which one, and
