@@ -3,6 +3,8 @@
 // Package stringslite has the functions of package strings under the same names, see there.
 package stringslite
 
+import "internal/bytealg"
+
 func HasPrefix(s, prefix string) bool
 func HasSuffix(s, suffix string) bool
 func Index(s, substr string) int
@@ -13,3 +15,5 @@ func TrimPrefix(s, prefix string) string
 func TrimSuffix(s, suffix string) string
 
 func Clone(s string) string { return s }
+
+func IndexByte(s string, c byte) int { return bytealg.IndexByteString(s, c) }

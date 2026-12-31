@@ -405,11 +405,13 @@ type layout struct {
 	starts   []*decl
 	begun    map[*pkg]bool // all packages that it starts
 	changing *tracker
-	faces    []types.Type    // what goes into interfaces, see alone
-	zeros    [3]string       // the state, the Browser and an Event
-	looks    map[string]bool // the fields of a web.Event that page code looks at
-	entry    *decl           // stands for the last line of the opening module
-	web      string          // the adapter that connects the page to the browser
+	faces    []types.Type                        // what goes into interfaces, see alone
+	std      bool                                // this is about the standard logger, see settles
+	either   func(is func(b *builder) bool) bool // asks the page and the job
+	zeros    [3]string                           // the state, the Browser and an Event
+	looks    map[string]bool                     // the fields of a web.Event that page code looks at
+	entry    *decl                               // stands for the last line of the opening module
+	web      string                              // the adapter that connects the page to the browser
 	trace    bool
 }
 
@@ -850,7 +852,10 @@ func (l *layout) startup() {
 				all += part
 			}
 		}
-		d.code = "function " + b.ref(d, d) + "(){" + all + code[p] + "\n}"
+		if all += code[p]; all == "" {
+			continue // only code that does nothing in this page
+		}
+		d.code = "function " + b.ref(d, d) + "(){" + all + "\n}"
 		b.ref(l.entry, d)
 		l.roots = append(l.roots, d)
 		l.why[d] = "start-up code of " + p.path

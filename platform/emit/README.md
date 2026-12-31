@@ -15,14 +15,21 @@ around it. When anything is refused, no file is written.
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `close`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `print` and `println`, which write strings, numbers and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions, one package after the other as Go starts them |
-| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `context`, `encoding/base64`, `io`, `io/fs`, `bufio`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder` and `WriteString` of a `strings.Replacer` |
+| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `context`, `encoding/base64`, `io`, `io/fs`, `bufio`, `path`, `html`, `net/url`, `net/netip`, `unique`, `regexp/syntax` | everything except for `Cap` of a `strings.Builder` and `WriteString` of a `strings.Replacer` |
 | `time` | everything. The name for `LoadLocation` has to stand in the code |
+| `regexp` | everything except for `MatchReader`, `LiteralPrefix` and the methods that read from an `io.RuneReader` |
+| `math/big` | everything except for `Bits` and `SetBits` of an `Int`, `GobEncode` and `GobDecode` of a `Float`, and `Scan` |
+| `encoding`, `encoding/ascii85`, `encoding/base32`, `encoding/binary`, `encoding/csv`, `encoding/hex`, `encoding/pem`, `hash`, `hash/adler32`, `hash/crc32`, `hash/crc64`, `hash/fnv`, `index/suffixarray`, `mime`, `mime/quotedprintable`, `net/mail`, `net/textproto`, `text/scanner`, `text/tabwriter`, `uuid` | everything except for `FindAllIndex` of a `suffixarray.Index` and `textproto.Dial` |
+| `compress/bzip2`, `compress/flate`, `compress/gzip`, `compress/lzw`, `compress/zlib`, `image`, `image/color`, `image/color/palette`, `image/draw`, `image/gif`, `image/jpeg`, `image/png` | everything |
+| `crypto`, `crypto/hkdf`, `crypto/hmac`, `crypto/md5`, `crypto/pbkdf2`, `crypto/rand`, `crypto/sha1`, `crypto/sha256`, `crypto/sha512`, `crypto/subtle` | everything |
+| `log/slog` | everything except for `Source` of a `Record` and the option `AddSource` |
+| `path/filepath`, `io/ioutil` | what needs no files |
+| `net` | addresses, such as `ParseIP`, `ParseCIDR`, `ParseMAC`, `SplitHostPort`, `JoinHostPort`, `IPNet` and `TCPAddr`, and the types of the errors |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
 | `log` | everything. A logger writes to the browser's console, or to any `io.Writer` |
 | `os` | `Args`, `Exit`, the environment, `Expand`, `ExpandEnv`, `Stdout` and `Stderr`, which are both the browser's console, `File` for these two, the errors, and functions such as `IsNotExist`. A page has no files |
 | `strconv`, `math`, `math/cmplx`, `math/rand`, `math/rand/v2` | everything |
-| `crypto/rand` | `Read`, `Reader`, `Text` |
-| `encoding/json` | everything except for what belongs to the new packages behind it in Go 1.27: their options, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, and `Kind`, `IsValid`, `Format`, `Compact`, `Indent` and `Canonicalize` of a `RawMessage`. The errors have no field `Type` |
+| `encoding/json` | everything except for `UnmarshalFieldError` and what belongs to the new packages behind it in Go 1.27: their options, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, and `Kind`, `IsValid`, `Format`, `Compact`, `Indent` and `Canonicalize` of a `RawMessage`. The errors have no field `Type` |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `iter`, `sync` | everything |
 | `runtime` | `Error`, the types `PanicNilError` and `TypeAssertionError`, `Gosched`, `Goexit`, `NumGoroutine`, `GOMAXPROCS`, `NumCPU`, `GC` and `KeepAlive` |
@@ -123,6 +130,30 @@ because browsers don't agree about it. These add 1 to 2 KB each, and `math.Sqrt`
 `web.Query` and `web.Fragment` add nearly nothing. `html.UnescapeString` knows the names of all
 characters, which takes 16 KB, and `html.EscapeString` needs half a KB.
 
+`regexp` finds what it finds in Go, also of several possible matches, and the time that it takes only
+grows with the length of the text, whatever the pattern and the text are. goweb takes a pattern that
+stands in the call apart when it builds the page, and refuses a wrong one. So the page only gets the
+search: 0.9 KB after compression for `MatchString`, a little more than 1 KB for finding, splitting and
+replacing, and 2 KB for places, because Go counts them in bytes and a browser doesn't. Each further
+pattern is about as long as in Go. In a list of bytes, the search takes 2.2 KB. A pattern that only the
+running page knows brings along the part of Go that reads patterns, 36 KB, and a template for
+`ReplaceAllString` that only the running page knows takes 5.6 KB. So a list that a visitor filters by
+some words has a smaller page with `strings.Contains` and `strings.ToLower`.
+
+What Go has for data comes from its source code, too, and a page downloads the parts that it calls.
+After compression, a hash of `hash/fnv` adds 0.3 KB, `hash/crc32` and `encoding/hex` a little more
+than 1 KB, a checksum such as `sha256.Sum256` 3 to 5 KB, and reading CSV 7 KB. Unpacking what `gzip`
+has packed takes 9 KB, and packing 21 KB. A PNG takes 37 KB to make. `web/canvas` makes files of
+drawings with much less.
+
+`math/big` calculates with the browser's own large integers: 2.7 KB for an `Int`, 4.3 KB for a `Rat`
+and 8.6 KB for a `Float`. Numbers with up to 15 digits take twice as long as an `int`, and less time
+than in native Go. So a page can calculate with exact prices and fractions.
+
+`log.Println` and its like add 2.3 KB. `log/slog` adds 22 KB for a line of text, and 29 KB as JSON,
+because a value in it can have any type. For a line in the browser's console, `fmt.Println` takes
+nearly nothing.
+
 JSON follows the rules of Go 1.27, with every option in a tag, embedded fields, the methods of your
 own types, and errors with the same words and places. A page downloads the code for its own types:
 1 KB after compression for writing a list of structs, 2.4 KB for reading it, and 3.2 KB for both. The
@@ -186,9 +217,9 @@ whole, `strings.Split(text, "\n")` adds a tenth of that.
 
 Go computes the variables of all packages when a program starts, also those that a page never uses.
 Page code leaves such a variable out if nobody can miss it: its value is made of literals, of operators
-that can't fail, and of functions that only make something, such as `errors.New`, `sync.OnceValue`, or
-`regexp.MustCompile` with a constant. So a page and its server can share a package that has more in it
-than a page can use.
+that can't fail, and of functions that only make something, such as `errors.New`, `sync.OnceValue`,
+`slog.New`, or `regexp.MustCompile` with a constant. So a page and its server can share a package that has
+more in it than a page can use. A package of Go's library that is only imported adds nothing to a page.
 
 ## What is refused
 
@@ -197,16 +228,18 @@ than a page can use.
   value comes from the clock or from chance. The program of a job has package variables of its own, and
   new ones each time. Constants, variables that stay as start-up code leaves them, and errors from
   `errors.New` work. Where goweb can't follow a value, such as one that a function in a variable
-  returns, that counts as a change. The standard logger of package `log`, the environment and
-  `os.Args` are such variables, too. An `init` function can set them for the page and its jobs.
+  returns, that counts as a change. The standard logger of package `log`, the default one of `log/slog`,
+  the environment and `os.Args` are such variables, too. An `init` function can set them for the page and
+  its jobs.
 * **Types:** `unsafe.Pointer`, and types from the standard library, except interfaces, plain numbers
   such as `time.Duration`, and those in the table.
   A slice can be converted to an array, but not to a pointer to one.
 * **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
   `token.Token` of `go/token` in an interface, if something calls `String` on such an interface.
-* **Reading:** `os.Stdin`, `fmt.Scan` and the functions like it. A page has no standard input: what a
-  visitor types comes with an `Event`. It has no files either, so `os.Open` and `os.ReadFile` are
-  refused. `Browser.Fetch` asks the server for one, and `//go:embed` makes it a part of the page.
+* **What a page doesn't have:** `os.Stdin`, `fmt.Scan` and the functions like it, because a page has no
+  standard input: what a visitor types comes with an `Event`. It has no files and no connections of its
+  own either, so `os.Open`, `os.ReadFile` and `net.Dial` are refused. `Browser.Fetch` asks the server
+  for one, and `//go:embed` makes it a part of the page.
 * **Start-up code:** a package variable that a method can come to when Go has only a part of its first
   value ready, such as the length of a list whose elements are computed. Go orders these variables by
   the names in their values, and doesn't see a method that is called through an interface, as
@@ -286,7 +319,9 @@ answer:
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
 * a list with more than 110 million elements. A string can have about 500 million letters. What gets
-  longer than that step by step stops the page with the browser's own words,
+  longer than that step by step stops the page with the browser's own words, and so does a whole
+  number of `math/big` with more than a million bits in Firefox and Safari, or a billion in Chrome. A
+  million bits are about 315,000 decimal digits,
 * calls inside of calls that fill the browser's stack, where Go goes on for millions. How many fit
   depends on the function, because each of its variables takes room. In Chrome, a page has room for
   about 7,500 calls of a function without variables, for 3,300 of one with ten and for 1,500 of one
@@ -352,6 +387,12 @@ These differences remain:
   rules. Before 1970, browsers know fewer changes in 104 zones.
 * `time.LoadLocation` gives what the Go that builds the page knows about a time zone. Go itself looks
   at the computer that it runs on first, and that can have newer rules.
+* `GCD` of a `big.Int` can set one of its results to a zero that Go 1.27 prints as `-0`. In page code,
+  it is `0`.
+* When a `LogValue` method panics, `log/slog` writes the calls that led there into its line. Page code
+  writes `(no stack)` in their place.
+* `mime.TypeByExtension` knows the types on Go's own list. On a server, Go also reads the lists of the
+  computer that it runs on.
 * Settings in `GODEBUG` or in `//go:debug` lines change nothing. Page code does what Go does without
   them.
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
@@ -398,7 +439,11 @@ that it uses:
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, and the digits of numbers. |
 | `texts.go` | Searches, splits, joins and trims strings with what the browser has for this. |
+| `patterns.go` | Takes the patterns of package `regexp` apart when it builds the page, and searches with them. |
 | `numbers.go` | Reads numbers and quoted texts. The browser reads the digits of decimal numbers. |
+| `whole.go` | Whole numbers of any size, for package `math/big`. |
+| `layout.go` | Reads and writes the records of package `encoding/binary`, with code that is made for each type. |
+| `advice.go` | What a page has in place of something in Go's library, for the end of a message. |
 | `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
 | `random.go` | Numbers by chance, from the browser's own. |
 | `heat.go` | Quicker forms of some pieces, for jobs, and for pages that have loops in loops. |

@@ -272,6 +272,7 @@ var wholeBytes = regexp.MustCompile(`^(` + strings.Join([]string{
 	`slices\.(All|Clip|Clone|Compare|Concat|Contains|ContainsFunc|Equal|EqualFunc|Grow|Index|IndexFunc|Values)`,
 	`unicode/utf8\.(AppendRune|DecodeLastRune|DecodeRune|FullRune|RuneCount|Valid)`,
 	`\(\*?encoding/base64\.Encoding\)\.(AppendEncode|DecodedLen|EncodeToString|EncodedLen|Strict)`,
+	`regexp\.\w+`, `\(\*regexp\.Regexp\)\.(AppendText|Find\w*|MarshalText|Match|ReplaceAll\w*|UnmarshalText)`, // a match has whole letters
 	`\(\*?(time\.Time|net/netip\.\w+)\)\.(AppendFormat|AppendText|AppendTo|MarshalJSON|MarshalText|UnmarshalJSON|UnmarshalText)`,
 }, "|") + `)$`)
 

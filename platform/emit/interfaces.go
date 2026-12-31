@@ -188,7 +188,7 @@ func (b *builder) promotes(user *decl, s *types.Selection, x js, args string) (c
 	}
 	own := b.prog.function(m, nil)
 	if own == nil {
-		b.fail(b.now, "page code can't use %s, and an interface with this value gives it to code that calls it", m.FullName())
+		b.fail(b.now, "page code can't use %s, and an interface with this value gives it to code that calls it%s", m.FullName(), advice(m))
 		return "null", nil
 	}
 	m = own

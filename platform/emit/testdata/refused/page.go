@@ -4,15 +4,17 @@
 package refused
 
 import (
-	"compress/gzip"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
-	gotoken "go/token"
+	"go/token"
 	"iter"
 	"log/slog"
 	"math"
+	"net"
+	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -106,7 +108,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	var a any = z                              // refused: unsafe.Pointer
 	_ = a.(unsafe.Pointer)                     // refused: unsafe.Pointer
 	_, _ = a.(*unsafe.Pointer)                 // refused: unsafe.Pointer
-	a = gotoken.ADD                            // refused: (go/token.Token).String, and an interface with this value
+	a = token.ADD                              // refused: (go/token.Token).String, and an interface with this value
 	a = other.List[*error]{}                   // fine, as opposed to the next one
 	a = other.List[**map[unsafe.Pointer]int]{} // refused: unsafe.Pointer
 	seen := map[any]int{}
@@ -145,7 +147,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	_ = first
 	var u unsafe.Pointer // refused: unsafe.Pointer
 	_ = u
-	plus := gotoken.ADD
+	plus := token.ADD
 	s.Count = int(plus)
 	_ = plus.IsOperator() // refused: (go/token.Token).IsOperator
 	var v number
@@ -261,19 +263,30 @@ func statements(s *State, b *web.Browser, e web.Event) {
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Scanln(&s.Count)              // refused: fmt.Scanln: a page has no standard input
-	slog.Info("x")                    // refused: slog.Info: package log and fmt.Println write to the browser's console
-	fmt.Fprintln(&gzip.Writer{}, "x") // refused: the standard library type gzip.Writer
+	fmt.Scanln(&s.Count) // refused: fmt.Scanln: a page has no standard input
+	fmt.Fprintln(os.Stderr, "x")
+	fmt.Fprintln(os.Stdin, "x") // refused: the variable os.Stdin: a page has no standard input
+	_, _ = os.ReadFile("x")     // refused: os.ReadFile: a page has no files
+	_ = os.Stdout.Chmod(1)      // refused: (*os.File).Chmod: a page has no files
+	_, _ = os.Hostname()        // refused: os.Hostname: a page has no way to ask
+	_, _ = net.Dial("tcp", "x") // refused: net.Dial: a page has no connections of its own
+	_, _ = filepath.Glob("*")   // refused: page code can't use os.Lstat: a page has no files
+	_ = slog.Record{}.Source()  // refused: (log/slog.Record).Source: the browser's console names
 	time.Sleep(time.Second)
 	_ = time.NewTimer(time.Second).Stop()
 	_, _ = time.LoadLocation(e.Value) // refused: time.LoadLocation with a name that isn't constant
 	load := time.LoadLocation         // refused: time.LoadLocation with a name that isn't constant
 	_, _ = load("UTC")
-	_, _ = rand.Int(rand.Reader, nil) // refused: rand.Int
+	_, _ = rand.Int(rand.Reader, nil)
 	_ = sync.NewCond(nil)
 	var sb strings.Builder
 	sb.WriteString("x")
-	_ = sb.Cap() // refused: (*strings.Builder).Cap
+	_ = sb.Cap()                                       // refused: (*strings.Builder).Cap
+	_ = regexp.MustCompilePOSIX(`\pL`)                 // refused: invalid escape sequence: `\p`
+	_, _ = regexp.Compile(`(?i`)                       // fine, this returns an error
+	_, _ = regexp.MatchReader("a", nil)                // refused: regexp.MatchReader
+	_ = numbers.FindReaderIndex(strings.NewReader("")) // refused: (*regexp.Regexp).FindReaderIndex
+	_, _ = numbers.LiteralPrefix()                     // refused: (*regexp.Regexp).LiteralPrefix
 	_ = runtime.NumCPU()
 }
 
@@ -621,8 +634,8 @@ func crashes(s *State, b *web.Browser, e web.Event) {
 var (
 	base    = errors.New("base")
 	numbers = regexp.MustCompile("[0-9]+")
-	opened  = regexp.MustCompile("(")   // refused: regexp.MustCompile. Nothing here uses opened, but Go computes it at the start
-	chosen  = regexp.MustCompile(title) // refused: regexp.MustCompile
+	opened  = regexp.MustCompile("(")   // refused: missing closing ): `(`. Nothing here uses opened, but Go computes it at the start
+	chosen  = regexp.MustCompile(title) // fine, although the page gets all that reads patterns
 	title   = strings.TrimSpace(" [a-z] ")
 	swaps   = strings.NewReplacer("a", "b")
 	odd     = strings.NewReplacer("a") // fine, although the page stops there, as a Go program does

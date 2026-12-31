@@ -735,7 +735,7 @@ func (f *fn) store(l ast.Expr, value string, from ...ast.Expr) string {
 			if f.b.prog.standard(v.Pkg()) {
 				own, ok := f.b.prog.ours(v).(*types.Var)
 				if !ok {
-					f.unsupported(l, "the variable %s.%s%s", v.Pkg().Name(), v.Name(), hintFor(v))
+					f.unsupported(l, "the variable %s.%s%s", v.Pkg().Name(), v.Name(), advice(v))
 					return ""
 				}
 				v = own

@@ -168,7 +168,8 @@ func (l *layout) alone(j job, page *layout) {
 	b, mine, other := l.b, *l, *page
 	mine.changing, other.changing = b.track(page.b.decls...), page.b.track(b.decls...)
 	mine.faces = append(inFaces(b), inFaces(page.b)...)
-	other.faces = mine.faces
+	mine.either = func(is func(b *builder) bool) bool { return is(b) || is(page.b) }
+	other.faces, other.either = mine.faces, mine.either
 	l, page = &mine, &other
 	changed := places{}
 	late := map[*layout]map[*decl]bool{page: page.after(), l: l.after()}
@@ -200,7 +201,7 @@ func (l *layout) alone(j job, page *layout) {
 		what, deep, ours := "the variable "+d.label(), true, true
 		if b.prog.lib[d.pkg.path] == d.pkg {
 			name, known := "", false
-			name, deep, known = inLibrary(d.pkg.path + "." + d.v.Name())
+			name, deep, known = l.inLibrary(d.pkg.path + "." + d.v.Name())
 			if !known && !d.v.Exported() {
 				continue
 			} else if name != "" {
@@ -219,6 +220,7 @@ func (l *layout) alone(j job, page *layout) {
 			inside  = "what it holds can change while the page runs"
 		)
 		holds := places{}
+		l.std = !ours && d.pkg.path+"."+d.v.Name() == "log.std"
 		if own := func(x *layout) bool { return x.changing.pointed(d.v) }; !deep {
 		} else if own(l) || own(page) {
 			if !owned(d.v.Type()) {
@@ -228,6 +230,7 @@ func (l *layout) alone(j job, page *layout) {
 		} else {
 			l.behind(holds, d.v.Type(), map[types.Type]bool{})
 		}
+		l.std = false
 		hidden := places{}
 		if begun[d.v] || begun.meets(holds) {
 			hidden = l.changing.firsts(l.taken(holds))
@@ -304,10 +307,14 @@ func (l *layout) user(j job, d *decl, late map[*decl]bool) token.Pos {
 
 // inLibrary says what the variables of Go's library are for which others can change, and whether
 // that is in something that the variable leads to.
-func inLibrary(name string) (what string, deep, known bool) {
+func (l *layout) inLibrary(name string) (what string, deep, known bool) {
 	switch name {
 	case "log.std":
 		return "the standard logger of package log", true, true
+	case "log/slog.defaultLogger":
+		return "the default logger of package slog", true, l.mentions("log/slog.SetDefault")
+	case "log/slog.logLoggerLevel":
+		return "the level of the default logger of package slog", true, l.mentions("log/slog.SetLogLoggerLevel")
 	case "os.environment":
 		return "the environment in package os", false, true
 	case "os.Args", "os.Stdout", "os.Stderr":
@@ -355,6 +362,9 @@ func (l *layout) begins() (all, chance places) {
 		}
 		for v := range maps.Clone(x.reads) {
 			l.held(x.reads, v.(*types.Var).Type(), map[types.Type]bool{})
+		}
+		if s.pkg == l.b.prog.lib["log/slog"] {
+			x.reads, x.chance = places{}, false // it only hands the function to its default logger that writes a line
 		}
 		x.reads, x.sets = o.firsts(x.reads), o.firsts(sets)
 		pieces = append(pieces, x)
@@ -421,8 +431,8 @@ func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
 		l.held(set, u.Elem(), seen)
 	case *types.Struct:
 		for f := range u.Fields() {
-			if f.Name() == "outMu" && f.Pkg().Path() == "log" {
-				continue // nobody sees a lock that is free again when the job begins
+			if f.Pkg() != nil && l.settles(f.Pkg().Path()+"."+f.Name()) {
+				continue
 			}
 			set[f] = true
 			in(f.Type(), o.b.prog.aimed[o.b.prog.field(f)])
@@ -436,6 +446,24 @@ func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
 			}
 		}
 	}
+}
+
+// settles reports whether a field of Go's library makes no difference to a job: a lock is free again when
+// it begins, and nobody ever changes the lists of a slog.Handler. The standard logger only writes
+// somewhere else if code says so.
+func (l *layout) settles(field string) bool {
+	switch field {
+	case "log.outMu", "log/slog.mu", "log/slog.groups", "log/slog.preformattedAttrs":
+		return true
+	case "log.out":
+		return l.std && !l.mentions("log.SetOutput", "log.Default", "log/slog.SetDefault") && !l.either((*builder).closes)
+	}
+	return false
+}
+
+// mentions reports whether the code of the page or of the job names one of these functions.
+func (l *layout) mentions(names ...string) bool {
+	return l.either(func(b *builder) bool { return b.mentions(names...) })
 }
 
 // inFaces returns the types of all values that the code of b puts into interfaces.
@@ -460,14 +488,14 @@ func inFaces(b *builder) []types.Type {
 
 // settled reports whether t is a type of Go's library whose values stay as they are for
 // everybody else. A Replacer prepares something when it's used for the first time, and nobody
-// can tell.
+// can tell. A jsonText is gone at the end of the call that makes it.
 func settled(t types.Type) bool {
 	n, ok := types.Unalias(t).(*types.Named)
 	if !ok || n.Obj().Pkg() == nil {
 		return false
 	}
 	path := n.Obj().Pkg().Path()
-	return path == "errors" || path == "fmt" || path == "strings" && n.Obj().Name() == "Replacer"
+	return path == "errors" || path == "fmt" || path == "strings" && n.Obj().Name() == "Replacer" || path == "log/slog" && n.Obj().Name() == "jsonText"
 }
 
 // behind adds what a copy of a value of type t shares with that value.

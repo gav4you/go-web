@@ -129,12 +129,15 @@ var (
 	harmless = map[string]bool{
 		"bufio.NewReader": true, "bufio.NewScanner": true, "bufio.NewWriter": true,
 		"bytes.NewBuffer": true, "bytes.NewBufferString": true, "bytes.NewReader": true, "context.Background": true, "context.TODO": true,
-		"errors.Join": true, "errors.New": true, "log.Default": true, "log.New": true, "math/big.NewInt": true, "os.Getenv": true, "os.Getpid": true, "os.Getwd": true,
-		"os.Hostname": true, "os.LookupEnv": true, "os.TempDir": true, "os.UserHomeDir": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
+		"crypto/md5.New": true, "crypto/sha1.New": true, "crypto/sha256.New": true, "crypto/sha512.New": true, "encoding/csv.NewReader": true, "encoding/csv.NewWriter": true, "encoding/hex.EncodeToString": true,
+		"errors.Join": true, "errors.New": true, "hash/crc32.MakeTable": true, "hash/crc32.New": true, "hash/crc32.NewIEEE": true, "hash/crc64.MakeTable": true, "hash/crc64.New": true, "hash/fnv.New32": true,
+		"hash/fnv.New32a": true, "hash/fnv.New64": true, "hash/fnv.New64a": true, "image.NewUniform": true, "image.Pt": true, "image.Rect": true, "log.Default": true, "log.New": true, "log/slog.NewJSONHandler": true,
+		"log/slog.NewTextHandler": true, "math/big.NewInt": true, "net.CIDRMask": true, "net.IPv4": true, "net.ParseIP": true, "os.Getenv": true, "os.Getpid": true, "os.Getwd": true,
+		"os.Hostname": true, "os.LookupEnv": true, "os.TempDir": true, "os.UserHomeDir": true, "path.Join": true, "path/filepath.Join": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
 		"strconv.Atoi": true, "strconv.Itoa": true, "strconv.Quote": true, "strings.Contains": true, "strings.Fields": true, "strings.HasPrefix": true, "strings.HasSuffix": true,
 		"strings.Index": true, "strings.Join": true, "strings.NewReader": true, "strings.Replace": true, "strings.ReplaceAll": true, "strings.Split": true, "strings.ToLower": true,
 		"strings.ToUpper": true, "strings.TrimPrefix": true, "strings.TrimSpace": true, "strings.TrimSuffix": true, "sync.OnceFunc": true, "sync.OnceValue": true, "sync.OnceValues": true,
-		"time.FixedZone": true, "time.Now": true, "time.Unix": true, "time.UnixMilli": true,
+		"time.FixedZone": true, "time.Now": true, "time.Unix": true, "time.UnixMilli": true, "uuid.New": true,
 	}
 	quiet = map[string]bool{"fmt.Errorf": true, "fmt.Sprint": true, "fmt.Sprintf": true, "fmt.Sprintln": true}
 )
@@ -179,12 +182,26 @@ func (p *pkg) idleCall(x *ast.CallExpr) bool {
 		return "", false
 	}
 	switch name := fn.FullName(); name {
-	case "regexp.MustCompile":
+	case "log/slog.New": // it panics without a handler
+		h, ok := ast.Unparen(x.Args[0]).(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		makes := named(p, h.Fun)
+		return makes != nil && (makes.FullName() == "log/slog.NewJSONHandler" || makes.FullName() == "log/slog.NewTextHandler")
+	case "math/big.NewFloat", "math/big.NewRat": // and these with NaN or a zero
+		v := p.info.Types[x.Args[len(x.Args)-1]].Value
+		return v != nil && (name == "math/big.NewFloat" || constant.Sign(v) != 0)
+	case "regexp.MustCompile", "regexp.MustCompilePOSIX":
 		pattern, known := text(0)
 		if !known {
 			return false
 		}
-		_, err := regexp.Compile(pattern)
+		compile := regexp.Compile
+		if name == "regexp.MustCompilePOSIX" {
+			compile = regexp.CompilePOSIX
+		}
+		_, err := compile(pattern)
 		return err == nil
 	case "strings.NewReplacer":
 		return len(x.Args)%2 == 0
