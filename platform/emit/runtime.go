@@ -296,7 +296,7 @@ var runtime = map[string]string{
 	"$out": `const $out=(()=>{let r="";const f=()=>{r&&console.log(r);r=""};return s=>{r+=s;const i=r.lastIndexOf("\n");i<0||(console.log(r.slice(0,i)),r=r.slice(i+1));r&&Promise.resolve().then(f)}})()`,
 
 	// Package encoding/json.
-	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]/gu,"\ufffd")`,
+	"$str":   `const $str=s=>s.replace(/[\ud800-\udfff]+/g,x=>x.replace(/[\ud800-\udfff]/gu,"\ufffd"))`,
 	"$print": `const $print=v=>JSON.stringify(v).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"))`,
 }
 

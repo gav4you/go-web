@@ -48,9 +48,13 @@ func init() {
 
 		// $cat is a+b. Only a byte that isn't the first one of a letter goes on with one.
 		"$cat":   `const $cat=(a,b)=>b.charCodeAt(0)>>6==882?$joint(a,b):a+b`,
-		"$joint": `const $joint=(a,b)=>{const x=/[\udc80-\udcff]{0,3}$/u.exec(a.slice(-4))[0],y=/^[\udc80-\udcbf]{0,3}/u.exec(b)[0];return a.slice(0,a.length-x.length)+$loose($bytes(x+y))+b.slice(y.length)}`,
+		"$joint": `const $joint=(a,b)=>{const x=$tail(a),y=/^[\udc80-\udcbf]{0,3}/.exec(b)[0];return a.slice(0,a.length-x.length)+$loose($bytes(x+y))+b.slice(y.length)}`,
 		// $knit does the same everywhere in a text.
-		"$knit": `const $knit=s=>s.replace(/[\udcc2-\udcf4][\udc80-\udcbf]{1,3}/gu,x=>$loose($bytes(x)))`,
+		"$knit": `const $knit=s=>s.replace(/[\ud800-\udbff].|[\udcc2-\udcf4][\udc80-\udcbf]{1,3}/g,x=>$loose($bytes(x)))`,
+		// $tail gives the loose bytes at the end of a text, or the last three of them, and $stained
+		// reports whether a text has any.
+		"$tail":    `const $tail=s=>/(?:[\ud800-\udbff].)?([\udc80-\udcff]{0,3})$/.exec(s.slice(-4))[1]`,
+		"$stained": `const $stained=s=>/(?:^|[^\ud800-\udbff])[\udc80-\udcff]/.test(s)`,
 		// $burst turns every byte of the letters into a loose one, and $edge says whether that is
 		// needed to look for a text.
 		"$burst":  `const $burst=s=>s.replace(/[^\x00-\x7f]/gu,c=>String.fromCharCode(...$bytes(c).map(c=>56320+c)))`,
@@ -68,7 +72,7 @@ func init() {
 		"$span": `const $span=(t,x,y)=>{const u=t.u||=(()=>{const u=[];let x=0,i=0;for(const c of t.s){u[x]=i;x+=$width(c);i+=c.length}u[x]=i;return u})();let p=x,q=y;while(p<y&&u[p]===undefined)p++;while(q>p&&u[q]===undefined)q--;return $loose(t.b.slice(x,p))+(p<q?t.s.slice(u[p],u[q]):"")+$loose(t.b.slice(q,y))}`,
 		"$sub":  `const $sub=(s,k,i,j)=>{const{t,o,n}=$utf8(s,k);j=$bound(n,i,j);if(i==j)return"";const r=t.b?$span(t,o+i,o+j):s.slice(i,j);if(r.length>64)$utf8(r,"",t,o+i,j-i);return r}`,
 		// And this is faster than a TextEncoder.
-		"$encode": `const $encode=s=>s.length<99||/[\udc80-\udcff]/u.test(s)?$bytes(s):new TextEncoder().encode(s)`,
+		"$encode": `const $encode=s=>s.length<99||$stained(s)?$bytes(s):new TextEncoder().encode(s)`,
 	})
 }
 
@@ -310,9 +314,9 @@ var withLoose = map[string]string{
 	// Two texts differ in the first four bytes behind what is the same at their beginnings.
 	"$less":        `const $less=(a,b)=>{let i=0,c,d;while((c=a.charCodeAt(i))==(d=b.charCodeAt(i)))i++;if(c>>11!=27&&d>>11!=27)return c!=c?d==d:c<d;if(a.charCodeAt(i-1)>>10==54)i--;const x=$bytes(a.slice(i,i+4)),y=$bytes(b.slice(i,i+4));for(i=0;x[i]==y[i];)i++;return x[i]===undefined||x[i]<y[i]}`,
 	"$byteLen":     `const $byteLen=s=>{let n=s.length;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);if(c>>10==54){n+=2;i++}else if(c>127&&c>>10!=55)n+=c>2047?2:1}return n}`,
-	"$ValidString": `const $ValidString=s=>!/[\udc80-\udcff]/u.test(s)`,
-	"$ToValidUTF8": `const $ToValidUTF8=(s,r)=>$knit(s.replace(/[\udc80-\udcff]+/gu,()=>r))`,
-	"$print":       `const $print=v=>'"'+v.split(/[\udc80-\udcff]/u).map(v=>JSON.stringify(v).slice(1,-1).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"))).join(` + looseJSON + `)+'"'`,
+	"$ValidString": `const $ValidString=s=>!$stained(s)`,
+	"$ToValidUTF8": `const $ToValidUTF8=(s,r)=>$knit(s.replace(/[\ud800-\udbff].|[\udc80-\udcff]+/g,x=>x<"\udc00"?x:r))`,
+	"$print":       `const $print=v=>JSON.stringify(v).replace(/\\(?:udc..|[^])|[<>&\u2028\u2029]/g,c=>c[3]?` + looseJSON + `:c[1]?c:"\\u"+c.charCodeAt().toString(16).padStart(4,0))`,
 	// An empty string is found between all bytes, also inside of a letter.
 	"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;if(k.every(x=>x&&!$edge(x))){const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>$knit(s.replace(r,x=>m.get(x)))}const q=k.map(x=>[$burst(x),m.get(x)]);return s=>{let t="",e;s=$burst(s);for(let i=0;i<=s.length;){const x=q.find(([x])=>(x||e!=i)&&s.substr(i,x.length)==x);if(x){t+=x[1];x[0]?i+=x[0].length:e=i}else t+=s.charAt(i++)}return $knit(t)}}`,
 }
@@ -362,7 +366,7 @@ var looseEdits = map[string][]string{
 	"$unescaped": {`JSON.stringify(v)`, `JSON.stringify($str(v))`},
 	"$wsame":     {`=>k`, `=>$str(k)`},
 	// If a text ends with a part of a letter, Go names the place where that begins.
-	"$syntax": {`if(i==s.length)w=0;`, `if(i==s.length){w=0;i-=(/(?:[\udcc2-\udcf4]|\udce0[\udca0-\udcbf]|[\udce1-\udcec\udcee\udcef][\udc80-\udcbf]|\udced[\udc80-\udc9f]|(?:\udcf0[\udc90-\udcbf]|[\udcf1-\udcf3][\udc80-\udcbf]|\udcf4[\udc80-\udc8f])[\udc80-\udcbf]?)$/u.exec(s)||[""])[0].length}`},
+	"$syntax": {`if(i==s.length)w=0;`, `if(i==s.length){w=0;i-=(/(?:[\udcc2-\udcf4]|\udce0[\udca0-\udcbf]|[\udce1-\udcec\udcee\udcef][\udc80-\udcbf]|\udced[\udc80-\udc9f]|(?:\udcf0[\udc90-\udcbf]|[\udcf1-\udcf3][\udc80-\udcbf]|\udcf4[\udc80-\udc8f])[\udc80-\udcbf]?)$/.exec($tail(s))||[""])[0].length}`},
 }
 
 // looseEither has the pieces that only look for the second text in the first one, and give

@@ -15,7 +15,7 @@ import (
 // without loose bytes go into the page letters. It gets longer words than the other pages, which
 // have words with loose bytes, too.
 var texts = map[string]any{
-	"Xstring": values.Xstring, "XTag": values.XTag, "Texts": values.Texts, "Pieces": values.Pieces, "Elems": values.Elems, "FewTexts": []string{"", "a", "bé", "😀"},
+	"Xstring": values.Xstring, "XTag": values.XTag, "Texts": values.Texts, "Pieces": values.Pieces, "Elems": values.Elems, "Blocks": values.Blocks, "FewTexts": []string{"", "a", "bé", "😀"},
 	"Words()":     slices.Concat(values.AllWords([]string{"a", "b"}, 6), values.AllWords([]string{"a", "é", "😀"}, 3)),
 	"Short()":     slices.Concat(values.AllWords([]string{"a", "b"}, 3), values.AllWords([]string{"a", "é", "😀"}, 2)),
 	"Misplaced()": values.Misplaced(),
@@ -61,6 +61,15 @@ func listLetters() {
 		s.T(fmt.Sprintf("%s%d%q%s", x, len(y), y, y))
 		s.T(fmt.Sprint(x, 1, y, y, len(x)))
 		s.Plain(slices.Sorted(slices.Values([]string{y, "é", x, "\U0001f600", "\uffff", x + y, "\ue000"})))`)
+	add("neighbours", []string{"x", "Blocks", "y", "Blocks"}, `
+		for _, quoted := range []string{"\"" + x + y + "\"", "\"\\n" + y + x + "\\\"" + y + "\"", "\"\\ud83d" + x + "\"", "\"" + x + "\\udca9" + y + "\""} {
+			var text string
+			err := json.Unmarshal([]byte(quoted), &text)
+			s.Plain(text, err == nil, json.Valid([]byte(quoted)))
+		}
+		s.Plain(strconv.Quote(x+y), strconv.QuoteToASCII(y+x), strconv.CanBackquote(x+y), utf8.ValidString(x+y))
+		data, err := json.Marshal(x + y)
+		s.Plain(data, err == nil)`)
 	add("replaced", []string{"x", "Texts", "y", "FewTexts", "z", "Pieces"}, `
 		s.T(strings.NewReplacer("a", y, "ab", z, "é", "", "<", "&lt;").Replace(x))
 		s.T(strings.NewReplacer("é", z, "\U0001f600", y, "aé", "é", ",", "").Replace(x))

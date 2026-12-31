@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -438,5 +439,27 @@ func Open(s *S, b *web.Browser, start web.Start) {
 			t.Parallel()
 			checkLoose(t, page+strings.ReplaceAll(c.code, "; ", "\n\t")+"\n\tb.SetText(\"x\", s.T)\n}\n", c.loose)
 		})
+	}
+}
+
+// WebKit 2.50 to 2.52, the engine of Safari, takes two letters for one when a pattern has the flag
+// u, the first letter lies between U+F800 and U+FBFF or is the first half of a pair, and the second
+// one lies above U+FBFF. So only patterns have the flag that give the right answer all the same.
+func TestPatterns(t *testing.T) {
+	fine := map[string]string{
+		"$broad": "looks at a single letter",
+		"$burst": "hands on what it finds, one letter or two",
+		"$hexed": "hands on what it finds, one letter or two",
+		"$str":   "looks at nothing but halves of pairs",
+	}
+	flag := regexp.MustCompile(`/[dgimsvy]*u[dgimsvy]*[.,;:)]`)
+	for name, code := range runtime {
+		found := flag.FindString(code + loosened(name))
+		if found != "" && fine[name] == "" {
+			t.Errorf("%s has a pattern with the flag u: %s", name, found)
+		}
+		if found == "" && fine[name] != "" {
+			t.Errorf("%s has no pattern with the flag u any more", name)
+		}
 	}
 }
