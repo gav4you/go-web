@@ -16,6 +16,9 @@ func waits() bool
 func semacquire(p *uint32, first bool)
 func semrelease(p *uint32, pass bool)
 
+// giveWay lets the others go on, and puts this one behind them.
+func giveWay()
+
 // nano returns the browser's clock in nanoseconds.
 func nano() int64
 
@@ -103,6 +106,7 @@ func (m *Mutex) Unlock() {
 		m.state -= locked
 		if m.state&starving != 0 {
 			semrelease(&m.sema, true)
+			giveWay() // Go lets the one that gets the lock go on at once
 		} else if m.state >= waiter && m.state&woken == 0 {
 			m.state += woken - waiter
 			semrelease(&m.sema, false)

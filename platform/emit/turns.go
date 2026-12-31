@@ -42,10 +42,12 @@ func init() {
 		"$soon": `const $soon=()=>{if(!$pool.s){const c=$pool.s=new MessageChannel;c.port1.onmessage=()=>{c.port1.close();$pool.s=0;$turn.go()};c.port2.postMessage(0)}}`,
 		// Go looks at those who gave up their turn only when no other can go on, or now and then.
 		// Here, that is after some 10,000 turns of others, so that a page does the same each time.
-		"$Gosched": `function*$Gosched(){const p=$pool,q=p.gave||={k:0};p.more||=()=>{let g=q.f;q.k=0;if(!g)return;for(;g=q.f;$join(p,g))$quit(g);return 1};p.late||=()=>{if(q.f&&++q.k>150)p.more()};$join(q,p.me);yield}`,
-
-		// $pause is for tests. t says that nobody has to wait: so $now can go on at once.
-		"$pause": `function*$pause(){const p=$pool;p.me||={};p.t=1;yield*$Gosched()}`,
+		"$Gosched": `function*$Gosched(){const p=$pool,q=p.gave||={k:0};p.more||=()=>{let g=q.f;q.k=0;if(!g)return;for(;g=q.f;$join(p,g))$quit(g);return 1};p.late||=()=>{if(q.f&&++q.k>150)p.more()};$idle(q);yield}`,
+		// $idle puts the goroutine that runs into a list, although it doesn't have to wait. So where
+		// nothing can wait, $now goes on at once: that's what t is for. Start-up code has no goroutine.
+		"$idle": `const $idle=q=>{const p=$pool;p.t=1;$join(q,p.me||={})}`,
+		// $pause is for tests.
+		"$pause": `function*$pause(){yield*$Gosched()}`,
 
 		// $due has the timers that are set, in the order of the moments w at which they are due.
 		// f does what a timer is for. The browser has one timer for the first of them.
@@ -67,6 +69,7 @@ func init() {
 		// comes back gets to the front of the list. With pass, the next one has it for sure.
 		"$semacquire": `function*$semacquire(p,first){for(;!p.$;){const w={g:$pool.me},q=p.q||={};if(first&&q.f){w.q=q;w.p=null;w.n=q.f;q.f=q.f.p=w}else $join(q,w);yield;if(w.t)return}p.$--}`,
 		"$semrelease": `const $semrelease=(p,pass)=>{p.$++;const w=p.q?.f;if(w){$quit(w);if(pass&&p.$){p.$--;w.t=1}$wake(w.g)}}`,
+		"$giveWay":    `function*$giveWay(){$idle($pool);yield}`,
 	})
 	waits := func(b *builder, args []types.Type) bool { return b.had["$pool"] }
 	facts["runtime.waits"], facts["sync.waits"], facts["internal/sync.waits"] = waits, waits, waits
@@ -90,7 +93,7 @@ var extensions = map[string]map[string][]string{
 		"$newcoro": {"return c", "$pool.n++;return c"},
 		"$drive":   {"g.r.next()", "let d=1;try{d=g.r.next().done}finally{d&&p.n--}"},
 	},
-	"$pause": {"$now": {"const s=$may(r).next();", "const g=$may(r);$pool.t=0;let s=g.next();for(;!s.done&&$pool.t;s=g.next()){$pool.t=0;$quit($pool.me)}"}},
+	"$idle": {"$now": {"const s=$may(r).next();", "const g=$may(r);$pool.t=0;let s=g.next();for(;!s.done&&$pool.t;s=g.next()){$pool.t=0;$quit($pool.me)}"}},
 	// Who is on the other side comes before all others.
 	"$newcoro": {"$drive": {"if((g=p.x)", "if(g=p.c)p.c=0;else if((g=p.x)"}},
 }

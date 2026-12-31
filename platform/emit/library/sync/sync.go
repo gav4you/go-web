@@ -363,12 +363,20 @@ func (wg *WaitGroup) Go(f func()) {
 	}()
 }
 
-// Each one who waits for a Cond has a semaphore of its own.
+// Each one who waits for a Cond has a semaphore of its own. Signal takes who called Wait first, and Broadcast begins with
+// who came to the semaphore first. That can be somebody else, because Unlock can let others go on, see giveWay in
+// ../internal/sync/mutex.go.
 type Cond struct {
 	noCopy noCopy
 	L      Locker
-	list   []*uint32
+	list   []*waiter // in the order in which they called Wait
+	came   int       // how many came to their semaphores
 	self   *Cond
+}
+
+type waiter struct {
+	sema uint32
+	came int // when it came to the semaphore, or 0
 }
 
 func NewCond(l Locker) *Cond { return &Cond{L: l} }
@@ -384,10 +392,12 @@ func (c *Cond) check() {
 
 func (c *Cond) Wait() {
 	c.check()
-	sema := new(uint32)
-	c.list = append(c.list, sema)
+	w := new(waiter)
+	c.list = append(c.list, w)
 	c.L.Unlock()
-	semacquire(sema, false)
+	c.came++
+	w.came = c.came
+	semacquire(&w.sema, false)
 	c.L.Lock()
 }
 
@@ -396,7 +406,7 @@ func (c *Cond) Signal() {
 	if len(c.list) > 0 {
 		next := c.list[0]
 		c.list = c.list[1:]
-		semrelease(next, false)
+		semrelease(&next.sema, false)
 	}
 }
 
@@ -404,8 +414,13 @@ func (c *Cond) Broadcast() {
 	c.check()
 	list := c.list
 	c.list = nil
+	for i := range list { // nearly always in order already
+		for ; i > 0 && list[i].came < list[i-1].came; i-- {
+			list[i], list[i-1] = list[i-1], list[i]
+		}
+	}
 	for _, next := range list {
-		semrelease(next, false)
+		semrelease(&next.sema, false)
 	}
 }
 
