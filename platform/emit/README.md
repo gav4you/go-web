@@ -54,6 +54,10 @@ and an assertion that fails stops the page with Go's message, or gives `false`. 
 methods of a type for this only if it puts such a value into an interface and also calls the method,
 or asks for it, somewhere.
 
+In a module that asks for Go 1.21 or older, or names no version, all rounds of a loop share its
+variables, as they did in Go before 1.22. That is so in page code, too, and a file with a line such
+as `//go:build go1.21` at its top has the rules of that version.
+
 Generic code is translated once for each set of types that a page uses it with, and the page gets
 only these. So `Sum[int8]` wraps around like an `int8`, and `Sum[float32]` rounds like a `float32`.
 Something in it can work for one type and not for another. The message then says for which one, and
@@ -216,9 +220,6 @@ than a page can use.
 * **HTML that nobody has checked:** `HTML: true` in a `web.Event` that page code makes itself, any other
   change of this field, and, on a page with `SetHTML`, changes of `Body`. So only what your own server
   has sent as HTML can become a part of the page.
-* **Older loops:** in modules and files that ask for Go 1.21 or older, or modules that name no
-  version, all rounds of a loop share its variables. A loop there is refused if a function literal
-  or a pointer keeps such a variable. A copy inside the loop solves it (`i := i`).
 
 `testdata/refused/page.go` shows each of these with its message, and a test keeps the list true.
 

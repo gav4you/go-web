@@ -18,6 +18,7 @@ type fn struct {
 	// of is the type that T stands for in a generic function, and under what is behind it.
 	of, under string
 	code      string // of a function that body calls
+	old       bool   // whether it has to be in a file for Go 1.21, see old.go
 }
 
 var fns []fn

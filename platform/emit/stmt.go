@@ -1278,7 +1278,6 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 		}
 		for _, l := range a.Lhs {
 			v := f.target(l)
-			f.oneForAll(x, v)
 			// Go copies structs and arrays for the next round, too, and what something
 			// points to.
 			if v != nil && (f.b.prog.boxed(v) || owned(v.Type()) && (f.closures || f.b.pointed(v.Type()))) {
@@ -1287,9 +1286,6 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 		}
 	} else if x.Init != nil {
 		f.initStmt(x.Init)
-	}
-	if v := f.b.prog.loops[x]; v != nil {
-		f.oneForAll(x, f.target(v))
 	}
 	cond := ""
 	if x.Cond != nil {
@@ -1309,31 +1305,6 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 	f.line("")
 	defer f.enclose(&frame{label: label, loop: true})()
 	f.braces(head+";"+cond+";"+strings.Join(post, ",")+")", x.Body.List)
-}
-
-// oneForAll refuses the loop n if all rounds share its variable v, as before Go
-// 1.22, and something can tell the difference: a function or a pointer that
-// keeps the variable for longer than a round.
-func (f *fn) oneForAll(n ast.Stmt, v *types.Var) {
-	if v == nil || !f.p.old[f.b.prog.fset.File(n.Pos())] {
-		return
-	}
-	o := &tracker{b: f.b, open: map[*types.Var]bool{}}
-	o.pointers(body{f.p, n})
-	kept := o.open[v]
-	ast.Inspect(n, func(n ast.Node) bool {
-		if lit, ok := n.(*ast.FuncLit); ok {
-			ast.Inspect(lit, func(n ast.Node) bool {
-				id, ok := n.(*ast.Ident)
-				kept = kept || ok && f.p.info.Uses[id] == v
-				return !kept
-			})
-		}
-		return !kept
-	})
-	if kept {
-		f.unsupported(n, "this loop: its file is for Go 1.21 or older, where all rounds share the variable %s; give each round a copy (%[1]s := %[1]s), or ask for go 1.22", v.Name())
-	}
 }
 
 // counting returns i++ or i-- for a loop such as
@@ -1458,7 +1429,6 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		}
 		if x.Tok == token.DEFINE {
 			list[i] = f.p.info.Defs[e.(*ast.Ident)].(*types.Var)
-			f.oneForAll(x, list[i])
 		} else {
 			list[i] = types.NewVar(e.Pos(), f.p.types, "", rounds(t)[i])
 			f.names[list[i]] = f.temp()

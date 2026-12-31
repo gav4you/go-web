@@ -2,6 +2,8 @@ package emit
 
 import (
 	"fmt"
+	"go/ast"
+	"go/token"
 	"maps"
 	"os"
 	"path/filepath"
@@ -252,9 +254,9 @@ func TestBadModules(t *testing.T) {
 	}
 }
 
-// Before Go 1.22, all rounds of a loop shared its variables. That is still so in
-// modules and files that ask for an older Go, or for none. Page code can't use a
-// loop there if a function or a pointer keeps such a variable.
+// Before Go 1.22, all rounds of a loop shared its variables. That is still so in modules and files
+// that ask for an older Go, or for none. There, the variables of a loop are declared before it if a
+// function or a pointer keeps one of them. The table loops of package grid compares what comes out.
 func TestOldLoops(t *testing.T) {
 	const (
 		counter  = "for i := 0; i < 3; i++ { keep(func() int { return i }) }"
@@ -264,23 +266,28 @@ func TestOldLoops(t *testing.T) {
 		method   = "for i, v := range []T{{1}, {2}} { v.Add(i) }"
 		plain    = "for i, j := 0, 1; i < 3; i++ { i := i; keep(func() int { return i }); keep(nil); _ = j }"
 		structs  = "for _, v := range []T{{1}, {2}} { v := v; keep(func() int { return v.N }) }"
+		jump     = "L: for i := 0; i < 3; i++ { keep(func() int { return i }); if i == 1 { continue L }; if i == 2 { break L }; if i == 5 { goto L } }"
 	)
-	for _, c := range []struct{ name, module, file, loop, want string }{
-		{"new", "go 1.22\n", "", counter, ""},
-		{"module", "go 1.21\n", "", counter, "old/old.go:4:12: page code can't use this loop: its file is for Go 1.21 or older, where all rounds share the variable i; give each round a copy (i := i), or ask for go 1.22"},
-		{"module without a version", "", "", counter, "all rounds share the variable i"},
-		{"file", "go 1.26\n", "//go:build go1.18\n", counter, "all rounds share the variable i"},
-		{"new file in an old module", "go 1.18\n", "//go:build go1.22\n", counter, ""},
-		{"any version", "go 1.26\n", "//go:build !go1.99 || go1.21\n", counter, ""},
-		{"range", "go 1.21\n", "", elements, "all rounds share the variable v"},
-		{"pointer", "go 1.21\n", "", pointer, "all rounds share the variable v"},
-		{"pointer to a part", "go 1.21\n", "", part, "all rounds share the variable v"},
-		{"method", "go 1.21\n", "", method, "all rounds share the variable v"},
-		{"copies", "go 1.21\n", "", plain, ""},
-		{"copies of structs", "go 1.21\n", "", structs, ""},
+	for _, c := range []struct {
+		name, module, file, loop string
+		before                   bool
+	}{
+		{"new", "go 1.22\n", "", counter, false},
+		{"module", "go 1.21\n", "", counter, true},
+		{"module without a version", "", "", counter, true},
+		{"file", "go 1.26\n", "//go:build go1.18\n", counter, true},
+		{"new file in an old module", "go 1.18\n", "//go:build go1.22\n", counter, false},
+		{"any version", "go 1.26\n", "//go:build !go1.99 || go1.21\n", counter, false},
+		{"range", "go 1.21\n", "", elements, true},
+		{"pointer", "go 1.21\n", "", pointer, true},
+		{"pointer to a part", "go 1.21\n", "", part, true},
+		{"method", "go 1.21\n", "", method, true},
+		{"goto", "go 1.21\n", "", jump, true},
+		{"copies", "go 1.21\n", "", plain, false},
+		{"copies of structs", "go 1.21\n", "", structs, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := build(module(t, "1.26", "old/go.mod", "module old\n"+c.module, "old/old.go", c.file+`
+			prog, err := Load(module(t, "1.26", "old/go.mod", "module old\n"+c.module, "old/old.go", c.file+`
 package old
 
 func F() { `+c.loop+` }
@@ -298,9 +305,25 @@ type U struct{ T T }
 var Page = web.Page[S]{Open: F}
 
 func F(s *S, b *web.Browser, start web.Start) { old.F() }
-`))
-			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
-				t.Errorf("got %v, want %q", err, c.want)
+`), ".")
+			if err == nil {
+				_, err = prog.Page("site", "Page", Options{})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := false
+			ast.Inspect(prog.find("old").files[0], func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.ForStmt:
+					before = before || x.Init == nil
+				case *ast.RangeStmt:
+					before = before || x.Tok == token.ASSIGN
+				}
+				return true
+			})
+			if before != c.before {
+				t.Errorf("the variables are declared before the loop: %t, want %t", before, c.before)
 			}
 		})
 	}

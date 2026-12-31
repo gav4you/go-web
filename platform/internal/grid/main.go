@@ -204,10 +204,14 @@ func imports(code string) string {
 	return list.String()
 }
 
+// age puts functions in files for Go 1.21 behind the others.
+var age = map[bool]int{true: 1}
+
 // program writes the page as Go code and returns its files. The functions are in packages of
 // about half a megabyte, because Go's compiler needs a lot of memory for a larger one.
 func program(page string) map[string]string {
 	slices.SortFunc(fns, func(a, b fn) int { return strings.Compare(a.name, b.name) })
+	slices.SortStableFunc(fns, func(a, b fn) int { return age[a.old] - age[b.old] })
 	files := map[string]string{}
 	lists := ""
 	if page == "_letters" {
@@ -242,10 +246,14 @@ func program(page string) map[string]string {
 		fmt.Fprintf(&cases, "%q: %s,\n", f.name, strings.Join(append(sizes, "1"), "*"))
 		fmt.Fprintf(&actions, "{Name: %q, Do: %s.%s},\n", f.name, part, name)
 		fmt.Fprintf(&code, "\nfunc %s(s *State, _ *web.Browser, e web.Event) {\nn := e.Num\n%s%s\n}\n", name, picks, body)
-		if code.Len() < 1<<19 && i+1 < len(fns) {
+		if code.Len() < 1<<19 && i+1 < len(fns) && fns[i+1].old == f.old {
 			continue
 		}
-		files[part+"/"+part+".go"] = `package ` + part + `
+		version := ""
+		if f.old {
+			version = "//go:build go1.21\n\n"
+		}
+		files[part+"/"+part+".go"] = version + `package ` + part + `
 
 import (
 	` + imports(code.String()) + `

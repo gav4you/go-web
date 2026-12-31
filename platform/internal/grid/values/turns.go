@@ -31,6 +31,16 @@ func Ended(n int) chan int {
 	return c
 }
 
+// Filled returns a closed channel that still has these values.
+func Filled(list ...int) chan int {
+	c := make(chan int, len(list))
+	for _, x := range list {
+		c <- x
+	}
+	close(c)
+	return c
+}
+
 // Left takes out what is still in some channels, and says what that was.
 func Left(chans []chan int) string {
 	text := ""

@@ -378,6 +378,7 @@ func listTurns() {
 		at := strings.LastIndex(line, " = ")
 		list[i] = line[:at] + "; s.T(Left(chans))" + line[at:]
 	}
+	listOld(oldChannel)
 	tools = append(tools, talkers...)
 	addStatements(list, len(list), startTalks, strings.Replace(look, "if p != nil {", "s.T(Left(chans))\nif p != nil {", 1))
 	for _, line := range programs {

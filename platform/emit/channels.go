@@ -249,14 +249,17 @@ func (p *pkg) local(at token.Pos, name string, t types.Type) (decl *ast.Ident, u
 	v := types.NewVar(at, p.types, name, t)
 	decl = &ast.Ident{NamePos: at, Name: name}
 	p.info.Defs[decl] = v
-	return decl, func() ast.Expr {
-		x := &ast.Ident{NamePos: at, Name: name}
-		p.info.Uses[x] = v
-		tv := aValue
-		tv.Type = t
-		p.info.Types[x] = tv
-		return x
-	}
+	return decl, func() ast.Expr { return p.use(at, v) }
+}
+
+// use returns an expression for the variable v that isn't in the Go code.
+func (p *pkg) use(at token.Pos, v *types.Var) ast.Expr {
+	x := &ast.Ident{NamePos: at, Name: v.Name()}
+	p.info.Uses[x] = v
+	tv := aValue
+	tv.Type = v.Type()
+	p.info.Types[x] = tv
+	return x
 }
 
 // rounds returns the loop for one over a channel with elements of type elem.
@@ -282,15 +285,11 @@ func (prog *Program) rounds(p *pkg, x *ast.RangeStmt, elem types.Type) ast.Stmt 
 	tv.Type = types.Typ[types.Bool]
 	p.info.Types[none] = tv
 	end := &ast.IfStmt{If: at, Cond: none, Body: &ast.BlockStmt{Lbrace: at, List: []ast.Stmt{&ast.BranchStmt{TokPos: at, Tok: token.BREAK}}, Rbrace: at}}
-	loop := &ast.ForStmt{
+	return &ast.ForStmt{
 		For:  at,
 		Init: &ast.AssignStmt{Lhs: []ast.Expr{from}, TokPos: at, Tok: token.DEFINE, Rhs: []ast.Expr{x.X}},
 		Body: &ast.BlockStmt{Lbrace: x.Body.Lbrace, List: append(append([]ast.Stmt{next, end}, first...), x.Body), Rbrace: x.Body.Rbrace},
 	}
-	if x.Tok == token.DEFINE {
-		prog.loops[loop] = x.Key
-	}
-	return loop
 }
 
 // takesOver returns the statements that give what a case of a select has received to the places

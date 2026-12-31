@@ -129,6 +129,8 @@ func listLoops() {
 	}
 	listExisting()
 	listJumps()
+	listOld(olds...)
+	listOldKinds()
 }
 
 // addLoops adds a function with these loops. leave is what its innermost loop does.
