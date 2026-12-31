@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"cmp"
 	_ "embed" // for job.js
 	"go/ast"
 	"go/constant"
@@ -126,19 +127,49 @@ func (l *layout) program(j job) *Module {
 }
 
 // after returns everything that runs after the start of a program, also the functions without
-// a name.
+// a name, and what start-up code leaves to goroutines and timers.
 func (l *layout) after() map[*decl]bool {
+	o := l.changing
 	roots := slices.DeleteFunc(slices.Clone(l.roots), func(d *decl) bool { return d.kind == startDecl })
 	for _, f := range l.features {
 		roots = append(roots, f.roots...)
 	}
-	return reachAny(roots, l.changing.more)
+	for d := range o.needs(l.starts) {
+		for _, x := range d.bodies() {
+			ast.Inspect(x.node, func(n ast.Node) bool {
+				if f := o.later(x.p, n); f != nil {
+					roots = append(roots, f)
+				}
+				return true
+			})
+		}
+	}
+	return o.needs(roots)
+}
+
+// later returns what stands for the function that n starts as a goroutine or hands to a timer, or
+// nil for everything else.
+func (o *tracker) later(p *pkg, n ast.Node) *decl {
+	switch n := n.(type) {
+	case *ast.GoStmt:
+		return cmp.Or(o.callee(p, n.Call.Fun), o.leads(p, n.Call.Fun))
+	case *ast.CallExpr:
+		if fn := named(p, n.Fun); fn != nil && fn.FullName() == "time.calls" {
+			return o.leads(p, n.Args[1])
+		}
+	}
+	return nil
 }
 
 // alone refuses the job of l if it uses a package variable that can have another value in
 // the program of the page, or that page code or the job itself changes.
 func (l *layout) alone(j job, page *layout) {
-	b := l.b
+	// One of the two can point to a variable that the other one changes.
+	b, mine, other := l.b, *l, *page
+	mine.changing, other.changing = b.track(page.b.decls...), page.b.track(b.decls...)
+	mine.faces = append(inFaces(b), inFaces(page.b)...)
+	other.faces = mine.faces
+	l, page = &mine, &other
 	changed := places{}
 	late := map[*layout]map[*decl]bool{page: page.after(), l: l.after()}
 	for x, list := range late {
@@ -156,7 +187,8 @@ func (l *layout) alone(j job, page *layout) {
 	changed, missed = l.changing.firsts(changed), l.changing.firsts(missed)
 	begun, chance := l.begins()
 	keeps := func(changed places, always bool) func(*types.Var) bool {
-		return (&keeper{l: l, late: late, changed: changed, always: always, known: map[*types.Var]bool{}, same: map[types.Type]bool{}}).keeps
+		k := &keeper{l: l, late: late, changed: changed, always: always, known: map[question]bool{}, same: map[types.Type]bool{}}
+		return func(v *types.Var) bool { return k.stays(l.changing, v) }
 	}
 	stays, sure, whole := keeps(changed, false), keeps(chance, true), keeps(missed, true)
 	for _, d := range b.decls {
@@ -165,13 +197,7 @@ func (l *layout) alone(j job, page *layout) {
 		if d.v == nil || !late[l][d] || b.prog.lib[d.pkg.path] == d.pkg {
 			continue
 		}
-		at := j.pos
-		for _, user := range b.decls {
-			if pos, ok := user.where[d]; ok && user.kind == funcDecl && late[l][user] {
-				at = pos
-				break
-			}
-		}
+		at := l.user(j, d, late[l])
 		refuse := func(why, how string) {
 			b.fail(at, "the job %q uses the variable %s, and %s. A job has package variables of its own, and new ones each time. %s", j.name, d.label(), why, how)
 		}
@@ -182,7 +208,7 @@ func (l *layout) alone(j job, page *layout) {
 			changes = "its value changes while the page runs"
 			inside  = "what it holds can change while the page runs"
 		)
-		holds, hidden := places{}, places{}
+		holds := places{}
 		if own := func(x *layout) bool { return x.changing.pointed(d.v) }; own(l) || own(page) {
 			if !owned(d.v.Type()) {
 				holds[values(d.v.Type())] = true
@@ -191,17 +217,16 @@ func (l *layout) alone(j job, page *layout) {
 		} else {
 			l.behind(holds, d.v.Type(), map[types.Type]bool{})
 		}
-		if holds[anyFunction] && (begun[d.v] || begun.meets(holds)) {
-			// A function that a call has made can have variables that nobody else sees.
-			for v := range l.changing.outer {
-				hidden[v] = true
-			}
+		hidden := places{}
+		if begun[d.v] || begun.meets(holds) {
+			hidden = l.changing.firsts(l.taken(holds))
 		}
 		holds = l.changing.firsts(holds)
+		within := changed.meets(hidden) || changed.meets(holds) && !stays(d.v)
 		switch {
 		case changed[d.v]:
 			refuse(changes, input+", or use a variable inside of the function")
-		case changed.meets(hidden) || changed.meets(holds) && !stays(d.v):
+		case within:
 			refuse(inside, input+", or make it inside of the function")
 		case missed[d.v] || missed.meets(hidden) || missed.meets(holds) && !whole(d.v):
 			refuse(later, input)
@@ -209,6 +234,59 @@ func (l *layout) alone(j job, page *layout) {
 			refuse(moment, input)
 		}
 	}
+}
+
+// taken returns what the functions in holds take along where nobody else sees it: the variables that a
+// function without a name uses, or the value of a method.
+func (l *layout) taken(holds places) places {
+	set, seen := places{}, map[types.Type]bool{}
+	for todo := slices.Collect(maps.Keys(holds)); len(todo) > 0; todo = todo[1:] {
+		kind, ok := todo[0].(*decl)
+		if !ok {
+			continue
+		}
+		more := places{}
+		for _, f := range l.changing.more[kind] {
+			for _, v := range l.changing.takes[f] {
+				more[v] = true
+				l.held(more, v.Type(), seen)
+			}
+			var recv types.Type
+			if f.src != nil && f.src.Recv != nil {
+				recv = f.pkg.info.TypeOf(f.src.Recv.List[0].Type)
+			} else if f.wish != nil && f.wish.method != nil {
+				recv = f.wish.method.Signature().Recv().Type()
+			}
+			if recv != nil {
+				l.behind(more, recv, seen)
+			}
+		}
+		for x := range more {
+			if !set[x] && !holds[x] {
+				todo = append(todo, x)
+			}
+			set[x] = true
+		}
+	}
+	return set
+}
+
+// user returns the place in the job's code that leads to d.
+func (l *layout) user(j job, d *decl, late map[*decl]bool) token.Pos {
+	seen := map[*decl]bool{d: true}
+	for list := []*decl{d}; len(list) > 0; list = list[1:] {
+		for _, user := range l.b.decls {
+			pos, ok := user.where[list[0]]
+			if !ok || user.kind != funcDecl || !late[user] || seen[user] {
+				continue
+			} else if l.b.prog.lib[user.pkg.path] != user.pkg {
+				return pos
+			}
+			seen[user] = true
+			list = append(list, user)
+		}
+	}
+	return j.pos
 }
 
 // begins returns what start-up code sets, and which part of that can be something else each
@@ -284,10 +362,10 @@ func (l *layout) begins() (all, chance places) {
 }
 
 // held adds everything that can be found in a value of type t, also behind its pointers,
-// and anyFunction if there can be a function. Of the types that can be in an interface, it
-// takes those that have its methods.
+// and for a function what stands for all with its signature, see taken. Of the types that can be
+// in an interface, it takes those that have its methods.
 func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
-	if seen[t] || settled(t) {
+	if t = l.b.prog.canon(t); seen[t] || settled(t) {
 		return
 	}
 	seen[t] = true
@@ -320,14 +398,34 @@ func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
 			in(f.Type(), o.b.prog.aimed[o.b.prog.field(f)])
 		}
 	case *types.Signature:
-		set[anyFunction] = true
+		set[anyFunction], set[o.kind(u)] = true, true
 	case *types.Interface:
-		for _, m := range o.b.made {
-			if types.Implements(m.t, u) {
-				l.held(set, m.t, seen)
+		for _, t := range l.faces {
+			if types.Implements(t, u) {
+				l.held(set, t, seen)
 			}
 		}
 	}
+}
+
+// inFaces returns the types of all values that the code of b puts into interfaces.
+func inFaces(b *builder) []types.Type {
+	var list []types.Type
+	for _, m := range b.made {
+		list = append(list, m.t)
+	}
+	for _, d := range b.decls {
+		for _, x := range d.bodies() {
+			ast.Inspect(x.node, func(n ast.Node) bool {
+				// The translator leaves the interface out in any(v).(T).
+				if call, ok := n.(*ast.CallExpr); ok && x.p.info.Types[call.Fun].IsType() && types.IsInterface(x.p.info.TypeOf(call)) {
+					list = append(list, x.p.info.TypeOf(call.Args[0]))
+				}
+				return true
+			})
+		}
+	}
+	return list
 }
 
 // settled reports whether t is a type of Go's library whose values stay as they are for
@@ -344,6 +442,7 @@ func settled(t types.Type) bool {
 
 // behind adds what a copy of a value of type t shares with that value.
 func (l *layout) behind(set places, t types.Type, seen map[types.Type]bool) {
+	t = l.b.prog.canon(t)
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Array:
 		l.behind(set, u.Elem(), seen)
@@ -357,58 +456,129 @@ func (l *layout) behind(set places, t types.Type, seen map[types.Type]bool) {
 }
 
 // keeper finds out whether anybody can change what a variable holds. It follows the value
-// to the variables and parameters that get it. alone asks it when something in the page or
-// in a job changes a value of the same type, which can be another one.
+// to the variables and parameters that get it, and back to where it comes from. alone asks it when
+// something in the page or in a job changes a value of the same type, which can be another one. What it
+// doesn't know counts as a change.
 type keeper struct {
 	l       *layout
 	late    map[*layout]map[*decl]bool // both programs, with what runs after their start
 	changed places
 	always  bool // start-up code may not change it either
-	known   map[*types.Var]bool
+	known   map[question]bool
 	deep    int
 	same    map[types.Type]bool // see shares
+}
+
+// A question is whether everybody only looks at what a variable or a field holds, or at the result n of a
+// function, or whether nobody else has what the variable got first.
+type question struct {
+	v     *types.Var
+	first bool
+	fn    *ast.FuncDecl
+	n     int
+}
+
+// ask answers q with f, once. A question that comes up in its own answer has yes as its answer there.
+func (k *keeper) ask(q question, f func() bool) bool {
+	if is, ok := k.known[q]; ok {
+		return is
+	}
+	k.known[q] = true
+	k.deep++
+	is := f()
+	k.known[q] = is
+	if k.deep--; k.deep == 0 && !is {
+		// Others may only have yes as their answer because of this one.
+		maps.DeleteFunc(k.known, func(_ question, is bool) bool { return is })
+	}
+	return is
+}
+
+// stays reports whether nobody can change what v holds after the start.
+func (k *keeper) stays(o *tracker, v *types.Var) bool {
+	return !o.pointed(v) && k.keeps(v) && k.made(v)
 }
 
 // keeps reports whether all code of both programs only looks at what v holds. Start-up
 // code can change it, because it does so in both, unless always is set.
 func (k *keeper) keeps(v *types.Var) bool {
-	if is, ok := k.known[v]; ok {
-		return is
-	}
-	k.known[v] = true // as long as it calls itself
-	k.deep++
-	for l, late := range k.late {
+	return k.ask(question{v: v}, func() bool {
+		return k.everywhere(v, func(l *layout, d *decl, x body) bool {
+			return k.looks(l, d, x, func(n ast.Node) ast.Expr {
+				if id, ok := n.(*ast.Ident); ok {
+					if u, _ := x.p.info.Uses[id].(*types.Var); u != nil && l.b.prog.field(u) == v {
+						return id
+					}
+				}
+				return nil
+			})
+		})
+	})
+}
+
+// returned reports the same about the result i of the function src. Nobody may use it as a value.
+func (k *keeper) returned(src *ast.FuncDecl, i int) bool {
+	return k.ask(question{fn: src, n: i}, func() bool {
+		return k.everywhere(nil, func(l *layout, d *decl, x body) bool {
+			calls, fine := map[ast.Expr]bool{}, true
+			return k.looks(l, d, x, func(n ast.Node) ast.Expr {
+				e, ok := n.(ast.Expr)
+				if !ok {
+					return nil
+				}
+				if call, ok := n.(*ast.CallExpr); ok {
+					calls[ast.Unparen(call.Fun)] = true
+					if d := l.changing.callee(x.p, call.Fun); d != nil && d.src == src {
+						_, several := x.p.info.TypeOf(call).(*types.Tuple)
+						fine = fine && !several
+						return call
+					}
+				}
+				if sel, ok := n.(*ast.SelectorExpr); ok && calls[sel] {
+					calls[sel.Sel] = true
+				}
+				if d := l.changing.callee(x.p, e); d != nil && d.src == src && !calls[e] {
+					fine = false
+				}
+				return nil
+			}) && fine
+		})
+	})
+}
+
+// everywhere reports whether f says yes for all code that can use v.
+func (k *keeper) everywhere(v *types.Var, f func(l *layout, d *decl, x body) bool) bool {
+	inside := v != nil && !v.IsField() && v.Parent() != v.Pkg().Scope()
+	for l := range k.late {
 		for _, d := range l.b.decls {
-			if d.src != nil && v.Parent() != v.Pkg().Scope() && (v.Pos() < d.src.Pos() || d.src.End() <= v.Pos()) {
+			if d.src != nil && inside && (v.Pos() < d.src.Pos() || d.src.End() <= v.Pos()) {
 				continue
 			}
 			for _, x := range d.bodies() {
-				if k.known[v] && !k.looks(l.changing, x, v, !k.always && (!late[d] || d.v != nil)) {
-					k.known[v] = false
+				if !f(l, d, x) {
+					return false
 				}
 			}
 		}
 	}
-	is := k.known[v]
-	if k.deep--; k.deep == 0 && !is {
-		// Others may only count as kept because v did.
-		maps.DeleteFunc(k.known, func(_ *types.Var, is bool) bool { return is })
-	}
-	return is
+	return true
 }
 
-// looks reports whether the code in x only looks at what v holds, or runs before
-// everything else and changes it.
-func (k *keeper) looks(o *tracker, x body, v *types.Var, start bool) bool {
-	fine := true
+// looks reports whether the code in x only looks at what the expressions that are asked for hold, or runs
+// before everything else and changes it.
+func (k *keeper) looks(l *layout, d *decl, x body, asked func(n ast.Node) ast.Expr) bool {
+	fine, start := true, !k.always && (!k.late[l][d] || d.v != nil)
 	var way []ast.Node
 	ast.Inspect(x.node, func(n ast.Node) bool {
 		if n == nil {
 			way = way[:len(way)-1]
 			return true
 		}
-		if id, ok := n.(*ast.Ident); ok && fine && x.p.info.Uses[id] == v {
-			fine = k.look(o, x.p, id, way, start)
+		if e := asked(n); e != nil && fine {
+			fine = k.look(l.changing, d, x.p, e, way, start && !slices.ContainsFunc(way, func(n ast.Node) bool {
+				lit, ok := n.(*ast.FuncLit)
+				return ok && k.late[l][l.changing.literal(lit)]
+			}))
 		}
 		way = append(way, n)
 		return true
@@ -416,12 +586,11 @@ func (k *keeper) looks(o *tracker, x body, v *types.Var, start bool) bool {
 	return fine
 }
 
-// look says so for one place, where the name e of the variable stands. way has what is
-// around it.
-func (k *keeper) look(o *tracker, p *pkg, e ast.Expr, way []ast.Node, start bool) bool {
+// look says so for one place, where e stands. way has what is around it, in the code of d.
+func (k *keeper) look(o *tracker, d *decl, p *pkg, e ast.Expr, way []ast.Node, start bool) bool {
 	own := e
-	for _, n := range slices.Backward(way) {
-		t := p.info.TypeOf(e)
+	for i, n := range slices.Backward(way) {
+		t := valueType(p, e)
 		switch x := n.(type) {
 		case *ast.ParenExpr:
 			e = x
@@ -433,9 +602,31 @@ func (k *keeper) look(o *tracker, p *pkg, e ast.Expr, way []ast.Node, start bool
 			}
 			e = x
 		case *ast.KeyValueExpr:
-			return !k.shares(t)
+			if !k.shares(t) {
+				return true
+			}
+			if structOf(p.literal(way[i-1].(*ast.CompositeLit))) != nil {
+				return k.named(o, p, x.Key, t)
+			}
+			e = x
+		case *ast.CompositeLit:
+			if _, pair := e.(*ast.KeyValueExpr); !pair && !k.shares(t) {
+				return true
+			}
+			if s := structOf(p.literal(x)); s != nil {
+				return k.within(o, s.Field(slices.Index(x.Elts, e)))
+			}
+			e = x
+		case *ast.ReturnStmt:
+			if !k.shares(t) {
+				return true
+			}
+			if d.src == nil || len(x.Results) != 1 || slices.ContainsFunc(way, func(n ast.Node) bool { _, ok := n.(*ast.FuncLit); return ok }) {
+				return false
+			}
+			return k.returned(d.src, 0)
 		case *ast.SelectorExpr:
-			if x.Sel == e { // the name of a variable in another package
+			if x.Sel == e { // the name of a field, or of a variable in another package
 				own, e = x, x
 				continue
 			}
@@ -457,14 +648,20 @@ func (k *keeper) look(o *tracker, p *pkg, e ast.Expr, way []ast.Node, start bool
 			}
 			e = x
 		case *ast.UnaryExpr:
-			return x.Op != token.AND
+			if _, ok := ast.Unparen(e).(*ast.CompositeLit); !ok {
+				return x.Op != token.AND
+			}
+			e = x
 		case *ast.BinaryExpr, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.TypeSwitchStmt:
 			return true
 		case *ast.IncDecStmt:
 			return start
 		case *ast.RangeStmt:
 			if x.X != e { // it changes in each round
-				return start || e == own && x.Tok == token.ASSIGN
+				return (start || e == own && x.Tok == token.ASSIGN) && k.fresh(o, p, x.X, 0)
+			}
+			if inner(t) == nil {
+				return !k.shares(t) // a function gives its loop anything
 			}
 			if m, ok := types.Unalias(t).Underlying().(*types.Map); ok && !k.named(o, p, x.Key, m.Key()) {
 				return false
@@ -473,7 +670,7 @@ func (k *keeper) look(o *tracker, p *pkg, e ast.Expr, way []ast.Node, start bool
 		case *ast.AssignStmt:
 			if i := slices.Index(x.Lhs, e); i >= 0 {
 				// Another value in the variable changes nothing in the old one.
-				return start || e == own
+				return (start || e == own) && k.gets(o, p, x.Lhs, x.Rhs, i)
 			}
 			if i := slices.Index(x.Rhs, e); len(x.Lhs) == len(x.Rhs) {
 				return k.named(o, p, x.Lhs[i], t)
@@ -483,38 +680,257 @@ func (k *keeper) look(o *tracker, p *pkg, e ast.Expr, way []ast.Node, start bool
 			if i := slices.Index(x.Values, e); len(x.Names) == len(x.Values) {
 				return k.named(o, p, x.Names[i], t)
 			}
-			return !k.shares(t)
+			return !k.shares(t) || k.named(o, p, x.Names[0], t)
 		case *ast.CallExpr:
-			if p.info.Types[x.Fun].IsType() {
+			switch i := slices.Index(x.Args, e); {
+			case i < 0: // a function that is called
+				return !k.shares(p.info.TypeOf(x.Fun))
+			case p.info.Types[x.Fun].IsType():
 				if !k.shares(p.info.TypeOf(x)) {
 					return true
 				}
 				e = x
-				continue
+			case i == 0 && start && p.info.Types[x.Fun].IsBuiltin() && nameIn(x.Fun).Name == "append":
+				e = x // the longer list can be in the same place
+			case i == 0 && start && named(p, x.Fun) != nil && sorters.MatchString(named(p, x.Fun).FullName()):
+				return !k.shares(inner(t))
+			default:
+				return !k.shares(t) || k.given(o, p, x, i)
 			}
-			i := slices.Index(x.Args, e)
-			if i < 0 { // a function that is called
-				return true
-			}
-			return !k.shares(t) || k.given(o, p, x, i)
 		default:
 			return !k.shares(t)
 		}
 	}
-	return !k.shares(p.info.TypeOf(e))
-}
-
-// named reports whether nobody changes a value of type t that gets the name e.
-func (k *keeper) named(o *tracker, p *pkg, e ast.Expr, t types.Type) bool {
-	if e == nil || t == nil || blank(e) || !k.shares(t) {
+	if !k.shares(valueType(p, e)) {
 		return true
 	}
-	id, ok := e.(*ast.Ident)
-	if !ok {
-		return false
+	// It's the first value of a package variable.
+	i := slices.IndexFunc(p.info.InitOrder, func(i *types.Initializer) bool { return i.Rhs == e })
+	return i >= 0 && !slices.ContainsFunc(p.info.InitOrder[i].Lhs, func(v *types.Var) bool { return o.pointed(v) || !k.keeps(v) })
+}
+
+// valueType returns the type of e, and that of the value for an e that also says whether it's there.
+func valueType(p *pkg, e ast.Expr) types.Type {
+	t := p.info.TypeOf(e)
+	if list, ok := t.(*types.Tuple); ok && list.Len() > 0 {
+		return list.At(0).Type()
 	}
-	v, ok := p.info.ObjectOf(id).(*types.Var)
-	return ok && !o.pointed(v) && k.keeps(v)
+	return t
+}
+
+// gets reports whether the value i of an assignment or a declaration is fresh. Other results of the
+// same call can lead to the same place.
+func (k *keeper) gets(o *tracker, p *pkg, names, values []ast.Expr, i int) bool {
+	switch len(values) {
+	case 0:
+		return true
+	case len(names):
+		return k.fresh(o, p, values[i], 0)
+	}
+	for j, e := range names {
+		if j != i && !k.named(o, p, e, p.info.TypeOf(e)) {
+			return false
+		}
+	}
+	return k.fresh(o, p, values[0], i)
+}
+
+// fresh reports whether nobody else can change what the result i of e holds: e makes it, or
+// takes it from variables of which nobody changes anything.
+func (k *keeper) fresh(o *tracker, p *pkg, e ast.Expr, i int) bool {
+	t := p.info.TypeOf(e)
+	if list, ok := t.(*types.Tuple); ok {
+		t = list.At(i).Type()
+	}
+	if p.info.Types[e].IsNil() || !k.shares(t) {
+		return true
+	}
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CompositeLit:
+		for _, e := range x.Elts {
+			if pair, ok := e.(*ast.KeyValueExpr); ok {
+				if _, table := types.Unalias(p.literal(x)).Underlying().(*types.Map); table && !k.fresh(o, p, pair.Key, 0) {
+					return false
+				}
+				e = pair.Value
+			}
+			if !k.fresh(o, p, e, 0) {
+				return false
+			}
+		}
+		return true
+	case *ast.UnaryExpr:
+		lit, ok := ast.Unparen(x.X).(*ast.CompositeLit)
+		return ok && x.Op == token.AND && k.fresh(o, p, lit, 0)
+	case *ast.StarExpr:
+		return k.fresh(o, p, x.X, 0)
+	case *ast.IndexExpr:
+		return k.fresh(o, p, x.X, 0)
+	case *ast.SliceExpr:
+		return classOf(p.info.TypeOf(x.X)) != array && k.fresh(o, p, x.X, 0)
+	case *ast.TypeAssertExpr:
+		return k.fresh(o, p, x.X, 0)
+	case *ast.SelectorExpr:
+		if s := p.info.Selections[x]; s != nil {
+			return s.Kind() == types.FieldVal && k.fresh(o, p, x.X, 0)
+		}
+		return k.fresh(o, p, x.Sel, 0)
+	case *ast.Ident:
+		v, ok := p.info.ObjectOf(x).(*types.Var)
+		return ok && k.stays(o, o.b.prog.field(v))
+	case *ast.CallExpr:
+		return k.closed(o, p, x)
+	}
+	return false
+}
+
+// closed reports whether what the call x gives is new, or comes from arguments and package variables of
+// which nobody changes anything.
+func (k *keeper) closed(o *tracker, p *pkg, x *ast.CallExpr) bool {
+	tv := p.info.Types[x.Fun]
+	for _, a := range x.Args {
+		if p.info.Types[a].IsType() {
+			continue
+		}
+		n := 1
+		if list, ok := p.info.TypeOf(a).(*types.Tuple); ok {
+			n = list.Len()
+		}
+		for i := range n {
+			if !k.fresh(o, p, a, i) {
+				return false
+			}
+		}
+	}
+	if tv.IsType() || tv.IsBuiltin() {
+		return tv.IsType() || nameIn(x.Fun).Name != "recover"
+	}
+	d := o.callee(p, x.Fun)
+	if sel := selector(x.Fun); sel != nil && p.info.Selections[sel] != nil {
+		if onPointer(p, sel) || !k.fresh(o, p, sel.X, 0) {
+			return false
+		}
+	}
+	if d == nil {
+		if fn := named(p, x.Fun); fn != nil {
+			return o.b.prog.standard(fn.Pkg()) // what is JavaScript there makes something new
+		} else if k.shares(p.info.TypeOf(x.Fun)) {
+			return false
+		}
+		d = o.leads(p, x.Fun)
+	}
+	for f := range o.needs([]*decl{d}) {
+		if f.v != nil && k.leads(o, f.v) && !k.stays(o, f.v) {
+			return false
+		}
+		for _, x := range f.bodies() {
+			later := false
+			ast.Inspect(x.node, func(n ast.Node) bool {
+				later = later || o.later(x.p, n) != nil
+				return !later
+			})
+			if later {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// leads reports whether something may change what others can reach through v, or v itself if there are
+// pointers to it.
+func (k *keeper) leads(o *tracker, v *types.Var) bool {
+	return k.shares(v.Type()) || o.pointed(v) && k.shares(types.NewPointer(v.Type()))
+}
+
+// made reports whether the first value of the variable v is fresh. keeps has looked at all
+// others that it gets.
+func (k *keeper) made(v *types.Var) bool {
+	return k.ask(question{v: v, first: true}, func() bool {
+		if v.Parent() == v.Pkg().Scope() {
+			for l := range k.late {
+				p := l.b.prog.of[v.Pkg()]
+				if p == nil {
+					return false
+				}
+				if init := p.initializer(v); init != nil {
+					if !k.fresh(l.changing, p, init.Rhs, slices.Index(init.Lhs, v)) || slices.ContainsFunc(init.Lhs, func(v *types.Var) bool {
+						return k.shares(v.Type()) && (l.changing.pointed(v) || !k.keeps(v))
+					}) {
+						return false
+					}
+				}
+			}
+			return true
+		}
+		found := false // it isn't there for a parameter
+		return k.everywhere(v, func(l *layout, _ *decl, x body) bool {
+			fine := true
+			ast.Inspect(x.node, func(n ast.Node) bool {
+				var names []ast.Expr
+				var values []ast.Expr
+				switch n := n.(type) {
+				case *ast.AssignStmt:
+					names, values = n.Lhs, n.Rhs
+				case *ast.ValueSpec:
+					for _, id := range n.Names {
+						names = append(names, id)
+					}
+					values = n.Values
+				case *ast.RangeStmt:
+					names, values = []ast.Expr{n.Key, n.Value}, []ast.Expr{n.X, n.X}
+				}
+				for i, e := range names {
+					if id, ok := e.(*ast.Ident); ok && x.p.info.Defs[id] == v {
+						found = true
+						fine = fine && k.gets(l.changing, x.p, names, values, i)
+					}
+				}
+				return fine
+			})
+			return fine
+		}) && found
+	})
+}
+
+// named reports whether nobody changes a value of type t that gets the name e, or a place in what e names.
+func (k *keeper) named(o *tracker, p *pkg, e ast.Expr, t types.Type) bool {
+	if e == nil || blank(e) || t != nil && !k.shares(t) {
+		return true
+	}
+	for part := false; ; part = true {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.Ident:
+			v, ok := p.info.ObjectOf(x).(*types.Var)
+			if ok && v.IsField() {
+				return k.within(o, v)
+			}
+			return ok && !o.pointed(v) && k.keeps(v) && (!part || k.made(v))
+		case *ast.SelectorExpr:
+			if v, ok := p.info.ObjectOf(x.Sel).(*types.Var); ok && v.IsField() {
+				return k.within(o, v)
+			}
+			e = x.Sel
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		default:
+			return false
+		}
+	}
+}
+
+// within reports whether nobody changes what is in the field v of any value. Code that reads JSON
+// doesn't name the fields that it fills.
+func (k *keeper) within(o *tracker, v *types.Var) bool {
+	v = o.b.prog.field(v)
+	for l := range k.late {
+		if l.changing.pointed(v) || slices.ContainsFunc([]string{"$unmarshal", "$unmarshalBytes"}, func(name string) bool { return l.b.byKey[name] != nil }) {
+			return false
+		}
+	}
+	return k.keeps(v)
 }
 
 // given reports whether the function of a call only looks at what the argument i holds.
@@ -535,6 +951,9 @@ func (k *keeper) given(o *tracker, p *pkg, x *ast.CallExpr, i int) bool {
 	}
 	return k.handed(o, p, x.Fun, i)
 }
+
+// sorters are functions of Go's library that change the order of a list, and nothing else.
+var sorters = regexp.MustCompile(`^(slices\.(Sort|SortFunc|SortStableFunc|Reverse)|sort\.(Float64s|Ints|Strings|Slice|SliceStable))$`)
 
 // lookers are functions of Go's library that only look at the elements of a list.
 var lookers = []string{
@@ -580,6 +999,7 @@ func (k *keeper) shares(t types.Type) bool {
 	if !known {
 		set := places{}
 		k.l.behind(set, t, map[types.Type]bool{})
+		set.add(k.l.taken(set))
 		is = k.changed.meets(k.l.changing.firsts(set))
 		k.same[t] = is
 	}

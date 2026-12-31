@@ -174,10 +174,12 @@ than a page can use.
 
 ## What is refused
 
-* **What a job would share:** a package variable that a `web.Job` uses, if the page or a job can change
-  it or what it holds, or if its first value comes from the clock or from chance. The program of a job
-  has package variables of its own, and new ones each time. Constants, variables that stay as start-up
-  code leaves them, and errors from `errors.New` work.
+* **What a job would share:** a package variable that a `web.Job` uses, if the page, a job, or a
+  goroutine or timer that start-up code leaves behind can change it or what it holds, or if its first
+  value comes from the clock or from chance. The program of a job has package variables of its own, and
+  new ones each time. Constants, variables that stay as start-up code leaves them, and errors from
+  `errors.New` work. Where goweb can't follow a value, such as one that a function in a variable
+  returns, that counts as a change.
 * **Types:** `unsafe.Pointer`, and types from the standard library, except interfaces, plain numbers
   such as `time.Duration`, and those in the table.
   A slice can be converted to an array, but not to a pointer to one.

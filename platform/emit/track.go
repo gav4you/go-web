@@ -63,7 +63,8 @@ type tracker struct {
 	local    map[*types.Var][]*ast.FuncLit // what a variable of a function is set to, with nil for anything else
 	given    map[*types.Var]bool           // variables of functions that are used for something else than a call
 	lits     map[*ast.FuncLit]*decl        // see literal
-	outer    map[*types.Var]bool           // variables that they use, but don't declare
+	takes    map[*decl][]*types.Var        // variables of other functions that a literal uses
+	names    map[*decl][]*decl             // and package variables
 	kinds    map[string]*decl              // all with one signature, see kind
 	printers map[[2]bool]*decl             // see printer
 }
@@ -76,10 +77,16 @@ type body struct {
 	node ast.Node
 }
 
-// track finds out what the functions of a page can change.
-func (b *builder) track() *tracker {
-	o := &tracker{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, open: map[*types.Var]bool{}, outer: map[*types.Var]bool{}, kinds: map[string]*decl{},
+// track finds out what the functions of a page can change. beside is the code of another
+// program that has the same variables, see alone.
+func (b *builder) track(beside ...*decl) *tracker {
+	o := &tracker{b: b, direct: map[*decl]places{}, more: map[*decl][]*decl{}, all: map[*decl]places{}, open: map[*types.Var]bool{}, takes: map[*decl][]*types.Var{}, names: map[*decl][]*decl{}, kinds: map[string]*decl{},
 		local: map[*types.Var][]*ast.FuncLit{}, given: map[*types.Var]bool{}, lits: map[*ast.FuncLit]*decl{}}
+	for _, d := range beside {
+		for _, x := range d.bodies() {
+			o.pointers(x)
+		}
+	}
 	for _, d := range b.decls {
 		for _, x := range d.bodies() {
 			o.pointers(x)
@@ -125,6 +132,9 @@ func (d *decl) bodies() []body {
 func (o *tracker) pointers(x body) {
 	mark := func(e ast.Expr) {
 		if v := root(x.p, e); v != nil {
+			if o.b != nil {
+				v = o.b.prog.field(v)
+			}
 			o.open[v] = true
 		}
 	}
@@ -346,8 +356,11 @@ func (o *tracker) functions(d *decl, x body) {
 					o.more[lit] = append(o.more[lit], o.kind(t))
 				}
 			case *ast.Ident:
-				if v, ok := x.p.info.Uses[m].(*types.Var); ok && !inside(v) {
-					o.outer[v] = true
+				if v, ok := x.p.info.Uses[m].(*types.Var); !ok || inside(v) || v.IsField() {
+				} else if v.Parent() != v.Pkg().Scope() {
+					o.takes[lit] = append(o.takes[lit], v)
+				} else if d := o.b.byObj[o.b.prog.field(v)]; d != nil {
+					o.names[lit] = append(o.names[lit], d)
 				}
 			}
 			return true
@@ -482,6 +495,16 @@ func (o *tracker) reach(d *decl) places {
 	}
 	o.all[d] = set
 	return set
+}
+
+// needs returns all functions that can run in the given ones, with those that run later, and the package
+// variables that they name.
+func (o *tracker) needs(roots []*decl) map[*decl]bool {
+	more := maps.Clone(o.more)
+	for d, list := range o.names {
+		more[d] = append(slices.Clip(more[d]), list...)
+	}
+	return reachAny(roots, more)
 }
 
 // parts adds the fields of a struct type, and those inside them.
