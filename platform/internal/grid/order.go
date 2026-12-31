@@ -627,11 +627,11 @@ x = copy(pour(#1)) + l[#2] = x
 x = l[#1] + copy(pour(#2)) = x
 x = l[copy(pour(#1))] + #2 = x
 copy(pour(#1)) = l[0], l[1]
-delete(gone(#1)) = len(m)
-delete(gone(l[#1])) = len(m)
+delete(dropped(#1)) = len(m)
+delete(dropped(l[#1])) = len(m)
 f = real(complex(floats(#1))) + float64(l[#2]) = f
 y := complex(floats(#1)) * complex(float64(#2), 1) = real(y), imag(y)
-func() { defer delete(gone(#1)); m[2] = l[#2] }() = len(m)
+func() { defer delete(dropped(#1)); m[2] = l[#2] }() = len(m)
 func() { defer copy(pour(#1)); l[#2]++ }() = l[0], l[1]
 println2(append(mixed(#1))...) = 0
 println2(min(two(#1, 2)), l[#2], max(two(#3, 1))) = 0
@@ -794,7 +794,7 @@ holds := func(x int) *Called { s.I(2000 + x); return []*Called{nil, {}}[x] }
 room := func(x int) ([]int, int, int) { s.I(2100 + x); return []int{x}, x, 5 }
 mixed := func(x int) ([]any, int, string) { s.I(2200 + x); return []any{x}, x, "a" }
 pour := func(x int) ([]int, []int) { s.I(2300 + x); return l, []int{x, 8} }
-gone := func(x int) (map[int]int, int) { s.I(2400 + x); return m, x }
+dropped := func(x int) (map[int]int, int) { s.I(2400 + x); return m, x }
 floats := func(x int) (float64, float64) { s.I(2500 + x); return float64(x), 2 }
 nocalled := (*Called)(nil)
 shapes := []Spelled{nil, Alphabet{3}, nil, Alphabet{4}}
