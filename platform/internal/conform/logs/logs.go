@@ -13,6 +13,9 @@ import (
 // Page writes some lines when it opens, and others with each event.
 var Page = web.Page[conform.State]{Open: open, Actions: []web.Action[conform.State]{{Name: "say", On: "say", Custom: true, Do: say}}}
 
+// Nobody knows before the page runs whether one of these texts ends a line.
+var ends = []string{"without its end", "with it\n", "with two\n\n", "\n", ""}
+
 // A noisy value writes a line when somebody asks for its text.
 type noisy string
 
@@ -32,6 +35,10 @@ func open(s *conform.State, b *web.Browser, start web.Start) {
 	log.Printf("%05.1f\n", 2.25)
 	log.Print()
 	log.Println()
+	for _, text := range ends {
+		log.Print(text)
+		log.Printf("%d: %s", len(text), text)
+	}
 	log.Println("é", "\xff")
 	fmt.Println("beside it")
 	println("and this")

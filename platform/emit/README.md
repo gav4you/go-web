@@ -357,9 +357,12 @@ These differences remain:
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, and as a line of its own when the page's code has ended or waits.
 * After `os.Stderr.Close()`, `print`, `println` and the message of a panic still show in the console.
+* Each start of a `web.Job` runs the `init` functions of its packages once more, in a program of its
+  own. What they print shows in the console once, but what a goroutine prints that they start shows
+  each time.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
-* Pointers to two variables of a type without a size, such as `struct{}`, are never equal in page code.
-  Go promises nothing about them, and often gives both the same address.
+* Pointers to two variables or elements of a type without a size, such as `struct{}`, are never equal
+  in page code. Go promises nothing about them, and often gives both the same address.
 * Go takes the turn away from a goroutine after 10 milliseconds, and page code never does. So a loop
   such as `for !ready.Load() {}` never ends in a page where another goroutine has to set `ready`, and
   nobody can use the page any more. It needs a `runtime.Gosched()` in it.

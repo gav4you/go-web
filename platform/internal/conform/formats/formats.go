@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"strconv"
 	"strings"
 
@@ -240,6 +241,12 @@ func Console(s *conform.State, b *web.Browser, e web.Event) {
 		format = "%v or " + format
 	}
 	fmt.Printf(format, 1, 2, monday, "last")
+	log.SetFlags(0)
+	for _, text := range []string{"without its end", "with it\n", "with two\n\n", "\n", ""} {
+		fmt.Print("half a line, ")
+		log.Print(text)
+		log.Printf("%d: %s", len(text), text)
+	}
 }
 
 func each(print func(...any) (int, error), values ...any) {

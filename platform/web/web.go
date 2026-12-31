@@ -118,8 +118,8 @@ type Action[S any] struct {
 // and returns one, for example with JSON in it, and it can't touch the page.
 //
 // goweb makes a program of its own from each job, with package variables of its own, and
-// each Work starts it anew. So goweb build refuses a job that uses a package variable that
-// changes while the page runs, because the job wouldn't notice.
+// each Work starts it anew, with its init functions. So goweb build refuses a job that uses
+// a package variable that changes while the page runs, because the job wouldn't notice.
 //
 // A job can have goroutines. They run one at a time, so they don't make it faster: for that,
 // ask for several jobs. The job ends when its function returns, also for those that still run.

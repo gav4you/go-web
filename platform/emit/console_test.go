@@ -70,6 +70,56 @@ func TestAloneConsole(t *testing.T) {
 	}
 }
 
+// Only a page that can ask for the lines of its calls gets them, only one that does more than writing to the
+// standard logger looks where its Logger writes to, and only one that can take the console away from
+// fmt.Println asks for it each time.
+func TestConsoleParts(t *testing.T) {
+	cases := []struct{ code, more, parts string }{
+		{`log.Println("x")`, "", ""},
+		{`log.SetFlags(log.LstdFlags | log.LUTC); log.Println("x")`, "", ""},
+		{`log.SetFlags(log.Lshortfile); log.Println("x")`, "", "lines"},
+		{`log.SetFlags(log.Llongfile); log.Println("x")`, "", "lines"},
+		{`log.SetFlags(s.N); log.Println("x")`, "", "lines"},
+		{`set := log.SetFlags; set(0); log.Println("x")`, "", "lines"},
+		{`own.Println("x")`, "var own = log.New(os.Stdout, \"\", 0)", "logger"},
+		{`own.Println("x")`, "var own = log.New(os.Stdout, \"\", log.Lshortfile)", "lines logger"},
+		{`own.SetFlags(log.Lshortfile); own.Println("x")`, "var own = log.New(os.Stdout, \"\", 0)", "lines logger"},
+		{`own.Println("x")`, "var own *log.Logger", "logger"},
+		{`log.SetOutput(os.Stdout); log.Println("x")`, "", "logger"},
+		{`os.Stderr.Close(); log.Println("x")`, "", "logger"},
+		{`log.Println("x")`, "func init() { os.Stderr = nil }", ""}, // the logger keeps what it had
+		{`fmt.Println("x")`, "", ""},
+		{`os.Stdout.WriteString("y"); fmt.Println("x")`, "", ""},
+		{`os.Stdout = nil; fmt.Println("x")`, "", "asks"},
+		{`p := &os.Stdout; *p = nil; fmt.Println("x")`, "", "asks"},
+		{`for _, os.Stdout = range files { fmt.Println("x") }`, "var files []*os.File", "asks"},
+		{`for os.Stdout = range files { fmt.Println("x") }`, "var files map[*os.File]bool", "asks"},
+		{`os.Stdout.Close(); fmt.Println("x")`, "", "asks"},
+		{`any.Close(); fmt.Println("x")`, "var any io.Closer = os.Stdout", "asks"},
+		{`any.Close(); fmt.Println("x")`, "var any box\n\ntype box struct{}\n\nfunc (box) Close() error { return nil }", ""},
+	}
+	var codes [][3]string
+	for _, c := range cases {
+		codes = append(codes, [3]string{c.code, "", c.more})
+	}
+	prog := consoles(t, codes)
+	for i, c := range cases {
+		out, err := prog.Page(fmt.Sprintf("site/p%d", i), "Page", Options{Mode: Bundle, Readable: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var parts []string
+		for _, part := range []struct{ name, code string }{{"lines", "page.go\","}, {"logger", "log$said("}, {"asks", "os$printed("}} {
+			if strings.Contains(out.Modules[0].Code, part.code) {
+				parts = append(parts, part.name)
+			}
+		}
+		if got := strings.Join(parts, " "); got != c.parts {
+			t.Errorf("%s\n%s\nhas the parts %q, want %q", c.more, c.code, got, c.parts)
+		}
+	}
+}
+
 // What a line for the console costs. A page that only uses the functions of package log has no Logger, and one
 // that never closes the console has no File.
 func TestConsoleSizes(t *testing.T) {
@@ -83,6 +133,7 @@ func TestConsoleSizes(t *testing.T) {
 		{`os.Exit(1)`, 60},
 		{`if os.Getenv("X") == "a" { s.N = 5 }`, 80},
 		{`log.Println("hello")`, 350},
+		{`log.SetFlags(0); log.Println("hello")`, 420},
 		{`log.Printf("hello %d", s.N)`, 400},
 		{`log.Fatal("hello")`, 400},
 	}
