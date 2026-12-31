@@ -131,6 +131,31 @@ export default [
 		},
 	},
 	{
+		id: "same-logged",
+		area: "Correctness",
+		name: "Packages log and os write the same lines as in native Go, with one logger and with several, and os.Exit ends the code of the page",
+		run: async (t) => {
+			for (const [build, name, least] of [["logs", "Logs", 30], ["own", "Own", 18]]) {
+				const page = await conform(t, build);
+				for (let n = 1; n <= 2; n++) {
+					await fire(page, "say");
+					await until(page, "the lines of " + name, (n) => globalThis.gowebSteps.filter((s) => s[0] == "say").length == n || !document.getElementById("goweb-stopped").hidden, n);
+				}
+				is(page.problems, [], "problems in the page " + name);
+				const wrote = await lines(page);
+				is(wrote, await t.replay(await t.record(page, "conform-" + build, name)), "what the page writes");
+				ok(wrote.length >= least, `the page ${name} wrote only ${wrote.length} lines`);
+				if (name == "Own") {
+					await fire(page, "exit");
+					await until(page, "the end of the code", () => !document.getElementById("goweb-stopped").hidden);
+					await eventually("the server hearing of it", () => page.mistakes().length == 1);
+					match(page.mistakes()[0], /^Error: os\.Exit\(3\)\n/, "what the server hears");
+					is(await page.evaluate(() => document.getElementById("out").textContent), "", "the text that a page without its code shows");
+				}
+			}
+		},
+	},
+	{
 		id: "same-random",
 		area: "Correctness",
 		name: "Random pages do the same as in native Go, and so does the smallest page of every mistake that was ever found",

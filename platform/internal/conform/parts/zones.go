@@ -2,6 +2,8 @@ package parts
 
 import (
 	"fmt"
+	"log"
+	"strings"
 	"time"
 
 	"github.com/gav4you/go-web/platform/web"
@@ -43,6 +45,29 @@ func zoned(s *State, b *web.Browser, start web.Start) {
 		note(line)
 		at = next
 	}
+	const both = "2006/01/02 15:04:05 "
+	note(stamped(log.Ldate, "2006/01/02 "), stamped(log.Ltime, "15:04:05 "), stamped(log.LstdFlags, both), stamped(log.Lmicroseconds, "15:04:05.000000 "))
+	note(stamped(log.LstdFlags|log.LUTC, both), stamped(log.LstdFlags|log.Lmicroseconds|log.LUTC, "2006/01/02 15:04:05.000000 "))
 	s.Count = len(s.Log)
 	b.SetText("out", time.Unix(1e9, 0).Format("Mon Jan _2 15:04 2006 -0700"))
+}
+
+// stamped reports whether package log writes the time in front of a line as in this layout. It asks again if
+// the clock goes back in between.
+func stamped(flags int, layout string) bool {
+	now := func() string {
+		t := time.Now()
+		if flags&log.LUTC != 0 {
+			t = t.UTC()
+		}
+		return t.Format(layout)
+	}
+	for {
+		var line strings.Builder
+		before := now()
+		log.New(&line, "", flags).Print()
+		if after := now(); before <= after {
+			return before <= line.String() && line.String() <= after+"\n"
+		}
+	}
 }

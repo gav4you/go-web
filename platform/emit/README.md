@@ -291,7 +291,8 @@ answer:
   package variable and in `init`, in the methods for JSON, and in `Error` or `String` of a value that
   somebody has panicked with, when that ends the page. A lock that is free is fine there,
 * the file and line that `log.Lshortfile` asks for, if the call of package `log` isn't a direct one:
-  when it stands behind `defer` or `go`, or goes through a variable or an interface,
+  when it stands behind `defer` or `go`, or goes through a variable or an interface. The same goes for
+  `Output(2, …)`, which asks for the line of the call before,
 * code with more inside of each other than a browser can read. Of brackets, calls, `if` and the parts
   of a long sum, 500 work in every browser, of loops and array types 200, and of functions 150. A
   chain of `else if` and a `switch` can have 1,000 conditions, and a function 300 `goto`. One after

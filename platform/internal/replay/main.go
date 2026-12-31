@@ -33,6 +33,8 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/jobs"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/later"
+	"github.com/gav4you/go-web/platform/internal/conform/logs"
+	"github.com/gav4you/go-web/platform/internal/conform/logs/own"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
 	"github.com/gav4you/go-web/platform/internal/conform/parts"
 	"github.com/gav4you/go-web/platform/internal/conform/printed"
@@ -54,6 +56,8 @@ const (
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
 	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
 	printedPage = "github.com/gav4you/go-web/platform/internal/conform/printed"
+	logsPage    = "github.com/gav4you/go-web/platform/internal/conform/logs"
+	ownPage     = "github.com/gav4you/go-web/platform/internal/conform/logs/own"
 )
 
 // small lists the pages of package parts by the names of their variables.
@@ -176,6 +180,10 @@ func checkOne(name string) error {
 		err = webtest.Replay(later.Far, trace.Steps)
 	case "Printed":
 		err = webtest.Replay(printed.Page, trace.Steps)
+	case "Logs":
+		err = webtest.Replay(logs.Page, trace.Steps)
+	case "Own":
+		err = webtest.Replay(own.Page, trace.Steps)
 	default:
 		if page, ok := waiting[trace.Page]; ok {
 			err = webtest.Replay(page, trace.Steps)
@@ -242,7 +250,7 @@ func calls(f func()) (list []string) {
 
 // write writes the pages that check the translation.
 func write(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, jobPages, waitPages, brokenPage, laterPage, printedPage)
+	prog, err := emit.Load(".", conformPage, partsPages, jobPages, waitPages, brokenPage, laterPage, printedPage, logsPage, ownPage)
 	if err != nil {
 		return err
 	}
@@ -255,12 +263,14 @@ func write(dir string) error {
 			return err
 		}
 	}
-	out, err := prog.Page(printedPage, "Page", emit.Options{Mode: emit.Divided, Trace: true})
-	if err != nil {
-		return err
-	}
-	if err := writePage(dir, "printed", out, nil, "", ""); err != nil {
-		return err
+	for name, path := range map[string]string{"printed": printedPage, "logs": logsPage, "own": ownPage} {
+		out, err := prog.Page(path, "Page", emit.Options{Mode: emit.Divided, Trace: true})
+		if err != nil {
+			return err
+		}
+		if err := writePage(dir, name, out, nil, `<p id="out"></p>`, ""); err != nil {
+			return err
+		}
 	}
 	part := func(path, name, to string, mode emit.Mode, nonce string) error {
 		out, err := prog.Page(path, name, emit.Options{Mode: mode})
