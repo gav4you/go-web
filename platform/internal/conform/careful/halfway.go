@@ -40,6 +40,17 @@ func both(names []string, i, j int) ([2]address, address) {
 	return [2]address{{names[0], "A"}, {"B", names[i]}}, address{town: names[j], street: "C"}
 }
 
+// lost is what row has to say.
+type lost struct{ at int }
+
+func (l *lost) Error() string { return "nobody has the number " + strconv.Itoa(l.at) }
+
+// row has results behind the struct that go into interfaces. They are worked out before it.
+func row(names []string, i int) (person, any, error) {
+	defer func() { recover() }()
+	return person{name: names[i], age: 7}, address{town: names[0]}, &lost{i}
+}
+
 func (l *log) number(n int) int     { l.word(strconv.Itoa(n)); return n }
 func (l *log) word(s string) string { l.lines = append(l.lines, s); return s }
 
@@ -83,6 +94,8 @@ func Halfway(s *conform.State, b *web.Browser, e web.Event) {
 		s.Text(fmt.Sprintf("%+v %d %v", p, n, err))
 		x, y := both(names, at[0], at[1])
 		s.Text(fmt.Sprintf("%+v %+v", x, y))
+		who, where, why := row(names, at[0])
+		s.Text(fmt.Sprintf("%+v %+v %v", who, where, why))
 	}
 
 	var none *person

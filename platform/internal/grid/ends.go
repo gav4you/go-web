@@ -203,8 +203,8 @@ var whole = []struct {
 	{"", "r := 1", "r = r*2 + i; s.I(r)", "f()", []string{"s.I(1)", "return", "panic(\"end\")", "var q *Pair\ns.I(q.X)", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn\n}\n}\npanic(\"behind\")"}},
 	{"int", "r := 1", "r = r*2 + i; s.I(r)", "s.I(f())", []string{"return r", "r = 5\npanic(\"end\")", "var q *Pair\nreturn q.X", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn j + r\n}\n}\nreturn 7"}},
 	{"(r int)", "r = 1", "r = r*2 + i", "s.I(f())", []string{"return", "return 5", "panic(\"end\")", "var q *Pair\nreturn q.X", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn j + r\n}\n}\nreturn 7"}},
-	{"(Pair, error)", "r := Pair{1, \"a\"}", "r.X = r.X*2 + i", "p, err := f()\ns.All(p, err)", []string{"return r, Tag(\"err\")", "r.X = 5\npanic(\"end\")", "var q *Pair\nreturn r, Long(q.X)", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn r, nil\n}\n}\nreturn Pair{}, nil"}},
-	{"(r Pair, err error)", "r = Pair{1, \"a\"}", "r.X, err = r.X*2 + i, Tag(\"turned\")", "p, err := f()\ns.All(p, err)", []string{"return", "return r, Tag(\"err\")", "r.X = 5\npanic(\"end\")", "var q *Pair\nreturn Pair{9, \"b\"}, Long(q.X)", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn Pair{j, \"c\"}, nil\n}\n}\nreturn Pair{}, nil"}},
+	{"(Pair, error)", "r := Pair{1, \"a\"}", "r.X = r.X*2 + i", "p, err := f()\ns.All(p, err)", []string{"return r, Tag(\"err\")", "r.X = 5\npanic(\"end\")", "var q *Pair\nreturn r, Long(q.X)", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn r, nil\n}\n}\nreturn Pair{}, nil", "return Pair{[]int{4}[a&1], \"b\"}, Long(a)"}},
+	{"(r Pair, err error)", "r = Pair{1, \"a\"}", "r.X, err = r.X*2 + i, Tag(\"turned\")", "p, err := f()\ns.All(p, err)", []string{"return", "return r, Tag(\"err\")", "r.X = 5\npanic(\"end\")", "var q *Pair\nreturn Pair{9, \"b\"}, Long(q.X)", "for j := range Upto(s, 2) {\nif j == 1 {\nreturn Pair{j, \"c\"}, nil\n}\n}\nreturn Pair{}, nil", "return Pair{[]int{4}[a&1], \"b\"}, Long(a)"}},
 }
 
 // listEnds lists functions with deferred calls and with recover.

@@ -251,9 +251,10 @@ func (f *fn) partly(list []ast.Expr, results *types.Tuple) []string {
 	for i, r := range list {
 		if o := (part{e: r, to: results.At(i).Type()}); i != first && f.p.info.Types[r].Value == nil && !f.p.info.Types[r].IsNil() {
 			code = append(code, f.rest(o)...)
-			name := f.temp()
-			code = append(code, "let "+name+"="+f.value(r, o.to))
+			name, t := f.temp(), types.Default(f.typeOf(r)) // the return statement puts it into an interface
+			code = append(code, "let "+name+"="+f.value(r, t))
 			f.keepAs(r, name)
+			f.copied[r] = owned(t)
 		}
 	}
 	place := f.end().result
