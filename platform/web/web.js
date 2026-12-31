@@ -1166,15 +1166,18 @@ export default (p) => {
 			const wanted = hold(e.ID, () => cancelAnimationFrame(id));
 			const next = () => {
 				id = requestAnimationFrame((ms) => {
+					// A browser's own clock can stand still while the computer sleeps.
+					const now = Date.now();
+					const from = now - performance.now();
+					if (!(Math.abs(from - started) < 100)) started = from;
+					// Firefox makes both clocks less exact, and no picture belongs to the future.
+					const Time = Math.min(Math.round(started + ms), now);
 					// In Chrome, the first two pictures of a page can have the same time. Page code
 					// may divide by what has passed since the last one.
-					if (ms - pictures[e.ID] < 1) return next();
+					if (Time == pictures[e.ID]) return next();
 					if (!wanted()) return;
-					pictures[e.ID] = ms;
-					// A browser's own clock can stand still while the computer sleeps.
-					const now = Date.now() - performance.now();
-					if (!(Math.abs(now - started) < 100)) started = now;
-					fire(e.ID, { Time: Math.round(started + ms) });
+					pictures[e.ID] = Time;
+					fire(e.ID, { Time });
 				});
 			};
 			next();
