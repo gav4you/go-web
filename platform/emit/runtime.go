@@ -177,6 +177,8 @@ var runtime = map[string]string{
 	"$bind":  `const $bind=(x,m)=>x[m].bind(x)`,
 	// The same for a pointer in x, which has to lead to something when m is called.
 	"$lead": `const $lead=(x,m)=>{const f=x[m];return(...a)=>{x.$.$;return f.apply(x,a)}}`,
+	// $order is cmp.Compare for numbers. NaN comes first, and is the same as another NaN.
+	"$order": `const $order=(a,b)=>a<b?-1:a>b?1:a==b||a!=a&&b!=b?0:a!=a?-1:1`,
 	// $there is for a struct that never changes, so its copy is the struct itself. It fails for
 	// a nil pointer, as a copy does.
 	"$there": `const $there=p=>(p.$,p)`,

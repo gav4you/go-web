@@ -1358,6 +1358,11 @@ func (f *fn) call(x *ast.CallExpr) js {
 		return f.builtin(x)
 	}
 	if callee := f.fromLibrary(x); callee != nil {
+		if callee.FullName() == "cmp.Or" {
+			if code, ok := f.either(x); ok {
+				return code
+			}
+		}
 		f.replacer(callee, x)
 		if !f.handsOn(x) {
 			sig := callee.Signature()

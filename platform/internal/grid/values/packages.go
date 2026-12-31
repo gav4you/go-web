@@ -715,4 +715,14 @@ func Compares[T cmp.Ordered](s *State, x, y T) {
 	s.A(slices.Min([]T{y, x, y}))
 	s.Show(slices.IsSorted([]T{x, x, y}))
 	s.Show(slices.BinarySearch([]T{x, x, y}, y))
+	// What sorts a list calls these again and again, so page code has shorter ways for them.
+	steps := 0
+	next := func(n int, v T) T { steps = steps*10 + n; return v }
+	by, less := cmp.Compare[T], cmp.Less[T]
+	s.Show(cmp.Compare(next(1, x), next(2, y)), cmp.Less(next(3, y), next(4, x)), by(y, x), less(y, x), by(next(5, x), x))
+	s.Show(cmp.Compare(x, y) < 0, cmp.Compare(y, x) == 0, -cmp.Compare(x, y), cmp.Compare(x, x)+2*cmp.Compare(y, y))
+	s.Show(cmp.Or(cmp.Compare(x, y), cmp.Compare(steps%5, 2), 7), cmp.Or(cmp.Compare(x, x), -cmp.Compare(y, y), steps%7, 7))
+	s.Show(cmp.Or(cmp.Compare(x, x), cmp.Compare(next(6, x), next(7, x)), 7), cmp.Or(cmp.Less(x, y), cmp.Less(y, x)), steps)
+	s.A(cmp.Or(next(8, x), next(9, y), x))
+	s.I(steps)
 }

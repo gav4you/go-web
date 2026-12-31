@@ -271,6 +271,9 @@ func (b *builder) function(fn *types.Func) *decl {
 	if piece := b.prog.piece(fn); piece != "" {
 		return b.piece(piece)
 	}
+	if made != nil && made.of.FullName() == "cmp.Compare" {
+		return b.comparer(made.args[0])
+	}
 	name := fn.Name()
 	if n := receiver(fn); n != nil {
 		name = n.Obj().Name() + "$" + name
