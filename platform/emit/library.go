@@ -398,7 +398,7 @@ func (prog *Program) callsBack(fn *types.Func) bool {
 	if recv := sig.Recv(); recv != nil && (prog.ours(fn) == nil || callable(recv.Type(), seen)) {
 		return true
 	}
-	if name := fn.FullName(); name == "time.Sleep" || name == "runtime.Gosched" {
+	if name := fn.FullName(); name == "time.Sleep" || name == "runtime.Gosched" || name == "runtime.GC" {
 		return true
 	}
 	for v := range sig.Params().Variables() {

@@ -13,6 +13,14 @@ func NumGoroutine() int
 func GOMAXPROCS(n int) int { return 1 }
 func NumCPU() int          { return 1 }
 
-// The browser collects what nobody needs any more, whenever it likes.
-func GC()             {}
+// The browser collects what nobody needs any more, whenever it likes. In Go, others go on while GC
+// does that.
+func GC() {
+	if waits() {
+		Gosched()
+	}
+}
 func KeepAlive(x any) {}
+
+// waits reports whether the page has goroutines.
+func waits() bool

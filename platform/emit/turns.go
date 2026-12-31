@@ -69,7 +69,7 @@ func init() {
 		"$semrelease": `const $semrelease=(p,pass)=>{p.$++;const w=p.q?.f;if(w){$quit(w);if(pass&&p.$){p.$--;w.t=1}$wake(w.g)}}`,
 	})
 	waits := func(b *builder, args []types.Type) bool { return b.had["$pool"] }
-	facts["sync.waits"], facts["internal/sync.waits"] = waits, waits
+	facts["runtime.waits"], facts["sync.waits"], facts["internal/sync.waits"] = waits, waits, waits
 	facts["iter.exits"] = func(b *builder, args []types.Type) bool { return b.had["$Goexit"] }
 }
 
