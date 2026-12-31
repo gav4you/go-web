@@ -15,5 +15,5 @@ func listParse() {
 	add("ParseBool", []string{"text", `[]string{"1", "t", "T", "true", "TRUE", "True", "0", "f", "F", "false", "FALSE", "False", "", "tRUE", "yes", "2", " 1", "é"}`}, "s.All(strconv.ParseBool(text))")
 	add("Unquote", []string{"text", "Quoted"}, "Quotation(s, text)")
 	add("Unquote_any", []string{"seed", "20000"}, "AnyQuotation(s, Dice(seed))")
-	add("Neighbours", []string{"letter", "Blocks", "next", "Beside"}, "Neighbours(s, letter, next)")
+	add("Neighbours", []string{"letter", "Blocks", "next", "Beside"}, "marshal.Neighbours(s, letter, next)")
 }

@@ -64,6 +64,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order, letters, times, numbers, json, reads, keys, copies, busy or turns")
 		os.Exit(2)
 	}
+	if build.Default.GOROOT == "" { // built with -trimpath
+		root, err := exec.Command("go", "env", "GOROOT").Output()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "grid:", err)
+			os.Exit(1)
+		}
+		build.Default.GOROOT = strings.TrimSpace(string(root))
+	}
 	// All pages work at the same time, but no more than two go commands, and each of these compiles
 	// no more than two packages at a time. Some of the computers that run this have little memory.
 	os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -p=2"))

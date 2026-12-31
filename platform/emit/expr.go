@@ -1908,7 +1908,11 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		if f.p.info.Types[x.Args[0]].IsType() {
 			return put(f.b.zero(f.d, t), t)
 		}
-		return put(f.value(x.Args[0], t), t)
+		v := f.value(x.Args[0], t)
+		if _, ok := ast.Unparen(x.Args[0]).(*ast.CompositeLit); !ok && classOf(t) == object && f.b.prog.still(t) {
+			v = f.b.structHelper(f.d, t, "copy") + "(" + v + ")" // see still: this place gets a pointer
+		}
+		return put(v, t)
 	case "clear":
 		t := f.typeOf(x.Args[0])
 		// Some maps have keys that page code can't have, and then it is refused already.

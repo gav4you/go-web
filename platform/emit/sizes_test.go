@@ -2,10 +2,12 @@ package emit
 
 import (
 	"go/ast"
+	gobuild "go/build"
 	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +16,13 @@ import (
 
 // Sizes and offsets are those of go/types, for all types that these packages and a few more have.
 func TestSizes(t *testing.T) {
+	if gobuild.Default.GOROOT == "" { // built with -trimpath
+		root, err := exec.Command("go", "env", "GOROOT").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		gobuild.Default.GOROOT = strings.TrimSpace(string(root))
+	}
 	fset := token.NewFileSet()
 	from := importer.ForCompiler(fset, "source", nil)
 	theirs := types.SizesFor("gc", "wasm")

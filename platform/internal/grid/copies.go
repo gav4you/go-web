@@ -124,6 +124,51 @@ b := embeds{One: *q}; s.I(b.A)
 w := *(q); s.I(w.A)
 w := *func() *One { s.I(1); return q }(); s.I(w.A)`, "\n")
 
+// twoPlaces are the ways to a pointer p that leads to another place than q does, although nothing
+// changes a One.
+var twoPlaces = strings.Split(`p := new(*q)
+w := *q; p := new(w)
+p := new(v); q = new(v)
+p := new(give(*q))
+p := new(give(v)); q = new(give(v))
+p := new(q.itself())
+p := new(One(*q))
+p := (*One)(new(other(*q)))
+p := new(any(*q).(One))
+p := new([]One{*q}[0])
+p := new(map[int]One{1: *q}[1])
+p := new(outer{F: *q}.F)
+p := new(*new(*q))
+p := new((*q))
+w := *q; p := &w
+p := func(w One) *One { return &w }(*q)
+list := []One{*q, *q}; p := &list[0]; q = &list[1]
+a := [2]One{*q, *q}; p := &a[0]; q = &a[1]
+a := [2]One{*q, *q}; b := a; p := &a[0]; q = &b[0]
+a := [2]One{*q, *q}; p := &new(a)[1]; q = &a[1]
+a := [2]One{*q, *q}; l := a[:]; l = append(l, *q); p := &l[1]; q = &a[1]
+o := struct{ X, Y One }{*q, *q}; p := &o.X; q = &o.Y
+o := outer{F: *q}; p := &o.F
+o := outer{F: *q}; u := new(o); p := &u.F; q = &o.F
+o := &outer{F: *q}; u := new(*o); p := &u.F; q = &o.F
+o := &deep{G: outer{F: *q}}; u := new(*o); s.B(u == o); s.B(&u.G == &o.G); p := &u.G.F; q = &o.G.F
+h := embeds{One: *q}; p := &h.One
+h := new(embeds{*q}); u := new(*h); p := &u.One; q = &h.One
+var p *One; for _, w := range []One{*q} { p = &w }
+var l []*One; for range 2 { w := *q; l = append(l, &w) }; p := l[0]; q = l[1]
+var l []*One; for range 2 { l = append(l, new(*q)) }; p := l[0]; q = l[1]
+c := make(chan One, 1); c <- *q; w := <-c; p := &w
+c := make(chan One, 1); c <- *q; p := new(<-c)
+p := PointerTo(*q)
+p := NewOf(*q)
+p := NewOf(v); q = NewOf(v)
+p := func() *One { w := *q; return w.me() }()
+w := *q; f := w.me; p := f()
+w := *q; var i interface{ me() *One } = &w; p := i.me()
+w := *q; f := func() *One { return &w }; p := f()
+f := func() (w One, p *One) { w = *q; p = &w; return }; w, p := f(); s.T(w.show())
+f := func() (w One) { defer func() { q = &w }(); w = *q; return }; w := f(); p := &w`, "\n")
+
 // waysToChange are what can happen to one of the two, X.
 var waysToChange = [][2]string{
 	{"set", "X.A = 9"},
@@ -135,7 +180,7 @@ var waysToChange = [][2]string{
 	{"inner", "X.N.U = 9"},
 	{"inner_element", "X.N.K[1] = 9"},
 	{"inner_whole", "X.N = inner{U: 9}"},
-	{"list", "X.L = [3]int{9, 9, 9}"},
+	{"list", "X.L = [3]num{9, 9, 9}"},
 	{"pointer", "p := &X.A\n*p = 9"},
 	{"pointer_element", "p := &X.L[2]\n*p = 9"},
 	{"pointer_list", "p := &X.L\np[0] = 9"},
@@ -143,7 +188,7 @@ var waysToChange = [][2]string{
 	{"pointer_inner_whole", "p := &X.N\n*p = inner{U: 9}"},
 	{"pointer_struct", "p := &X\np.A = 9"},
 	{"pointer_whole", "p := &X\n*p = One{A: 9}"},
-	{"pointers", "p, q := &X.A, &X.L[0]\n*p, *q = *q, *p"},
+	{"pointers", "p, q := &X.L[2], &X.L[0]\n*p, *q = *q, *p"},
 	{"method", "X.set()"},
 	{"method_value", "f := X.set\nf()"},
 	{"method_expression", "(*One).set(&X)"},
@@ -170,7 +215,7 @@ var waysToChange = [][2]string{
 	{"json", "s.B(json.Unmarshal([]byte(`{\"A\": 9, \"L\": [1, 2, 3], \"N\": {\"U\": 8}}`), &X) == nil)"},
 	{"json_inner", "s.B(json.Unmarshal([]byte(`{\"U\": 8}`), &X.N) == nil)"},
 	{"clear", "clear(X.L[:])"},
-	{"copy", "copy(X.L[:], []int{7, 7})"},
+	{"copy", "copy(X.L[:], []num{7, 7})"},
 	{"nothing", "_ = X"},
 	{"base", "X.Z = 9"},
 	{"base_whole", "X.base = base{Z: 9}"},
@@ -211,24 +256,26 @@ var waysToChange = [][2]string{
 // copyTypes are what a case declares if its code has the word, in this order. One has a line
 // for each embedded type.
 var copyTypes = [][2]string{
+	{"", "type num int"},
 	{"base", "type base struct{ Z int }"},
 	{"bump", "func (b *base) bump() { b.Z = 9 }"},
 	{"next", "type number int\n\nfunc (n *number) next() { *n += 9 }"},
-	{"fill", "type numbers [2]int\n\nfunc (n *numbers) fill() { n[1] = 9 }"},
-	{"", "type inner struct {\n\tU int\n\tK [2]int\n}"},
+	{"fill", "type numbers [2]num\n\nfunc (n *numbers) fill() { n[1] = 9 }"},
+	{"", "type inner struct {\n\tU int\n\tK [2]num\n}"},
 	{"setInner", "func (i *inner) setInner() { i.U, i.K[0] = 9, 9 }"},
-	{"", "type One struct {\n\tA int\n\tB string\n\tL [3]int\n\tN inner\nEMBEDDED}"},
+	{"", "type One struct {\n\tA int\n\tB string\n\tL [3]num\n\tN inner\nEMBEDDED}"},
 	{"", "func (t One) show() string { return fmt.Sprint(t.A, t.B, t.L, t.N.U, t.N.KSHOWN) }"},
 	{"set", "func (t *One) set() { t.A, t.L[2] = 9, 9 }"},
 	{"itself", "func (t One) itself() One { return t }"},
+	{"me", "func (t *One) me() *One { return t }"},
 	{"give", "func give(t One) One { return t }"},
 	{"other", "type other One"},
-	{"tagged", "type tagged struct {\n\tA int `json:\"a\"`\n\tB string `json:\"b\"`\n\tL [3]int\n\tN inner `x:\"n\"`\n}"},
+	{"tagged", "type tagged struct {\n\tA int `json:\"a\"`\n\tB string `json:\"b\"`\n\tL [3]num\n\tN inner `x:\"n\"`\n}"},
 	{"twin", "type twin One"},
 	{"put", "func (t *twin) put() { t.A, t.L[2] = 9, 9 }"},
 	{"within", "type within inner"},
-	{"marked", "type marked struct {\n\tU int `json:\"u\"`\n\tK [2]int `json:\"k\"`\n}"},
-	{"three", "type three [3]int"},
+	{"marked", "type marked struct {\n\tU int `json:\"u\"`\n\tK [2]num `json:\"k\"`\n}"},
+	{"three", "type three [3]num"},
 	{"tally", "type tally int"},
 	{"up", "func (t *tally) up() { *t += 9 }"},
 	{"outer", "type outer struct{ F One }"},
@@ -238,7 +285,7 @@ var copyTypes = [][2]string{
 }
 
 func listCopies() {
-	start := "v := One{A: 5, B: \"b\", L: [3]int{1, 2, 3}, N: inner{U: 4}}\n"
+	start := "v := One{A: 5, B: \"b\", L: [3]num{1, 2, 3}, N: inner{U: 4}}\n"
 	changed := func(place, change, x string) string {
 		return strings.NewReplacer("CHANGE", "{\n"+regexp.MustCompile(`\bX\b`).ReplaceAllString(change, x)+"\n}", "SHOW", "s.T(v.show() + w.show())").Replace(place)
 	}
@@ -260,6 +307,11 @@ func listCopies() {
 		body = "defer func() { s.Found(recover()) }()\nvar q *One\n_, _ = v, q\n" + strings.ReplaceAll(body, "; ", "\n")
 		addCopy(fmt.Sprintf("nil_%02d", i), start+body, "once", "1")
 		addCopy(fmt.Sprintf("nil_%02d_changed", i), start+"v.A++\n"+body, "once", "1")
+	}
+	for i, body := range twoPlaces {
+		body = "q := &v\n_ = v\n" + strings.ReplaceAll(body, "; ", "\n") + "\ns.B(p == q)\ns.I(len(map[*One]int{p: 1, q: 2}))\ns.T(p.show() + q.show())"
+		addCopy(fmt.Sprintf("place_%02d", i), start+strings.Replace(body, "&v", "&One{A: 5}", 1), "once", "1")
+		addCopy(fmt.Sprintf("place_%02d_shared", i), start+body, "once", "1")
 	}
 }
 
@@ -285,7 +337,17 @@ func addCopy(name, body, over, size string) {
 			code += strings.NewReplacer("EMBEDDED", embedded, "SHOWN", shown).Replace(t[1]) + "\n\n"
 		}
 	}
-	// All these names belong to this case alone.
-	own := regexp.MustCompile(`\b(One|inner|other|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|base|number|numbers)\b`)
-	fns = append(fns, fn{name: name, over: []string{over, size}, body: own.ReplaceAllString(body, "${1}_"+name), code: own.ReplaceAllString(code, "${1}_"+name)})
+	// All these names belong to this case alone, also those of the fields, because a type also
+	// counts as changed when that happens to another one with the same fields, and that of the
+	// elements, because an array counts together with all others of its type.
+	own := regexp.MustCompile(`\b(One|inner|other|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|base|num|number|numbers|(s\.)?[ABFGKLNUZ])\b`)
+	mine := func(code string) string {
+		return own.ReplaceAllStringFunc(code, func(word string) string {
+			if strings.HasPrefix(word, "s.") {
+				return word // the recorder
+			}
+			return word + "_" + name
+		})
+	}
+	fns = append(fns, fn{name: name, over: []string{over, size}, body: mine(body), code: mine(code)})
 }
