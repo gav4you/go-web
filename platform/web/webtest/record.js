@@ -2,6 +2,19 @@
 // [name, input, effects, state], with the values written as Go would show them.
 (() => {
 	const steps = (globalThis.gowebSteps = []);
+	// What is being written, from the outside in. Something can lead back to a thing that it is
+	// a part of, see Dump in webtest.go.
+	const path = [];
+	const inside = (v, f) => {
+		const i = path.findIndex((x) => x === v || (x.toJSON && v.toJSON && x.a === v.a && x.o === v.o && x.n === v.n));
+		if (i >= 0) return { $up: path.length - i };
+		path.push(v);
+		try {
+			return f();
+		} finally {
+			path.pop();
+		}
+	};
 	const show = (v) => {
 		switch (typeof v) {
 			case "number":
@@ -19,15 +32,18 @@
 				return "undefined";
 			case "object":
 				if (v === null) return null;
-				if (Array.isArray(v)) return v.map(show);
-				if (v instanceof Map) {
-					const all = [...v];
-					// Several pointers can lead to the same value, and other keys have no name.
-					if (v.id || all.some(([k]) => typeof k == "object")) return { $keys: all.map(([k, x]) => [show(k), show(x)]) };
-					return Object.fromEntries(all.map(([k, x]) => [show(String(k)), show(x)]));
-				}
+				if (Array.isArray(v)) return inside(v, () => v.map(show));
+				if (v instanceof Map)
+					return inside(v, () => {
+						const all = [...v];
+						// Several pointers can lead to the same value, and other keys have no name.
+						if (v.id || all.some(([k]) => typeof k == "object")) return { $keys: all.map(([k, x]) => [show(k), show(x)]) };
+						return Object.fromEntries(all.map(([k, x]) => [show(String(k)), show(x)]));
+					});
 				// A Go slice knows whether it is nil.
-				if (v.toJSON) return v.toJSON()?.map(show) ?? null;
+				if (v.toJSON) return inside(v, () => v.toJSON()?.map(show) ?? null);
+				// A channel, see $chan in channels.go of package emit.
+				if (typeof v.z == "function" && v.b && v.s && v.r) return { $chan: [v.m, v.n] };
 				// A pointer to what is neither a struct nor an array leads to it by its property $.
 				if ("$" in v && (v.constructor === Object || !Object.keys(v).includes("$"))) return show(v.$);
 				if ("$" in v) {
@@ -36,7 +52,8 @@
 					const type = v.$name ?? null;
 					return type?.startsWith("*json.") ? { $type: type } : { $type: type, $: show(v.$) };
 				}
-				return Object.fromEntries(Object.keys(v).map((k) => [k, show(v[k])]));
+				// A Timer or Ticker of package time has its next moment in r, see $rings in turns.go.
+				return inside(v, () => Object.fromEntries(Object.keys(v).filter((k) => k != "r" || !("initTimer" in v || "initTicker" in v)).map((k) => [k, show(v[k])])));
 		}
 		return v;
 	};
