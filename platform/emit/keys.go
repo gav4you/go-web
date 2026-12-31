@@ -48,7 +48,8 @@ func init() {
 		"$inFace": `const $inFace=(n=>v=>v?(v.constructor.nth||=++n)+":"+(v.$id?v.$id():v.$):"")(0)`,
 		// Go has other words for a key that can't be one if a program looks for it in a map
 		// without entries.
-		"$wary": `const $wary=f=>(k,m)=>{try{return f(k)}catch(e){if(m&&!m.size&&e.$===0)$fault(e.message.replace("type","type:"),1);throw e}}`,
+		"$hashed": "const $hashed=k=>{$inFace(k)}",
+		"$wary":   `const $wary=f=>(k,m)=>{try{return f(k)}catch(e){if(m&&!m.size&&e.$===0)$fault(e.message.replace("type","type:"),1);throw e}}`,
 		// $entry finds the entry for a key, or makes one.
 		"$entry": `const $entry=(m,k,z)=>m?m.at(k,z):$fault("assignment to entry in nil map",1)`,
 		// Assignments such as m[k] += x look for the key only once.

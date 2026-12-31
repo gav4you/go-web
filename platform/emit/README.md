@@ -24,7 +24,7 @@ around it. When anything is refused, no file is written.
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
 | `iter` | `Seq`, `Seq2` |
 | `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
-| `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
+| `sync` | `Map`, `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
 | `sync/atomic` | everything except for the functions with `unsafe.Pointer` |
 | `embed` | `//go:embed` for one file in a `string` or `[]byte`. For a picture, its address in an element `img` is better: in page code it is two to three times as large |
 
@@ -265,10 +265,10 @@ These differences remain:
   notice.
 * The verb `%p`, and `%v` for a pointer inside of something else, print an address. JavaScript has
   none, so page code makes one up for each thing and keeps it as long as the page is open.
-* `fmt` can't print the fields of a `strings.Builder`, a `strings.Replacer`, a `sync.Pool`, an
-  `atomic.Pointer`, a `unique.Handle`, or of what `encoding/json` has, because these have other fields
-  in page code. The page stops there with a message that names the type. The text of an error isn't
-  one of its fields.
+* `fmt` can't print the fields of a `strings.Builder`, a `strings.Replacer`, a `sync.Map`, a
+  `sync.Pool`, an `atomic.Pointer`, a `unique.Handle`, or of what `encoding/json` has, because these
+  have other fields in page code. The page stops there with a message that names the type. The text of
+  an error isn't one of its fields.
 * Go 1.27 knows more letters than Go 1.26. If `goweb` itself was built with a newer Go than the one
   that builds the page, it refuses a page that would notice. `go tool goweb` always fits.
 * A browser doesn't say what people call their time, so the visitor's time zone gets names such as

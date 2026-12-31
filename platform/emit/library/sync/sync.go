@@ -156,6 +156,83 @@ func OnceValues[T1, T2 any](f func() (T1, T2)) func() (T1, T2) {
 	}
 }
 
+// Map is an ordinary map here. As in Go, a Range that has begun goes on after Clear.
+type Map struct{ m map[any]any }
+
+// hashed panics if the key is one that no map can have. An ordinary map without entries does
+// this with other words.
+func hashed(key any)
+
+func (m *Map) Load(key any) (value any, ok bool) {
+	hashed(key)
+	value, ok = m.m[key]
+	return value, ok
+}
+
+func (m *Map) Store(key, value any) {
+	hashed(key)
+	if m.m == nil {
+		m.m = map[any]any{}
+	}
+	m.m[key] = value
+}
+
+func (m *Map) Swap(key, value any) (previous any, loaded bool) {
+	previous, loaded = m.Load(key)
+	m.Store(key, value)
+	return previous, loaded
+}
+
+func (m *Map) LoadOrStore(key, value any) (actual any, loaded bool) {
+	if actual, loaded = m.Load(key); loaded {
+		return actual, true
+	}
+	m.Store(key, value)
+	return value, false
+}
+
+func (m *Map) LoadAndDelete(key any) (value any, loaded bool) {
+	value, loaded = m.Load(key)
+	delete(m.m, key)
+	return value, loaded
+}
+
+func (m *Map) Delete(key any) {
+	hashed(key)
+	delete(m.m, key)
+}
+
+func (m *Map) has(key, value any) bool {
+	v, ok := m.Load(key)
+	return ok && v == value
+}
+
+func (m *Map) CompareAndSwap(key, old, new any) (swapped bool) {
+	if !m.has(key, old) {
+		return false
+	}
+	m.m[key] = new
+	return true
+}
+
+func (m *Map) CompareAndDelete(key, old any) (deleted bool) {
+	if !m.has(key, old) {
+		return false
+	}
+	delete(m.m, key)
+	return true
+}
+
+func (m *Map) Clear() { m.m = nil }
+
+func (m *Map) Range(f func(key, value any) bool) {
+	for k, v := range m.m {
+		if !f(k, v) {
+			return
+		}
+	}
+}
+
 // A WaitGroup can't have anything to wait for, because Go is not here.
 type WaitGroup struct {
 	noCopy noCopy

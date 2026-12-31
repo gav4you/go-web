@@ -73,9 +73,6 @@ func TestLibraryNames(t *testing.T) {
 			refused["json."+name] = "the method " + method
 		}
 	}
-	for _, name := range strings.Fields("Clear CompareAndDelete CompareAndSwap Delete Load LoadAndDelete LoadOrStore Range Store Swap") {
-		refused["sync.Map."+name] = "the method " + name // it needs maps whose keys are interfaces
-	}
 	for _, name := range strings.Fields("CompareAndSwap Load Store Swap") { // page code has no unsafe.Pointer
 		refused["atomic."+name+"Pointer"] = "atomic." + name + "Pointer"
 	}

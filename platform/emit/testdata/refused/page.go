@@ -75,8 +75,8 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 	c <- 1              // refused: channel
 	<-c                 // refused: the operator <-
 	select {}           // refused: channel
-	var m sync.Map      // refused: sync.Map
-	m.Clear()           // refused: sync.Map
+	var m sync.Cond     // refused: sync.Cond
+	m.Signal()          // refused: sync.Cond
 	defer func() { recover() }()
 	defer runtime.GC()       // refused: runtime.GC
 	defer debug.PrintStack() // refused: debug.PrintStack

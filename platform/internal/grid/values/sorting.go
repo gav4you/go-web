@@ -7,8 +7,10 @@ import (
 	"container/ring"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -676,6 +678,65 @@ func Locks(s *State, n int) {
 		f := sync.OnceFunc(func() { panic("no") })
 		f()
 	}
+}
+
+// Synced does things by chance with a sync.Map. Range gives its entries in any order.
+func Synced(s *State, roll func(int) int) {
+	keys := []any{1, "1", 1.0, zero, -zero, math.NaN(), nil, Num(1), Pair{1, "a"}, [1]any{1}, true, []int{1}}
+	things := []any{1, 2, "a", nil, Tag("a"), Pair{1, "a"}, []int{1}}
+	var m sync.Map
+	key := func() any { return keys[min(roll(len(keys)), roll(20))] } // seldom one that can't be a key
+	thing := func() any { return things[min(roll(len(things)), roll(12))] }
+	step := func() {
+		defer func() {
+			if e := recover(); e != nil {
+				s.T(fmt.Sprint("panic ", e))
+			}
+		}()
+		switch k, v := key(), thing(); roll(12) {
+		case 0, 1:
+			m.Store(k, v)
+		case 2:
+			s.Show(m.Load(k))
+		case 3, 4:
+			s.Show(m.LoadOrStore(k, v))
+		case 5:
+			s.Show(m.LoadAndDelete(k))
+		case 6:
+			m.Delete(k)
+		case 7:
+			s.Show(m.Swap(k, v))
+		case 8:
+			s.B(m.CompareAndSwap(k, thing(), v))
+		case 9:
+			s.B(m.CompareAndDelete(k, things[roll(6)])) // Go keeps a lock when the comparison panics
+		case 10:
+			if roll(4) == 0 {
+				m.Clear()
+			}
+		case 11:
+			// What is deleted meanwhile doesn't come any more, but Clear begins with a new tree.
+			n, way := 0, roll(3)
+			m.Range(func(k, v any) bool {
+				if n++; n == 1 && way == 0 {
+					m.Clear()
+				} else if way == 1 && k == k {
+					m.Store(k, 5) // each NaN would be a new entry
+				}
+				return way < 2 || n < 2
+			})
+			s.I(n)
+		}
+	}
+	for range 14 {
+		step()
+	}
+	var all []string
+	for k, v := range m.Range {
+		all = append(all, fmt.Sprintf("%#v %#v", k, v))
+	}
+	slices.Sort(all)
+	s.T(strings.Join(all, "|"))
 }
 
 // guarded has all locks that package fmt can print.

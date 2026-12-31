@@ -25,7 +25,7 @@ var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/
 const simple = 9
 
 // What page code can't have of them, see TestLibraryNames in package emit.
-var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|sync\.(NewCond|Cond\..*|Map\..*|WaitGroup\.Go)|atomic\.\w+Pointer|time\.(After|AfterFunc|NewTicker|NewTimer|Sleep|Tick|Ticker\..*|Timer\..*))$`)
+var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|sync\.(NewCond|Cond\..*|WaitGroup\.Go)|atomic\.\w+Pointer|time\.(After|AfterFunc|NewTicker|NewTimer|Sleep|Tick|Ticker\..*|Timer\..*))$`)
 
 // The files that ask what listPackages doesn't. The first two are for the page of package fmt,
 // which also asks package strconv.
@@ -104,6 +104,7 @@ s.Show(v.String(), (*url.URL)(nil).Clone() == nil, q.Encode(), w.Encode(), url.V
 	add("path_shapes", []string{"shape", "Globs()", "name", "Matched"}, "got, err := path.Match(shape, name)\ns.Show(got, err, err == path.ErrBadPattern)")
 	add("html_entities", []string{"after", "[]string{``, `;`, `=`, `a`, `é`}"}, "text := ``\nfor _, name := range strings.Fields(`"+entities()+"`) {\ntext += html.UnescapeString(`&`+name+after)\n}\ns.L(text)")
 	add("Locks", []string{"which", "10"}, "Locks(s, which)")
+	add("Synced", []string{"seed", "10000"}, "Synced(s, Dice(seed))")
 	add("LocksPrinted", []string{"seed", "2000"}, "LocksPrinted(s, Dice(seed))")
 	for _, t := range ordered() {
 		add("Compares_"+t, []string{"x", "X" + t, "y", "X" + t}, "Compares(s, x, y)")
