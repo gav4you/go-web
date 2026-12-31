@@ -991,6 +991,9 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 	t := f.typeOf(x)
 	l, r := f.valueJS(x.X, t), f.valueJS(x.Y, t)
 	if classOf(t) == text {
+		if !f.b.loose {
+			return binary(l, "+", precAdd, r) // border looks at everything in x.X
+		}
 		return f.cat(l, r, f.border(x.X), f.border(x.Y))
 	}
 	return f.arith(x, x.Op, t, l, r, f.known(x.Y))

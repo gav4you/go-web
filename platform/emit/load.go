@@ -318,7 +318,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	}
 
 	prog := &Program{
-		sizes: types.SizesFor("gc", "wasm"), fset: token.NewFileSet(), root: root,
+		sizes: quickSizes{types.SizesFor("gc", "wasm")}, fset: token.NewFileSet(), root: root,
 		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{}, short: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
 		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},

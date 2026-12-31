@@ -230,7 +230,11 @@ answer:
 * calls inside of calls that fill the browser's stack, where Go goes on for millions. How many fit
   depends on the function, because each of its variables takes room. In Chrome, a page has room for
   about 7,500 calls of a function without variables, for 3,300 of one with ten and for 1,500 of one
-  with thirty, and a job for half as many. A loop over a function takes the room of four calls.
+  with thirty, and a job for half as many. A loop over a function takes the room of four calls,
+* code with more inside of each other than a browser can read. Of brackets, calls, `if` and the parts
+  of a long sum, 500 work in every browser, of loops and array types 200, and of functions 150. A
+  chain of `else if` and a `switch` can have 1,000 conditions, and a function 300 `goto`. One after
+  the other, code can have as much of everything as Go's compiler takes.
 
 These differences remain:
 

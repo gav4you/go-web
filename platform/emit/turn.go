@@ -69,6 +69,9 @@ type turns struct {
 	done map[ast.Expr]bool       // what has had its turn in this list, or has none
 	at   map[turn]int            // the order in which page code does it by itself
 	keys map[ast.Expr]types.Type // the types of keys that Go may refuse, by the keys
+	// conditions has what counts says about a || b and a && b. It asks twice about each side, so
+	// a long one would never end without this.
+	conditions map[ast.Expr]bool
 }
 
 // effect says who can tell when something has its turn.
@@ -183,7 +186,7 @@ func (t *turns) effect(x turn) effect {
 	switch y := t.in(x.e).(type) {
 	case *ast.BinaryExpr:
 		if y.Op == token.LAND || y.Op == token.LOR {
-			if t.f.acting(y.Y) {
+			if t.acting(y.Y) {
 				return acts
 			}
 			return looks
@@ -278,7 +281,14 @@ func (f *fn) inTurn(e ast.Expr, translate func(e ast.Expr) js) js {
 }
 
 // acting reports whether something in e has a turn that isn't over yet.
-func (f *fn) acting(e ast.Expr) bool { return (&turns{f: f}).any(part{e: e}) }
+func (f *fn) acting(e ast.Expr) bool { return (&turns{f: f}).acting(e) }
+
+func (t *turns) acting(e ast.Expr) bool {
+	if t.conditions == nil {
+		t.conditions = map[ast.Expr]bool{}
+	}
+	return (&turns{f: t.f, conditions: t.conditions}).any(part{e: e})
+}
 
 func (t *turns) any(o part) bool {
 	e := t.open(o.e)
@@ -556,7 +566,12 @@ func (t *turns) counts(e ast.Expr, as as) bool {
 	case *ast.BinaryExpr:
 		switch x.Op {
 		case token.LAND, token.LOR:
-			return t.f.acting(x.Y) || !t.still(x.X) || !t.still(x.Y)
+			acts, asked := t.conditions[x]
+			if !asked {
+				acts = t.acting(x.Y) || !t.still(x.X) || !t.still(x.Y)
+				t.conditions[x] = acts
+			}
+			return acts
 		case token.QUO, token.REM:
 			return t.kind(x) == integer && info.Types[x.Y].Value == nil
 		case token.SHL, token.SHR:
@@ -744,6 +759,9 @@ func (t *turns) still(e ast.Expr) bool {
 	case *ast.UnaryExpr:
 		return t.still(x.X)
 	case *ast.BinaryExpr:
+		if x.Op == token.LAND || x.Op == token.LOR {
+			return true // counts has just looked at both sides
+		}
 		return t.still(x.X) && t.still(x.Y)
 	case *ast.CallExpr:
 		if tv := t.f.p.info.Types[x.Fun]; tv.IsType() {
