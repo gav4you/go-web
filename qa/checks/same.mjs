@@ -96,6 +96,9 @@ export default [
 		["times", "times/", "Every function and method of package time does the same as in native Go, with times, layouts and durations by chance, in time zones that change their clocks in different ways"],
 		["numbers", "numbers/", "Every function of package math gives the same digits as in Go as WebAssembly, with the numbers at which it takes another way and with others, and so do the packages for numbers by chance after the same seed"],
 		["json", "json/", "Package encoding/json reads and writes the same as in native Go, with types of every kind, names and texts by chance, broken ones and those that come in parts, and its errors have the same words and places"],
+		["patterns", "patterns/", "Package regexp does the same as in native Go: every method for texts and bytes with patterns of every kind, also with those that the page only gets to know while it runs, and with wrong ones"],
+		["big", "big/", "Package math/big calculates and prints the same as native Go: whole numbers, fractions and floats next to every limit and by chance, also when a number is its own result"],
+		["library", "library/", "Packages that page code uses as Go has them do the same as in native Go: checksums, compressed data, pictures, tables of texts, addresses, letters, logs and file paths, also with broken data and in small parts"],
 		["letters", "letters/", "Texts without a byte that is no letter do the same as in native Go, in every function and operation for texts. A page that has no others gets shorter code for them"],
 	].map(([id, folder, name]) => ({
 		id: "same-" + id,
