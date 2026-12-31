@@ -271,9 +271,8 @@ answer:
   with thirty, and a job for half as many. A loop over a function takes the room of four calls, and a
   function that can wait up to twice as much as another one,
 * waiting where the browser or JavaScript itself needs an answer at once: in the first value of a
-  package variable and in `init`, in the methods for JSON, in the function for `strings.FieldsFunc`,
-  and in `Error` or `String` of a value that somebody has panicked with, when that ends the page. A lock
-  that is free is fine there,
+  package variable and in `init`, in the methods for JSON, and in `Error` or `String` of a value that
+  somebody has panicked with, when that ends the page. A lock that is free is fine there,
 * code with more inside of each other than a browser can read. Of brackets, calls, `if` and the parts
   of a long sum, 500 work in every browser, of loops and array types 200, and of functions 150. A
   chain of `else if` and a `switch` can have 1,000 conditions, and a function 300 `goto`. One after

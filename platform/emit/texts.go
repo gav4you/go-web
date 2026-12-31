@@ -65,5 +65,5 @@ func init() {
 		"$replacer": `const $replacer=l=>{const m=new Map;l=$items(l);for(let i=0;i<l.length;i+=2)m.has(l[i])||m.set(l[i],l[i+1]);const k=[...m.keys()];if(!k.length)return s=>s;const r=RegExp(k.map(x=>x.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&")).join("|"),"g");return s=>s.replace(r,x=>m.get(x))}`,
 		"$swapper":  `const $swapper=x=>x?.$swap?x.$swap():$limit("package sort takes only slices here")`,
 	})
-	slowly("$FieldsFunc", "const $FieldsFunc=", "const $FieldsFuncs=", "f(c.codePointAt(0))", "$now(f(c.codePointAt(0)))")
+	slowly("$FieldsFunc", "const $FieldsFunc=(s,f)=>{", "function*$FieldsFuncs(s,f){", "f(c.codePointAt(0))", "(yield*$may(f(c.codePointAt(0))))")
 }
