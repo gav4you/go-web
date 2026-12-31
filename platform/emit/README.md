@@ -263,7 +263,7 @@ answer:
   promise how much room there is. After `make`, for arrays and for lists like `[]int{1, 2}`, both work,
 * a float that doesn't fit the integer type it is converted to, where Go doesn't say what comes out,
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
-* a list with more than 100 million elements. A string can have about 500 million letters. What gets
+* a list with more than 110 million elements. A string can have about 500 million letters. What gets
   longer than that step by step stops the page with the browser's own words,
 * calls inside of calls that fill the browser's stack, where Go goes on for millions. How many fit
   depends on the function, because each of its variables takes room. In Chrome, a page has room for
@@ -332,9 +332,13 @@ These differences remain:
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, and as a line of its own when the page's code has ended or waits.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
-* Go takes the turn away from a goroutine after 10 milliseconds, and page code never does. After
-  `runtime.Gosched`, Go sometimes lets one of the others go on earlier than page code does. The order
-  of goroutines that neither wait for each other nor for a lock isn't promised in Go.
+* Pointers to two variables of a type without a size, such as `struct{}`, are never equal in page code.
+  Go promises nothing about them, and often gives both the same address.
+* Go takes the turn away from a goroutine after 10 milliseconds, and page code never does. So a loop
+  such as `for !ready.Load() {}` never ends in a page where another goroutine has to set `ready`, and
+  nobody can use the page any more. It needs a `runtime.Gosched()` in it.
+* After `runtime.Gosched`, Go sometimes lets one of the others go on earlier than page code does. The
+  order of goroutines that neither wait for each other nor for a lock isn't promised in Go.
 * Browsers let the timers of a page that nobody looks at wait, usually for up to a second, and some of
   them after a few minutes for up to a minute. A ticker then leaves out ticks, as it does in Go when
   nobody takes them.

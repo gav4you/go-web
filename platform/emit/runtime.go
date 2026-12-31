@@ -93,7 +93,7 @@ var runtime = map[string]string{
 	"$list":  `const $list=a=>new $Slice(a,0,a.length,a.length)`,
 	// Go has no list with more than 2**48 bytes, and says so. Chrome stops at 112,813,858
 	// elements, because it always makes room for half as many again.
-	"$make": `const $make=(n,c,z,m=2**48)=>n<0||c<n||c>m?$fault("makeslice: "+(n<0||n>m?"len":"cap")+" out of range"):n>1e8?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
+	"$make": `const $make=(n,c,z,m=2**48)=>n<0||c<n||c>m?$fault("makeslice: "+(n<0||n>m?"len":"cap")+" out of range"):n>1.1e8?$limit("a browser can't have a list with "+n+" elements"):new $Slice($fill(n,z),0,n,c)`,
 	// Chrome gives an Array slow elements if it has to have more than 32 million at once.
 	"$fill": `const $fill=(n,z)=>{const a=[];for(let i=0;i<n;i++)a[i]=z();return a}`,
 	"$at":   `const $at=(s,i)=>i>=0&&i<s.n?s.a[s.o+i]:$range(i,s.n)`,

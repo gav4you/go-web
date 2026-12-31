@@ -172,7 +172,7 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 		}
 	case array:
 		a := t.Underlying().(*types.Array)
-		if a.Len() > 1e8 { // see $make
+		if a.Len() > 1.1e8 { // see $make
 			return fmt.Sprintf("an array with %d elements, because a browser can't have such a long list", a.Len())
 		}
 		return prog.badTypeIn(a.Elem(), seen)
