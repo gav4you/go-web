@@ -2,7 +2,7 @@
 //
 //	replay build DIR      write the test page that checks the translation, in
 //	                      three versions: auto, bundle and readable, and the
-//	                      small pages of package parts
+//	                      small pages of packages parts, jobs, waits and later
 //	replay check FILE...  run what a browser recorded again in Go and compare
 //	replay lines          where Go's own program stops, for each of the cases
 //	                      that have to stop a page
@@ -37,6 +37,8 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/parts"
 	"github.com/gav4you/go-web/platform/internal/conform/printed"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
+	"github.com/gav4you/go-web/platform/internal/conform/waits"
+	"github.com/gav4you/go-web/platform/internal/conform/waits/kit"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
 	lesson "github.com/gav4you/go-web/platform/internal/lesson/page"
 	"github.com/gav4you/go-web/platform/pages"
@@ -48,6 +50,7 @@ const (
 	conformPage = "github.com/gav4you/go-web/platform/internal/conform/page"
 	partsPages  = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	jobPages    = "github.com/gav4you/go-web/platform/internal/conform/jobs"
+	waitPages   = "github.com/gav4you/go-web/platform/internal/conform/waits"
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
 	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
 	printedPage = "github.com/gav4you/go-web/platform/internal/conform/printed"
@@ -76,6 +79,13 @@ var small = map[string]web.Page[parts.State]{
 
 // beside lists the pages of package jobs.
 var beside = map[string]web.Page[parts.State]{"Done": jobs.Done, "Several": jobs.Several, "Ended": jobs.Ended, "Fallen": jobs.Fallen, "Lost": jobs.Lost, "Lasting": jobs.Lasting, "Slowly": jobs.Slowly}
+
+// waiting lists the pages of package waits.
+var waiting = map[string]web.Page[kit.State]{
+	"Answered": waits.Answered, "Guarded": waits.Guarded, "Ticked": waits.Ticked, "Typed": waits.Typed, "Timed": waits.Timed,
+	"Served": waits.Served, "Loaded": waits.Loaded, "Delayed": waits.Delayed, "Apart": waits.Apart, "Crowded": waits.Crowded,
+	"Busy": waits.Busy, "Pooled": waits.Pooled, "Crashed": waits.Crashed,
+}
 
 // moving lists those of the small pages that need things to pull, scroll and open.
 var moving = []string{"Pulled", "Touched", "Held", "Link", "Wheel", "Dropped", "Opened", "Rich", "Scrolled", "Sized", "Measured"}
@@ -150,6 +160,7 @@ func checkOne(name string) error {
 	out := os.Stdout
 	os.Stdout = os.Stderr
 	println(begins)
+	runtime.GOMAXPROCS(1) // so goroutines go on in the same order as in a page
 	switch trace.Page {
 	case "conform":
 		err = webtest.Replay(conform.Page, trace.Steps)
@@ -166,6 +177,10 @@ func checkOne(name string) error {
 	case "Printed":
 		err = webtest.Replay(printed.Page, trace.Steps)
 	default:
+		if page, ok := waiting[trace.Page]; ok {
+			err = webtest.Replay(page, trace.Steps)
+			break
+		}
 		page, ok := small[trace.Page]
 		if !ok {
 			page, ok = beside[trace.Page]
@@ -227,7 +242,7 @@ func calls(f func()) (list []string) {
 
 // write writes the pages that check the translation.
 func write(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, jobPages, brokenPage, laterPage, printedPage)
+	prog, err := emit.Load(".", conformPage, partsPages, jobPages, waitPages, brokenPage, laterPage, printedPage)
 	if err != nil {
 		return err
 	}
@@ -283,6 +298,11 @@ func write(dir string) error {
 	}
 	for name := range beside {
 		if err := part(jobPages, name, name, emit.Auto, ""); err != nil {
+			return err
+		}
+	}
+	for name := range waiting {
+		if err := part(waitPages, name, name, emit.Auto, ""); err != nil {
 			return err
 		}
 	}

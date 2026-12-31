@@ -400,12 +400,18 @@ func (s *Set) Page(name string) (Page, error) {
 // name of the function is only taken from Chrome.
 var stackLine = regexp.MustCompile(`^(?:\s*at (\S+) \()?.*?([^/\s(@]+-[0-9a-f]{16}\.js)(?:\?[^\s:]*)?:(\d+):(\d+)\)?\s*$`)
 
+// between is a line that some browsers write between two functions that can wait, because they
+// call each other through a function of the browser.
+var between = regexp.MustCompile(`^\s*(at (\S+\.)?next \(<anonymous>\)|next@\[native code\])\s*$`)
+
 // starts returns the place of a function in JavaScript, both numbers from 1, or 0
 // for both if it isn't there.
 func starts(code, name string) (row, column int) {
 	before, _, ok := strings.Cut(code, "function "+name+"(")
 	if !ok {
-		return 0, 0
+		if before, _, ok = strings.Cut(code, "function*"+name+"("); !ok {
+			return 0, 0
+		}
 	}
 	line := before[strings.LastIndexByte(before, '\n')+1:]
 	return strings.Count(before, "\n") + 1, len(utf16.Encode([]rune(line))) + 1
@@ -421,7 +427,9 @@ func (s *Set) Where(stack string) string {
 	for line := range strings.Lines(stack) {
 		m := stackLine.FindStringSubmatch(line)
 		if m == nil || s.files[m[2]+".map"] == nil {
-			out.WriteString(line)
+			if !between.MatchString(line) {
+				out.WriteString(line)
+			}
 			continue
 		}
 		function, file := m[1], m[2]

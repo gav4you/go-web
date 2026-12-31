@@ -155,7 +155,7 @@ export const compare = async (t, pages) => {
 		// How old the time of each event is when its action runs.
 		const age = () => {
 			globalThis.ages = [];
-			addEventListener("goweb", ({ detail: [name, { Time }] }) => name != "loading" && ages.push(Date.now() - Time));
+			addEventListener("goweb", ({ detail: [name, x] }) => x && name != "loading" && ages.push(Date.now() - x.Time)); // goroutines go on without an event
 		};
 		const context = await t.profile({ ...profile, record: true, scripts: [age, ...(scripts ?? [])] });
 		const open = async (name, at) => {

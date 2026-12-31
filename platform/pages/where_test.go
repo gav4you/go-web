@@ -21,7 +21,7 @@ func TestWhere(t *testing.T) {
 	}))
 	files[name("shop", "old")+".map"] = file(sourcemap.Encode([]sourcemap.Piece{{File: cart, Line: 3, Name: "cart.Add"}}))
 	files[name("news", "open")+".map"] = file([]byte("damaged"))
-	const code = "x;\nf(\"é😀\");function $a(){}"
+	const code = "x;\nf(\"é😀\");function $a(){}function*$w(){}"
 	var list asset.List
 	if err := json.Unmarshal(files[asset.ListName].Data, &list); err != nil {
 		t.Fatal(err)
@@ -32,6 +32,7 @@ func TestWhere(t *testing.T) {
 	files[name("shop-cart", code)+".map"] = file(sourcemap.Encode([]sourcemap.Piece{
 		{Row: 1, Column: 0, File: cart, Line: 5, Name: "cart.Open"},
 		{Row: 1, Column: 9, File: cart, Line: 7, Name: "cart.Count"},
+		{Row: 1, Column: 24, File: cart, Line: 9, Name: "cart.Wait"},
 	}))
 	s, err := Read(files, "/static/")
 	if err != nil {
@@ -72,6 +73,21 @@ func TestWhere(t *testing.T) {
 			"RangeError: Maximum call stack size exceeded\n" +
 				"    at cart.Count (" + cart + ":7)\n" +
 				"    at cart.Open (" + cart + ":5)\n",
+		},
+		{ // Chrome, with functions that can wait
+			"RangeError: Maximum call stack size exceeded\n" +
+				"    at $w (https://example.org/static/" + cartJS + ":1:1)\n" +
+				"    at $w.next (<anonymous>)\n" +
+				"    at Generator.next (<anonymous>)\n" +
+				"    at next (<anonymous>)\n" +
+				"    at Object.next (https://example.org/other.js:1:907)\n",
+			"RangeError: Maximum call stack size exceeded\n" +
+				"    at cart.Wait (" + cart + ":9)\n" +
+				"    at Object.next (https://example.org/other.js:1:907)\n",
+		},
+		{ // Safari, too
+			"A@https://example.org/static/" + shopJS + ":1:41\nnext@[native code]\n",
+			"    at shop.Open (" + shop + ":14)\n",
 		},
 		{"", ""},
 		{"nothing went wrong", "nothing went wrong"},
