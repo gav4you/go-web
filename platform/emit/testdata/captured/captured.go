@@ -364,3 +364,138 @@ func generic[T any](a T) {
 }
 
 var _ = func() int { generic(1); return 0 }()
+
+func returned() func() int {
+	for v := (P{}); v.x < 3; v.x++ {
+		v.y = 2
+		return func() int { return v.x }
+	}
+	return nil
+}
+
+func returnedAndUsed() func() int {
+	for v := (P{}); v.x < 3; v.x++ {
+		v.y = 2
+		if v.x > 1 {
+			return func() int { return v.x }
+		}
+		use(func() int { return v.y })
+	}
+	return nil
+}
+
+func returnedNextToAnother() func() int {
+	for v, w := (P{}), (P{}); v.x < 3; v.x, w.x = v.x+1, w.x+1 {
+		v.y, w.y = 2, 2
+		if v.x > 1 {
+			return func() int { return v.x + w.x }
+		}
+		use(func() int { return w.y })
+	}
+	return nil
+}
+
+func returnedFromRange() func() int {
+	for i, v := range []P{{1, 2}} {
+		return func() int { return v.x + i }
+	}
+	return nil
+}
+
+func returnedValue() int {
+	for v := (P{}); v.x < 3; v.x++ {
+		return func() int { return v.x }()
+	}
+	for i := range list {
+		return func() int { return i }()
+	}
+	return 0
+}
+
+func returnedUnchanged() func() int {
+	for v := 1; ; {
+		return func() int { return v }
+	}
+}
+
+func returnedDeeper() func() int {
+	for v := 1; v < 3; v++ {
+		for w := v; w < 3; w++ {
+			for i := range w {
+				u := i
+				u++
+				return func() int { return u + v + w + i }
+			}
+			use(func() int { return w })
+		}
+	}
+	return nil
+}
+
+func returnedByALiteral() {
+	use(func() func() int {
+		for v := (P{}); v.x < 3; v.x++ {
+			v.y = 2
+			return func() int { return v.x }
+		}
+		return nil
+	})
+}
+
+func returnedWithAnother() func() int {
+	for v := (P{}); v.x < 3; v.x++ {
+		return func() int {
+			for w := v; w.x < 3; w.x++ {
+				f := func() int { return v.x + w.x }
+				if w.x > 1 {
+					return func() int { return w.x }()
+				}
+				use(f)
+			}
+			return 0
+		}
+	}
+	return nil
+}
+
+func returnedOverAFunction() func() int {
+	for range seq {
+		for v := (P{}); v.x < 3; v.x++ {
+			v.y = 2
+			return func() int { return v.x }
+		}
+	}
+	return nil
+}
+
+func returnedFromTheBody() func() int {
+	for v := (P{}); v.x < 3; v.x++ {
+		v.y = 2
+		for range seq {
+			return func() int { return v.x }
+		}
+	}
+	return nil
+}
+
+func returnedPointer() *P {
+	for v := (P{}); v.x < 3; v.x++ {
+		return &v
+	}
+	return nil
+}
+
+func deferredInALoop() {
+	for v := (P{}); v.x < 3; v.x++ {
+		v.y = 2
+		defer func() { use(v.x) }()
+	}
+}
+
+func inBothParts() func() int {
+	for v, w := 1, 1; func() bool { return v < 3 }(); func() { w++ }() {
+		v += w
+		return func() int { return v + w }
+	}
+	return nil
+}

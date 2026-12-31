@@ -783,7 +783,10 @@ func (f *fn) exposed(v *types.Var) bool {
 	if f.shared == nil {
 		f.shared = map[*types.Var]bool{}
 		o := &tracker{b: f.b, open: f.shared}
-		c := copies{seen: map[*types.Var]bool{}, changed: map[*types.Var]bool{}, loops: map[*types.Var]int{}, again: map[types.Object]bool{}}
+		c := copies{
+			seen: map[*types.Var]bool{}, leaks: map[*types.Var]bool{}, changed: map[*types.Var]bool{},
+			loops: map[*types.Var]int{}, again: map[types.Object]bool{},
+		}
 		all := f.code
 		if all == nil {
 			all = f.d.bodies()
@@ -797,6 +800,7 @@ func (f *fn) exposed(v *types.Var) bool {
 				}
 				return true
 			})
+			ast.Walk(leaks{info: c.info, around: x.node, found: c.leaks}, x.node)
 			ast.Walk(c, x.node)
 		}
 		for v := range c.seen {
@@ -817,6 +821,7 @@ type copies struct {
 	info    *types.Info
 	depth   int                 // in how many loops of its function the code is
 	seen    map[*types.Var]bool // variables that a literal uses
+	leaks   map[*types.Var]bool // see the type leaks
 	changed map[*types.Var]bool
 	loops   map[*types.Var]int    // the depth of a variable, if it isn't 0
 	again   map[types.Object]bool // labels that a goto goes back to
@@ -848,20 +853,21 @@ func (c copies) Visit(n ast.Node) ast.Visitor {
 		c.each(n.Body)
 		return nil
 	case *ast.ForStmt:
+		own := false
 		if n.Init != nil {
 			ast.Walk(c, n.Init)
-			if x, ok := n.Init.(*ast.AssignStmt); ok { // each round has variables of its own
-				inner.declare(x.Lhs)
+			if x, ok := n.Init.(*ast.AssignStmt); ok {
+				own = c.ofRound(x.Lhs)
 			}
 		}
 		// With variables of its own, a round begins with what stands last.
-		if n.Post != nil && n.Init != nil {
+		if n.Post != nil && own {
 			ast.Walk(inner, n.Post)
 		}
 		if n.Cond != nil {
 			ast.Walk(inner, n.Cond)
 		}
-		if n.Post != nil && n.Init == nil {
+		if n.Post != nil && !own {
 			ast.Walk(inner, n.Post)
 		}
 		ast.Walk(inner, n.Body)
@@ -880,11 +886,16 @@ func (c copies) Visit(n ast.Node) ast.Visitor {
 				}
 			}
 		}
-		inner.set(to)
-		for _, l := range to {
-			if l != nil && inner.depth > 0 {
-				c.changed[root(c.p, l)] = true // also a new one
+		if inner.depth > 0 {
+			c.set(to)
+			c.ofRound(to)
+			for _, l := range to {
+				if l != nil {
+					c.changed[root(c.p, l)] = true // also a new one
+				}
 			}
+		} else {
+			inner.set(to)
 		}
 		ast.Walk(inner, n.Body)
 		return nil
@@ -943,6 +954,19 @@ func (c copies) declare(list []ast.Expr) {
 	}
 }
 
+// ofRound notes which of the variables of a loop belong to one round, and says whether there are any.
+func (c copies) ofRound(list []ast.Expr) (some bool) {
+	for _, e := range list {
+		if id, ok := e.(*ast.Ident); ok {
+			if v, ok := c.info.Defs[id].(*types.Var); ok && c.leaks[v] {
+				c.loops[v] = c.depth + 1
+				some = true
+			}
+		}
+	}
+	return some
+}
+
 // set notes that something gets a value.
 func (c copies) set(list []ast.Expr) {
 	c.declare(list)
@@ -962,7 +986,7 @@ func (c copies) use(lit ast.Node) {
 	ast.Inspect(lit, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
 			v, _ := c.info.Uses[id].(*types.Var)
-			if v != nil && !v.IsField() && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) && !c.seen[v] {
+			if v != nil && !v.IsField() && !declaredIn(v, lit) && !c.seen[v] {
 				c.seen[v] = true
 				if c.loops[v] == c.depth {
 					delete(c.changed, v)
@@ -972,6 +996,59 @@ func (c copies) use(lit ast.Node) {
 		return true
 	})
 }
+
+// leaks finds the variables that function literals use in the same function, but not those that
+// only a return statement hands out. Go's compiler gives each round of a loop variables of its
+// own only if they are among these. See cmd/compile/internal/loopvar.
+type leaks struct {
+	info     *types.Info
+	around   ast.Node // the function that the code is in, or the body of a loop over a function
+	over     bool     // it's such a body, which only notes what the function will return
+	returned bool     // the code is part of a return statement
+	found    map[*types.Var]bool
+}
+
+func (l leaks) Visit(n ast.Node) ast.Visitor {
+	switch n := n.(type) {
+	case *ast.ReturnStmt:
+		l.returned = !l.over
+	case *ast.FuncLit:
+		l.enter(n)
+		l.around, l.over, l.returned = n, false, false
+	case *ast.RangeStmt:
+		if classOf(l.info.TypeOf(n.X)) == function {
+			ast.Walk(l, n.X)
+			for _, e := range []ast.Node{n.Key, n.Value, n.Body} {
+				if e != nil {
+					l.enter(e)
+				}
+			}
+			l.around, l.over = n.Body, true
+			ast.Walk(l, n.Body)
+			return nil
+		}
+	}
+	return l
+}
+
+// enter notes what a literal takes from around it.
+func (l leaks) enter(lit ast.Node) {
+	if l.returned {
+		return
+	}
+	ast.Inspect(lit, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			v, _ := l.info.Uses[id].(*types.Var)
+			if v != nil && declaredIn(v, l.around) && !declaredIn(v, lit) {
+				l.found[v] = true
+			}
+		}
+		return true
+	})
+}
+
+// declaredIn reports whether v is declared in the code of n.
+func declaredIn(v *types.Var, n ast.Node) bool { return v.Pos() >= n.Pos() && v.Pos() < n.End() }
 
 // read notes the order in which page code does what is in o.
 func (t *turns) read(o part) {
