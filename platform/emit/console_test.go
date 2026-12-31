@@ -90,6 +90,7 @@ func TestConsoleParts(t *testing.T) {
 		{`log.Println("x")`, "func init() { os.Stderr = nil }", ""}, // the logger keeps what it had
 		{`fmt.Println("x")`, "", ""},
 		{`os.Stdout.WriteString("y"); fmt.Println("x")`, "", ""},
+		{`mine = nil; fmt.Println("x")`, "var mine *os.File", ""},
 		{`os.Stdout = nil; fmt.Println("x")`, "", "asks"},
 		{`p := &os.Stdout; *p = nil; fmt.Println("x")`, "", "asks"},
 		{`for _, os.Stdout = range files { fmt.Println("x") }`, "var files []*os.File", "asks"},

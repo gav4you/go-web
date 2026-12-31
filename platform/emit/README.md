@@ -13,7 +13,7 @@ around it. When anything is refused, no file is written.
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings, channels and functions, `switch`, type switches, `select`, `break`, `continue` and `goto`, with labels where needed, `return`, `defer`, `go`, and sending to a channel |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
-| Built in | `append`, `cap`, `clear`, `close`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `print` and `println`, which write strings, numbers and `bool` to the browser's console |
+| Built in | `append`, `cap`, `clear`, `close`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `print` and `println`, which write to the browser's console, but only the address of what is behind a pointer or in an interface |
 | Packages | your own packages and other modules, their variables, and `init` functions, one package after the other as Go starts them |
 | `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `context`, `encoding/base64`, `io`, `io/fs`, `bufio`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder` and `WriteString` of a `strings.Replacer` |
 | `time` | everything. The name for `LoadLocation` has to stand in the code |
@@ -336,8 +336,10 @@ These differences remain:
   map and another one for all its elements. In page code, the method gets a list of its own, and each
   key and element a variable of its own. Only a method that keeps its argument or its receiver can
   notice.
-* The verb `%p`, and `%v` for a pointer inside of something else, print an address. JavaScript has
-  none, so page code makes one up for each thing and keeps it as long as the page is open.
+* The verb `%p`, `%v` for a pointer inside of something else, and `println` for a pointer print an
+  address. JavaScript has none, so page code makes one up for each thing and keeps it as long as the
+  page is open. As in Go, a list has that of its first element, and a struct that of its first field,
+  but not if this element or field is a struct or an array itself.
 * `fmt` can't print the fields of a `strings.Builder`, a `strings.Replacer`, a `sync.Map`, a
   `sync.Pool`, an `atomic.Pointer`, a `unique.Handle`, or of what `encoding/json` has, because these
   have other fields in page code. The page stops there with a message that names the type. The text of

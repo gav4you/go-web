@@ -91,9 +91,10 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 	case c <- 1:
 	case <-pointers:
 	case n = <-c:
-		print(s.List) // refused: print for []int: fmt.Println shows everything
+		print(s.List)
 	}
-	go print(s.List)                  // refused: print for []int: fmt.Println shows everything
+	go print(s.List)
+	go println(unsafe.Pointer(nil))   // refused: unsafe.Pointer
 	go func(x unsafe.Pointer) {}(nil) // refused: unsafe.Pointer
 	select {}
 }
@@ -159,7 +160,8 @@ func address[T any](x T) *T { // refused: unsafe.Pointer (in refused.address[uns
 }
 
 func behind[T any](x T) T {
-	print([]T{x}) // refused: print for []string: fmt.Println shows everything (in refused.behind[string], which
+	_ = unsafe.Pointer(&x) // refused: unsafe.Pointer (in refused.behind[string], which
+	print([]T{x})
 	return x
 }
 
@@ -185,8 +187,8 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
 	f := generic[*unsafe.Pointer]
 	_ = f
-	print("x", s.List) // refused: print for []int: fmt.Println shows everything
-	println(1, s.List) // refused: println for []int: fmt.Println shows everything
+	print("x", s.List, map[int]int{}, b, any(s))
+	println(1, s.List, f, unsafe.Pointer(nil)) // refused: unsafe.Pointer
 	println(float32(1), 1i)
 	h := fmt.Sscan // refused: fmt.Sscan: packages strconv and strings
 	_ = h
@@ -214,7 +216,7 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	}
 	for x := range slices.Values(s.List) {
 		defer println(x)
-		defer println(s.List) // refused: println for []int: fmt.Println shows everything
+		defer println(s.List)
 	}
 	next, stop := iter.Pull(none)
 	_ = next
@@ -237,7 +239,11 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	}
 	var w wrap
 	w.Point, w.X = &s.Point, 1
-	switch s.List { // refused: a switch on []int
+	switch s.List {
+	case nil:
+	}
+	var at unsafe.Pointer // refused: unsafe.Pointer
+	switch at {           // refused: unsafe.Pointer
 	case nil:
 	}
 	// What never runs may use anything.

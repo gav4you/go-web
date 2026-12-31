@@ -94,6 +94,11 @@ var extensions = map[string]map[string][]string{
 		"$drive":   {"g.r.next()", "let d=1;try{d=g.r.next().done}finally{d&&p.n--}"},
 	},
 	"$idle": {"$now": {"const s=$may(r).next();", "const g=$may(r);$pool.t=0;let s=g.next();for(;!s.done&&$pool.t;s=g.next()){$pool.t=0;$quit($pool.me)}"}},
+	// An element has a place in the address of its list, and the first field that of its struct.
+	"$Ref": {"$addressOf": {
+		"const s=v instanceof $Slice,a=s?v.a:v;", "const s=v instanceof $Slice,r=v instanceof $Ref&&(v.k>=0||Object.keys(v.o)[0]===v.k),a=s?v.a:r?v.o:v;",
+		"(s?v.o*8:0)", "(s?v.o*8:r&&v.k>0?v.k*8:0)",
+	}},
 	// Who is on the other side comes before all others.
 	"$newcoro": {"$drive": {"if((g=p.x)", "if(g=p.c)p.c=0;else if((g=p.x)"}},
 }

@@ -1706,7 +1706,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 		mixed = mixed || slices.ContainsFunc(c.(*ast.CaseClause).List, func(e ast.Expr) bool { return classOf(f.typeOf(e)) == dynamic })
 	}
 	switch c := classOf(t); {
-	case !mixed && (c == boolean || c == integer || c == floating || c == text || c == pointer || c == channel):
+	case !mixed && (c == boolean || c == integer || c == floating || c == text || c == pointer || c == channel || c == slice || c == table || c == function):
 		f.cases(x.Body, label, f.operand(x.Tag, t).s, func(e ast.Expr) js {
 			if f.p.info.Types[e].IsNil() {
 				return call(f.b.zero(f.d, t))

@@ -154,6 +154,9 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 			}
 			all, more := b.waiting()
 			for name := range extensions {
+				if name == "$Ref" && b.byKey["$addressOf"] == nil {
+					continue // it changes nothing else
+				}
 				if b.byKey[name] != nil && !had[name] {
 					had, more = maps.Clone(had), true
 					had[name] = true

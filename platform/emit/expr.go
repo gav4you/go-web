@@ -1991,6 +1991,12 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 				part.code = call(f.use("$float") + "(" + part.code.at(precAssign) + ")")
 			case c == imaginary:
 				part.code = call(f.b.twofoldText(f.d, t, part.code.at(precAssign)))
+			case c == pointer || c == function || c == table || c == channel:
+				part.text, part.code = true, call(f.use("$hex")+"("+part.code.at(precAssign)+")")
+			case c == dynamic:
+				part.text, part.code = true, call(f.use("$twoHex")+"("+part.code.at(precAssign)+")")
+			case c == slice:
+				part.text, part.code = true, call(f.use("$listHex")+"("+part.code.at(precAssign)+")")
 			case c != integer && c != boolean:
 				return f.unsupported(a, "%s for %s: fmt.Println shows everything", name, typeName(t))
 			}

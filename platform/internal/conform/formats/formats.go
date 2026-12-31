@@ -303,6 +303,38 @@ func Addresses(s *conform.State, b *web.Browser, e web.Event) {
 	}
 	s.Bool(fmt.Sprint(&n) == fmt.Sprint(p), fmt.Sprint(&n) == fmt.Sprint(&t), fmt.Sprint([]*int{p}) == "["+fmt.Sprint(p)+"]")
 	s.Text(fmt.Sprint(&[]int{1}, &[2]string{"a", "b"}, &map[string]int{"a": 1}, &person{}, &[]byte{2}, &[]*int{nil}))
+
+	// A list begins where its first element is, and so does a struct with its first field.
+	list, long, point := []int{1, 2, 3}, make([]int, 2000), &conform.Point{}
+	at := func(x any) string { return fmt.Sprintf("%p", x) }
+	s.Bool(at(list) == at(&list[0]), at(list[1:]) == at(&list[1]), at(&list[1]) == at(&list[0]), at(point) == at(&point.X), at(point) == at(&point.Y))
+	s.Bool(at(&long[512]) == at(point), at(&long[1024]) == at(list), at(&long[1999]) == at(long[1999:]))
+
+	// print only knows addresses for most kinds of values.
+	var none *conform.Point
+	var call func()
+	var words map[string]int
+	var pipe chan int
+	println(none, call, words, pipe, list[:0:0] == nil, list == nil)
+	println(empty, error(nil), []int(nil), list[3:] == nil)
+	print(words, empty, " ", none, "\n")
+	println(any(1) == nil, len(list), cap(list[:1]))
+	switch list {
+	case nil:
+		println("no list")
+	default:
+		println("a list")
+	}
+	switch call {
+	case nil:
+		println("no function")
+	}
+	switch words {
+	default:
+		println("a map")
+	case nil:
+		println("no map")
+	}
 }
 
 type paper struct {

@@ -284,8 +284,9 @@ var runtime = map[string]string{
 	"$target":       `const $target=x=>x.$aim&&x.$!==null?x.$aim===1?1:2:0`,
 	"$reach":        `const $reach=(x,e)=>x.$aim(e)`,
 	"$isNilPointer": `const $isNilPointer=x=>x.$===null&&x.$kind==8`,
-	// Nothing has an address in JavaScript. So each thing gets one when it is asked for.
-	"$addressOf": `const $addressOf=(()=>{const all=new WeakMap;let next=0xc000010000;return({$:v})=>{if(v===null||v===$nil)return 0;const s=v instanceof $Slice,a=s?v.a:v;if(!all.has(a)){all.set(a,next);next+=4096}return all.get(a)+(s?v.o*8:0)}})()`,
+	// Nothing has an address in JavaScript. So each thing gets one when it is asked for, and a list
+	// so much room behind it that all of its elements have one, too.
+	"$addressOf": `const $addressOf=(()=>{const all=new WeakMap;let next=0xc000010000;return({$:v})=>{if(v===null||v===$nil)return 0;const s=v instanceof $Slice,a=s?v.a:v;if(!all.has(a)){all.set(a,next);next+=Array.isArray(a)?2**32:4096}return all.get(a)+(s?v.o*8:0)}})()`,
 	"$entries":   `const $entries=(m,f=(a,b)=>a<b)=>[...m||[]].sort((p,q)=>f(p[0],q[0])?-1:1)`,
 	"$try":       `const $try=(f,again)=>{try{return[f(),null,0]}catch(e){if(again)throw e;return $cause(e)}}`,
 	// $cause says what a panic is: its text, or the value in an interface that the page

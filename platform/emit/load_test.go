@@ -211,8 +211,8 @@ func TestBadPages(t *testing.T) {
 		{"sent again by a job", `func Ask(s *S, b *web.Browser, e web.Event) { b.Work("b", "a", e.Value) }
 			func Send(s *S, b *web.Browser, e web.Event) { b.Put("c", "x", "", 1000) }
 			var Page = web.Page[S]{Open: Open, Actions: []web.Action[S]{{Name: "a", On: "input", ID: "x", Do: Ask}, {Name: "b", Do: Send}, {Name: "c", Do: Do}}, Jobs: []web.Job{{Name: "a", Do: Job}}}`, `the action "a" sends something when a field changes`},
-		{"code in a job", `func Wait(input string, tell func(string)) (string, error) { print([]string{input}); return "", nil }
-			var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a", Do: Wait}}}`, `page.go:10:68: page code can't use print for []string`},
+		{"code in a job", `func Wait(input string, tell func(string)) (string, error) { return (*[1]string)([]string{input})[0], nil }
+			var Page = web.Page[S]{Open: Open, Jobs: []web.Job{{Name: "a", Do: Wait}}}`, `page.go:10:69: page code can't use a conversion from []string to *[1]string`},
 		{"state", `type T struct{ C [1 << 28]bool }
 			func OpenT(t *T, b *web.Browser, start web.Start) {}
 			var Page = web.Page[T]{Open: OpenT}`, "page code can't use an array with 268435456 elements"},
@@ -331,11 +331,11 @@ func F(s *S, b *web.Browser, start web.Start) { old.F() }
 
 // The reasons come in the order of the source, and a long list is cut short.
 func TestErrors(t *testing.T) {
-	many := strings.Repeat("	print(s)\n", 22)
-	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { print([]int{}) }\n")
+	many := strings.Repeat("	_ = (*[1]int)([]int{})\n", 22)
+	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { _ = (*[1]int)([]int{}) }\n")
 	_, err := build(dir)
 	lines := strings.Split(err.Error(), "\n")
-	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:22: ") || !strings.HasPrefix(lines[1], "page.go:12:8: ") || lines[20] != "and 3 more" {
+	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:20: ") || !strings.HasPrefix(lines[1], "page.go:12:6: ") || lines[20] != "and 3 more" {
 		t.Errorf("got %v", err)
 	}
 	if msg := (&Error{Msg: "no place"}).Error(); msg != "no place" {

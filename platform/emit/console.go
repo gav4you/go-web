@@ -39,6 +39,11 @@ func init() {
 		// $ended gives a text a newline at its end if it has none, and $unended takes one away.
 		"$ended":   `const $ended=s=>s.endsWith("\n")?s:s+"\n"`,
 		"$unended": `const $unended=s=>s.endsWith("\n")?s.slice(0,-1):s`,
+		// $hex writes the address of a pointer, a map, a channel or a function, as print does, $twoHex the
+		// two of an interface, one for its type and one for its value, and $listHex that of a slice.
+		"$hex":     `const $hex=v=>"0x"+$addressOf({$:v}).toString(16)`,
+		"$twoHex":  `const $twoHex=x=>x===null?"(0x0,0x0)":"("+$hex(x.constructor)+","+$hex(x.$===null||Object(x.$)===x.$?x.$:x)+")"`,
+		"$listHex": `const $listHex=s=>"["+s.n+"/"+$cap(s)+"]"+$hex(s)`,
 		// $stamp writes the date and the time for the flags of package log.
 		"$stamp": `const $stamp=f=>{const d=new Date,g=(k,n=2,m=0)=>(""+(d["get"+(f&32?"UTC":"")+k]()+m)).padStart(n,"0");return(f&1?g("FullYear",4)+"/"+g("Month",2,1)+"/"+g("Date")+" ":"")+(f&6?g("Hours")+":"+g("Minutes")+":"+g("Seconds")+(f&4?"."+g("Milliseconds",3)+"000":"")+" ":"")}`,
 	})
