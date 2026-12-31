@@ -146,9 +146,19 @@ export default (p) => {
 		running = false;
 	};
 
+	//goweb:if turns
+	// The goroutines of the page ask for this when one that had to wait can go on.
+	p.turn.go = () => run(() => step(null, "goroutines"));
+	//goweb:end
+
 	// step runs one function of the page and carries out what it asks for.
 	const step = (f, name, x) => {
+		//goweb:if turns
+		p.turn(f, p.state, p.browser, x);
+		//goweb:end
+		//goweb:if !turns
 		f(p.state, p.browser, x);
+		//goweb:end
 		const list = p.take();
 		if (config.trace) dispatchEvent(new CustomEvent("goweb", { detail: [name, x, list, p.state] }));
 		steps?.push([name, list]);

@@ -26,6 +26,7 @@ const (
 	table           // map[K]V: a Map or null, see keys.go for the keys that JavaScript can't find
 	pointer         // *T: null, a struct or an array itself, or an object that has another value in its property $, see pointers.go
 	function        // a function or null
+	channel         // chan T: null, or an object that everybody shares who has the channel, see channels.go
 	dynamic         // an interface: null, or an object that has a value with its type, see interfaces.go
 )
 
@@ -58,6 +59,8 @@ func classOf(t types.Type) class {
 		return pointer
 	case *types.Signature:
 		return function
+	case *types.Chan:
+		return channel
 	case *types.Interface:
 		return dynamic
 	}
@@ -183,6 +186,8 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 		return prog.badTypeIn(m.Elem(), seen)
 	case pointer:
 		return prog.badTypeIn(t.Underlying().(*types.Pointer).Elem(), seen)
+	case channel:
+		return prog.badTypeIn(t.Underlying().(*types.Chan).Elem(), seen)
 	}
 	return ""
 }
@@ -525,7 +530,7 @@ func (b *builder) copying(d *decl, t types.Type, v string) string {
 // can't be compared in page code.
 func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 	switch classOf(t) {
-	case boolean, integer, floating, text, pointer:
+	case boolean, integer, floating, text, pointer, channel:
 		return x + "===" + y
 	case imaginary:
 		return b.use(d, "$csame") + "(" + x + "," + y + ")"

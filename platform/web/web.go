@@ -8,6 +8,11 @@
 //		b.SetText("status", "Playing")
 //	}
 //
+// A function can wait for a channel, a lock or the clock, and it can start goroutines.
+// Meanwhile the functions for other events run. The browser does what a function has asked
+// for as soon as all goroutines of the page wait or have ended, and now and then while they
+// work.
+//
 // The same function runs in two places. In the browser it runs as JavaScript
 // that goweb made from this Go code. In a test it runs as ordinary Go, and
 // Browser.Take shows what it asked for. That is what makes it possible to check
@@ -115,6 +120,9 @@ type Action[S any] struct {
 // goweb makes a program of its own from each job, with package variables of its own, and
 // each Work starts it anew. So goweb build refuses a job that uses a package variable that
 // changes while the page runs, because the job wouldn't notice.
+//
+// A job can have goroutines. They run one at a time, so they don't make it faster: for that,
+// ask for several jobs. The job ends when its function returns, also for those that still run.
 type Job struct {
 	// Name is for Browser.Work. It can have letters, digits, "-" and "_".
 	Name string
@@ -123,14 +131,15 @@ type Job struct {
 	Do func(input string, tell func(text string)) (string, error)
 }
 
-// worked is what the program of a job calls. It returns what the page gets, and whether that
-// is a result and not the text of an error.
-func worked(do func(input string, tell func(text string)) (string, error), input string, tell func(text string)) (string, bool) {
+// worked is what the program of a job calls. "end" hears what the page gets, and whether that is a
+// result and not the text of an error.
+func worked(do func(input string, tell func(text string)) (string, error), input string, tell func(text string), end func(text string, ok bool)) {
 	result, err := do(input, tell)
 	if err != nil {
-		return err.Error(), false
+		end(err.Error(), false)
+		return
 	}
-	return result, true
+	end(result, true)
 }
 
 // Start is what a page knows when it opens.
@@ -494,22 +503,6 @@ type Effect struct {
 	Num  int       // a number, such as a time in milliseconds
 	On   bool      // on or off
 	List []float64 // numbers for graphics
-}
-
-// Browser collects what page code asks for. Requests are carried out in order,
-// after the function returns.
-type Browser struct {
-	effects []Effect
-}
-
-// Do adds a request. Adapter packages use it to offer new operations.
-func (b *Browser) Do(e Effect) { b.effects = append(b.effects, e) }
-
-// Take returns the collected requests and forgets them.
-func (b *Browser) Take() []Effect {
-	list := b.effects
-	b.effects = nil
-	return list
 }
 
 // SetText replaces the text of an element.

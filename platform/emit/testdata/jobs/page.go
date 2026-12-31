@@ -40,6 +40,8 @@ var Page = web.Page[State]{Open: open, Actions: []web.Action[State]{
 	{Name: "functions", Do: functions},
 	{Name: "mistakes", Do: mistakes},
 	{Name: "own", Do: own},
+	{Name: "waits", Do: waits},
+	{Name: "together", Do: together},
 }}
 
 type State struct {
@@ -68,6 +70,10 @@ func change(s *State, b *web.Browser, e web.Event) {
 	other.Add("c")
 	p := &depth
 	*p = 5
+	select {
+	case news <- "changed":
+	default:
+	}
 }
 
 type (
@@ -228,6 +234,45 @@ func sorts(input string, tell func(string)) (string, error) {
 	r := &rules[0] // refused: uses the variable jobs.rules, and what it holds
 	r.Max++
 	return "", nil
+}
+
+var (
+	news  = make(chan string, 3)
+	seats = make(chan bool, 2)
+)
+
+func waits(input string, tell func(string)) (string, error) {
+	seats <- true // refused: uses the variable jobs.seats, and what it holds
+	select {
+	case text := <-news: // refused: uses the variable jobs.news, and what it holds
+		tell(text)
+	default:
+	}
+	return "", nil
+}
+
+// together has goroutines and channels of its own.
+func together(input string, tell func(string)) (string, error) {
+	parts, wait := make(chan int), new(sync.WaitGroup)
+	for i := range 3 {
+		wait.Go(func() { parts <- i * i })
+	}
+	go func() {
+		wait.Wait()
+		close(parts)
+	}()
+	n := 0
+	for {
+		select {
+		case x, ok := <-parts:
+			if !ok {
+				return strconv.Itoa(n), nil
+			}
+			n += x
+		case <-time.After(time.Minute):
+			return "", errNone
+		}
+	}
 }
 
 const most = 10

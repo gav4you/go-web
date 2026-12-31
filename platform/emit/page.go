@@ -10,6 +10,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -44,6 +45,10 @@ type Options struct {
 	// Browser is JavaScript that takes the place of web.js and start.js, for tests
 	// that want to call the functions of a page themselves.
 	Browser string
+	// Pause is for tests, too. All other goroutines can go on whenever something calls a
+	// function that is declared at a place for which it returns true. What a page does must
+	// not depend on that.
+	Pause func(at token.Position) bool
 }
 
 // Output is a page as JavaScript.
@@ -126,11 +131,13 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 			err = prog.errorf(b.now, "the translator itself failed near this place. Please report it: %v\n%s", r, debug.Stack())
 		}
 	}()
-	// A text can turn out to have loose bytes while everything is translated.
+	// While everything is translated, a text can turn out to have loose bytes, code to wait, and
+	// the page to need a piece of the runtime that changes others, see extensions.
 	translate := func(t *pageTable, collect func(l *layout)) *layout {
-		for loose := false; ; loose = true {
+		loose, had, paused := false, map[string]bool{}, map[flow]bool{}
+		for {
 			b = newBuilder(prog, path)
-			b.readable, b.loose = opts.Readable, loose
+			b.readable, b.loose, b.had, b.paused, b.pause = opts.Readable, loose, had, paused, opts.Pause
 			for _, a := range t.actions {
 				b.actions[a.name] = true
 				b.hears[a.on] = true
@@ -140,9 +147,22 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 				b.jobs[j.name] = true
 			}
 			l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
-			if collect(l); loose || len(b.errs) > 0 || !l.loosens() {
+			if collect(l); len(b.errs) > 0 {
 				return l
 			}
+			all, more := b.waiting()
+			for name := range extensions {
+				if b.byKey[name] != nil && !had[name] {
+					had, more = maps.Clone(had), true
+					had[name] = true
+				}
+			}
+			if loosens := !loose && l.loosens(); loosens {
+				loose = true
+			} else if !more {
+				return l
+			}
+			paused = all
 		}
 	}
 	page := translate(t, (*layout).collect)
@@ -452,6 +472,7 @@ func (l *layout) collect() {
 	b.drain()
 	l.look(named("Event"))
 	b.drain()
+	l.takeTurns()
 	l.changing = b.track()
 	for _, a := range t.actions {
 		if a.links && !l.looks["Address"] {
@@ -460,6 +481,13 @@ func (l *layout) collect() {
 		if (a.on == "input" || a.on == "change") && l.repeats(l.fns[a.name]) {
 			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
 		}
+	}
+}
+
+// takeTurns adds what runs goroutines if there are any.
+func (l *layout) takeTurns() {
+	if b := l.b; b.had["$pool"] || b.byKey["$pool"] != nil {
+		b.use(l.entry, "$turn")
 	}
 }
 
@@ -1071,7 +1099,7 @@ func (s *scope) name(d *decl) string {
 
 func (s *scope) text(code string) string { return s.b.resolve(code, s.name) }
 
-var lazily = regexp.MustCompile(`^(function|class) |^const \S+=(\([^()]*\)|\w+)=>`)
+var lazily = regexp.MustCompile(`^(function|class) |^function\*|^const \S+=(\([^()]*\)|\w+)=>`)
 
 // ordered sorts parts so that what is computed when the module starts comes
 // after what it needs. Functions come first: they only run later.
@@ -1309,6 +1337,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	if l.looks["Files"] {
 		list = "list:" + s.name(l.b.byKey["$list"]) + ","
 	}
+	if turn := l.b.byKey["$turn"]; turn != nil {
+		list += "turn:" + s.name(turn) + ","
+	}
 	page := "((state,browser)=>" + hand("web", file, l.web) + "({state,browser," + list + "event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ")"
 	if file == "" {
 		code += page + ";"
@@ -1408,11 +1439,13 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 // with comments on lines of their own, so that this needs no JavaScript parser.
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
 // page uses a or b. web.js has the list of names. One with a capital letter is that of
-// a function in the adapter's package p, such as Drawing.FillText.
+// a function in the adapter's package p, such as Drawing.FillText. !a is for pages that
+// don't use a.
 func (l *layout) adapterCode(p *pkg, file, js string, late bool) string {
 	uses := map[string]bool{
 		"late": late, "form": false, "native": false, "prevent": false, "links": false, "together": false, "editable": false,
 		"saved": l.opens("Saved", "Blocked"), "start:Address": l.opens("Address", "Site"), "throws": l.b.byKey["$throws"] != nil, "loose": l.b.loose,
+		"turns": l.b.byKey["$turn"] != nil,
 	}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
@@ -1433,6 +1466,9 @@ func (l *layout) adapterCode(p *pkg, file, js string, late bool) string {
 		}
 	}
 	use := func(name string) bool {
+		if not, ok := strings.CutPrefix(name, "!"); ok {
+			return !uses[not]
+		}
 		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") || ast.IsExported(name) {
 			return on
 		}

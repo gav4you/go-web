@@ -248,6 +248,8 @@ func (prog *Program) expand() {
 			visit(u.Elem())
 		case *types.Array:
 			visit(u.Elem())
+		case *types.Chan:
+			visit(u.Elem())
 		case *types.Map:
 			visit(u.Key())
 			visit(u.Elem())

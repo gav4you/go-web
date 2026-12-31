@@ -25,12 +25,12 @@ var packages = []string{"strings", "bytes", "unicode", "unicode/utf8", "unicode/
 const simple = 9
 
 // What page code can't have of them, see TestLibraryNames in package emit.
-var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|io\.Pipe.*|sync\.(NewCond|Cond\..*|WaitGroup\.Go)|atomic\.\w+Pointer|time\.(After|AfterFunc|NewTicker|NewTimer|Sleep|Tick|Ticker\..*|Timer\..*))$`)
+var without = regexp.MustCompile(`^(strings\.Builder\.Cap|strings\.Replacer\.WriteString|atomic\.\w+Pointer)$`)
 
 // The files that ask what listPackages doesn't. The first two are for the page of package fmt,
 // which also asks package strconv.
 //
-//go:embed print.go parse.go packages.go values/addresses.go values/atomic.go values/encodings.go values/packages.go values/parsing.go values/sorting.go values/times.go values/waves.go
+//go:embed print.go parse.go packages.go values/addresses.go values/atomic.go values/encodings.go values/packages.go values/parsing.go values/sorting.go values/times.go values/together.go values/waves.go
 var byHand embed.FS
 
 // Where the values for a parameter come from. A function with several texts gets short ones

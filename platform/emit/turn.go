@@ -277,7 +277,7 @@ func (f *fn) inTurn(e ast.Expr, translate func(e ast.Expr) js) js {
 		delete(f.copied, e)
 	}
 	f.heads = f.heads[:others]
-	return call(f.own("(()=>{") + strings.Join(first, ";") + ";" + together("return", code.s) + f.own("})()"))
+	return f.apply("()", "{"+strings.Join(first, ";")+";"+together("return", code.s)+"}", "")
 }
 
 // acting reports whether something in e has a turn that isn't over yet.
@@ -599,7 +599,7 @@ func (t *turns) counts(e ast.Expr, as as) bool {
 			case "new":
 				return !info.Types[x.Args[0]].IsType() && !t.still(x.Args[0])
 			case "make":
-				return t.kind(x) == slice && slices.ContainsFunc(x.Args[1:], func(a ast.Expr) bool { return info.Types[a].Value == nil })
+				return (t.kind(x) == slice || t.kind(x) == channel) && slices.ContainsFunc(x.Args[1:], func(a ast.Expr) bool { return info.Types[a].Value == nil })
 			}
 			return true
 		}
@@ -626,7 +626,7 @@ func (t *turns) reads(e ast.Expr, as as) bool {
 			to := classOf(tv.Type)
 			return t.kind(x.Args[0]) == slice && (to == text || to == array)
 		} else if tv.IsBuiltin() && ownName(x) == "len" {
-			return t.kind(x.Args[0]) == table
+			return t.kind(x.Args[0]) == table || t.kind(x.Args[0]) == channel
 		}
 	}
 	return false
@@ -1260,6 +1260,15 @@ func (t *turns) call(x *ast.CallExpr, list []part) {
 		return
 	}
 	fun, args, rest := t.parts(x)
+	switch t.f.p.talks(x) {
+	case "send":
+		each(args, t.early)
+		if value := args[1]; t.becomes(value) || !t.placed(value.e) {
+			t.finish(value) // Go sends what is at an address, and this has none
+		}
+	case "choose", "poll":
+		each(args, t.step)
+	}
 	t.step(t.called(fun))
 	t.early(fun)
 	each(args, t.early)
@@ -1798,7 +1807,7 @@ func (t *turns) slow(m *types.Map) bool {
 		return true
 	}
 	switch u := types.Unalias(m.Key()).Underlying().(type) {
-	case *types.Pointer:
+	case *types.Pointer, *types.Chan:
 		return false
 	case *types.Basic:
 		if size := sizes.Sizeof(u); u.Info()&types.IsInteger != 0 {
@@ -1885,7 +1894,7 @@ func (t *turns) memory(of types.Type) bool {
 	switch u := types.Unalias(of).Underlying().(type) {
 	case *types.Basic:
 		return u.Info()&(types.IsInteger|types.IsBoolean) != 0
-	case *types.Pointer:
+	case *types.Pointer, *types.Chan:
 		return true
 	case *types.Array:
 		return u.Len() == 0 || t.memory(u.Elem())

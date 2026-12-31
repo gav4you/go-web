@@ -93,6 +93,10 @@ type builder struct {
 	inAny    bool                          // this is about the JSON of values in interfaces, see noJSON
 	forCall  map[*ast.CallExpr]*decl       // what the JSON of a call refers to, see withJSON
 	hopes    bool                          // some code is only right if lists of bytes have whole letters, see cuts
+	follows  map[flow]map[flow]bool        // the flows for whose end others wait, see pause.go
+	paused   map[flow]bool                 // those that can wait, as far as that is known
+	pause    func(at token.Position) bool  // see Options
+	had      map[string]bool               // which pieces of extensions the last translation had, see turns.go
 	numbers  bool                          // JSON can put any bytes into a list
 }
 
@@ -113,7 +117,7 @@ func (d *decl) label() string {
 }
 
 func newBuilder(prog *Program, path string) *builder {
-	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, hears: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, forCall: map[*ast.CallExpr]*decl{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}}
+	return &builder{prog: prog, path: path, byObj: map[types.Object]*decl{}, byKey: map[string]*decl{}, seen: map[string]bool{}, names: map[string]bool{}, types: map[string][]types.Type{}, ops: map[string]bool{}, actions: map[string]bool{}, hears: map[string]bool{}, marks: map[srcLine]int{}, quiet: map[ast.Expr]bool{}, forCall: map[*ast.CallExpr]*decl{}, moments: map[*types.Initializer]moment{}, placed: map[*types.Var]bool{}, found: map[string]bool{}, follows: map[flow]map[flow]bool{}}
 }
 
 // typeKey returns a text for t that no other type has. The name alone is not
@@ -236,6 +240,7 @@ func (b *builder) piece(name string) *decl {
 		if b.loose {
 			src = loosened(name)
 		}
+		src = b.atOnceIn(b.extended(name, src))
 		b.hopes = b.hopes || hopeful[name]
 		if b.prog.letters != "" && lettered[name] {
 			b.fail(b.now, "%s", b.prog.letters)
@@ -262,11 +267,8 @@ func (b *builder) function(fn *types.Func) *decl {
 	}
 	p := b.prog.of[fn.Pkg()]
 	made := b.prog.made[fn]
-	if src := p.funcs[fn]; src != nil && outside(src.Body) && b.prog.embedded(src.Pos()) {
-		if made != nil {
-			fn = made.of
-		}
-		return b.piece("$" + fn.Name())
+	if piece := b.prog.piece(fn); piece != "" {
+		return b.piece(piece)
 	}
 	name := fn.Name()
 	if n := receiver(fn); n != nil {
@@ -295,7 +297,7 @@ func (b *builder) function(fn *types.Func) *decl {
 			return
 		}
 		f := newFn(b, p, d)
-		d.code = f.declaration(src)
+		d.code = f.declaration(src, fn)
 		f.complete()
 	})
 	return d

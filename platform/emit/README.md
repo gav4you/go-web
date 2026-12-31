@@ -9,22 +9,21 @@ around it. When anything is refused, no file is written.
 
 | | |
 |---|---|
-| Types | `bool`, `string`, every type of numbers, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
-| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break`, `continue` and `goto`, with labels where needed, `return`, `defer` |
+| Types | `bool`, `string`, every type of numbers, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, channels, interfaces, such as `any`, `error` and `fmt.Stringer` |
+| Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings, channels and functions, `switch`, type switches, `select`, `break`, `continue` and `goto`, with labels where needed, `return`, `defer`, `go`, and sending to a channel |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
-| Built in | `append`, `cap`, `clear`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `print` and `println`, which write strings, numbers and `bool` to the browser's console |
+| Built in | `append`, `cap`, `clear`, `close`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `print` and `println`, which write strings, numbers and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions, one package after the other as Go starts them |
-| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `encoding/base64`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
-| `time` | everything except for what waits: `Sleep`, `After`, `AfterFunc`, `Tick`, `NewTicker` and `NewTimer`. The name for `LoadLocation` has to stand in the code |
+| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `context`, `encoding/base64`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder` and `WriteString` of a `strings.Replacer` |
+| `time` | everything. The name for `LoadLocation` has to stand in the code |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
 | `strconv`, `math`, `math/cmplx`, `math/rand`, `math/rand/v2` | everything |
 | `crypto/rand` | `Read`, `Reader`, `Text` |
 | `encoding/json` | everything except for what belongs to the new packages behind it in Go 1.27: their options, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, and `Kind`, `IsValid`, `Format`, `Compact`, `Indent` and `Canonicalize` of a `RawMessage`. The errors have no field `Type` |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
-| `iter` | `Seq`, `Seq2` |
-| `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
-| `sync` | `Map`, `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
+| `iter`, `sync` | everything |
+| `runtime` | `Error`, the types `PanicNilError` and `TypeAssertionError`, `Gosched`, `Goexit`, `NumGoroutine`, `GOMAXPROCS`, `NumCPU`, `GC` and `KeepAlive` |
 | `sync/atomic` | everything except for the functions with `unsafe.Pointer` |
 | `embed` | `//go:embed` for one file in a `string` or `[]byte`. For a picture, its address in an element `img` is better: in page code it is two to three times as large |
 
@@ -118,9 +117,39 @@ words of the errors need 2.3 KB more, if the page asks for them. A `json.Decoder
 it reads from any `io.Reader`, step by step. What comes with an event is there as a whole, and
 `json.Unmarshal` is enough for that.
 
-Page code does one thing after the other. So nobody else can hold a `sync.Mutex`, and code that locks
-for a server works in a page, too. Where Go would wait for good, the page stops with the words of
-Go's runtime.
+Functions of a page can wait: for a channel, for a lock, or for the clock. Meanwhile the page hears
+everything else, and its other actions run. So a question and its answer can stand in one function:
+
+```go
+func remove(s *State, b *web.Browser, e web.Event) {
+	b.SetText("question", "Delete it?")
+	if <-s.Answers {
+		b.Post("deleted", "/delete", "", 5000)
+	}
+	b.SetText("question", "")
+}
+
+func yes(s *State, b *web.Browser, e web.Event) { s.Answers <- true }
+```
+
+The goroutines of a page take turns, as in a Go program with one processor (`GOMAXPROCS=1`), and in the
+same order: who was started or woken last goes on next, and the others follow one after the other. One
+goes on until it waits or ends. As on a server, others can have changed something in the meantime, so
+a function that waits may need a lock. What it asks the `Browser` for is done as soon as all of them
+wait. When they work for longer, the browser hears clicks and draws every 10 milliseconds, but only
+if they wait for each other now and then or call `runtime.Gosched`. Nobody interrupts a loop without
+that, and one that waits for another goroutine in such a way never ends.
+
+A goroutine that waits for good is no mistake in a page, because the next event can wake it. A panic
+in one stops the page, as in every goroutine of Go. A `web.Job` can have goroutines, too. The browser
+ends all of them when its function returns, and if all of them wait for good, the page stops with
+Go's words.
+
+`go` adds half a KB to a page after compression, a channel 1 KB together with it, `time.Sleep` 1 KB, a
+`sync.WaitGroup` 2 KB, a `time.Ticker` 3 KB, and a `context` with a time limit 7 KB. A page that has none
+of these stays as it is, and a lock takes 200 bytes there instead of 1.3 KB. To start a goroutine
+takes less than a microsecond, and to hand a value to another one a third of that. A function that can
+wait takes 50 nanoseconds more for each call, and all others are as fast as before.
 
 `fmt` prints what it prints in Go, with every verb, flag, width and precision, also when a verb
 doesn't fit the value. A page downloads only what its calls need. That is little for strings and
@@ -139,9 +168,6 @@ than a page can use.
 
 ## What is refused
 
-* **Waiting:** `go`, channels, `select`, and what waits in package `time`. Ask the `Browser` for
-  something and handle the event that follows, such as the one that `After` sends. A `web.Job` runs
-  beside the page.
 * **What a job would share:** a package variable that a `web.Job` uses, if the page or a job can change
   it or what it holds, or if its first value comes from the clock or from chance. The program of a job
   has package variables of its own, and new ones each time. Constants, variables that stay as start-up
@@ -230,7 +256,12 @@ answer:
 * calls inside of calls that fill the browser's stack, where Go goes on for millions. How many fit
   depends on the function, because each of its variables takes room. In Chrome, a page has room for
   about 7,500 calls of a function without variables, for 3,300 of one with ten and for 1,500 of one
-  with thirty, and a job for half as many. A loop over a function takes the room of four calls,
+  with thirty, and a job for half as many. A loop over a function takes the room of four calls, and a
+  function that can wait up to twice as much as another one,
+* waiting where the browser or JavaScript itself needs an answer at once: in the first value of a
+  package variable and in `init`, in the methods for JSON, in the function for `strings.FieldsFunc`,
+  and in `Error` or `String` of a value that somebody has panicked with, when that ends the page. A lock
+  that is free is fine there,
 * code with more inside of each other than a browser can read. Of brackets, calls, `if` and the parts
   of a long sum, 500 work in every browser, of loops and array types 200, and of functions 150. A
   chain of `else if` and a `switch` can have 1,000 conditions, and a function 300 `goto`. One after
@@ -247,8 +278,8 @@ These differences remain:
 * JSON can go into a struct that is an element of its own list. Then the text of one element changes
   the list that is being read. Page code does what Go 1.27 does, which can also mean to panic. Go 1.26
   gives other results.
-* Go may round `x*y + z` once instead of twice on computers with ARM processors. Browsers always
-  round twice, as Go does on Intel and AMD.
+* Go may round `x*y + z` once instead of twice on computers with ARM processors, also in a product of
+  complex numbers. Browsers always round twice, as Go does on Intel and AMD.
 * Go has `math.Exp`, `math.Log` and `math.Hypot` in machine code for some processors. There, the last
   digit of these and of what builds on them, such as `math.Pow` and `math.Sinh`, is sometimes another
   one. Page code gives the same digits as Go does when it is compiled to WebAssembly.
@@ -290,6 +321,12 @@ These differences remain:
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, or when the page's code has ended.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
+* Go takes the turn away from a goroutine after 10 milliseconds, and page code never does. After
+  `runtime.Gosched`, Go sometimes lets one of the others go on earlier than page code does. The order
+  of goroutines that neither wait for each other nor for a lock isn't promised in Go.
+* Browsers let the timers of a page that nobody looks at wait, usually for up to a second, and some of
+  them after a few minutes for up to a minute. A ticker then leaves out ticks, as it does in Go when
+  nobody takes them.
 * When a deferred call fails on the way of another panic, the message names both mistakes, but the
   calls that led there only for the last one.
 
@@ -309,7 +346,7 @@ that it uses:
 |---|---|
 | `start.js` | Starts the page's code, and starts it anew with new variables when another script, such as Turbo, puts the same page into the document again. Tells the code before that its page is gone, also when that is in another file. Keeps what people had written into the fields of a page that such a script takes away, and puts it back after Back. With HTMX, it also remembers how far down that page was, and sees to answers that come too late or not at all. Loads a page again whose old copy shows. Stops when there are two pages at once. |
 | `../web/web.js` | Opens the page, once somebody looks at it if the browser has only prepared it. Turns browser events into `web.Event`, finds an element again that another script has replaced, runs one handler at a time, and carries out what the handler asked for: text, attributes, elements, focus, timers, stored data, requests, sizes, conditions of a style sheet, and the question before somebody leaves. Starts jobs, as many at once as there are processors, and ends them. Reads the fields of a form, and tells the page what the browser filled in by itself. Downloads the modules that come later, with their digests and a time limit. When one doesn't come, it asks the server whether the file is still there, and lets the browser send a form that says `Native`. Lets a page save something when the next one takes its place. Stops the page after a mistake, shows the element `goweb-stopped`, and names the action that asked for something impossible. |
-| `job.js` | Runs a job of the page in its own program, which browsers call a worker. Hands over its input, and says what it tells, what it returns, and what it panics with. |
+| `job.js` | Runs a job of the page in its own program, which browsers call a worker. Hands over its input, and says what it tells, what it returns, and what it panics with. Notices when all of its goroutines wait for good. |
 | `../pages/first.js` | Stands in the page itself. Keeps what people click, type, choose and send, and the keys they press, before the code that opens the page is there, also for a page that another script puts into the document. The browser may only send forms that say `Native` in that time. Asks for the code twice more when it doesn't arrive. Sends the first thing that goes wrong to the page's `Report`, if it has one. |
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
@@ -320,6 +357,9 @@ that it uses:
 | `numbers.go` | Reads numbers and quoted texts. The browser reads the digits of decimal numbers. |
 | `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
 | `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
+| `turns.go` | Lets the goroutines of a page take turns, gives the browser its own turn every 10 milliseconds, and keeps timers and those who wait for a lock. |
+| `channels.go` | Channels: sending, receiving, `select` and `close`. |
+| `pause.go` | Forms of a few other pieces for functions that can wait, such as `defer` and loops over functions. |
 | `jsonread.go`, `jsonwrite.go` | Read and write JSON with Go's rules. `json.go` puts these pieces together for each type. |
 | `interfaces.go` | Gives each type that goes into an interface a class in JavaScript, with the methods that the page asks for. |
 | `../web/webtest/record.js` | Records the steps of a page for tests. No site contains it. |
@@ -327,8 +367,8 @@ that it uses:
 
 What page code gets of the standard library is written in Go, too, and translated like page code. Most
 of it is the source code of the Go that builds the page. The directory `library` has the rest: the
-packages that would need goroutines, files or the memory itself in Go, such as `sync` and `fmt`, and
-single functions that a browser does much faster in its own way. `library.go` puts both together. A
+packages that are tied to Go's own runtime or to the memory, such as `sync` and `fmt`, and single
+functions that a browser does much faster in its own way. `library.go` puts both together. A
 function without a body in `library` is one of the small functions above. `fmt` and `strconv` there
 follow Go's own source, whose licence is in `library/LICENSE`. A call of `fmt` whose format is known
 is taken apart when the page is built, in `print.go`.
@@ -354,6 +394,17 @@ method of the package itself, and its part stays for a page whose code uses that
 more words stand for what a page can use, such as `on:click` for an action with this event, `form`
 for one with a form, `event:Files` for page code that looks at this field of a `web.Event`, and
 `late` for code that comes after the opening. Its first lines name them all.
+
+## How functions wait
+
+JavaScript can't stop in the middle of an ordinary function, but it can in a generator. So a function
+becomes a generator if it can come to something that waits: a channel, a lock in a page that has
+goroutines, the clock, or a call of a function that can. For a call through an interface, that is
+every method with this name and signature, and for a function value every one with this signature
+that is used as a value anywhere in the page. All other functions stay ordinary ones. `pause.go`
+works this out, and translates the page once more whenever it finds a function that nobody knew of.
+
+A goroutine is such a generator, and `turns.go` calls the next one when it stops.
 
 ## How a mistake leads to its line
 

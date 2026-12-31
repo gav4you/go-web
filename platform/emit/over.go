@@ -140,6 +140,7 @@ func (f *fn) rangeOver(x *ast.RangeStmt, key, value *types.Var, label string) {
 	before := f.out.String()
 	f.out.Reset()
 	o := &over{}
+	f.flows = append(f.flows, x)
 	end := f.enclose(&frame{label: label, loop: true, over: o})
 	f.starts = append(f.starts, x.Pos())
 	f.indent++
@@ -149,10 +150,31 @@ func (f *fn) rangeOver(x *ast.RangeStmt, key, value *types.Var, label string) {
 	f.indent--
 	f.starts = f.starts[:len(f.starts)-1]
 	end()
-	body := f.out.String()
+	f.flows = f.flows[:len(f.flows)-1]
+	body := "{" + f.out.String() + f.margin() + "}"
 	f.out.Reset()
 	f.out.WriteString(before)
-	code := f.use("$iterate") + "(" + from + ",(" + strings.Join(params, ",") + ")=>{" + body + f.margin() + "}" + f.here() + ")"
+	all := strings.Join(params, ",")
+	if f.b.pauses(x) {
+		body = "function*(" + all + ")" + generator(body)
+	} else {
+		body = "(" + all + ")=>" + body
+	}
+	iterator, name := valueOf(f.typeOf(x.X)), "$iterate"
+	for _, to := range []flow{iterator, x} {
+		f.b.follow(f.flow(false), to)
+	}
+	f.b.follow(valueOf(yield), x)
+	switch {
+	case f.b.pauses(x):
+		name = "$iterates"
+	case f.b.pauses(iterator):
+		name = "$iterating"
+	}
+	code := f.use(name) + "(" + from + "," + body + f.here() + ")"
+	if name != "$iterate" {
+		code = f.stops(call(code)).at(precAssign)
+	}
 	if len(o.jumps) == 0 && !o.returns {
 		f.line(code + ";")
 		return

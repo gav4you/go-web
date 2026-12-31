@@ -69,21 +69,32 @@ func Open(s *State, b *web.Browser, start web.Start) {
 func next(s *State) int { s.Count++; return s.Count }
 
 func concurrency(s *State, b *web.Browser, e web.Event) {
-	go next(s) // refused: go: ask the Browser
+	go next(s)
 	defer next(s)
-	c := make(chan int) // refused: chan int
-	c <- 1              // refused: channel
-	<-c                 // refused: the operator <-
-	select {}           // refused: channel
-	var m sync.Cond     // refused: sync.Cond
-	m.Signal()          // refused: sync.Cond
+	c := make(chan int)
+	c <- 1
+	<-c
+	var m sync.Cond
+	m.Signal()
 	defer func() { recover() }()
-	defer runtime.GC()       // refused: runtime.GC
+	defer runtime.GC()
 	defer debug.PrintStack() // refused: debug.PrintStack
 	var wg sync.WaitGroup
 	defer wg.Done()
-	n, ok := <-c // refused: the operator <-
+	n, ok := <-c
 	_, _ = n, ok
+	pointers := make(chan unsafe.Pointer) // refused: unsafe.Pointer
+	pointers <- nil                       // refused: nil as a unsafe.Pointer
+	_ = <-pointers
+	select {
+	case c <- 1:
+	case <-pointers:
+	case n = <-c:
+		print(s.List) // refused: print for []int: fmt.Println shows everything
+	}
+	go print(s.List)                  // refused: print for []int: fmt.Println shows everything
+	go func(x unsafe.Pointer) {}(nil) // refused: unsafe.Pointer
+	select {}
 }
 
 func types(s *State, b *web.Browser, e web.Event) {
@@ -103,7 +114,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	marks := map[shape]int{}
 	marks[s.Point] = 1
 	sizes := map[*unsafe.Pointer]int{} // refused: unsafe.Pointer
-	pipes := map[[1]chan int]int{}     // refused: chan int
+	pipes := map[[1]chan int]int{}
 	_, _ = sizes, pipes
 	n := 5
 	p := &n
@@ -147,7 +158,7 @@ func address[T any](x T) *T { // refused: unsafe.Pointer (in refused.address[uns
 }
 
 func behind[T any](x T) T {
-	go generic(x) // refused: go: ask the Browser for something and handle the event instead. A web.Job does long work beside the page (in refused.behind[string], which
+	print([]T{x}) // refused: print for []string: fmt.Println shows everything (in refused.behind[string], which
 	return x
 }
 
@@ -180,8 +191,9 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	_ = h
 	_ = unsafe.Pointer(nil) // refused: unsafe
 	_ = recover()
-	_ = runtime.NumGoroutine() // refused: runtime.NumGoroutine
-	_ = debug.Stack()          // refused: debug.Stack
+	_ = runtime.NumGoroutine()
+	runtime.ReadMemStats(nil) // refused: runtime.ReadMemStats
+	_ = debug.Stack()         // refused: debug.Stack
 }
 
 type wrap struct{ *Point }
@@ -203,8 +215,9 @@ func statements(s *State, b *web.Browser, e web.Event) {
 		defer println(x)
 		defer println(s.List) // refused: println for []int: fmt.Println shows everything
 	}
-	pull, _ := iter.Pull(none) // refused: iter.Pull
-	_ = pull
+	next, stop := iter.Pull(none)
+	_ = next
+	_ = stop
 	for range &[3]int{} {
 	}
 	for range &[3]unsafe.Pointer{} { // nobody looks at these
@@ -212,7 +225,7 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	for _, x := range &[3]unsafe.Pointer{} { // refused: unsafe.Pointer
 		_ = x
 	}
-	for range pipe { // refused: range over chan int
+	for range pipe {
 	}
 	counts := map[int]int{}
 	for i, s.List[many()] = range counts { // refused: a call in the place for what a loop over a map gives: call it inside of the loop
@@ -229,20 +242,20 @@ func statements(s *State, b *web.Browser, e web.Event) {
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Scanln(&s.Count)                  // refused: fmt.Scanln: a page has no standard input
-	log.Printf("x")                       // refused: log.Printf: fmt.Println writes
-	fmt.Fprintln(os.Stderr, "x")          // refused: the standard library type os.File
-	time.Sleep(time.Second)               // refused: time.Sleep: use Browser.After
-	_ = time.NewTimer(time.Second).Stop() // refused: time.NewTimer: use Browser.After
-	_, _ = time.LoadLocation(e.Value)     // refused: time.LoadLocation with a name that isn't constant
-	load := time.LoadLocation             // refused: time.LoadLocation with a name that isn't constant
+	fmt.Scanln(&s.Count)         // refused: fmt.Scanln: a page has no standard input
+	log.Printf("x")              // refused: log.Printf: fmt.Println writes
+	fmt.Fprintln(os.Stderr, "x") // refused: the standard library type os.File
+	time.Sleep(time.Second)
+	_ = time.NewTimer(time.Second).Stop()
+	_, _ = time.LoadLocation(e.Value) // refused: time.LoadLocation with a name that isn't constant
+	load := time.LoadLocation         // refused: time.LoadLocation with a name that isn't constant
 	_, _ = load("UTC")
 	_, _ = rand.Int(rand.Reader, nil) // refused: rand.Int
-	_ = sync.NewCond(nil)             // refused: sync.NewCond
+	_ = sync.NewCond(nil)
 	var sb strings.Builder
 	sb.WriteString("x")
-	_ = sb.Cap()         // refused: (*strings.Builder).Cap
-	_ = runtime.NumCPU() // refused: runtime.NumCPU
+	_ = sb.Cap() // refused: (*strings.Builder).Cap
+	_ = runtime.NumCPU()
 }
 
 func mistakes(s *State, b *web.Browser, e web.Event) {
@@ -494,19 +507,20 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	_, _ = json.Marshal(a)
 	json.NewDecoder(nil).Buffered()
 	json.NewEncoder(nil).SetIndent("", " ")
-	_ = json.Unmarshal(data, &stored{}) // refused: chan int
+	_ = json.Unmarshal(data, &stored{})
 }
 
 func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: unsafe.Pointer (in refused.lookUp[unsafe.Pointer, bool], which testdata/refused/page.go:<_ = lookUp(map[unsafe.Pointer]> needs)
 
-var pipe chan int // refused: chan int
+var pipe chan int
 
 // Go runs this when the program starts, although nobody uses the variables.
 var (
 	_ = []*map[error]bool{{errs(): true}}
 	_ = map[any]int{any([]int{1}): 1} // fine, although the page stops there, as a Go program does
 	_ = map[any]int{[1]any{func() {}}: 1}
-	_ = map[any]chan int{any(1): nil} // refused: chan int
+	_ = map[any]chan int{any(1): nil}
+	_ = map[any]chan unsafe.Pointer{any(1): nil} // refused: unsafe.Pointer
 	// These can't go wrong.
 	_ = map[any]int{1: 1, "a": 2, [1]int{1}: 3, nil: 4}
 	_ = map[error]string{nil: "none", &trouble{}: "one"}
@@ -549,16 +563,19 @@ func values(s *State, b *web.Browser, e web.Event) {
 	for n, _ := 0, next(s); n < 0; { // refused: this start of a for statement
 	}
 	_ = wrapped()
-	if pipe == nil { // refused: chan int
+	if pipe == nil {
 	}
-	s.Count = <-pipe                  // refused: the operator <-
-	pipe = nil                        // refused: nil as a chan int
-	_ = json.Unmarshal(nil, &piped{}) // refused: chan int
-	_, _ = json.Marshal(piped{})      // refused: chan int
-	c := make(chan int)               // refused: chan int
-	_ = c == nil                      // refused: chan int
-	func(x unsafe.Pointer) {}(nil)    // refused: unsafe.Pointer
-	twins := (*twin)(&s.Point)        // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
+	s.Count = <-pipe
+	pipe = nil
+	_ = json.Unmarshal(nil, &piped{})
+	_, _ = json.Marshal(piped{})
+	c := make(chan int)
+	_ = c == nil
+	var pointers chan<- unsafe.Pointer // refused: unsafe.Pointer
+	pointers = nil
+	_ = pointers
+	func(x unsafe.Pointer) {}(nil) // refused: unsafe.Pointer
+	twins := (*twin)(&s.Point)     // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
 	twins.X = 1
 	take := func(list ...int) {}
 	take(twin(s.Point).X, next(s), len(s.List), next(s)) // a value has a copy of its own
@@ -602,7 +619,7 @@ var (
 	zone    *time.Location
 	room    = make(chan int, 1<<10)
 	ratio   = 10 / len(title)
-	waited  = <-room // refused: the operator <-
+	waited  = <-room // fine, although the page stops there, as a Go program does
 	quoted  = map[any]string{any(title): "a"}
 	short   = [2]int([]int{1})
 	view    = (*[2]int)([]int{1, 2}) // refused: a conversion from []int to *[2]int

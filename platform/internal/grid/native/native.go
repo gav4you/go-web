@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -42,10 +43,14 @@ func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error 
 		for n := range cases[a.Name] {
 			var s values.State
 			var stopped any
-			if a.Name == "panic" {
+			do := func() { a.Do(&s, new(web.Browser), web.Event{Name: a.Name, Num: n}) }
+			switch {
+			case a.Name == "panic":
 				stopped = crash(n)
-			} else {
-				stopped = stops(func() { a.Do(&s, new(web.Browser), web.Event{Name: a.Name, Num: n}) })
+			case turns:
+				stopped = waits(do, strings.HasPrefix(a.Name, "Sleep"))
+			default:
+				stopped = stops(do)
 			}
 			if n > 0 {
 				w.WriteString(",\n")
@@ -105,6 +110,29 @@ func stops(f func()) (stopped any) {
 	}()
 	f()
 	return false
+}
+
+// turns says that the page has goroutines. Then each case is one, and there is one processor.
+var turns = os.Getenv("GRID_TURNS") != ""
+
+// waits is stops for a page with goroutines. For a case that waits for good it returns the
+// beginning of what Go says when all of a program does that. A case that sleeps gets time for it.
+func waits(f func(), sleeps bool) (stopped any) {
+	ended := false
+	go func() {
+		stopped = stops(f)
+		ended = true
+	}()
+	for i := 0; i < 1000 && !ended; i++ {
+		runtime.Gosched() // returns when all others wait
+	}
+	for i := 0; i < 3000 && !ended && sleeps; i++ {
+		time.Sleep(time.Millisecond)
+	}
+	if !ended {
+		return "all goroutines are asleep"
+	}
+	return stopped
 }
 
 // crash runs a case of the function panic in a program of its own, and returns what

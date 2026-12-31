@@ -524,7 +524,7 @@ func (b *builder) readerOf(d *decl, t types.Type, name string) string {
 		}
 		return b.anyReader(d, u)
 	}
-	if c := classOf(t); c == function || c == imaginary {
+	if c := classOf(t); c == function || c == channel || c == imaginary {
 		return b.use(d, "$rnone") + "(" + name + ")"
 	}
 	return b.noJSON(d, "%s", typeName(t))
@@ -566,7 +566,7 @@ func (b *builder) keyReader(d *decl, t types.Type) string {
 			return b.use(d, "$rkeybytes") + "(" + name + ")"
 		}
 		fallthrough
-	case boolean, imaginary, object, array, table, function:
+	case boolean, imaginary, object, array, table, function, channel:
 		return b.use(d, "$rkeyless") + "(" + name + ")"
 	case pointer:
 		e, box := pointee(t), ""
@@ -709,7 +709,7 @@ func (b *builder) supported(d *decl, method, code string) string {
 	if !b.refuses() {
 		return code
 	}
-	return b.ref(d, b.function(b.prog.libraryFunction("encoding/json.supported"))) + "(" + code + "," + quote(method) + ")"
+	return b.calls(d, "encoding/json.supported", code+","+quote(method))
 }
 
 // jsonHow says how a value is written.
@@ -807,7 +807,7 @@ func (b *builder) writerOf(d *decl, t types.Type, how jsonHow) string {
 	case *types.Interface:
 		return b.faceWriter(d, t)
 	default:
-		if c := classOf(t); c == function || c == imaginary {
+		if c := classOf(t); c == function || c == channel || c == imaginary {
 			return b.use(d, "$wnone") + "(" + quote(b.prog.goName(t)) + ")"
 		}
 		return b.noJSON(d, "%s", typeName(t))
@@ -827,7 +827,7 @@ func (b *builder) faceWriter(d *decl, t types.Type) string {
 		}
 		return b.sharedJSON(d, t, "write", func(d *decl) string {
 			// Go forgets all interfaces that have such a method but these three.
-			code := "()=>" + b.ref(d, b.function(b.prog.libraryFunction("encoding/json.gone"))) + `("reflect.Value.Type")`
+			code := "()=>" + b.calls(d, "encoding/json.gone", `"reflect.Value.Type"`)
 			if isLibraryType(t, "encoding/json", "Marshaler") || isLibraryType(t, "encoding/json/v2", "Marshaler") || isLibraryType(t, "encoding", "TextMarshaler") || isLibraryType(t, "encoding", "TextAppender") {
 				code = b.ownWriter(d, t, name)
 			}
@@ -971,7 +971,7 @@ func (b *builder) keyWriter(d *decl, t types.Type, place bool) string {
 		fallthrough
 	case boolean, object, array, table:
 		return b.use(d, "$wnameless")
-	case function, imaginary:
+	case function, channel, imaginary:
 		return b.use(d, "$wnone") + "(" + quote(b.prog.goName(t)) + ")"
 	case dynamic:
 		return b.faceNamer(d, t)
@@ -999,7 +999,7 @@ func (b *builder) faceNamer(d *decl, t types.Type) string {
 		if s, _ := b.hook(t, name); s == nil {
 			continue
 		}
-		code := "()=>" + b.ref(d, b.function(b.prog.libraryFunction("encoding/json.gone"))) + `("reflect.Value.Type")`
+		code := "()=>" + b.calls(d, "encoding/json.gone", `"reflect.Value.Type"`)
 		if isLibraryType(t, "encoding", "TextMarshaler") || isLibraryType(t, "encoding", "TextAppender") {
 			code = "(f,v,h,k)=>" + b.ownText(d, t, name)
 		} else if isLibraryType(t, "encoding/json", "Marshaler") || isLibraryType(t, "encoding/json/v2", "Marshaler") {
@@ -1172,8 +1172,8 @@ func (f *fn) streamed(x *ast.CallExpr) (js, bool) {
 		e := pointee(t)
 		if place, key := f.placeOf(x.Args[0], e); place != "" {
 			dec := f.receiver(sel, s) // only here, because nothing may be translated twice
-			return f.withJSON(x, func(d *decl) string {
-				return f.b.use(d, "$rnext") + "(" + dec + "," + place + "," + key + "," + f.b.reader(d, e, false) + "," + quote(f.b.rootName(e)) + ")"
+			return f.byStream("nextValue", "$rnext", x, func(d *decl, piece string) string {
+				return piece + "(" + dec + "," + place + "," + key + "," + f.b.reader(d, e, false) + "," + quote(f.b.rootName(e)) + ")"
 			}), true
 		}
 	case "(*encoding/json.Encoder).Encode":
@@ -1182,11 +1182,21 @@ func (f *fn) streamed(x *ast.CallExpr) (js, bool) {
 			return js{}, false
 		}
 		enc, value := f.receiver(sel, s), f.jsonValue(x.Args[0], t)
-		return f.withJSON(x, func(d *decl) string {
-			return f.b.use(d, "$wnext") + "(" + enc + "," + f.b.writer(d, t, jsonHow{fixed: true}) + "," + value + ")"
+		return f.byStream("send", "$wnext", x, func(d *decl, piece string) string {
+			return piece + "(" + enc + "," + f.b.writer(d, t, jsonHow{fixed: true}) + "," + value + ")"
 		}), true
 	}
 	return js{}, false
+}
+
+// byStream translates such a call x, for which the piece calls the function fun of package json.
+// There, a reader or writer of the page can have to wait, for the other end of an io.Pipe.
+func (f *fn) byStream(fun, piece string, x *ast.CallExpr, code func(d *decl, piece string) string) js {
+	to := f.b.prog.libraryFunction("encoding/json." + fun)
+	if f.b.pauses(to) {
+		piece += "s"
+	}
+	return f.await(to, f.withJSON(x, func(d *decl) string { return code(d, f.b.use(d, piece)) }))
 }
 
 // unmarshal translates json.Unmarshal(data, p) for a pointer whose type is known.
@@ -1203,7 +1213,7 @@ func (f *fn) unmarshal(x *ast.CallExpr) (js, bool) {
 	if c, ok := f.inner(x.Args[0]).(*ast.CallExpr); ok && f.p.info.Types[c.Fun].IsType() && classOf(f.typeOf(c.Args[0])) == text {
 		read, src = "$read", f.operand(c.Args[0], types.Typ[types.String]).at(precAssign) // []byte(s)
 	} else {
-		src = f.expr(x.Args[0]).at(precAssign)
+		src = f.value(x.Args[0], types.NewSlice(types.Typ[types.Byte])) // or nil
 	}
 	place, key := f.placeOf(x.Args[1], e)
 	if place != "" {

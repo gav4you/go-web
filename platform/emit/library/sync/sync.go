@@ -1,8 +1,8 @@
 //go:build goweb
 
-// Package sync has the locks. Page code does one thing after the other, so there is nobody
-// to wait for: what waits in Go until somebody else has unlocked something would wait for
-// good here, and stops the page with the words of Go's runtime.
+// Package sync has the locks. In a page without goroutines, there is nobody to wait for: what
+// waits in Go until somebody else has unlocked something would wait for good, and stops the
+// page with the words of Go's runtime.
 package sync
 
 import (
@@ -15,6 +15,11 @@ import (
 func limit(text string)
 
 func deadlock() { limit("all goroutines are asleep - deadlock!") }
+
+// See ../internal/sync/mutex.go.
+func waits() bool
+func semacquire(p *uint32, first bool)
+func semrelease(p *uint32, pass bool)
 
 type Locker interface {
 	Lock()
@@ -47,7 +52,13 @@ type RWMutex struct {
 const maxReaders = 1 << 30
 
 func (rw *RWMutex) Lock() {
-	if !rw.TryLock() {
+	if waits() {
+		rw.w.Lock()
+		r := rw.readerCount.Add(-maxReaders) + maxReaders
+		if r != 0 && rw.readerWait.Add(r) != 0 {
+			semacquire(&rw.writerSem, false)
+		}
+	} else if !rw.TryLock() {
 		deadlock()
 	}
 }
@@ -56,7 +67,13 @@ func (rw *RWMutex) TryLock() bool {
 	if rw.readerCount.Load() != 0 {
 		return false
 	}
-	rw.w.Lock()
+	if waits() {
+		if !rw.w.TryLock() {
+			return false
+		}
+	} else {
+		rw.w.Lock()
+	}
 	rw.readerCount.Store(-maxReaders)
 	return true
 }
@@ -65,12 +82,22 @@ func (rw *RWMutex) Unlock() {
 	if rw.readerCount.Load() >= 0 {
 		limit("sync: Unlock of unlocked RWMutex")
 	}
-	rw.readerCount.Store(0)
+	if waits() {
+		for r := rw.readerCount.Add(maxReaders); r > 0; r-- {
+			semrelease(&rw.readerSem, false)
+		}
+	} else {
+		rw.readerCount.Store(0)
+	}
 	rw.w.Unlock()
 }
 
 func (rw *RWMutex) RLock() {
-	if !rw.TryRLock() {
+	if waits() {
+		if rw.readerCount.Add(1) < 0 {
+			semacquire(&rw.readerSem, false)
+		}
+	} else if !rw.TryRLock() {
 		deadlock()
 	}
 }
@@ -84,10 +111,18 @@ func (rw *RWMutex) TryRLock() bool {
 }
 
 func (rw *RWMutex) RUnlock() {
-	if rw.readerCount.Load() <= 0 {
-		limit("sync: RUnlock of unlocked RWMutex")
+	if waits() {
+		if r := rw.readerCount.Add(-1); r == -1 || r == -1-maxReaders {
+			limit("sync: RUnlock of unlocked RWMutex")
+		} else if r < 0 && rw.readerWait.Add(-1) == 0 {
+			semrelease(&rw.writerSem, false)
+		}
+	} else {
+		if rw.readerCount.Load() <= 0 {
+			limit("sync: RUnlock of unlocked RWMutex")
+		}
+		rw.readerCount.Add(-1)
 	}
-	rw.readerCount.Add(-1)
 }
 
 func (rw *RWMutex) RLocker() Locker { return &rlocker{rw} }
@@ -108,11 +143,24 @@ func (o *Once) Do(f func()) {
 		return
 	}
 	o.m.Lock() // it waits for good if f calls Do
-	again := attempt(f)
-	o.done.Store(true)
-	o.m.Unlock()
-	if again != nil {
-		again()
+	if waits() {
+		o.do(f)
+	} else {
+		again := attempt(f)
+		o.done.Store(true)
+		o.m.Unlock()
+		if again != nil {
+			again()
+		}
+	}
+}
+
+// do is for a page with goroutines. Another one can have called f by now.
+func (o *Once) do(f func()) {
+	defer o.m.Unlock()
+	if !o.done.Load() {
+		defer o.done.Store(true)
+		f()
 	}
 }
 
@@ -121,18 +169,42 @@ func (o *Once) Do(f func()) {
 func attempt(f func()) func()
 
 func OnceFunc(f func()) func() {
-	var again func()
-	begun, done := false, false
-	return func() {
-		if !begun {
-			begun = true
-			again = attempt(f)
-			done = true
-		} else if !done {
-			deadlock() // f calls it
+	if waits() {
+		return onceFunc(f)
+	} else {
+		var again func()
+		begun, done := false, false
+		return func() {
+			if !begun {
+				begun = true
+				again = attempt(f)
+				done = true
+			} else if !done {
+				deadlock() // f calls it
+			}
+			if again != nil {
+				again()
+			}
 		}
-		if again != nil {
-			again()
+	}
+}
+
+func onceFunc(f func()) func() {
+	var once Once
+	var failed any
+	done := false
+	return func() {
+		once.Do(func() {
+			defer func() {
+				if failed = recover(); !done {
+					panic(failed)
+				}
+			}()
+			f()
+			done = true
+		})
+		if !done {
+			panic(failed)
 		}
 	}
 }
@@ -233,10 +305,9 @@ func (m *Map) Range(f func(key, value any) bool) {
 	}
 }
 
-// A WaitGroup can't have anything to wait for, because Go is not here.
 type WaitGroup struct {
 	noCopy noCopy
-	state  atomic.Uint64 // its upper half counts
+	state  atomic.Uint64 // its upper half counts, and the lower one has the number of those who wait
 	sema   uint32
 }
 
@@ -244,6 +315,23 @@ func (wg *WaitGroup) count() int32 { return int32(wg.state.Load() >> 32) }
 
 func (wg *WaitGroup) Add(delta int) {
 	n := wg.count() + int32(delta)
+	if waits() {
+		wait := uint32(wg.state.Load())
+		wg.state.Store(uint64(uint32(n))<<32 | uint64(wait))
+		if n < 0 {
+			panic("sync: negative WaitGroup counter")
+		}
+		if wait != 0 && delta > 0 && n == int32(delta) {
+			panic("sync: WaitGroup misuse: Add called concurrently with Wait")
+		}
+		if n == 0 {
+			wg.state.Store(0)
+			for ; wait != 0; wait-- {
+				semrelease(&wg.sema, false)
+			}
+		}
+		return
+	}
 	wg.state.Store(uint64(uint32(n)) << 32)
 	if n < 0 {
 		panic("sync: negative WaitGroup counter")
@@ -253,8 +341,71 @@ func (wg *WaitGroup) Add(delta int) {
 func (wg *WaitGroup) Done() { wg.Add(-1) }
 
 func (wg *WaitGroup) Wait() {
-	if wg.count() != 0 {
+	if wg.count() == 0 {
+		return
+	}
+	if waits() {
+		wg.state.Add(1)
+		semacquire(&wg.sema, false)
+		if wg.state.Load() != 0 {
+			panic("sync: WaitGroup is reused before previous Wait has returned")
+		}
+	} else {
 		deadlock()
+	}
+}
+
+func (wg *WaitGroup) Go(f func()) {
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		f()
+	}()
+}
+
+// Each one who waits for a Cond has a semaphore of its own.
+type Cond struct {
+	noCopy noCopy
+	L      Locker
+	list   []*uint32
+	self   *Cond
+}
+
+func NewCond(l Locker) *Cond { return &Cond{L: l} }
+
+func (c *Cond) check() {
+	if c.self == nil {
+		c.self = c
+	}
+	if c.self != c {
+		panic("sync.Cond is copied")
+	}
+}
+
+func (c *Cond) Wait() {
+	c.check()
+	sema := new(uint32)
+	c.list = append(c.list, sema)
+	c.L.Unlock()
+	semacquire(sema, false)
+	c.L.Lock()
+}
+
+func (c *Cond) Signal() {
+	c.check()
+	if len(c.list) > 0 {
+		next := c.list[0]
+		c.list = c.list[1:]
+		semrelease(next, false)
+	}
+}
+
+func (c *Cond) Broadcast() {
+	c.check()
+	list := c.list
+	c.list = nil
+	for _, next := range list {
+		semrelease(next, false)
 	}
 }
 

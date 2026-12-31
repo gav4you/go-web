@@ -30,7 +30,7 @@ var library embed.FS
 // fromGo are the packages of the standard library that page code can use as they are: their
 // code comes from the Go that is installed, apart from what the directory library has.
 var fromGo = map[string]bool{
-	"cmp": true, "slices": true, "maps": true, "sort": true, "math/bits": true,
+	"cmp": true, "slices": true, "maps": true, "sort": true, "math/bits": true, "context": true,
 	"strings": true, "bytes": true, "unicode": true, "unicode/utf8": true, "unicode/utf16": true,
 	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
 	"path": true, "net/url": true, "net/netip": true, "html": true, "time": true,
@@ -391,10 +391,14 @@ func (prog *Program) libraryFunction(name string) *types.Func {
 }
 
 // callsBack reports whether a function of the standard library may call functions of
-// the page: those that it gets, and methods of the values that it gets.
+// the page: those that it gets, and methods of the values that it gets. Some also let other
+// goroutines go on.
 func (prog *Program) callsBack(fn *types.Func) bool {
 	sig, seen := fn.Signature(), map[types.Type]bool{}
 	if recv := sig.Recv(); recv != nil && (prog.ours(fn) == nil || callable(recv.Type(), seen)) {
+		return true
+	}
+	if name := fn.FullName(); name == "time.Sleep" || name == "runtime.Gosched" {
 		return true
 	}
 	for v := range sig.Params().Variables() {

@@ -274,11 +274,11 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	var code js
 	switch {
 	case writer != nil:
-		code = call(f.printer("write") + "(" + to + "," + text.at(precAssign) + ")")
+		code = f.calls("fmt.write", to+","+text.at(precAssign))
 	case wraps >= 0:
-		code = call(f.printer("wrap") + "(" + f.into(operands[wraps].code.s, operands[wraps].t, types.Universe.Lookup("error").Type()) + "," + text.at(precAssign) + ")")
+		code = f.calls("fmt.wrap", f.into(operands[wraps].code.s, operands[wraps].t, types.Universe.Lookup("error").Type())+","+text.at(precAssign))
 	case name == "Errorf":
-		code = call(f.ref(f.b.function(f.b.prog.libraryFunction("errors.New"))) + "(" + text.at(precAssign) + ")")
+		code = f.calls("errors.New", text.at(precAssign))
 	case name[0] == 'S':
 		code = text
 	case ends:
@@ -286,17 +286,19 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	case unused:
 		code = call(f.use("$out") + "(" + text.at(precAssign) + ")")
 	default:
-		code = call(f.printer("printed") + "(" + text.at(precAssign) + ")")
+		code = f.calls("fmt.printed", text.at(precAssign))
 	}
 	if first {
-		code = call("((" + strings.Join(names, ",") + ")=>" + f.own(code.at(precAssign)) + ")(" + strings.Join(values, ",") + ")")
+		code = f.apply("("+strings.Join(names, ",")+")", f.own(code.at(precAssign)), strings.Join(values, ","))
 	}
 	return code, true
 }
 
-// printer returns a reference to a function of library/fmt.
-func (f *fn) printer(name string) string {
-	return f.ref(f.b.function(f.b.prog.libraryFunction("fmt." + name)))
+// calls returns a call of a function in the directory library that isn't in the Go code. Some of
+// them call methods of the page, which can have to wait.
+func (f *fn) calls(name, args string) js {
+	fn := f.b.prog.libraryFunction(name)
+	return f.await(fn, call(f.ref(f.b.function(fn))+"("+args+")"))
 }
 
 // joined adds the pieces of a text.
@@ -629,8 +631,8 @@ var verbs = map[class]string{boolean: "tv", integer: "vdboOxXcqU", floating: "vb
 // verb translates one operand.
 func (f *fn) verb(o printed, d directive) piece {
 	c := classOf(o.t)
-	word := func(code string) piece { return piece{code: call(code), text: true, border: anyBorder} }
-	letters := func(code string) piece { return piece{code: call(code), text: true} } // whole ones
+	word := func(code js) piece { return piece{code: code, text: true, border: anyBorder} }
+	letters := func(code js) piece { return piece{code: code, text: true} } // whole ones
 	w := func() string { return "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) }
 	p := func() string { return "," + strconv.Itoa(d.p) }
 	value := o.code.at(precAssign)
@@ -641,7 +643,7 @@ func (f *fn) verb(o printed, d directive) piece {
 		if id, ok := ast.Unparen(o.e).(*ast.Ident); c != dynamic && (ok && id != nil || o.v != nil) {
 			return known(f.b.prog.goName(o.t))
 		}
-		return letters(f.printer("nameOf") + "(" + f.into(value, o.t, anyType) + ")")
+		return letters(f.calls("fmt.nameOf", f.into(value, o.t, anyType)))
 	case !o.none && !f.speaks(o.t, d) && strings.ContainsRune(verbs[c], d.verb):
 		if o.v != nil {
 			if s, ok := constantText(o, d); ok {
@@ -664,33 +666,33 @@ func (f *fn) verb(o printed, d directive) piece {
 		}
 		switch c {
 		case boolean:
-			return letters(f.printer("pad") + `(""+` + o.code.at(precAdd+1) + w() + ")")
+			return letters(f.calls("fmt.pad", `""+`+o.code.at(precAdd+1)+w()))
 		case integer:
 			switch d.verb {
 			case 'c':
-				return letters(f.printer("pad") + "(" + f.use("$letter") + "(" + value + ")" + w() + ")")
+				return letters(f.calls("fmt.pad", f.use("$letter")+"("+value+")"+w()))
 			case 'q':
-				return letters(f.printer("quotedLetter") + "(" + value + w() + ")")
+				return letters(f.calls("fmt.quotedLetter", value+w()))
 			case 'U':
-				return letters(f.printer("unicode") + "(" + value + w() + p() + ")")
+				return letters(f.calls("fmt.unicode", value+w()+p()))
 			}
-			return letters(f.printer("integer") + "(" + value + "," + strconv.Itoa(int(d.verb)) + w() + p() + ")")
+			return letters(f.calls("fmt.integer", value+","+strconv.Itoa(int(d.verb))+w()+p()))
 		case floating:
-			return letters(f.printer("decimal") + "(" + value + "," + floatBits(o.t) + "," + floatVerb(&d) + w() + p() + ")")
+			return letters(f.calls("fmt.decimal", value+","+floatBits(o.t)+","+floatVerb(&d)+w()+p()))
 		case imaginary:
-			return letters(f.printer("pair") + "(" + value + "," + floatBits(halfOf(o.t)) + "," + floatVerb(&d) + w() + p() + ")")
+			return letters(f.calls("fmt.pair", value+","+floatBits(halfOf(o.t))+","+floatVerb(&d)+w()+p()))
 		case text:
 			switch d.verb {
 			case 'v', 's':
 				if d.p >= 0 {
 					value = f.use("$first") + "(" + value + p() + ")"
 				}
-				return word(f.printer("pad") + "(" + value + w() + ")")
+				return word(f.calls("fmt.pad", value+w()))
 			case 'q':
-				return word(f.printer("text") + "(" + value + w() + p() + ")")
+				return word(f.calls("fmt.text", value+w()+p()))
 			}
 			bytes := f.use("$list") + "(" + f.use("$bytes") + "(" + value + "))"
-			return word(f.printer("hexadecimal") + "(" + bytes + "," + strconv.Itoa(int(d.verb)) + w() + p() + ")")
+			return word(f.calls("fmt.hexadecimal", bytes+","+strconv.Itoa(int(d.verb))+w()+p()))
 		}
 	}
 	box := "null"
@@ -700,15 +702,15 @@ func (f *fn) verb(o printed, d directive) piece {
 	verb := "," + strconv.Itoa(int(d.verb))
 	switch {
 	case d.plain() && strings.ContainsRune("vsw", d.verb) && f.tells(o.t):
-		return word(f.printer("told") + "(" + box + verb + ")")
+		return word(f.calls("fmt.told", box+verb))
 	case d.verb == 'v' && d.w < 0 && d.p < 0 && d.flags&^flagPlusV == 0:
 		names := ",null"
 		if d.flags != 0 {
 			names = "," + f.use("$fieldName")
 		}
-		return word(f.printer("show") + "(" + box + verb + names + ")")
+		return word(f.calls("fmt.show", box+verb+names))
 	}
-	return word(f.printer("format") + "(" + box + verb + w() + p() + ")")
+	return word(f.calls("fmt.format", box+verb+w()+p()))
 }
 
 var anyType = types.NewInterfaceType(nil, nil)
@@ -716,42 +718,42 @@ var anyType = types.NewInterfaceType(nil, nil)
 // basic translates what is short enough to stand on its own.
 func (f *fn) basic(o printed, d directive) (piece, bool) {
 	value := o.code.at(precAssign)
-	letters := func(code string) (piece, bool) { return piece{code: call(code), text: true}, true } // whole ones
-	flags := d.flags &^ flagMinus                                                                   // one that only counts together with a width
+	letters := func(code js) (piece, bool) { return piece{code: code, text: true}, true } // whole ones
+	flags := d.flags &^ flagMinus                                                         // one that only counts together with a width
 	switch c := classOf(o.t); {
 	case c == floating && d.p >= 0 && (d.verb == 'f' || d.verb == 'F') && flags == 0:
-		code := f.ref(f.b.function(f.b.prog.libraryFunction("strconv.decimal"))) + "(" + value + "," + strconv.Itoa(d.p) + ")"
+		code := f.calls("strconv.decimal", value+","+strconv.Itoa(d.p))
 		if d.w >= 0 {
-			code = f.printer("pad") + "(" + code + "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) + ")"
+			code = f.calls("fmt.pad", code.at(precAssign)+","+strconv.Itoa(d.flags)+","+strconv.Itoa(d.w))
 		}
 		return letters(code)
 	case flags != 0 || d.p >= 0:
 		return piece{}, false
 	case c == integer && d.w >= 0 && (d.verb == 'v' || d.verb == 'd'):
-		return letters(f.printer("pad") + `(""+` + o.code.at(precAdd+1) + "," + strconv.Itoa(d.flags) + "," + strconv.Itoa(d.w) + ")")
+		return letters(f.calls("fmt.pad", `""+`+o.code.at(precAdd+1)+","+strconv.Itoa(d.flags)+","+strconv.Itoa(d.w)))
 	case d.w >= 0:
 		return piece{}, false
 	case c == boolean, c == integer && (d.verb == 'v' || d.verb == 'd'):
 		return piece{code: o.code}, true
 	case c == integer && d.verb == 'c':
-		return letters(f.use("$letter") + "(" + value + ")")
+		return letters(call(f.use("$letter") + "(" + value + ")"))
 	case c == integer:
 		base := map[rune]string{'x': "16", 'o': "8", 'b': "2"}[d.verb]
 		if base == "" {
 			return piece{}, false
 		}
-		return letters("(" + o.code.s + ").toString(" + base + ")")
+		return letters(call("(" + o.code.s + ").toString(" + base + ")"))
 	case c == text && (d.verb == 'v' || d.verb == 's'):
 		return piece{code: o.code, text: true, border: f.border(o.e)}, true
 	case c == text && d.verb == 'q':
-		return letters(f.ref(f.b.function(f.b.prog.libraryFunction("strconv.Quote"))) + "(" + value + ")")
+		return letters(f.calls("strconv.Quote", value))
 	case c == floating && d.verb == 'v':
 		if isFloat32(o.t) {
 			value = f.use("$f32") + "(" + value + ")"
 		}
-		return letters(f.use("$float") + "(" + value + ")")
+		return letters(call(f.use("$float") + "(" + value + ")"))
 	case c == imaginary && d.verb == 'v':
-		return letters(f.b.twofoldText(f.d, o.t, value))
+		return letters(call(f.b.twofoldText(f.d, o.t, value)))
 	}
 	return piece{}, false
 }
@@ -863,9 +865,9 @@ func (f *fn) formatting(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			value = "Math.fround(" + value + ")"
 		}
 		if digits < 0 {
-			return call(f.ref(f.b.function(f.b.prog.libraryFunction("strconv.plain"))) + "(" + value + "," + strconv.Itoa(bits) + ")"), true
+			return f.calls("strconv.plain", value+","+strconv.Itoa(bits)), true
 		}
-		return call(f.ref(f.b.function(f.b.prog.libraryFunction("strconv.decimal"))) + "(" + value + "," + strconv.Itoa(digits) + ")"), true
+		return f.calls("strconv.decimal", value+","+strconv.Itoa(digits)), true
 	}
 	return js{}, false
 }

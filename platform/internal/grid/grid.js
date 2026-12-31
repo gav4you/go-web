@@ -43,6 +43,25 @@ export default async (page) => {
 		const { state, browser, actions, event } = page;
 		page.start();
 		const none = state.Notes;
+		const { turn } = page;
+		// On a page with goroutines, a case can wait for others, and some wait for good. This gives
+		// what the case stopped with in a list.
+		const asleep = "all goroutines are asleep";
+		const wait = (f, stops) =>
+			new Promise((done) => {
+				let late;
+				const end = (...list) => (clearTimeout(late), (late = 0), done(list));
+				turn.go = () => turn();
+				turn(function* () {
+					try {
+						yield* f() ?? [];
+						end();
+					} catch (e) {
+						end(e);
+					}
+				});
+				if (late !== 0) late = setTimeout(end, stops == asleep ? 0 : 5000, asleep);
+			});
 		let rest = performance.now();
 		for (const [name, run] of actions) {
 			found.functions++;
@@ -51,7 +70,9 @@ export default async (page) => {
 				let why, words;
 				state.Notes = none;
 				try {
-					run(state, browser, Object.assign(event(), { Name: name, Num: number }));
+					const go = () => run(state, browser, Object.assign(event(), { Name: name, Num: number }));
+					if (!turn) go();
+					else for (const e of await wait(go, stops)) throw e;
 				} catch (e) {
 					e.say?.(); // web.js asks for the text of a panic, too
 					// JavaScript has words of its own for a nil pointer.

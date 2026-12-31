@@ -87,6 +87,7 @@ type Program struct {
 	sure      map[*ast.TypeAssertExpr]bool // x.(T) that isn't in the source, see settle
 	leads     map[*ast.SelectorExpr]bool   // x.m with a pointer in x, see settle
 	vague     map[ast.Expr]bool            // what depends on a type parameter, see vary
+	loops     map[*ast.ForStmt]ast.Expr    // those over a channel, with the variable of a round, see rounds
 }
 
 // Package names a package.
@@ -326,6 +327,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
 		inside: map[types.Object]*instance{}, late: map[*ast.SelectorExpr]bool{}, values: map[types.Object]constant.Value{}, locals: map[*pkg]map[token.Pos]int{},
 		sure: map[*ast.TypeAssertExpr]bool{}, leads: map[*ast.SelectorExpr]bool{}, vague: map[ast.Expr]bool{},
+		loops: map[*ast.ForStmt]ast.Expr{},
 	}
 	export := map[string]string{}
 	for _, p := range list {
@@ -388,6 +390,9 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		}
 	}
 	prog.expand()
+	for _, p := range prog.all() {
+		prog.talk(p)
+	}
 	prog.settle()
 	prog.asks = slices.ContainsFunc(prog.all(), (*pkg).asks)
 	for _, p := range prog.all() {

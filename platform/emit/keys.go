@@ -18,7 +18,7 @@ import (
 // simpleKey reports whether a Map of JavaScript finds keys of type t by itself.
 func simpleKey(t types.Type) bool {
 	switch classOf(t) {
-	case boolean, integer, text, pointer:
+	case boolean, integer, text, pointer, channel:
 		return true
 	}
 	return false
@@ -57,12 +57,14 @@ func init() {
 		// The order in which package fmt prints keys, which are in interfaces here. Go leaves
 		// open what comes first of two types.
 		"$rank":   `const $rank=(a,b)=>a===b||a!==a&&b!==b?0:a!==a||a<b?-1:1`,
-		"$inTurn": `const $inTurn=(a,b)=>{if(!a||!b)return a?1:b?-1:0;const x=a.$,y=b.$;if(a.constructor!=b.constructor)return $rank($inFace(a),$inFace(b));if(typeof x=="string")return x==y?0:$less(x,y)?-1:1;if(typeof x!="object")return $rank(x,y);if(a.$kind==8)return $rank($inPointer(x),$inPointer(y));if(a.$kind>14)return $rank(x.r,y.r)||$rank(x.i,y.i);const p=[...a.$parts()],q=[...b.$parts()];let c=0;for(let i=0;!c&&i<p.length;i++)c=$inTurn(p[i],q[i]);return c}`,
+		"$inTurn": `const $inTurn=(a,b)=>{if(!a||!b)return a?1:b?-1:0;const x=a.$,y=b.$;if(a.constructor!=b.constructor)return $rank($inFace(a),$inFace(b));if(typeof x=="string")return x==y?0:$less(x,y)?-1:1;if(typeof x!="object")return $rank(x,y);if(a.$kind<9)return $rank($inPointer(x),$inPointer(y));if(a.$kind>14)return $rank(x.r,y.r)||$rank(x.i,y.i);const p=[...a.$parts()],q=[...b.$parts()];let c=0;for(let i=0;!c&&i<p.length;i++)c=$inTurn(p[i],q[i]);return c}`,
 	})
 	// The identity of a value in an interface, if that isn't the value itself.
 	special["$id"] = func(b *builder) *wish {
 		return &wish{
-			fits: func(t types.Type) bool { return !types.Comparable(t) || !simpleKey(t) || classOf(t) == pointer },
+			fits: func(t types.Type) bool {
+				return !types.Comparable(t) || !simpleKey(t) || classOf(t) == pointer || classOf(t) == channel
+			},
 			grant: func(t types.Type, g *decl) string {
 				if !types.Comparable(t) {
 					return "()=>" + b.use(g, "$fault") + "(" + quote("hash of unhashable type "+b.prog.goName(t)) + ")"
@@ -145,7 +147,7 @@ func (b *builder) identify(d *decl, t types.Type, v string, part bool) string {
 	code := v
 	switch t = types.Unalias(b.prog.canon(t)); classOf(t) {
 	case boolean, integer, text:
-	case pointer:
+	case pointer, channel:
 		code = b.use(d, "$inPointer") + "(" + v + ")"
 	default:
 		code = b.identityOf(d, t) + "(" + v + ")"

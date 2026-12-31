@@ -17,8 +17,9 @@ func (f *fn) margin() string { return "\n" + strings.Repeat("\t", f.indent) }
 
 func (f *fn) line(s string) { f.out.WriteString(f.margin() + f.here() + s) }
 
-// declaration translates a function or method.
-func (f *fn) declaration(src *ast.FuncDecl) string {
+// declaration translates a function or method. self is what others call.
+func (f *fn) declaration(src *ast.FuncDecl, self *types.Func) string {
+	f.flows = append(f.flows, self)
 	sig := f.p.info.Defs[src.Name].(*types.Func).Signature()
 	ast.Inspect(src.Body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {
@@ -39,7 +40,11 @@ func (f *fn) declaration(src *ast.FuncDecl) string {
 	}
 	f.block(src.Body.List)
 	f.leave()
-	return "function " + f.ref(f.d) + "(" + recv + params + "){" + f.out.String() + "\n}"
+	body := "(" + recv + params + "){" + f.out.String() + "\n}"
+	if f.b.pauses(self) {
+		return "function*" + f.ref(f.d) + strings.ReplaceAll(body, yields_, "yield")
+	}
+	return "function " + f.ref(f.d) + body
 }
 
 // param returns the name of a parameter.
@@ -98,6 +103,7 @@ func (f *fn) enter(sig *types.Signature, ft *ast.FuncType, body *ast.BlockStmt) 
 	if caught := f.open(sig, body); caught != "" {
 		params = append(params, caught)
 	}
+	f.halt()
 	return strings.Join(params, ",")
 }
 
@@ -181,9 +187,7 @@ func (f *fn) stmt(s ast.Stmt) {
 	case *ast.DeferStmt:
 		f.deferStmt(x)
 	case *ast.GoStmt:
-		f.unsupported(x, "go: ask the Browser for something and handle the event instead. A web.Job does long work beside the page")
-	case *ast.SelectStmt, *ast.SendStmt:
-		f.unsupported(x, "channels")
+		f.goStmt(x)
 	default:
 		f.unsupported(x, "this statement (%T)", s)
 	}
@@ -1151,7 +1155,21 @@ func (f *fn) dies(v *types.Var) bool {
 
 func (f *fn) ifStmt(x *ast.IfStmt) {
 	f.braces("if("+f.expr(x.Cond).s+")", x.Body.List)
-	switch e := x.Else.(type) {
+	otherwise := x.Else
+	for {
+		e, ok := otherwise.(*ast.IfStmt)
+		if !ok {
+			break
+		}
+		yes, known := f.fact(e.Cond)
+		if !known {
+			break
+		}
+		if otherwise = e.Else; yes {
+			otherwise = e.Body
+		}
+	}
+	switch e := otherwise.(type) {
 	case *ast.BlockStmt:
 		f.braces("else", e.List)
 	case *ast.IfStmt:
@@ -1204,10 +1222,10 @@ func (f *fn) clause(s ast.Stmt) string {
 		}
 		code = f.assign(x)
 	default:
-		f.unsupported(s, "channels") // nothing else can be here
+		f.unsupported(s, "this statement (%T)", s) // nothing else can be here
 	}
 	if len(code) > 1 {
-		return f.own("(()=>{") + strings.Join(code, ";") + f.own("})()")
+		return f.apply("()", "{"+strings.Join(code, ";")+"}", "").s
 	}
 	return strings.Join(code, "")
 }
@@ -1249,6 +1267,9 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 		}
 	} else if x.Init != nil {
 		f.initStmt(x.Init)
+	}
+	if v := f.b.prog.loops[x]; v != nil {
+		f.oneForAll(x, f.target(v))
 	}
 	cond := ""
 	if x.Cond != nil {
@@ -1688,7 +1709,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 		mixed = mixed || slices.ContainsFunc(c.(*ast.CaseClause).List, func(e ast.Expr) bool { return classOf(f.typeOf(e)) == dynamic })
 	}
 	switch c := classOf(t); {
-	case !mixed && (c == boolean || c == integer || c == floating || c == text || c == pointer):
+	case !mixed && (c == boolean || c == integer || c == floating || c == text || c == pointer || c == channel):
 		f.cases(x.Body, label, f.operand(x.Tag, t).s, func(e ast.Expr) js {
 			if f.p.info.Types[e].IsNil() {
 				return call(f.b.zero(f.d, t))

@@ -666,6 +666,13 @@ func listOrder() {
 		list = append(list, "y := map[int]"+t+"{}; x = m[l[#1]] + y[m[l[#2]]]"+part+" = x")
 		list = append(list, "y := map[int]"+t+"{}; w := "+t+"{}; y[m[l[#1]]], x = w, l[#2] = len(y)")
 	}
+	addStatements(list, some, start, look)
+}
+
+// addStatements adds the functions for a list of such statements. Of those from the one with the
+// number some on, two kinds of places are enough. The code in start makes the variables, and
+// look notes them when something has failed.
+func addStatements(list []string, some int, start, look string) {
 	for i, line := range list {
 		at := strings.LastIndex(line, " = ")
 		code, notes := line[:at], line[at+3:]

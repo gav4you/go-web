@@ -1,7 +1,7 @@
 //go:build goweb
 
-// Package time gets the time and the visitor's time zone from the browser. Everything else is
-// Go's own code, without timers: nothing in page code can wait.
+// Package time gets the time and the visitor's time zone from the browser. Its timers are in
+// sleep.go. Everything else is Go's own code.
 package time
 
 import (
@@ -33,6 +33,23 @@ func (l *Location) get() *Location {
 		return &utcLoc
 	}
 	return l
+}
+
+// FixedZone gives the same *Location each time for a zone without a name and a whole hour, as
+// Go's does. Go makes all of them at once, and has a lock for that.
+func FixedZone(name string, offset int) *Location {
+	hour := offset / 3600
+	if name != "" || hour < -12 || hour > 14 || hour*3600 != offset {
+		return fixedZone(name, offset)
+	}
+	if unnamedFixedZones == nil {
+		unnamedFixedZones = make([]*Location, 27)
+	}
+	zone := &unnamedFixedZones[hour+12]
+	if *zone == nil {
+		*zone = fixedZone("", offset)
+	}
+	return *zone
 }
 
 // offsetAt says how many seconds the visitor's clock is ahead of UTC at a time that a browser

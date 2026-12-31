@@ -46,13 +46,12 @@ func halfOf(t types.Type) types.Type {
 
 // twofold translates an operation on two complex numbers of type t.
 func (f *fn) twofold(op token.Token, t types.Type, l, r js) js {
-	name := ""
+	args := l.at(precAssign) + "," + r.at(precAssign)
 	if op == token.QUO { // Go has a function for that, too
-		name = f.ref(f.b.function(f.b.prog.libraryFunction("runtime.complex128div")))
-	} else {
-		name = f.use(map[token.Token]string{token.ADD: "$cadd", token.SUB: "$csub", token.MUL: "$cmul"}[op])
+		return f.rounded(t, f.calls("runtime.complex128div", args))
 	}
-	return f.rounded(t, call(name+"("+l.at(precAssign)+","+r.at(precAssign)+")"))
+	name := map[token.Token]string{token.ADD: "$cadd", token.SUB: "$csub", token.MUL: "$cmul"}[op]
+	return f.rounded(t, call(f.use(name)+"("+args+")"))
 }
 
 // rounded returns the complex number z with the parts that one of type t can have.

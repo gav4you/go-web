@@ -68,6 +68,8 @@ type fn struct {
 	sigs     []*types.Signature  // the functions around the current code, innermost last
 	starts   []token.Pos         // where they begin, and the bodies of loops over functions, too, see outer
 	direct   *ast.FuncLit        // is called where it stands
+	called   *ast.FuncLit        // has only one call, which is direct, or that of a go or defer
+	flows    []flow              // the functions around the current code, and bodies of loops over functions, see pause.go
 	around   []*frame            // the loops and switches around it, and nil where a function begins
 	named    [][]*types.Var      // their named results
 	closures bool                // there is a function literal
@@ -377,7 +379,9 @@ func (f *fn) funcValue(x ast.Expr, o *types.Func) js {
 		return f.standardValue(x, o)
 	}
 	f.replacer(o, nil)
-	return call(f.ref(f.b.function(own)))
+	fun, to := f.refTo(own)
+	f.b.follow(valueOf(f.typeOf(x)), to)
+	return fun
 }
 
 func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
@@ -477,7 +481,7 @@ func (f *fn) composite(x *ast.CompositeLit, t types.Type) js {
 		} else if end == ")" {
 			if m := ""; len(parts) > 500 { // Chrome runs out of stack for some thousands in a chain
 				m = f.temp()
-				return call("(" + m + "=>(" + m + strings.Join(parts, ","+m) + "," + m + "))(" + f.b.newMap(f.d, t, "") + ")")
+				return f.apply(m, "("+m+strings.Join(parts, ","+m)+","+m+")", f.b.newMap(f.d, t, ""))
 			}
 			return call(f.b.newMap(f.d, t, "") + strings.Join(parts, ""))
 		}
@@ -684,18 +688,28 @@ func (f *fn) literal(x *ast.FuncLit) js {
 	f.once(x)
 	sig := f.typeOf(x).(*types.Signature)
 	f.closures = true
+	if f.called == x {
+		f.called = nil
+	} else {
+		f.b.follow(valueOf(sig), x)
+	}
 	outer := f.out.String()
 	f.out.Reset()
+	f.flows = append(f.flows, x)
 	params := f.enter(sig, x.Type, x.Body)
 	if f.direct == x {
 		f.starts[len(f.starts)-1] = token.NoPos
 	}
 	f.block(x.Body.List)
 	f.leave()
-	body := f.out.String()
+	f.flows = f.flows[:len(f.flows)-1]
+	body := "{" + f.out.String() + f.margin() + "}"
 	f.out.Reset()
 	f.out.WriteString(outer)
-	return js{"(" + params + ")=>{" + body + f.margin() + "}" + f.here(), precAssign}
+	if f.b.pauses(x) {
+		return call("function*(" + params + ")" + generator(body) + f.here())
+	}
+	return js{"(" + params + ")=>" + body + f.here(), precAssign}
 }
 
 func (f *fn) selector(x *ast.SelectorExpr) js {
@@ -721,6 +735,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
 		f.asks(m, nil)
+		f.b.follow(valueOf(f.typeOf(x)), m)
 		r, recv := call("r"), ""
 		if f.b.prog.late[x] {
 			recv = f.expr(x.X).at(precAssign)
@@ -739,6 +754,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 	}
 	f.asks(m, nil)
+	f.b.follow(valueOf(f.typeOf(x)), m)
 	// T.m gets the receiver as its first argument. The method may belong to a struct
 	// that is embedded in it, and one with a value receiver needs a copy of what a
 	// pointer points to.
@@ -1367,8 +1383,8 @@ func (f *fn) call(x *ast.CallExpr) js {
 	if code, ok := f.streamed(x); ok {
 		return code
 	}
-	fun, args := f.parts(x, false)
-	return call(fun.at(precCall) + "(" + args + ")")
+	fun, args, to := f.parts(x, false)
+	return f.await(to, call(fun.at(precCall)+"("+args+")"))
 }
 
 // fromLibrary returns the function of the standard library that x calls, or nil if it is
@@ -1392,9 +1408,10 @@ func (f *fn) fromLibrary(x *ast.CallExpr) *types.Func {
 	return nil
 }
 
-// parts returns the function that x calls and its arguments. If the call is a deferred one,
-// they stand in a list for $run, and there an interface has to have a value already.
-func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
+// parts returns the function that x calls, its arguments, and the flow of the function. If the
+// call is a deferred one, they stand in a list for $run, and there an interface has to have a
+// value already.
+func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string, to flow) {
 	sig, _ := f.typeOf(x.Fun).Underlying().(*types.Signature)
 	var callee *types.Func
 	recv := ""
@@ -1406,15 +1423,16 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
 		if s := f.p.info.Selections[y]; s != nil && s.Kind() == types.MethodVal {
 			if m := through(f.p, y); m != nil {
 				if waits {
-					return f.dynamicValue(y, s), f.args(x, sig)
+					return f.dynamicValue(y, s), f.args(x, sig), methodOf(m)
 				}
-				return call(f.speaker(y, s).at(precCall) + "." + f.b.method(f.d, m)), f.args(x, sig)
+				return call(f.speaker(y, s).at(precCall) + "." + f.b.method(f.d, m)), f.args(x, sig), methodOf(m)
 			}
-			if f.b.prog.callee(f.p, y) == nil {
-				return f.refuse(y.X, x, "%s", callee.FullName()), "" // as in time.Now().String()
+			own := f.b.prog.callee(f.p, y)
+			if own == nil {
+				return f.refuse(y.X, x, "%s", callee.FullName()), "", nil // as in time.Now().String()
 			}
 			if waits && f.b.prog.late[y] {
-				return f.selector(y), f.args(x, sig)
+				return f.selector(y), f.args(x, sig), own
 			}
 			recv = f.receiver(y, s)
 		} else if s != nil && s.Kind() == types.MethodExpr {
@@ -1423,10 +1441,14 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
 	}
 	if callee == nil {
 		fun := ast.Unparen(x.Fun)
-		if lit, ok := fun.(*ast.FuncLit); ok && !waits {
-			f.direct = lit
+		to = valueOf(sig)
+		if lit, ok := fun.(*ast.FuncLit); ok && f.kept[fun] == "" {
+			f.called, to = lit, lit
+			if !waits {
+				f.direct = lit
+			}
 		}
-		return f.expr(fun), f.args(x, sig)
+		return f.expr(fun), f.args(x, sig), to
 	}
 	callee = f.b.prog.callee(f.p, ast.Unparen(x.Fun))
 	f.asks(callee, x.Args)
@@ -1434,7 +1456,8 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string) {
 	if recv != "" && args != "" {
 		recv += ","
 	}
-	return call(f.ref(f.b.function(callee))), recv + args
+	fun, to = f.refTo(callee)
+	return fun, recv + args, to
 }
 
 // asks notes the operation of a call of Browser.Do. For the other functions of
@@ -1792,12 +1815,17 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			return call("(" + f.looked(x.Args[0]).at(precAssign) + "," + strconv.FormatInt(a.Len(), 10) + ")")
 		}
 		if name == "cap" {
+			if classOf(f.typeOf(x.Args[0])) == channel {
+				return js{"(" + arg(0).at(precCall) + "?.n??0)", precCall}
+			}
 			if f.b.prog.lib[f.p.path] == f.p {
 				return call(arg(0).at(precCall) + ".c")
 			}
 			return call(f.use("$cap") + "(" + arg(0).at(precAssign) + ")")
 		}
 		switch classOf(f.typeOf(x.Args[0])) {
+		case channel:
+			return js{"(" + arg(0).at(precCall) + "?.m??0)", precCall}
 		case text:
 			return call(f.use("$len") + "(" + f.look(x.Args[0]) + ")")
 		case slice:
@@ -1829,6 +1857,12 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	case "make":
 		t := f.typeOf(x)
 		switch classOf(t) {
+		case channel:
+			n := "0"
+			if len(x.Args) > 1 {
+				n = arg(1).at(precAssign)
+			}
+			return call(f.use("$chan") + "(" + n + ",()=>" + f.b.zero(f.d, types.Unalias(t).Underlying().(*types.Chan).Elem()) + ")")
 		case table:
 			if len(x.Args) > 1 && !f.p.idle(x.Args[1]) {
 				return call("(" + arg(1).at(precAssign) + "," + f.b.newMap(f.d, t, "") + ")")
@@ -1850,6 +1884,8 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			}
 			return call(f.use("$make") + "(" + n + "," + c + last)
 		}
+	case "close":
+		return call(f.use("$shut") + "(" + arg(0).at(precAssign) + ")")
 	case "new":
 		t := pointee(f.typeOf(x))
 		if bad := f.b.prog.badType(t); bad != "" {
@@ -1981,7 +2017,8 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		}
 	}
 	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
-		return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + ")")
+		fun, to := f.refTo(own)
+		return f.await(to, call(fun.s+"("+f.args(x, sig)+")"))
 	}
 	if f.handsOn(x) {
 		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())

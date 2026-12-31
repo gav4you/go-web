@@ -4,11 +4,13 @@
 // comes a text.
 //
 //	start           runs the start-up code of the Go packages
-//	work            does the job, with its input and a function that hears texts meanwhile.
-//	                It returns the result, or the text of an error, and which one it is
+//	work            does the job, with its input, a function that hears texts meanwhile, and
+//	                one that hears the result, or the text of an error, and which one it is
+//	turn, asleep    are there if the job can have goroutines: see $turn in turns.go of package
+//	                emit. asleep says whether all of them wait for good
 //
 // "goweb:if" works as in web.js.
-export default ({ start, work }) => {
+export default ({ start, work, turn, asleep }) => {
 	//goweb:if loose
 	const text = (s) => (s.toWellFormed ? s.toWellFormed() : new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(s)));
 	//goweb:end
@@ -35,11 +37,20 @@ export default ({ start, work }) => {
 	run(start);
 	onmessage = ({ data }) => {
 		console.log = log;
-		let last;
-		run(() => {
-			const [x, ok] = work(data, (x) => x === last || say("part", (last = x)));
-			say(ok ? "done" : "failed", x);
-		});
+		let last, over;
+		const list = [data, (x) => x === last || say("part", (last = x)), (x, ok) => say((over = ok ? "done" : "failed"), x)];
+		//goweb:if turns
+		const go = (...list) =>
+			run(() => {
+				turn(...list);
+				if (!over && asleep()) throw Error("all goroutines are asleep - deadlock!");
+			});
+		turn.go = go;
+		go(work, ...list);
+		//goweb:end
+		//goweb:if !turns
+		run(() => work(...list));
+		//goweb:end
 	};
 	say("up", "");
 };

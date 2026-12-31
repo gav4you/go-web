@@ -30,7 +30,7 @@ const (
 	aFloat32
 	aFloat64
 	aString
-	aFunc
+	aFunc // or a channel, which looks the same
 	aPointer
 	aStruct
 	anArray

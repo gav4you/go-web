@@ -134,6 +134,9 @@ func (b *builder) origin(d *decl) srcLine {
 
 // finish takes the marks out of the code of a module, and says what they said.
 func (b *builder) finish(code string) (string, []sourcemap.Piece) {
+	if i := strings.Index(code, yields_); i >= 0 {
+		panic("emit: something waits in a function that isn't a generator: " + code[max(i-200, 0):min(i+200, len(code))])
+	}
 	var out strings.Builder
 	var pieces []sourcemap.Piece
 	var at, last srcLine

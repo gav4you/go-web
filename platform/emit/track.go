@@ -508,7 +508,7 @@ func (o *tracker) value(set places, t types.Type, pointed bool) {
 	}
 }
 
-// elements stands for the elements of all slices, arrays or maps of one type. An array
+// elements stands for the elements of all slices, arrays, maps or channels of one type. An array
 // counts as a slice if there is a slice that looks into any with the same elements. t can
 // also be a pointer to an array.
 func (prog *Program) elements(t types.Type) place {
@@ -518,6 +518,8 @@ func (prog *Program) elements(t types.Type) place {
 		} else {
 			t = a
 		}
+	} else if c, ok := types.Unalias(t).Underlying().(*types.Chan); ok {
+		t = types.NewChan(types.SendRecv, c.Elem())
 	}
 	return "elements of " + types.TypeString(types.Unalias(t).Underlying(), nil)
 }
@@ -607,6 +609,8 @@ func (o *tracker) builtin(p *pkg, x *ast.CallExpr) places {
 				case *types.Map:
 					o.parts(set, u.Elem()) // those of a missing element are zero
 				}
+			case "close":
+				set[o.b.prog.elements(p.info.TypeOf(x.Args[0]))] = true
 			}
 		}
 		return set
@@ -623,6 +627,12 @@ func (o *tracker) builtin(p *pkg, x *ast.CallExpr) places {
 				}
 				if c := classOf(t); c == pointer || c == dynamic {
 					o.inside(set, t, map[types.Type]bool{})
+				}
+			}
+		case "runtime.receive", "runtime.received", "runtime.send", "runtime.choose", "runtime.poll":
+			for _, e := range x.Args {
+				if t := p.info.TypeOf(e); classOf(t) == channel {
+					set[o.b.prog.elements(t)] = true
 				}
 			}
 		case "errors.As":
@@ -676,6 +686,9 @@ func (o *tracker) inside(set places, t types.Type, seen map[types.Type]bool) {
 	case *types.Map:
 		set[o.b.prog.elements(t)] = true
 		o.inside(set, u.Key(), seen)
+		o.inside(set, u.Elem(), seen)
+	case *types.Chan:
+		set[o.b.prog.elements(t)] = true
 		o.inside(set, u.Elem(), seen)
 	case *types.Struct:
 		for f := range u.Fields() {

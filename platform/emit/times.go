@@ -56,19 +56,20 @@ func (f *fn) layout(x *ast.CallExpr) (js, bool) {
 		return js{}, false
 	}
 	own := f.b.prog.lib["time"].types.Scope()
-	lib := func(name string) string {
+	lib := func(name, args string) string {
 		of, method, found := strings.Cut(name, ".")
 		o := own.Lookup(of)
 		if found {
 			o, _, _ = types.LookupFieldOrMethod(o.Type(), true, o.Pkg(), method)
 		}
-		return f.ref(f.b.function(o.(*types.Func)))
+		fn := o.(*types.Func)
+		return f.await(fn, call(f.ref(f.b.function(fn))+"("+args+")")).at(precCall)
 	}
 	padded := func(x string, width int) string {
 		if width == 0 {
 			return x
 		}
-		return lib("padded") + "(" + x + "," + strconv.Itoa(width) + ")"
+		return lib("padded", x+","+strconv.Itoa(width))
 	}
 	// The names of what Go's functions return, and what is asked for.
 	t, asked, places := f.temp(), []string{}, map[string][]string{}
@@ -87,9 +88,9 @@ func (f *fn) layout(x *ast.CallExpr) (js, bool) {
 	year, month, day := func() string { return ask("Date", 3, 0) }, func() string { return ask("Date", 3, 1) }, func() string { return ask("Date", 3, 2) }
 	hour, minute, second := func() string { return ask("Clock", 3, 0) }, func() string { return ask("Clock", 3, 1) }, func() string { return ask("Clock", 3, 2) }
 	offset := func() string { return ask("Zone", 2, 1) }
-	of := func(function string) string { return lib("Time."+function) + "(" + t + ")" }
+	of := func(function string) string { return lib("Time."+function, t) }
 	ahead := func(between string, parts int) string {
-		return lib("ahead") + "(" + offset() + `,"` + between + `",` + strconv.Itoa(parts) + ")"
+		return lib("ahead", offset()+`,"`+between+`",`+strconv.Itoa(parts))
 	}
 	code := []string{`""`}
 	for _, p := range parts {
@@ -100,17 +101,17 @@ func (f *fn) layout(x *ast.CallExpr) (js, bool) {
 		var part string
 		switch p.chunk {
 		case "January":
-			part = lib("Month.String") + "(" + month() + ")"
+			part = lib("Month.String", month())
 		case "Jan":
-			part = lib("Month.String") + "(" + month() + ").slice(0,3)"
+			part = lib("Month.String", month()) + ".slice(0,3)"
 		case "1":
 			part = month()
 		case "01":
 			part = padded(month(), 2)
 		case "Monday":
-			part = lib("Weekday.String") + "(" + of("Weekday") + ")"
+			part = lib("Weekday.String", of("Weekday"))
 		case "Mon":
-			part = lib("Weekday.String") + "(" + of("Weekday") + ").slice(0,3)"
+			part = lib("Weekday.String", of("Weekday")) + ".slice(0,3)"
 		case "2":
 			part = day()
 		case "_2":
@@ -156,7 +157,7 @@ func (f *fn) layout(x *ast.CallExpr) (js, bool) {
 		case "Z07:00:00", "-07:00:00":
 			part = ahead(":", 3)
 		default: // .000 or .999
-			part = lib("fraction") + "(" + of("Nanosecond") + "," + strconv.Itoa(min(len(p.chunk)-1, 9)) + `,"` + p.chunk[:1] + `",` + strconv.FormatBool(p.chunk[1] == '0') + ")"
+			part = lib("fraction", of("Nanosecond")+","+strconv.Itoa(min(len(p.chunk)-1, 9))+`,"`+p.chunk[:1]+`",`+strconv.FormatBool(p.chunk[1] == '0'))
 		}
 		if p.chunk[0] == 'Z' {
 			part = "(" + offset() + "?" + part + `:"Z")`
@@ -174,7 +175,7 @@ func (f *fn) layout(x *ast.CallExpr) (js, bool) {
 	if names != nil {
 		body = "{const" + strings.Join(names, ",") + ";return " + body + "}"
 	}
-	return call("(" + t + "=>" + body + ")(" + f.receiver(sel, s) + ")"), true
+	return f.apply(t, body, f.receiver(sel, s)), true
 }
 
 // readers are the functions in library/time/time.go that read the parts of a layout.
@@ -204,7 +205,7 @@ func (f *fn) parse(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	}
 	own := f.b.prog.lib["time"].types.Scope().Lookup(fun).(*types.Func)
 	sig := f.typeOf(x.Fun).Underlying().(*types.Signature)
-	return call(f.ref(f.b.function(own)) + "(" + f.args(x, sig) + "," + f.ref(parts) + ")"), true
+	return f.await(own, call(f.ref(f.b.function(own))+"("+f.args(x, sig)+","+f.ref(parts)+")")), true
 }
 
 // reading makes the list of functions that read a layout.
@@ -258,7 +259,9 @@ func (b *builder) reading(layout string) (*decl, bool) {
 	own := b.prog.lib["time"].types.Scope()
 	var code []string
 	for _, p := range list {
-		code = append(code, "{chunk:"+quote(p[0])+",read:"+b.ref(d, b.function(own.Lookup(p[1]).(*types.Func)))+"}")
+		fn := own.Lookup(p[1]).(*types.Func)
+		b.follow(valueOf(fn.Type()), fn)
+		code = append(code, "{chunk:"+quote(p[0])+",read:"+b.ref(d, b.function(fn))+"}")
 	}
 	d.code = "const " + b.ref(d, d) + "=" + b.use(d, "$list") + "([" + strings.Join(code, ",") + "])"
 	return d, true
@@ -352,7 +355,7 @@ func (f *fn) zone(x *ast.CallExpr, callee *types.Func) (js, bool) {
 		fun, args = "loadZone", args+","+quote(base64.StdEncoding.EncodeToString(data))
 	}
 	own := f.b.prog.lib["time"].types.Scope().Lookup(fun).(*types.Func)
-	return call(f.ref(f.b.function(own)) + "(" + args + ")"), true
+	return f.await(own, call(f.ref(f.b.function(own))+"("+args+")")), true
 }
 
 // zone returns what the installed Go knows about a time zone, or nil if it doesn't know this

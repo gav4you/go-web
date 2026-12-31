@@ -333,6 +333,7 @@ var looseEdits = map[string][]string{
 	"$DecodeRuneInString": {`s.codePointAt(0)`, `$point(s)`},
 	"$recased":            {`c.codePointAt(0)`, `$point(c)`},
 	"$FieldsFunc":         {`c.codePointAt(0)`, `$point(c)`},
+	"$FieldsFuncs":        {`c.codePointAt(0)`, `$point(c)`},
 	"$out":                {`r+=s`, `r=$cat(r,s)`, `log(r)`, `log($str(r))`, `log(r.slice(0,i))`, `log($str(r.slice(0,i)))`},
 	"$Join":               {`$items(s).join(p)`, `$knit($items(s).join(p))`},
 	"$Repeat":             {`s.repeat(Number(n))`, `$knit(s.repeat(Number(n)))`},

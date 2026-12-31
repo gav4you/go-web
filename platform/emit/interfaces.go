@@ -162,25 +162,34 @@ func (b *builder) method(user *decl, m *types.Func) string {
 					params = append(params, short(len(params), lowercase)) // the panic, see defer.go
 				}
 				list := strings.Join(params, ",")
-				return "function(" + list + "){return " + b.promoted(g, s, call("this.$"), list) + "}"
+				code, to := b.promotes(g, s, call("this.$"), list)
+				b.follow(methodOf(m), to)
+				return "function(" + list + "){return " + code + "}"
 			},
 		}
 	})
 }
 
 // promoted returns the code that calls the method of s on the value x, with the
-// arguments in args. The method may belong to something that is embedded in x.
+// arguments in args. The method may belong to something that is embedded in x. Nothing in it
+// can wait.
 func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) string {
+	code, to := b.promotes(user, s, x, args)
+	return b.atOnce(user, to, code)
+}
+
+// promotes returns the same for code that hands on what the method gives, and its flow.
+func (b *builder) promotes(user *decl, s *types.Selection, x js, args string) (code string, to flow) {
 	m := s.Obj().(*types.Func)
 	x = b.bearer(user, b.held(user, x, s), s)
 	want := m.Signature().Recv().Type()
 	if types.IsInterface(want) {
-		return x.at(precCall) + "." + b.method(user, m) + "(" + args + ")"
+		return x.at(precCall) + "." + b.method(user, m) + "(" + args + ")", methodOf(m)
 	}
 	own := b.prog.function(m, nil)
 	if own == nil {
 		b.fail(b.now, "page code can't use %s, and an interface with this value gives it to code that calls it", m.FullName())
-		return "null"
+		return "null", nil
 	}
 	m = own
 	newFn(b, nil, user).asks(m, nil)
@@ -191,7 +200,7 @@ func (b *builder) promoted(user *decl, s *types.Selection, x js, args string) st
 	if args != "" {
 		args = "," + args
 	}
-	return b.ref(user, b.function(m)) + "(" + recv + args + ")"
+	return b.ref(user, b.function(m)) + "(" + recv + args + ")", own
 }
 
 // held translates the receiver x for the method of s, which is in an interface or written as
@@ -516,6 +525,7 @@ func init() {
 			case *types.Map:
 				add(u.Key())
 				add(u.Elem())
+			case *types.Chan: // fmt never prints what is in a channel
 			case interface{ Elem() types.Type }:
 				add(u.Elem())
 			}
@@ -556,7 +566,7 @@ func kindNumber(t types.Type) int {
 			return 16
 		}
 		return 6
-	case *types.Signature:
+	case *types.Signature, *types.Chan:
 		return 7
 	case *types.Pointer:
 		return 8
@@ -927,6 +937,7 @@ func through(p *pkg, e ast.Expr) *types.Func {
 // embedded.
 func (f *fn) dynamicValue(x *ast.SelectorExpr, s *types.Selection) js {
 	m := s.Obj().(*types.Func)
+	f.b.follow(valueOf(f.typeOf(x)), methodOf(m))
 	if s.Kind() == types.MethodExpr {
 		return js{"(r,...a)=>" + f.own(f.b.bearer(f.d, call("r"), s).at(precCall)+"."+f.b.method(f.d, m)+"(...a)"), precAssign}
 	}
@@ -1075,7 +1086,7 @@ func (f *fn) finding(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			if classOf(t) != dynamic {
 				value = f.b.copying(f.d, t, v+".$")
 			}
-			return call("(" + v + "=>" + f.own(v+"?("+f.store(to, value)+",true):false") + ")(" + found + ")"), true
+			return f.apply(v, f.own(v+"?("+f.store(to, value)+",true):false"), found), true
 		}
 	}
 	return js{}, false
@@ -1101,7 +1112,9 @@ func (f *fn) found(x *ast.CallExpr, t types.Type) string {
 	}
 	from := f.value(x.Args[0], types.Universe.Lookup("error").Type())
 	f.b.now = x.Pos()
-	return f.ref(f.b.function(f.b.prog.libraryFunction("errors.find"))) + "(" + from + ",e=>" + f.own(f.is("e", t).at(precAssign)) + ")"
+	find := f.b.prog.libraryFunction("errors.find")
+	code := f.ref(f.b.function(find)) + "(" + from + ",e=>" + f.own(f.is("e", t).at(precAssign)) + ")"
+	return f.await(find, call(code)).at(precAssign)
 }
 
 func (f *fn) is(v string, t types.Type) js { return f.b.is(f.d, v, t) }

@@ -25,6 +25,7 @@ type ending struct {
 	result string    // that with the results, or "" if they have names or there are none
 	caught string    // the parameter with the panic, or "" without a recover
 	saves  bool      // whether a deferred call may recover, so that somebody sees the results
+	waits  bool      // whether one may have to wait, see pause.go
 	at     token.Pos // where the function ends
 }
 
@@ -288,7 +289,11 @@ func (f *fn) close() {
 	f.indent--
 	f.line("}finally{")
 	f.indent++
-	f.line(f.use("$run") + "(" + e.list + ");")
+	run := call(f.use("$run") + "(" + e.list + ")")
+	if e.waits {
+		run = f.stops(call(f.use("$runs") + "(" + e.list + ")"))
+	}
+	f.line(run.s + ";")
 	if result != "" {
 		f.line(together("return", result) + ";")
 	}
@@ -307,6 +312,17 @@ func (f *fn) deferStmt(x *ast.DeferStmt) {
 		f.line(list + ".push([" + f.own(p+"=>"+p+"||"+f.use("$recover")+"("+f.end().caught+")") + "]);")
 		return
 	}
+	code, to := f.later(c)
+	f.b.follow(f.flow(true), to)
+	if f.b.pauses(to) {
+		f.ends[len(f.ends)-1].waits = true
+	}
+	f.line(list + ".push([" + code + "]);")
+}
+
+// later returns what makes the call c later: a function and the arguments that it has now. It
+// also returns the flow of the function.
+func (f *fn) later(c *ast.CallExpr) (code string, to flow) {
 	if f.p.info.Types[c.Fun].IsBuiltin() || f.fromLibrary(c) != nil {
 		// There may be no function for this in JavaScript.
 		for i, a := range c.Args {
@@ -316,14 +332,28 @@ func (f *fn) deferStmt(x *ast.DeferStmt) {
 			}
 		}
 		f.unused = c
-		f.line(list + ".push([" + f.own("()=>") + f.expr(c).at(precAssign) + "]);")
-		return
+		f.flows = append(f.flows, c)
+		code := f.expr(c).at(precAssign)
+		f.flows = f.flows[:len(f.flows)-1]
+		if strings.Contains(code, yields_) {
+			return f.own("function*()") + generator(code), c
+		}
+		return f.own("()=>") + code, c
 	}
-	fun, args := f.parts(c, true)
+	fun, args, to := f.parts(c, true)
 	if args != "" {
 		args = "," + args
 	}
-	f.line(list + ".push([" + fun.at(precAssign) + args + "]);")
+	return fun.at(precAssign) + args, to
+}
+
+// goStmt starts a goroutine. It runs when the current one has to wait.
+func (f *fn) goStmt(x *ast.GoStmt) {
+	f.lines(f.ahead(false, func(t *turns) { t.deferred(x.Call) }))
+	if !f.p.recovers(x.Call) { // which does nothing there
+		code, _ := f.later(x.Call)
+		f.line(f.use("$go") + "(" + code + ");")
+	}
 }
 
 // keep evaluates e before its turn. The value has a name from then on, and belongs to nobody

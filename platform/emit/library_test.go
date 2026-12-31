@@ -47,13 +47,6 @@ func TestLibraryNames(t *testing.T) {
 		"strings.Builder.Cap": "the method Cap",
 		// It writes in pieces that depend on how Go looks for the strings.
 		"strings.Replacer.WriteString": "the method WriteString",
-		// These wait for somebody else, or start something that runs beside the rest.
-		"io.Pipe": "chan []byte", "io.PipeReader.Close": "chan []byte", "io.PipeReader.CloseWithError": "chan []byte", "io.PipeReader.Read": "chan []byte",
-		"io.PipeWriter.Close": "chan []byte", "io.PipeWriter.CloseWithError": "chan []byte", "io.PipeWriter.Write": "chan []byte",
-		"sync.NewCond": "sync.NewCond", "sync.Cond.Wait": "the method Wait", "sync.Cond.Signal": "the method Signal", "sync.Cond.Broadcast": "the method Broadcast",
-		"sync.WaitGroup.Go": "the method Go",
-		"time.After":        "time.After", "time.AfterFunc": "time.AfterFunc", "time.NewTicker": "time.NewTicker", "time.NewTimer": "time.NewTimer", "time.Sleep": "time.Sleep", "time.Tick": "time.Tick",
-		"time.Ticker.Reset": "the method Reset", "time.Ticker.Stop": "the method Stop", "time.Timer.Reset": "the method Reset", "time.Timer.Stop": "the method Stop",
 		// It only works for a name that stands in the code.
 		"time.LoadLocation": "a name that isn't constant",
 		// They need math/big.
@@ -77,7 +70,7 @@ func TestLibraryNames(t *testing.T) {
 		refused["atomic."+name+"Pointer"] = "atomic." + name + "Pointer"
 	}
 	packages := slices.DeleteFunc(slices.Sorted(maps.Keys(fromGo)), func(path string) bool { return strings.HasPrefix(path, "internal/") })
-	packages = append(packages, "crypto/rand", "encoding/json", "errors", "strconv", "sync", "sync/atomic", "unique")
+	packages = append(packages, "crypto/rand", "encoding/json", "errors", "iter", "strconv", "sync", "sync/atomic", "unique")
 	// Three of them are called rand.
 	others := map[string]string{"math/rand": "rand1", "math/rand/v2": "rand2", "crypto/rand": "secret"}
 	page := func(body string) string {
@@ -160,7 +153,7 @@ func TestLibraryNames(t *testing.T) {
 
 // uses has something of each package for the first page, which only finds out what else there is.
 var uses = map[string]string{
-	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
+	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "context": "context.TODO", "iter": "iter.Pull[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
 	"errors": "errors.New", "io": "io.EOF", "maps": "maps.Clone[map[int]int]", "math/bits": "bits.UintSize", "slices": "slices.Max[[]int]", "sort": "sort.Ints",
 	"crypto/rand": "secret.Text", "encoding/base64": "base64.StdEncoding", "encoding/json": "json.Valid", "html": "html.EscapeString", "math": "math.Sin", "math/cmplx": "cmplx.Abs", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
 }

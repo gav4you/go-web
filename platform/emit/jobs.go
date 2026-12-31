@@ -95,8 +95,10 @@ func (l *layout) work(j job) {
 	l.entry = b.add(startDecl, "$entry")
 	l.root(b.prog.pkgs[WebPath].types.Scope().Lookup("worked").(*types.Func), "the program of a job")
 	l.root(j.fn, "the job "+j.name)
+	b.follow(valueOf(j.fn.Type()), j.fn) // worked gets it as a value
 	l.startup()
 	b.drain()
+	l.takeTurns()
 	l.changing = b.track()
 }
 
@@ -113,8 +115,12 @@ func (l *layout) program(j job) *Module {
 	js := l.adapterCode(l.b.prog.pkgs[WebPath], jobPath, jobJS, false)
 	size, _ := l.b.finish(js)
 	m.Parts = append(m.Parts, Part{Name: "job", Kind: "adapter", Bytes: len(size), Why: []string{m.Why}})
-	worked, do := s.name(l.roots[0]), s.name(l.roots[1])
-	m.Code, m.pieces = l.b.finish(`(()=>{"use strict";` + code + "(" + js + ")({start(){" + starts + "},work:(input,tell)=>" + worked + "(" + do + ",input,tell)})})();\n")
+	worked, do, turn := s.name(l.roots[0]), s.name(l.roots[1]), ""
+	if d := l.b.byKey["$turn"]; d != nil {
+		pool := s.name(l.b.byKey["$pool"])
+		turn = "turn:" + s.name(d) + ",asleep:()=>!(" + pool + ".s||" + pool + ".at),"
+	}
+	m.Code, m.pieces = l.b.finish(`(()=>{"use strict";` + code + "(" + js + ")({start(){" + starts + "}," + turn + "work:(input,tell,end)=>" + worked + "(" + do + ",input,tell,end)})})();\n")
 	m.Map = sourcemap.Encode(m.pieces)
 	return m
 }
@@ -304,6 +310,9 @@ func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
 	case *types.Map:
 		set[o.b.prog.elements(t)] = true
 		l.held(set, u.Key(), seen)
+		l.held(set, u.Elem(), seen)
+	case *types.Chan:
+		set[o.b.prog.elements(t)] = true
 		l.held(set, u.Elem(), seen)
 	case *types.Struct:
 		for f := range u.Fields() {

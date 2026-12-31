@@ -20,6 +20,11 @@
 // packages have pages of their own: times has package time, numbers has packages math and
 // math/cmplx and numbers by chance, and json has package encoding/json. The page reads has statements
 // with a call that changes what the same statement reads, and keys has maps with keys of every type.
+// The page turns has statements with channels and programs with goroutines. Native Go runs these with
+// one processor, as page code does.
+//
+// Some of the pages have a second one in their directory paused, in which other goroutines go on in
+// the middle of a third of all functions. That must not change what they do.
 //
 // With GRID_FULL=1 in the environment, a page says which lines of a long text differ, and with
 // GRID_ONLY=Read_.* it has only the functions with these names.
@@ -34,6 +39,8 @@ import (
 	"errors"
 	"fmt"
 	"go/build"
+	"go/token"
+	"hash/fnv"
 	"os"
 	"os/exec"
 	"path"
@@ -53,14 +60,14 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order, letters, times, numbers, json, reads or keys")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order, letters, times, numbers, json, reads, keys or turns")
 		os.Exit(2)
 	}
 	// All pages work at the same time, but no more than two go commands, and each of these compiles
 	// no more than two packages at a time. Some of the computers that run this have little memory.
 	os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -p=2"))
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}, {"times", "_times", listTimes}, {"numbers", "_numbers", listNumbers}, {"json", "_json", listJSON}, {"reads", "_reads", listReads}, {"keys", "_keys", listKeys}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}, {"times", "_times", listTimes}, {"numbers", "_numbers", listNumbers}, {"json", "_json", listJSON}, {"reads", "_reads", listReads}, {"keys", "_keys", listKeys}, {"turns", "_turns", listTurns}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
@@ -109,7 +116,8 @@ func write(dir, name string, files map[string]string) error {
 	}
 	native := make(chan error)
 	go func() { native <- ask(source, dir) }()
-	page, err := prog.Page(module+"/out/"+name, "Page", emit.Options{Mode: emit.Bundle, Browser: driver, Trace: true})
+	opts := emit.Options{Mode: emit.Bundle, Browser: driver, Trace: true}
+	page, err := prog.Page(module+"/out/"+name, "Page", opts)
 	if err != nil {
 		return err
 	}
@@ -117,11 +125,23 @@ func write(dir, name string, files map[string]string) error {
 	if loose := regexp.MustCompile(`\bconst \S+=56320\b`).MatchString(page.Modules[0].Code); loose == (name == "_letters") {
 		return fmt.Errorf("%s: only the page letters has to do without texts with loose bytes", name)
 	}
-	for name, text := range map[string]string{
-		"page.js":    page.Modules[0].Code,
-		"index.html": "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n<title>Every operation</title>\n<link rel=\"icon\" href=\"data:,\">\n<script type=\"module\" src=\"page.js\"></script>\n</html>\n",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+	const html = "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n%s<title>Every operation</title>\n<link rel=\"icon\" href=\"data:,\">\n<script type=\"module\" src=\"%spage.js\"></script>\n</html>\n"
+	files = map[string]string{"page.js": page.Modules[0].Code, "index.html": fmt.Sprintf(html, "", "")}
+	if slices.Contains([]string{"_ends", "_interfaces", "_loops", "_order"}, name) {
+		opts.Pause = func(at token.Position) bool {
+			h := fnv.New32a()
+			fmt.Fprintf(h, "%s:%d:%d", filepath.Base(at.Filename), at.Line, at.Column)
+			return h.Sum32()>>8%3 == 0
+		}
+		if page, err = prog.Page(module+"/out/"+name, "Page", opts); err != nil {
+			return err
+		}
+		files["paused/page.js"] = page.Modules[0].Code
+		files["paused/index.html"] = fmt.Sprintf(html, "<base href=\"../\">\n", "paused/") // for go.json
+	}
+	for name, text := range files {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(text), 0o644)); err != nil {
 			return err
 		}
 	}
@@ -149,6 +169,9 @@ func ask(source, dir string) error {
 	cmd := exec.Command(program)
 	// Page code has the time zones of the installed Go. Without this, Go takes those of the computer.
 	cmd.Env = append(cmd.Environ(), "ZONEINFO="+filepath.Join(build.Default.GOROOT, "lib", "time", "zoneinfo.zip"))
+	if filepath.Base(source) == "_turns" {
+		cmd.Env = append(cmd.Env, "GRID_TURNS=1", "GOMAXPROCS=1", "GODEBUG=asyncpreemptoff=1")
+	}
 	if filepath.Base(source) == "_numbers" {
 		compile.Env = append(compile.Environ(), "GOOS=js", "GOARCH=wasm")
 		cmd = exec.Command("node", "--stack-size=8192", filepath.Join(build.Default.GOROOT, "lib", "wasm", "wasm_exec_node.js"), program)
