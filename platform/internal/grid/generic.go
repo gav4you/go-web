@@ -7,7 +7,7 @@ import (
 )
 
 // under says what is behind the named types.
-var under = map[string]string{"Num": "int8", "Word": "uint32", "Long": "uint64", "Deg": "float32", "Tag": "string"}
+var under = map[string]string{"Num": "int8", "Word": "uint32", "Long": "uint64", "Deg": "float32", "Wave": "complex64", "Tag": "string"}
 
 // params lists the parameters of a generic function, one for each variable of f, and call
 // calls it.
@@ -64,6 +64,13 @@ func listGeneric() {
 			constantFloats()
 		})
 	}
+	for _, t := range complexes {
+		each(t, func() {
+			listComplex("T")
+			constantComplexes()
+		})
+		add("turns_"+t, two(t), "Turns(s, x, y)")
+	}
 	for _, t := range []string{"string", "Tag"} {
 		each(t, func() {
 			listText("T")
@@ -98,7 +105,7 @@ func listGeneric() {
 				add("keyed_"+name, []string{"i", "4", "j", "4"}, start+"Keyed(s, l[i], l[j])")
 			}
 		}
-		if simple {
+		if simple && !slices.Contains(complexes, k.name) {
 			add("sum_"+name, []string{"i", "2"}, start+"Sum(s, v, w)")
 		}
 		// Where nothing leads to a place in the memory, Go always prints the same.
@@ -211,6 +218,35 @@ func constantFloats() {
 				m := map[string]T{"a": ONE}
 				m["a"] -= TWO
 				s.F(float64(m["a"]))`))
+		}
+	}
+	addEach("constants_T", one("T"), bodies)
+}
+
+func constantComplexes() {
+	list := []string{"T(0)", "T(0.1)", "T(1i)", "T(1.0/3 - 2i)", "T(16777217)", "T('a')", "T(c)", "T(c * 1i)"}
+	var bodies []string
+	for _, x := range list {
+		for _, y := range list {
+			if y == "T(0)" {
+				continue // Go refuses a division by it
+			}
+			bodies = append(bodies, strings.NewReplacer("ONE", x, "TWO", y).Replace(`
+				const c = 1 << 31
+				s.C(complex128(ONE + TWO))
+				s.C(complex128(ONE - TWO))
+				s.C(complex128(ONE * TWO))
+				s.C(complex128(ONE / TWO))
+				s.C(complex128(1 / -TWO))
+				s.C(complex128(ONE*x + TWO))
+				s.B(ONE == TWO)
+				s.B(ONE != x)
+				s.C(complex128(ONE) - complex128(TWO))
+				s.C(complex128(complex64(ONE)))
+				s.C(complex128(ONE * 0))
+				m := map[string]T{"a": ONE}
+				m["a"] -= TWO
+				s.C(complex128(m["a"]))`))
 		}
 	}
 	addEach("constants_T", one("T"), bodies)

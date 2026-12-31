@@ -13,7 +13,7 @@ import (
 //go:embed values/rand.go values/randv2.go values/secrets.go
 var byChance embed.FS
 
-// listNumbers lists all functions of package math, with the numbers at which they take another
+// listNumbers lists all functions of packages math and math/cmplx, with the numbers at which they take another
 // way and with others, and the packages that give numbers by chance.
 //
 // Go itself doesn't always give the same last digit: for some processors it has math.Exp and a
@@ -28,7 +28,13 @@ func listNumbers() {
 			if types.Identical(f.Type(), p.Scope().Lookup("Sin").Type()) {
 				values = append(values, "math."+name)
 			}
-			addNumber(name, f.Signature())
+			addNumber("math", name, f.Signature())
+		}
+	}
+	p = load(imp, "math/cmplx")
+	for _, name := range p.Scope().Names() {
+		if f, ok := p.Scope().Lookup(name).(*types.Func); ok && f.Exported() {
+			addNumber("cmplx", name, f.Signature())
 		}
 	}
 	add("Values", []string{"which", fmt.Sprint(len(values)), "x", "Reals"}, "s.F([]func(float64) float64{"+strings.Join(values, ", ")+"}[which](x))")
@@ -68,8 +74,8 @@ func listNumbers() {
 	add("Unseeded", []string{"one", "3"}, "Unseeded(s)\nUnseededV2(s)\nSecrets(s)\n_ = one")
 }
 
-// addNumber adds the calls of a function of package math.
-func addNumber(name string, sig *types.Signature) {
+// addNumber adds the calls of a function of package math or math/cmplx.
+func addNumber(pkg, name string, sig *types.Signature) {
 	var over, args, some []string
 	for v := range sig.Params().Variables() {
 		a := fmt.Sprintf("a%d", len(args))
@@ -83,6 +89,11 @@ func addNumber(name string, sig *types.Signature) {
 			from, random = "Exponents", "roll(2400)-1200"
 			if name == "Jn" || name == "Yn" { // they need a time that grows with it
 				from, random = "Degrees", "roll(40)-9"
+			}
+		case "complex128":
+			from, random = "Waves", "complex(Real(roll), Real(roll))"
+			if len(args) > 0 {
+				from = "FewWaves"
 			}
 		case "uint32":
 			from, random = "Xuint32", "uint32(roll(1<<28)<<14^roll(1<<28))"
@@ -105,21 +116,22 @@ func addNumber(name string, sig *types.Signature) {
 		r := fmt.Sprintf("r%d", len(results))
 		results = append(results, r)
 		notes += map[types.Type]string{
-			types.Typ[types.Float64]: "s.F(" + r + ")\n",
-			types.Typ[types.Float32]: "s.F(float64(" + r + "))\n",
-			types.Typ[types.Int]:     "s.I(" + r + ")\n",
-			types.Typ[types.Bool]:    "s.B(" + r + ")\n",
-			types.Typ[types.Uint32]:  "s.I(int(" + r + "))\n",
-			types.Typ[types.Uint64]:  "s.Show(" + r + ")\n",
+			types.Typ[types.Float64]:    "s.F(" + r + ")\n",
+			types.Typ[types.Float32]:    "s.F(float64(" + r + "))\n",
+			types.Typ[types.Complex128]: "s.C(" + r + ")\n",
+			types.Typ[types.Int]:        "s.I(" + r + ")\n",
+			types.Typ[types.Bool]:       "s.B(" + r + ")\n",
+			types.Typ[types.Uint32]:     "s.I(int(" + r + "))\n",
+			types.Typ[types.Uint64]:     "s.Show(" + r + ")\n",
 		}[v.Type()]
 	}
-	call := strings.Join(results, ", ") + " := math." + name + "("
+	call := strings.Join(results, ", ") + " := " + pkg + "." + name + "("
 	if over == nil {
 		over = []string{"one", "1"}
 		notes += "_ = one\n"
 	}
-	add("math_"+name, over, call+strings.Join(args, ", ")+")\n"+notes)
+	add(pkg+"_"+name, over, call+strings.Join(args, ", ")+")\n"+notes)
 	if args != nil {
-		add("math_"+name+"_random", []string{"seed", "300"}, "roll := Dice(seed)\nfor range 30 {\n"+call+strings.Join(some, ", ")+")\n"+notes+"}")
+		add(pkg+"_"+name+"_random", []string{"seed", "300"}, "roll := Dice(seed)\nfor range 30 {\n"+call+strings.Join(some, ", ")+")\n"+notes+"}")
 	}
 }

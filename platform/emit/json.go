@@ -488,7 +488,7 @@ func (b *builder) numberReader(d *decl, t types.Type, free bool) string {
 	return b.use(d, "$finite")
 }
 
-// readerOf returns the reader of a list, an array, a map or a function.
+// readerOf returns the reader of a list, an array, a map, a function or a complex number.
 func (b *builder) readerOf(d *decl, t types.Type, name string) string {
 	if e, ok := t.Underlying().(interface{ Elem() types.Type }); ok && isByte(e.Elem()) {
 		b.numbers = true
@@ -523,7 +523,8 @@ func (b *builder) readerOf(d *decl, t types.Type, name string) string {
 			return b.use(d, "$rface") + "(" + name + ")"
 		}
 		return b.anyReader(d, u)
-	case *types.Signature:
+	}
+	if c := classOf(t); c == function || c == imaginary {
 		return b.use(d, "$rnone") + "(" + name + ")"
 	}
 	return b.noJSON(d, "%s", typeName(t))
@@ -565,7 +566,7 @@ func (b *builder) keyReader(d *decl, t types.Type) string {
 			return b.use(d, "$rkeybytes") + "(" + name + ")"
 		}
 		fallthrough
-	case boolean, object, array, table, function:
+	case boolean, imaginary, object, array, table, function:
 		return b.use(d, "$rkeyless") + "(" + name + ")"
 	case pointer:
 		e, box := pointee(t), ""
@@ -774,7 +775,8 @@ func (b *builder) writer(d *decl, t types.Type, how jsonHow) string {
 	return b.writerOf(d, t, how)
 }
 
-// writerOf returns the writer of a list, an array, a map, a pointer or a function.
+// writerOf returns the writer of a list, an array, a map, a pointer, a function or a complex
+// number.
 func (b *builder) writerOf(d *decl, t types.Type, how jsonHow) string {
 	code := ""
 	switch u := t.Underlying().(type) {
@@ -804,9 +806,10 @@ func (b *builder) writerOf(d *decl, t types.Type, how jsonHow) string {
 		}
 	case *types.Interface:
 		return b.faceWriter(d, t)
-	case *types.Signature:
-		return b.use(d, "$wnone") + "(" + quote(b.prog.goName(t)) + ")"
 	default:
+		if c := classOf(t); c == function || c == imaginary {
+			return b.use(d, "$wnone") + "(" + quote(b.prog.goName(t)) + ")"
+		}
 		return b.noJSON(d, "%s", typeName(t))
 	}
 	if b.around(t) {
@@ -968,7 +971,7 @@ func (b *builder) keyWriter(d *decl, t types.Type, place bool) string {
 		fallthrough
 	case boolean, object, array, table:
 		return b.use(d, "$wnameless")
-	case function:
+	case function, imaginary:
 		return b.use(d, "$wnone") + "(" + quote(b.prog.goName(t)) + ")"
 	case dynamic:
 		return b.faceNamer(d, t)
@@ -1087,6 +1090,8 @@ func (b *builder) isZero(d *decl, t types.Type, x string) string {
 	switch classOf(t) {
 	case floating:
 		return x + "===0"
+	case imaginary:
+		return x + ".r===0&&" + x + ".i===0"
 	case slice:
 		return x + "===" + b.use(d, "$nil")
 	case object:

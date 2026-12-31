@@ -132,6 +132,7 @@ var Show = []any{
 	nil, true, false, 0, 1, -1, 42, 1 << 60, math.MinInt64, int8(-128), Num(5), int16(300), 'x', 'é', '😀', '\n', rune(-1), rune(0xd800), rune(0x110000), int64(7),
 	uint8(200), uint16(0), uint32(65), Word(8364), uint64(math.MaxUint64), uint(12), Long(1 << 63), Octet(9),
 	0.0, -zero, 1.0, -1.5, 2.5, 3.14159, 100000.0, 1000000.0, 123456789.125, 1e21, 1e-7, 1.0 / 3, 5e-324, math.MaxFloat64, zero / zero, 1 / zero, -1 / zero, float32(0.1), float32(1 << 24), Deg(2.5),
+	0i, 1 + 2i, complex(-zero, -zero), -1.5 - 1e21i, complex(zero/zero, 1/zero), complex(-1/zero, zero/zero), complex64(0.1 - 0.1i), Wave(1 << 24), Wave(1e-7i), []complex128{1i, -2}, []Wave{0.1}, [1]complex64{3i}, map[complex64]Wave{1i: 2, -1i: 3}, struct{ C complex128 }{5}, []any{1i, complex64(2)},
 	"", "a", "héllo", "日本語", "a\"b\\c", "`", "\x00\n\t\u200b\u00a0", "😀", "%d", "\ufffd\ufeff\U0010ffff", Tag("x"), Tag(""),
 	"\xff", "a\xc3b\xa9", Tag("\xc3"), "\xa9", []string{"\xc3", "\xa9"}, map[string]int{"\xff": 1, "\xc3": 2, "é": 3, "\ufffd": 4, "\xe6\x97": 5}, [2]Tag{"\xf0\x9f", "\x92\xa9"}, []byte("\xc3a"), errors.New("\xc3"), Pair{1, "\xa9"}, []any{"\xc3", Tag("\xa9")},
 	[]byte("hé"), []byte(nil), []byte{}, Bytes("ab"), [3]byte{1, 2, 255}, []Octet{1, 2}, []uint16{1, 2},

@@ -106,6 +106,7 @@ var Page = web.Page[conform.State]{
 		{Name: "streams", On: "streams", Custom: true, Do: tools.Streams},
 		{Name: "words", On: "words", Custom: true, Do: tools.Words},
 		{Name: "locks", On: "locks", Custom: true, Do: tools.Locks},
+		{Name: "waves", On: "waves", Custom: true, Do: tools.Waves},
 		{Name: "settings", On: "settings", Custom: true, Do: tools.Settings},
 		{Name: "parsing", On: "parsing", Custom: true, Do: careful.Parsing},
 		{Name: "cleaning", On: "cleaning", Custom: true, Do: careful.Cleaning},

@@ -19,6 +19,10 @@ type (
 		F float64
 		N int
 	}
+	Damped struct {
+		Z complex64
+		N int
+	}
 	Mixture struct {
 		A any
 		S string
@@ -34,16 +38,20 @@ type (
 
 // Keys for maps of each type. Some of them are equal, and others nearly are.
 var (
-	KeyBools  = []bool{false, true}
-	KeyInt8s  = []int8{-128, -1, 0, 1, 127}
-	KeyInts   = []int{0, 1, -1, 1 << 53, 1<<53 + 1, -1 << 53, math.MaxInt64, math.MinInt64}
-	KeyUints  = []uint64{0, 1, 1 << 53, 1<<53 + 1, math.MaxUint64}
-	KeyTexts  = []string{"", "0", "a", "ab", "é", "\xc3", "\xc3\xa9", "\xff", "1:a"}
-	KeyFloats = []float64{0, -zero, 1, 1.5, zero / zero, -1 / zero, 5e-324, 0.1, 1 << 60}
-	KeyHalves = []float32{0, float32(-zero), 1, 0.1, float32(zero / zero), 16777216}
-	KeyDegs   = []Deg{0, Deg(-zero), 1, Deg(zero / zero)}
-	KeyPairs  = []Pair{{}, {1, "a"}, {1, "1"}, {11, "a"}, {1, "1a"}, {-1, ""}, {1 << 60, "a"}, {1<<60 + 1, "a"}, {1, "a"}}
-	KeyCells  = []Cell{{}, {1, 2}, {2, 1}, {-1, 0}, {0, -1}, {1, -1}, {0, 524287}, {0, 524288}, {1, -524288}, {1, -524287}, {1 << 32, 0}, {1<<32 - 1, 5}, {-1 << 32, 5}, {1 << 53, 1}, {1<<53 + 1, 1},
+	KeyBools   = []bool{false, true}
+	KeyInt8s   = []int8{-128, -1, 0, 1, 127}
+	KeyInts    = []int{0, 1, -1, 1 << 53, 1<<53 + 1, -1 << 53, math.MaxInt64, math.MinInt64}
+	KeyUints   = []uint64{0, 1, 1 << 53, 1<<53 + 1, math.MaxUint64}
+	KeyTexts   = []string{"", "0", "a", "ab", "é", "\xc3", "\xc3\xa9", "\xff", "1:a"}
+	KeyFloats  = []float64{0, -zero, 1, 1.5, zero / zero, -1 / zero, 5e-324, 0.1, 1 << 60}
+	KeyHalves  = []float32{0, float32(-zero), 1, 0.1, float32(zero / zero), 16777216}
+	KeyDegs    = []Deg{0, Deg(-zero), 1, Deg(zero / zero)}
+	KeyWaves   = []complex128{0, complex(-zero, -zero), complex(zero, -zero), 1, 1i, complex(zero/zero, zero), complex(zero, zero/zero), complex(1/zero, -1/zero), 1.5 + 2i, 1.2 + 1i, 1 + 2i, 12 + 1i}
+	KeyRipples = []complex64{0, complex64(complex(-zero, zero)), 1, 0.1i, complex64(complex(zero/zero, 1)), 16777216}
+	KeyDampeds = []Damped{{0, 1}, {complex64(complex(-zero, -zero)), 1}, {1i, 2}, {complex64(complex(1, zero/zero)), 1}, {1, 52}, {1i, 2}, {15 + 2i, 1}, {1 + 52i, 1}}
+	KeyPonds   = [][1]Wave{{0}, {1i}, {Wave(complex(-zero, zero))}, {Wave(complex(zero/zero, zero))}, {1}}
+	KeyPairs   = []Pair{{}, {1, "a"}, {1, "1"}, {11, "a"}, {1, "1a"}, {-1, ""}, {1 << 60, "a"}, {1<<60 + 1, "a"}, {1, "a"}}
+	KeyCells   = []Cell{{}, {1, 2}, {2, 1}, {-1, 0}, {0, -1}, {1, -1}, {0, 524287}, {0, 524288}, {1, -524288}, {1, -524287}, {1 << 32, 0}, {1<<32 - 1, 5}, {-1 << 32, 5}, {1 << 53, 1}, {1<<53 + 1, 1},
 		{0, 1 << 20}, {1, 0}, {0, -1 << 20}, {1 << 40, 0}, {1 << 40, 1}, {-1 << 40, 0}, {-1 << 40, 1}}
 	KeyCubes = []Cube{{}, {1, 2, 3}, {3, 2, 1}, {0, 0, -1}, {0, -1, 0}, {-1, 0, 0}, {65535, -65535, 65535}, {65536, 0, 0}, {0, 65536, 0}, {0, 0, 65536}, {1, -65536, 1}, {0, 65535, -65535},
 		{1 << 30, 0, 0}, {1 << 30, 0, 1}, {-1 << 30, 0, 0}, {-1 << 30, 0, 1}, {0, 1 << 30, 0}, {8192, 0, 0}, {0, -1 << 30, 0}, {-8192, 0, 0}, {0, 0, 1 << 17}, {0, 1, 0}, {0, 0, -1 << 17}}
@@ -65,6 +73,7 @@ var (
 	KeyNumbers = []any{3, nil, 1, -1, 1 << 60, 1<<60 + 1}
 	KeyWords   = []any{"b", "a", "", "\xff", "é", nil, "ab", "a"}
 	KeyParts   = []any{zero / zero, 1.5, -zero, zero, nil, -1 / zero}
+	KeySeas    = []any{2i, 1 + 1i, nil, 1i, complex(zero/zero, 1), complex(1, zero/zero), complex(-zero, 1), 1i, complex(1, -1/zero)}
 	KeyTruths  = []any{true, nil, false}
 	KeyThings  = []any{Pair{2, "a"}, Pair{1, "b"}, nil, Pair{1, "a"}, Pair{2, ""}, Pair{2, "a"}}
 	KeyTuples  = [][2]any{{nil, 1}, {nil, 2}, {1, nil}, {}, {2, nil}, {1, 5}, {1, 4}}

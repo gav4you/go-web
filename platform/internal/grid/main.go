@@ -17,9 +17,9 @@
 // has statements in which several things can fail or be noticed, to compare which of them comes
 // first. The tenth one, in letters, asks what others ask about texts once more, but without
 // bytes that are no letter, because a page without them gets other code. Three parts of Go's own
-// packages have pages of their own: times has package time, numbers has package math and
-// numbers by chance, and json has package encoding/json. The page reads has statements with a call
-// that changes what the same statement reads, and keys has maps with keys of every type.
+// packages have pages of their own: times has package time, numbers has packages math and
+// math/cmplx and numbers by chance, and json has package encoding/json. The page reads has statements
+// with a call that changes what the same statement reads, and keys has maps with keys of every type.
 //
 // With GRID_FULL=1 in the environment, a page says which lines of a long text differ, and with
 // GRID_ONLY=Read_.* it has only the functions with these names.
@@ -39,6 +39,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -137,7 +138,14 @@ var compilers = make(chan bool, 2)
 // The page numbers is compiled as Go's own WebAssembly, and Node.js runs it, see listNumbers.
 func ask(source, dir string) error {
 	program := filepath.Join(source, "native.exe")
-	compile := exec.Command("go", "build", "-gcflags="+module+"/out/...=-N -l", "-o", program, "./"+filepath.ToSlash(source))
+	args := []string{"build", "-o", program, "-gcflags=" + module + "/out/...=-N -l"}
+	if runtime.GOARCH != "amd64" {
+		// Other processors can round x*y + z only once, as one step, and browsers never do. Every
+		// product of complex numbers has such steps.
+		args[3] += " -d=fmahash=qn"
+		args = slices.Insert(args, 3, "-gcflags=all=-d=fmahash=qn")
+	}
+	compile := exec.Command("go", append(args, "./"+filepath.ToSlash(source))...)
 	cmd := exec.Command(program)
 	// Page code has the time zones of the installed Go. Without this, Go takes those of the computer.
 	cmd.Env = append(cmd.Environ(), "ZONEINFO="+filepath.Join(build.Default.GOROOT, "lib", "time", "zoneinfo.zip"))
@@ -164,7 +172,7 @@ func ask(source, dir string) error {
 // imports lists the packages of Go that the code needs.
 func imports(code string) string {
 	var list strings.Builder
-	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "html", "io", "maps", "math", "math/bits", "math/rand/v2", "net/url", "path", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf16", "unicode/utf8", module + "/internal/grid/marshal"} {
+	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "html", "io", "maps", "math", "math/bits", "math/cmplx", "math/rand/v2", "net/url", "path", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf16", "unicode/utf8", module + "/internal/grid/marshal"} {
 		if regexp.MustCompile(`\b` + path.Base(strings.TrimSuffix(p, "/v2")) + `\.`).MatchString(code) {
 			fmt.Fprintf(&list, "%q\n", p)
 		}

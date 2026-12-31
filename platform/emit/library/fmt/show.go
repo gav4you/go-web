@@ -38,6 +38,8 @@ const (
 	aMap
 	aByteArray
 	aByteSlice
+	aComplex64
+	aComplex128
 )
 
 // kindOf gives the kind of the type of x.
@@ -64,6 +66,7 @@ const (
 // The value in x, for some kinds.
 func asInt(x any) int64
 func asFloat(x any) float64
+func asComplex(x any) complex128
 func asText(x any) string
 func asBytes(x any) []byte
 func word(x any) string       // of a bool or an integer
@@ -74,6 +77,9 @@ func addressOf(x any) int64   // 0 for nil
 // same as x in a float32.
 func float(x float64) string
 func f32(x float64) float64
+
+// twofold does the same for a complex number, and small says that its parts are float32.
+func twofold(z complex128, small bool) string
 
 // try calls f. how says what happened. It lets everything pass that f panics with if
 // again is set.
@@ -116,6 +122,11 @@ func plain(x any, verb rune, label func(x any, i int) string, deep bool, access 
 		}
 	}
 	kind := kindOf(x)
+	if complexes() {
+		if kind > aByteSlice {
+			return twofold(asComplex(x), kind == aComplex64)
+		}
+	}
 	switch kind {
 	case aBool, anInt, aUint:
 		return word(x)
@@ -193,11 +204,13 @@ func simple(x any) string {
 	}
 }
 
-// throws reports whether the page panics with anything else than simple names, and
-// formats whether it has a method Format. Both are known when a page is built, and then
-// it only gets one side of the if. See facts in ../../print.go.
+// throws reports whether the page panics with anything else than simple names, formats
+// whether it has a method Format, and complexes whether it has complex numbers. All are
+// known when a page is built, and then it only gets one side of the if. See facts in
+// ../../print.go.
 func throws() bool
 func formats() bool
+func complexes() bool
 
 // own prints x with a method that it has for that, if there is one. again is set for a
 // value that a method panicked with, and rest prints such a value.

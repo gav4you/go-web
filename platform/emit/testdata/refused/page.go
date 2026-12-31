@@ -17,7 +17,6 @@ import (
 	"runtime/debug"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -88,23 +87,23 @@ func concurrency(s *State, b *web.Browser, e web.Event) {
 }
 
 func types(s *State, b *web.Browser, e web.Event) {
-	var z complex128 = 1 // refused: complex128
+	var z unsafe.Pointer // refused: unsafe.Pointer
 	_ = z
 	var huge [1 << 28]bool // refused: an array with 268435456 elements
 	_ = huge
-	var a any = z                         // refused: complex128
-	_ = a.(complex128)                    // refused: complex128
-	_, _ = a.(*uintptr)                   // refused: uintptr
-	a = os.ModeDir                        // refused: (io/fs.FileMode).String, and an interface with this value
-	a = other.List[*error]{}              // fine, as opposed to the next one
-	a = other.List[**map[complex64]int]{} // refused: complex64
+	var a any = z                              // refused: unsafe.Pointer
+	_ = a.(unsafe.Pointer)                     // refused: unsafe.Pointer
+	_, _ = a.(*unsafe.Pointer)                 // refused: unsafe.Pointer
+	a = os.ModeDir                             // refused: (io/fs.FileMode).String, and an interface with this value
+	a = other.List[*error]{}                   // fine, as opposed to the next one
+	a = other.List[**map[unsafe.Pointer]int]{} // refused: unsafe.Pointer
 	seen := map[any]int{}
 	seen[1]++
-	seen[z] = 1 // refused: complex128
+	seen[z] = 1 // refused: unsafe.Pointer
 	marks := map[shape]int{}
 	marks[s.Point] = 1
-	sizes := map[*uintptr]int{}    // refused: uintptr
-	pipes := map[[1]chan int]int{} // refused: chan int
+	sizes := map[*unsafe.Pointer]int{} // refused: unsafe.Pointer
+	pipes := map[[1]chan int]int{}     // refused: chan int
 	_, _ = sizes, pipes
 	n := 5
 	p := &n
@@ -115,24 +114,24 @@ func types(s *State, b *web.Browser, e web.Event) {
 	pa[0] = 1
 	pp := &pa
 	(*pp)[1] = len(pa) + len(*pp) + cap(pa)
-	pc := &z // refused: complex128
-	*pc = 1  // refused: complex128
+	pc := &z  // refused: unsafe.Pointer
+	*pc = nil // refused: unsafe.Pointer
 	s.List = pa[:1:2]
 	pa = (*[3]int)(s.List) // refused: a conversion from []int to *[3]int: a browser has no array that is a part of a slice
 	s.List = s.List[:1:2]
 	s.Count = cap(s.List) + cap(s.List[:1])
-	floats := map[complex128]int{} // refused: complex128
-	floats[1] = 1                  // refused: complex128
-	clear(floats)
+	places := map[unsafe.Pointer]int{} // refused: unsafe.Pointer
+	places[nil] = 1                    // refused: unsafe.Pointer
+	clear(places)
 	keys := map[Point]int{}
 	keys[s.Point] = 1
 	var l other.List[uint8] // fine for these types, but not for the next ones
 	_ = l.First()
-	var l2 other.List[uintptr] // refused: uintptr
+	var l2 other.List[unsafe.Pointer] // refused: unsafe.Pointer
 	_ = l2.Items
-	first := (*other.List[uintptr]).Last
+	first := (*other.List[unsafe.Pointer]).Last
 	_ = first
-	var u uintptr // refused: uintptr
+	var u unsafe.Pointer // refused: unsafe.Pointer
 	_ = u
 	mode := os.ModeDir
 	s.Count = int(mode)
@@ -141,10 +140,10 @@ func types(s *State, b *web.Browser, e web.Event) {
 	v.set()
 }
 
-func generic[T any](x T) T { return x } // refused: uintptr (in refused.generic[*uintptr], which testdata/refused/page.go:<f := generic[*uintptr]> needs)
+func generic[T any](x T) T { return x } // refused: unsafe.Pointer (in refused.generic[*unsafe.Pointer], which testdata/refused/page.go:<f := generic[*unsafe.Pointer]> needs)
 
-func address[T any](x T) *T { // refused: complex64 (in refused.address[complex64], which
-	return &x // refused: complex64 (in refused.address[complex64], which
+func address[T any](x T) *T { // refused: unsafe.Pointer (in refused.address[unsafe.Pointer], which
+	return &x // refused: unsafe.Pointer (in refused.address[unsafe.Pointer], which
 }
 
 func behind[T any](x T) T {
@@ -161,23 +160,23 @@ type couple[A, B any] struct {
 
 func (p couple[A, B]) both() bool { return any(p.a) == any(p.b) }
 
-func (p couple[A, B]) sum() (n complex128) { return n } // refused: complex128 (in refused.couple[int, string].sum, which
+func (p couple[A, B]) sum() (n unsafe.Pointer) { return n } // refused: unsafe.Pointer (in refused.couple[int, string].sum, which
 
 func functions(s *State, b *web.Browser, e web.Event) {
 	s.Count = generic(1)
 	_ = address(1)
 	_ = address(s.Point).X
-	_ = address(complex64(1)) // refused: complex64
+	_ = address(unsafe.Pointer(nil)) // refused: unsafe.Pointer
 	_ = behind("text")
 	_ = couple[int, string]{}.both()
 	_ = couple[int, string].sum
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
-	f := generic[*uintptr]
+	f := generic[*unsafe.Pointer]
 	_ = f
-	print("x")          // refused: print here: println and fmt.Print write
-	println(1, s.List)  // refused: println for []int: fmt.Println shows everything
-	println(float32(1)) // refused: println for float32
-	h := fmt.Sscan      // refused: fmt.Sscan: packages strconv and strings
+	print("x")         // refused: print here: println and fmt.Print write
+	println(1, s.List) // refused: println for []int: fmt.Println shows everything
+	println(float32(1), 1i)
+	h := fmt.Sscan // refused: fmt.Sscan: packages strconv and strings
 	_ = h
 	_ = unsafe.Pointer(nil) // refused: unsafe
 	_ = recover()
@@ -196,9 +195,9 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	}
 	for i, s.List[i] = range s.List {
 	}
-	walk := func(yield func(complex64) bool) {}
-	for x := range walk { // refused: complex64
-		s.Count = int(real(x))
+	walk := func(yield func(unsafe.Pointer) bool) {}
+	for x := range walk { // refused: unsafe.Pointer
+		_ = x
 	}
 	for x := range slices.Values(s.List) {
 		defer println(x)
@@ -208,9 +207,9 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	_ = pull
 	for range &[3]int{} {
 	}
-	for range &[3]uintptr{} { // nobody looks at these
+	for range &[3]unsafe.Pointer{} { // nobody looks at these
 	}
-	for _, x := range &[3]uintptr{} { // refused: uintptr
+	for _, x := range &[3]unsafe.Pointer{} { // refused: unsafe.Pointer
 		_ = x
 	}
 	for range pipe { // refused: range over chan int
@@ -231,9 +230,8 @@ func library(s *State, b *web.Browser, e web.Event) {
 	_, _ = time.LoadLocation(e.Value)     // refused: time.LoadLocation with a name that isn't constant
 	load := time.LoadLocation             // refused: time.LoadLocation with a name that isn't constant
 	_, _ = load("UTC")
-	_, _ = rand.Int(rand.Reader, nil)    // refused: rand.Int
-	_ = sync.NewCond(nil)                // refused: sync.NewCond
-	_, _ = strconv.ParseComplex("1", 64) // refused: strconv.ParseComplex
+	_, _ = rand.Int(rand.Reader, nil) // refused: rand.Int
+	_ = sync.NewCond(nil)             // refused: sync.NewCond
 	var sb strings.Builder
 	sb.WriteString("x")
 	_ = sb.Cap()         // refused: (*strings.Builder).Cap
@@ -492,7 +490,7 @@ func jsons(s *State, b *web.Browser, e web.Event) {
 	_ = json.Unmarshal(data, &stored{}) // refused: chan int
 }
 
-func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: complex128 (in refused.lookUp[complex128, bool], which testdata/refused/page.go:<_ = lookUp(map[complex128]> needs)
+func lookUp[K comparable, V any](m map[K]V, k K) V { return m[k] } // refused: unsafe.Pointer (in refused.lookUp[unsafe.Pointer, bool], which testdata/refused/page.go:<_ = lookUp(map[unsafe.Pointer]> needs)
 
 var pipe chan int // refused: chan int
 
@@ -523,7 +521,7 @@ func halves() (float64, float64)      { return 0.5, 0.5 }
 func bytesAndState() ([]byte, *State) { return nil, nil }
 func word() string                    { return "a" }
 func none(yield func(int) bool)       {}
-func wrapped() complex128             { return 0 } // refused: complex128
+func wrapped() unsafe.Pointer         { return nil } // refused: unsafe.Pointer
 
 func values(s *State, b *web.Browser, e web.Event) {
 	_ = os.Args // refused: the variable os.Args
@@ -531,8 +529,8 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_ = f
 	_ = []int{1 << 17: 1} // refused: elements left out
 	_ = []*[2]int{}
-	_ = []*[2]uintptr{}                  // refused: uintptr
-	_ = lookUp(map[complex128]bool{}, 1) // refused: complex128
+	_ = []*[2]unsafe.Pointer{}                 // refused: unsafe.Pointer
+	_ = lookUp(map[unsafe.Pointer]bool{}, nil) // refused: unsafe.Pointer
 	_ = lookUp(map[[2]int]bool{}, [2]int{})
 	_ = math.Max(halves())
 	_ = json.Unmarshal(bytesAndState())
@@ -552,7 +550,7 @@ func values(s *State, b *web.Browser, e web.Event) {
 	_, _ = json.Marshal(piped{})      // refused: chan int
 	c := make(chan int)               // refused: chan int
 	_ = c == nil                      // refused: chan int
-	func(x complex64) {}(0)           // refused: complex64
+	func(x unsafe.Pointer) {}(nil)    // refused: unsafe.Pointer
 	twins := (*twin)(&s.Point)        // refused: a conversion from *refused.Point to *refused.twin: one struct would have two types
 	twins.X = 1
 	take := func(list ...int) {}

@@ -91,6 +91,9 @@ func (prog *Program) origin(fn *types.Func, args *types.TypeList) (*types.Func, 
 func (prog *Program) callee(p *pkg, e ast.Expr) *types.Func {
 	id := nameIn(e)
 	if fn, ok := p.info.Uses[id].(*types.Func); ok {
+		if p.path == "math/cmplx" && fn.FullName() == "math.Copysign" {
+			return prog.libraryFunction("runtime.towards")
+		}
 		return prog.function(fn, p.info.Instances[id].TypeArgs)
 	}
 	return nil
@@ -639,7 +642,7 @@ func (c *copier) value(x *ast.CallExpr) *ast.Ident {
 			v = constant.MakeFloat64(f)
 		}
 		switch classOf(t) {
-		case boolean, integer, floating:
+		case boolean, integer, floating, imaginary:
 		case text:
 			if v != nil && v.Kind() == constant.Int { // a character
 				r := rune(-1)

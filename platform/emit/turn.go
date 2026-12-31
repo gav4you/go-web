@@ -548,7 +548,7 @@ func (t *turns) counts(e ast.Expr, as as) bool {
 			return classOf(tv.Type) == array && t.kind(x.Args[0]) == slice
 		} else if tv.IsBuiltin() {
 			switch ownName(x) {
-			case "", "len", "min", "max":
+			case "", "complex", "imag", "len", "max", "min", "real":
 				return false
 			case "cap":
 				return !t.still(x.Args[0])
@@ -701,7 +701,7 @@ func (t *turns) still(e ast.Expr) bool {
 		return true
 	}
 	switch classOf(tv.Type) {
-	case boolean, integer, floating, text:
+	case boolean, integer, floating, imaginary, text:
 	default:
 		return false
 	}
@@ -1542,7 +1542,7 @@ func (t *turns) same(a, b ast.Expr) bool {
 		return ok && x.Op == y.Op && x.Op != token.AND && t.same(x.X, y.X)
 	case *ast.BinaryExpr:
 		y, ok := b.(*ast.BinaryExpr)
-		if !ok || x.Op != y.Op || t.kind(x) != integer && t.kind(x) != floating {
+		if !ok || x.Op != y.Op || !slices.Contains([]class{integer, floating, imaginary}, t.kind(x)) {
 			return false
 		}
 		return t.same(x.X, y.X) && t.same(x.Y, y.Y)
@@ -1552,7 +1552,7 @@ func (t *turns) same(a, b ast.Expr) bool {
 			return false
 		}
 		c := t.kind(x)
-		return (c == integer || c == floating || c == boolean) && t.same(x.Args[0], y.Args[0])
+		return (c == integer || c == floating || c == imaginary || c == boolean) && t.same(x.Args[0], y.Args[0])
 	case *ast.SelectorExpr:
 		y, ok := b.(*ast.SelectorExpr)
 		if !ok || info.Uses[x.Sel] != info.Uses[y.Sel] {

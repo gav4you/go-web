@@ -315,7 +315,7 @@ func init() {
 		// How to compare with another value of the type, if === can't do it.
 		"$eq": func(b *builder) *wish {
 			return &wish{
-				fits: func(t types.Type) bool { return !types.Comparable(t) || owned(t) },
+				fits: func(t types.Type) bool { return !types.Comparable(t) || owned(t) || classOf(t) == imaginary },
 				grant: func(t types.Type, g *decl) string {
 					if !types.Comparable(t) {
 						return "()=>" + b.use(g, "$fault") + "(" + quote("comparing uncomparable type "+b.prog.goName(t)) + ")"
@@ -353,6 +353,11 @@ func init() {
 							value = b.use(g, "$f32") + "(this.$)"
 						}
 						value = b.use(g, "$float") + "(" + value + ")"
+					case imaginary: // it has brackets of its own
+						if _, ok := types.Unalias(t).(*types.Basic); ok {
+							name = ""
+						}
+						return "function(){return " + quote(name) + "+" + b.twofoldText(g, t, "this.$") + "}"
 					case text:
 						value = "'\"'+this.$+'\"'"
 					case boolean, integer:
@@ -544,6 +549,11 @@ func kindNumber(t types.Type) int {
 				return 4
 			}
 			return 5
+		case imaginary:
+			if isComplex64(t) {
+				return 15
+			}
+			return 16
 		}
 		return 6
 	case *types.Signature:

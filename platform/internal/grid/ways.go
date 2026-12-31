@@ -52,6 +52,30 @@ take(e.List[e.Count], wayNext(e))
 take([2]int{e.Count}[0], wayNext(e))
 set := func(n int) int { i.X = n; return n }; take(i.X, set(1))
 w := &WayWrap{&e.Point}; take(w.X, wayRewrap(w))
+take(int(real(complex(float64(e.Count), 2))), wayNext(e))
+z := 1 + 2i; take(int(real(z)), wayWave(&z))
+z := 1 + 2i; take(int(real(z+1)), wayWave(&z))
+z := 1 + 2i; s.All(z, wayWave(&z))
+z := 1 + 2i; s.All(z*2, wayWave(&z))
+z := 1 + 2i; s.All(z/(1+1i), wayWave(&z))
+z := 1 + 2i; s.All(-z, imag(z), wayWave(&z))
+z := 1 + 2i; z += complex(float64(wayWave(&z)), 0); s.All(z)
+z := 1 + 2i; z = z/2i + complex(0, float64(wayWave(&z))); s.All(z)
+z := 1 + 2i; z = z * complex(0, float64(wayWave(&z))) * z; s.All(z)
+z := 1 + 2i; s.All(z == 1+2i, wayWave(&z), z != 5+5i)
+z := 1 + 2i; s.All(complex(imag(z), real(z)), wayWave(&z))
+f := 1.5; s.All(complex(f, float64(wayHalf(&f))))
+f := 1.5; s.All(complex(f+1, float64(wayHalf(&f))), complex(float64(wayHalf(&f)), f))
+f := 1.5; s.All(real(complex(f, 1)), imag(complex(1, -f)), wayHalf(&f))
+f := 1.5; z := complex(f, 0) + complex(0, float64(wayHalf(&f))) + complex(f, f); s.All(z)
+z := []complex64{1i, 2}; s.All(z[0], len(z), wayWaves(z), z[0])
+z := []complex64{1i, 2}; z[0], z[1] = z[1], complex(float32(wayWaves(z)), real(z[0])); s.All(z)
+z := []complex64{1i, 2}; z[1] /= z[0] + complex(float32(wayWaves(z)), 0); s.All(z)
+z := map[string]complex128{"a": 1i}; z["a"] *= complex(float64(e.Count), float64(wayNext(e))); s.All(z["a"])
+z := map[complex128]int{1i: 1}; w := 1i; z[w] += wayWave(&w); s.All(z[1i], z[w], len(z))
+z := [2]complex128{1i}; s.All(z == [2]complex128{1i}, wayWave(&z[0]))
+z := struct { A complex64; B int }{1i, 2}; w := z; s.All(z == w, wayWaves([]complex64{z.A}), real(z.A)); w.A++; s.All(z == w)
+switch z := 1i; z { case complex(0, float64(wayWave(&z))): s.I(1); case 5 + 5i: s.I(2); case 1i: s.I(3) }
 first := 1; take(first, wayCall(func() int { first = 5; return 0 }))
 first := 1; take(first, len(strings.FieldsFunc("a", func(r rune) bool { first = 5; return false })))
 first := 1; take(first, wayWords(func(r rune) bool { first = 5; return false }))
@@ -256,6 +280,8 @@ func wayTotal(f func(func(int, int) bool)) (sum int) {
 func wayApply[T any](x T, f func(T) int) int { return f(x) }
 func waySet5(p *int) int                 { *p = 5; return 1 }
 func wayHalf(p *float64) int              { *p = 7.5; return 1 }
+func wayWave(p *complex128) int           { *p = 5 + 5i; return 1 }
+func wayWaves(l []complex64) int          { l[0] *= 2i; return 3 }
 func wayTurn(p *bool) int                 { *p = !*p; return 1 }
 func wayPoke2(l []int) int               { l[0]++; return 1 }
 func wayPoke3(l *[3]int) int             { l[0]++; return 1 }

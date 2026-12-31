@@ -473,7 +473,7 @@ func (w *written) reaches(f *fn, e ast.Expr, done map[ast.Expr]bool, memory func
 				break
 			}
 			from, to := f.typeOf(x.Args[0]), f.typeOf(x)
-			numbers := func(t types.Type) bool { c := classOf(t); return c == integer || c == floating }
+			numbers := func(t types.Type) bool { c := classOf(t); return c == integer || c == floating || c == imaginary }
 			reads = !(numbers(to) && numbers(from) || types.IsInterface(to) || types.Identical(types.Unalias(from).Underlying(), types.Unalias(to).Underlying()))
 		}
 		found = found || reads && w.memory
@@ -993,11 +993,13 @@ func (f *fn) incDec(x *ast.IncDecStmt) []string {
 		op = token.SUB
 	}
 	code := f.ahead(false, func(t *turns) { t.update(x.X, op, nil) })
+	t := f.typeOf(x.X)
+	step := func(old js) string { return f.arith(x, op, t, old, f.constant(x.X, one, t), one).at(precAssign) }
 	if f.singly(x.X) {
-		return append(code, f.upon(x.X, "", func(old, _ js) string { return f.arith(x, op, f.typeOf(x.X), old, call("1"), one).at(precAssign) }))
+		return append(code, f.upon(x.X, "", func(old, _ js) string { return step(old) }))
 	}
 	code = append(code, f.hold(x.X, nil)...)
-	return append(code, f.put(x.X, f.arith(x, op, f.typeOf(x.X), f.expr(x.X), call("1"), one).at(precAssign)))
+	return append(code, f.put(x.X, step(f.expr(x.X))))
 }
 
 func (f *fn) ret(x *ast.ReturnStmt) {
@@ -1689,7 +1691,7 @@ func (f *fn) switchStmt(x *ast.SwitchStmt, label string) {
 				if mixed || c == dynamic {
 					return call(f.use("$same") + "(" + v + "," + f.boxed(e, false).at(precAssign) + ")")
 				}
-				return call(f.b.comparing(f.d, t, v, f.expr(e).at(precAssign)))
+				return call(f.b.comparing(f.d, t, v, f.operand(e, t).at(precAssign)))
 			})
 		}, nil)
 	default:

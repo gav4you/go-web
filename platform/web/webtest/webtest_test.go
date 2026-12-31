@@ -248,17 +248,20 @@ func TestOtherKeys(t *testing.T) {
 		Lengths map[length]int
 		Rows    map[[2]int][]int
 		Any     map[any]int
+		Waves   map[complex128]complex64
 	}
 	page := web.Page[state]{Open: func(s *state, b *web.Browser, start web.Start) {
 		s.Places = map[place]string{{1, 2}: "a", {}: "b"}
 		s.Lengths = map[length]int{1e20: 1, length(math.Copysign(0, -1)): 2, length(math.NaN()): 3, 0.5: 4}
 		s.Rows = map[[2]int][]int{}
 		s.Any = map[any]int{1: 1, 1.0: 2, "a": 3, nil: 4, place{3, 4}: 5}
+		s.Waves = map[complex128]complex64{1 + 2i: 0.5i, complex(math.Inf(-1), math.Inf(1)): 3}
 	}}
 	step := func(edit ...string) []json.RawMessage {
 		text := `["open",` + webtest.Dump(web.Start{}) + `,[],{"Places":{"$keys":[[{"X":0,"Y":0},"b"],[{"X":1,"Y":2},"a"]]},` +
 			`"Lengths":{"$keys":[[0.5,4],["NaN",3],[100000000000000000000,1],["-0",2]]},"Rows":{"$keys":[]},` +
-			`"Any":{"$keys":[[{"$type":"float64","$":1},2],[{"$type":"int","$":1},1],[{"$type":"string","$":"a"},3],[null,4],[{"$type":"webtest_test.place","$":{"X":3,"Y":4}},5]]}}]`
+			`"Any":{"$keys":[[{"$type":"float64","$":1},2],[{"$type":"int","$":1},1],[{"$type":"string","$":"a"},3],[null,4],[{"$type":"webtest_test.place","$":{"X":3,"Y":4}},5]]},` +
+			`"Waves":{"$keys":[[{"r":"-Infinity","i":"Infinity"},{"r":3,"i":0}],[{"r":1,"i":2},{"r":0,"i":0.5}]]}}]`
 		return []json.RawMessage{json.RawMessage(strings.NewReplacer(edit...).Replace(text))}
 	}
 	if err := webtest.Replay(page, step()); err != nil {
@@ -268,12 +271,13 @@ func TestOtherKeys(t *testing.T) {
 		t.Error("without the names of types:", err)
 	}
 	for want, list := range map[string][]json.RawMessage{
-		`step 0 (open): the state differs: .Lengths has [0,2] only in the browser`:                 step(`"-0"`, `0`),
-		`step 0 (open): the state differs: .Lengths has ["NaN",3] only in Go`:                      step(`["NaN",3],`, ``),
-		`step 0 (open): the state differs: .Places has [{"X":1,"Y":3},"a"] only in the browser`:    step(`"Y":2`, `"Y":3`),
-		`step 0 (open): the state differs: .Any has [{"$":1,"$type":"int"},2] only in the browser`: step(`"$type":"float64"`, `"$type":"int"`),
-		`step 0 (open): the state differs: .Rows is null in the browser and {} in Go`:              step(`{"$keys":[]}`, `null`),
-		`step 0 (open): the state differs: .Rows has [[1,2],null] only in the browser`:             step(`{"$keys":[]}`, `{"$keys":[[[1,2],null]]}`),
+		`step 0 (open): the state differs: .Lengths has [0,2] only in the browser`:                         step(`"-0"`, `0`),
+		`step 0 (open): the state differs: .Lengths has ["NaN",3] only in Go`:                              step(`["NaN",3],`, ``),
+		`step 0 (open): the state differs: .Places has [{"X":1,"Y":3},"a"] only in the browser`:            step(`"Y":2`, `"Y":3`),
+		`step 0 (open): the state differs: .Any has [{"$":1,"$type":"int"},2] only in the browser`:         step(`"$type":"float64"`, `"$type":"int"`),
+		`step 0 (open): the state differs: .Waves has [{"i":2,"r":1},{"i":1.5,"r":0}] only in the browser`: step(`0.5}`, `1.5}`),
+		`step 0 (open): the state differs: .Rows is null in the browser and {} in Go`:                      step(`{"$keys":[]}`, `null`),
+		`step 0 (open): the state differs: .Rows has [[1,2],null] only in the browser`:                     step(`{"$keys":[]}`, `{"$keys":[[[1,2],null]]}`),
 	} {
 		if err := webtest.Replay(page, list); err == nil || err.Error() != want {
 			t.Errorf("got  %v\nwant %s", err, want)

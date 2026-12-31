@@ -49,6 +49,8 @@ x = min(#1, #2, #3) = x
 x = Line{#1, strconv.Itoa(#2)}.X + #3 = x
 x = nofunc(#1) + #2 = x
 f = float64(#1) / float64(#2) = f
+f = real(complex(float64(#1), f) / complex(f, float64(#2))) = f
+f = imag(complex(float64(#1), float64(#2)) * 2i) = f
 f = math.Sqrt(float64(#1)) + float64(#2) = f
 t = strconv.Itoa(#1) + strconv.Itoa(#2) = t
 t = t[#1:#2] + strconv.Itoa(#3) = t
@@ -626,6 +628,7 @@ var compared = []string{
 	"struct{ _ int; a [4]int }", "struct{ a [4]int; _ int; b bool }", "struct{ a [5]int }",
 	"struct{ a [3]float64; s string }", "struct{ in struct{ a int; b bool }; c, d int }", "struct{ in struct{ a int; b bool }; c, d int; e bool }",
 	"struct{ a int; b struct{ c int8; d int16 }; e, f int }", "struct{ a [2]string }", "struct{ a [2]string; b *int }", "struct{ a [1]any; b [3]bool; c [2]*int }",
+	"complex128", "[2]complex64", "[3]complex128", "struct{ a complex64; b string }", "struct{ a, b, c complex128 }",
 	"[4]int", "[5]int", "[2]int64", "[8]int16", "[9]int16", "[5]bool", "[17]bool", "[3]float64", "[4]float32", "[5]float32", "[1]string", "[2]string", "[1]any", "[2]any", "[2]Line", "[1]Line", "[0]Line",
 }
 

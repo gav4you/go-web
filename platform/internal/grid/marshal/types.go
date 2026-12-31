@@ -282,6 +282,19 @@ type Zeroing struct{ N int }
 
 func (z *Zeroing) IsZero() bool { return z != nil && z.N == 5 }
 
+// JSON has no complex numbers. Go only complains when it comes to one.
+type (
+	Wave  complex64
+	Waved struct {
+		A int
+		Z complex128 `json:",omitzero"`
+		L []Wave     `json:"l,omitempty"`
+		P *complex64
+		K map[complex128]int
+		S map[string]Wave `json:",omitempty"`
+	}
+)
+
 // Several has all methods, and JSON takes MarshalJSON and UnmarshalJSON.
 type Several struct{ N int }
 

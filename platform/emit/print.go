@@ -465,6 +465,14 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 			return ok && o.Pkg() != nil && o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter")
 		})
 	},
+	// complexes: it has complex numbers.
+	"fmt.complexes": func(b *builder, args []types.Type) bool {
+		return b.finds("complexes", func(f *fn, n ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			t := f.p.info.TypeOf(e)
+			return ok && t != nil && classOf(t) == imaginary
+		})
+	},
 	// refuses: it names errors.ErrUnsupported, or has an error that says itself what it is.
 	"encoding/json.refuses": func(b *builder, args []types.Type) bool { return b.refuses() },
 	// shown: the page can look into a time.ParseError. For that, it has to name its type or
@@ -597,14 +605,14 @@ func (f *fn) settled(o printed, d directive) bool {
 		return true
 	}
 	switch classOf(o.t) {
-	case boolean, integer, floating, text:
+	case boolean, integer, floating, imaginary, text:
 		return !f.speaks(o.t, d)
 	}
 	return false
 }
 
 // verbs has the verbs that go with a kind of type.
-var verbs = map[class]string{boolean: "tv", integer: "vdboOxXcqU", floating: "vbgGxXfFeE", text: "vsxXq"}
+var verbs = map[class]string{boolean: "tv", integer: "vdboOxXcqU", floating: "vbgGxXfFeE", imaginary: "vbgGxXfFeE", text: "vsxXq"}
 
 // verb translates one operand.
 func (f *fn) verb(o printed, d directive) piece {
@@ -657,6 +665,8 @@ func (f *fn) verb(o printed, d directive) piece {
 			return letters(f.printer("integer") + "(" + value + "," + strconv.Itoa(int(d.verb)) + w() + p() + ")")
 		case floating:
 			return letters(f.printer("decimal") + "(" + value + "," + floatBits(o.t) + "," + floatVerb(&d) + w() + p() + ")")
+		case imaginary:
+			return letters(f.printer("pair") + "(" + value + "," + floatBits(halfOf(o.t)) + "," + floatVerb(&d) + w() + p() + ")")
 		case text:
 			switch d.verb {
 			case 'v', 's':
@@ -728,6 +738,8 @@ func (f *fn) basic(o printed, d directive) (piece, bool) {
 			value = f.use("$f32") + "(" + value + ")"
 		}
 		return letters(f.use("$float") + "(" + value + ")")
+	case c == imaginary && d.verb == 'v':
+		return letters(f.b.twofoldText(f.d, o.t, value))
 	}
 	return piece{}, false
 }
@@ -775,6 +787,17 @@ func constantText(o printed, d directive) (string, bool) {
 			v, _ = constant.Float32Val(constant.ToFloat(o.v))
 		} else {
 			v, _ = constant.Float64Val(constant.ToFloat(o.v))
+		}
+	case imaginary:
+		re, im := constant.Real(o.v), constant.Imag(o.v)
+		if isComplex64(o.t) {
+			x, _ := constant.Float32Val(re)
+			y, _ := constant.Float32Val(im)
+			v = complex(x, y)
+		} else {
+			x, _ := constant.Float64Val(re)
+			y, _ := constant.Float64Val(im)
+			v = complex(x, y)
 		}
 	default:
 		return "", false

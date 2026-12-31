@@ -14,13 +14,14 @@ var keyKinds = []struct {
 }{
 	{"bool", "KeyBools", 2}, {"int8", "KeyInt8s", 2}, {"int", "KeyInts", 2}, {"uint64", "KeyUints", 2},
 	{"string", "KeyTexts", 2}, {"float64", "KeyFloats", 2}, {"float32", "KeyHalves", 2}, {"Deg", "KeyDegs", 2},
+	{"complex128", "KeyWaves", 2}, {"complex64", "KeyRipples", 2}, {"Damped", "KeyDampeds", 2}, {"[1]Wave", "KeyPonds", 2},
 	{"Pair", "KeyPairs", 2}, {"Cell", "KeyCells", 2}, {"Cube", "KeyCubes", 2}, {"Hidden", "KeyHiddens", 2},
 	{"[2]string", "KeyTwos", 2}, {"[2]float64", "KeyReals", 2}, {"[0]int", "KeyEmpties", 2}, {"None", "KeyNones", 2},
 	{"Weighed", "KeyWeights", 2}, {"*Pair", "KeyLeads", 1}, {"Inner", "KeyInners", 1}, {"Outer", "KeyOuters", 2},
 	{"any", "Any", 1}, {"any", "Some", 1}, {"Shape", "Shapes", 1}, {"error", "KeyFaults", 1},
 	{"[1]any", "KeyOnes", 1}, {"Boxed", "KeyBoxes", 1}, {"Mixture", "KeyMixes", 1}, {"Nested", "KeyNests", 1},
 	{"any", "KeyNumbers", 2}, {"any", "KeyWords", 2}, {"any", "KeyParts", 2}, {"any", "KeyTruths", 2},
-	{"any", "KeyThings", 2}, {"[2]any", "KeyTuples", 2}, {"Shape", "KeyRights", 2},
+	{"any", "KeyThings", 2}, {"any", "KeySeas", 2}, {"[2]any", "KeyTuples", 2}, {"Shape", "KeyRights", 2},
 	{"unique.Handle[string]", "KeyHandles", 0}, {"unique.Handle[any]", "KeyMarks", 0},
 }
 
@@ -35,6 +36,8 @@ var fixedKeys = []struct {
 	{"Tag", "Tag", [3]string{`"a"`, `""`, `"\xff"`}},
 	{"float64", "float64", [3]string{"0", "1.5", "5"}},
 	{"Deg", "Deg", [3]string{"0", "-1.5", "1 << 60"}},
+	{"complex128", "complex128", [3]string{"0", "5i", "1.5 - 5i"}},
+	{"waves", "any", [3]string{"5i", "complex64(5i)", "[1]Wave{5}"}},
 	{"Pair", "Pair", [3]string{"{}", `{X: 5}`, `Pair{5, "a"}`}},
 	{"Weighed", "Weighed", [3]string{"{}", "{F: 0.5}", "{0, 5}"}},
 	{"array", "[2]int", [3]string{"{}", "{1: 5}", "{5, 5}"}},

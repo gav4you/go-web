@@ -34,7 +34,7 @@ var fromGo = map[string]bool{
 	"strings": true, "bytes": true, "unicode": true, "unicode/utf8": true, "unicode/utf16": true,
 	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
 	"path": true, "net/url": true, "net/netip": true, "html": true, "time": true,
-	"math": true, "math/rand": true, "math/rand/v2": true, "encoding/base64": true,
+	"math": true, "math/cmplx": true, "math/rand": true, "math/rand/v2": true, "encoding/base64": true,
 	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true,
 }
 

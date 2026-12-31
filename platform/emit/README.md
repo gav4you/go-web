@@ -9,17 +9,16 @@ around it. When anything is refused, no file is written.
 
 | | |
 |---|---|
-| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
+| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, `complex64`, `complex128`, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break`, `continue` and `goto`, with labels where needed, `return`, `defer` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
-| Built in | `append`, `cap`, `clear`, `copy`, `delete`, `len`, `make`, `max`, `min`, `new`, `panic`, `recover`, and `println`, which writes strings, integers, `float64` and `bool` to the browser's console |
+| Built in | `append`, `cap`, `clear`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `println`, which writes strings, numbers and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions, one package after the other as Go starts them |
 | `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `encoding/base64`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder`, `WriteString` of a `strings.Replacer` and `io.Pipe` |
 | `time` | everything except for what waits: `Sleep`, `After`, `AfterFunc`, `Tick`, `NewTicker` and `NewTimer`. The name for `LoadLocation` has to stand in the code |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
-| `strconv` | everything except for complex numbers |
-| `math`, `math/rand`, `math/rand/v2` | everything |
+| `strconv`, `math`, `math/cmplx`, `math/rand`, `math/rand/v2` | everything |
 | `crypto/rand` | `Read`, `Reader`, `Text` |
 | `encoding/json` | everything except for what belongs to the new packages behind it in Go 1.27: their options, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, and `Kind`, `IsValid`, `Format`, `Compact`, `Indent` and `Canonicalize` of a `RawMessage`. The errors have no field `Type` |
 | `errors` | `New`, `Is`, `As`, `AsType`, `Join`, `Unwrap`, `ErrUnsupported` |
@@ -147,8 +146,8 @@ than a page can use.
   it or what it holds, or if its first value comes from the clock or from chance. The program of a job
   has package variables of its own, and new ones each time. Constants, variables that stay as start-up
   code leaves them, and errors from `errors.New` work.
-* **Types:** complex numbers, `uintptr`, `unsafe.Pointer`, and types from the standard library, except
-  interfaces, plain numbers such as `time.Duration`, and those in the table.
+* **Types:** `uintptr`, `unsafe.Pointer`, and types from the standard library, except interfaces, plain
+  numbers such as `time.Duration`, and those in the table.
   A pointer also can't be converted to one for another struct type, because then one struct would have
   two types. Converting the struct itself makes a copy, and that works. So does a conversion of a
   slice to an array, but not to a pointer to one.
@@ -226,9 +225,10 @@ answer:
 * the bits or the sign of a NaN, which JavaScript doesn't keep,
 * a list with more than 100 million elements. A string can have about 500 million letters. What gets
   longer than that step by step stops the page with the browser's own words,
-* calls inside of calls that fill the browser's stack. 5,000 always fit. Chrome stops at about
-  10,000, and in a job at about 6,000, where Go goes on for millions. A loop over a function takes the
-  room of four calls.
+* calls inside of calls that fill the browser's stack, where Go goes on for millions. How many fit
+  depends on the function, because each of its variables takes room. In Chrome, a page has room for
+  about 7,500 calls of a function without variables, for 3,300 of one with ten and for 1,500 of one
+  with thirty, and a job for half as many. A loop over a function takes the room of four calls.
 
 These differences remain:
 
@@ -246,6 +246,10 @@ These differences remain:
 * Go has `math.Exp`, `math.Log` and `math.Hypot` in machine code for some processors. There, the last
   digit of these and of what builds on them, such as `math.Pow` and `math.Sinh`, is sometimes another
   one. Page code gives the same digits as Go does when it is compiled to WebAssembly.
+* When a complex number is divided by one with a NaN and an infinite part, a zero in the result can have
+  the sign of this NaN, and so can one from `cmplx.Exp`, `Tan` and a few others of `math/cmplx`. In Go,
+  the processor decides which sign a NaN from `0/0` has. In page code, every NaN counts as positive
+  here, as `math.NaN()` is in Go.
 * Go's compiler can put the code of a small function into the line that calls it, and in a few kinds of
   lines this changes the order. These are a map of `any` in which a call stands next to what it changes,
   such as `map[string]any{"a": n, "b": next(&n)}`, a method that is called through an interface with a

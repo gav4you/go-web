@@ -53,6 +53,7 @@ var integers = []integer{
 	{"uint8", 8, false}, {"uint16", 16, false}, {"uint32", 32, false}, {"Word", 32, false}, {"uint64", 64, false}, {"uint", 64, false}, {"Long", 64, false},
 }
 var floats = []string{"float64", "float32", "Deg"}
+var complexes = []string{"complex128", "complex64", "Wave"}
 
 // holds says whether a constant fits the type.
 func (t integer) holds(text string) bool {
@@ -80,6 +81,31 @@ func list() {
 	for _, t := range floats {
 		listFloat(t)
 	}
+	for _, t := range complexes {
+		listComplex(t)
+	}
+	add("parts", []string{"x", "Reals", "y", "FewReals"}, `
+		z := complex(x, y)
+		s.C(z)
+		s.C(complex(imag(z), real(z)))
+		w := complex(float32(x), float32(y))
+		s.C(complex128(w))
+		s.F(float64(real(w)))
+		s.F(float64(imag(w)))
+		s.F(float64(imag(Wave(z))))
+		s.C(complex(x, 2) * complex(-1, y))`)
+	add("waves_random", []string{"seed", "400"}, `
+		roll := Dice(seed)
+		for range 20 {
+			x, y := complex(Real(roll), Real(roll)), complex(Real(roll), Real(roll))
+			for _, z := range []complex128{x * y, x / y, y / x, x/y - y, x*x + y*y, 1 / x, x / 1i, x / complex(real(y), 0), x / complex(0, imag(y))} {
+				s.C(z)
+			}
+			v, w := complex64(x), complex64(y)
+			for _, z := range []complex64{v * w, v / w, w / v, v/w - w, v*v + w*w, 1 / v, v / 1i, v * w * v, (v + w) * (v - w)} {
+				s.C(complex128(z))
+			}
+		}`)
 	for _, t := range []string{"string", "Tag"} {
 		listText(t)
 	}
@@ -345,6 +371,81 @@ func listFloat(t string) {
 	if t == "float64" {
 		add("marshal_"+t, one(t), toJSON, t)
 		add("unmarshal_"+t, []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.F", "END", "").Replace(unmarshal), t)
+	}
+}
+
+func listComplex(t string) {
+	constants := []string{"0", "1", "2", "0.1", "-3", "1i", "0.5 - 2i", "1e30i"}
+	for _, op := range []string{"+", "-", "*", "/"} {
+		add(words[op]+"_"+t, two(t), `
+			s.C(complex128(x OP y))
+			x OP= y
+			s.C(complex128(x))`, t, op)
+		var by, from []string
+		for _, c := range constants {
+			from = append(from, fmt.Sprintf("s.C(complex128((%s) %s x))", c, op))
+			if c != "0" || op != "/" {
+				by = append(by, fmt.Sprintf("s.C(complex128(x %s (%s)))", op, c))
+			}
+		}
+		addEach(words[op]+"_by_"+t, one(t), by)
+		addEach(words[op]+"_from_"+t, one(t), from)
+	}
+	for _, op := range []string{"==", "!="} {
+		add(words[op]+"_"+t, two(t), `
+			s.B(x OP y)
+			s.B(!(x OP y))
+			s.B(x OP 1)
+			s.B(0 OP y)`, t, op)
+	}
+	add("signs_"+t, one(t), `
+		s.C(complex128(-x))
+		s.C(complex128(+x))
+		s.C(complex128(-(-x + 1)))
+		y := x
+		x++
+		s.C(complex128(x))
+		s.C(complex128(y))
+		x--
+		s.C(complex128(x))`)
+	add("places_"+t, two(t), `
+		var o struct{ A, B TYPE }
+		o.A = x
+		o.B += y
+		p := o
+		p.A *= y
+		p.B++
+		l := []TYPE{x, x, 5: y}
+		l[1] -= y
+		m := map[string]TYPE{"a": x}
+		m["a"] *= y
+		m["b"]--
+		a := [2]TYPE{x}
+		b := a
+		b[1] += 1i
+		q := &p.A
+		*q /= 2
+		var none TYPE
+		func() { none -= x }()
+		for _, z := range append(l, o.A, o.B, p.A, p.B, m["a"], m["b"], m["c"], a[0], a[1], b[0], b[1], none) {
+			s.C(complex128(z))
+		}
+		s.B(o == p)
+		s.B(a == b)
+		s.B(a != [2]TYPE{x})`, t)
+	add("switch_"+t, two(t), `
+		switch x {
+		case y:
+			s.I(1)
+		case 1, 0.1i:
+			s.I(2)
+		case 0:
+			s.I(3)
+		default:
+			s.I(4)
+		}`)
+	for _, to := range complexes {
+		add("to_"+to+"_"+t, one(t), `s.C(complex128(TYPE(x)))`, to)
 	}
 }
 

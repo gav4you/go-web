@@ -99,6 +99,7 @@ var Any = []any{
 	0, 1, 1, -1, 1 << 60, 1 << 60, int8(1), Num(1), Num(3), int16(1), int32(1), 'a', int64(1), int64(1 << 60),
 	uint8(1), uint16(1), uint32(1), Word(1), uint64(1), uint64(1 << 63), uint64(1 << 63), uint(1), Long(1), Long(1 << 63),
 	0.0, -zero, zero / zero, 1.0, 1.5, 1 / zero, float32(1), float32(0.1), 0.1, Deg(1),
+	0i, complex(-zero, -zero), complex(zero, zero/zero), 1 + 0i, 1i, 1i, complex64(1i), complex64(1), complex64(0.1i), Wave(1i), [1]complex128{1i}, struct{ C complex64 }{1i},
 	"", "a", "1", Tag("a"), Tag(""), Tag("is"),
 	Pair{}, Pair{1, "a"}, Pair{1, "a"}, struct {
 		X int
@@ -116,7 +117,7 @@ var Any = []any{
 }
 
 // Some has fewer of them.
-var Some = []any{nil, true, 1, 1, int8(1), 1.0, zero / zero, "a", Tag("a"), Pair{1, "a"}, Pair{1, "a"}, pair, list, [1]any{1}, [1]any{list}, Boxed{In: 1}, Boxed{In: list}, None{}, double, first}
+var Some = []any{nil, true, 1, 1, int8(1), 1.0, zero / zero, 1i, "a", Tag("a"), Pair{1, "a"}, Pair{1, "a"}, pair, list, [1]any{1}, [1]any{list}, Boxed{In: 1}, Boxed{In: list}, None{}, double, first}
 
 // Shapes has values of every kind that can have methods.
 var Shapes = []Shape{nil, Num(2), Pair{2, "ab"}, pair, (*Pair)(nil), Few{2, 3}, &Few2{Few: Few{4, 5}}, Table{"a": 1}, Table(nil), Make(double), Make(nil), None{}, &None{}, Outer{Pair{3, "c"}, 1}, &Outer{Pair{4, "d"}, 2}, Inner{&Pair{5, "e"}}, Inner{}, Shell{Num(6)}, Shell{}, Shell{&Pair{7, "f"}}, &Shell{Shell{Few{1, 2}}}}
@@ -165,6 +166,12 @@ func (s *State) A(v any) {
 		s.F(float64(v))
 	case Deg:
 		s.F(float64(v))
+	case complex128:
+		s.C(v)
+	case complex64:
+		s.C(complex128(v))
+	case Wave:
+		s.C(complex128(v))
 	case string:
 		s.T(v)
 	case Tag:

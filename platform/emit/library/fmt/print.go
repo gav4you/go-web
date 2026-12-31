@@ -373,7 +373,14 @@ func (p *pp) value(x any, verb rune, deep bool, access int32) {
 	if deep && access == open && p.methods(x, verb) {
 		return
 	}
-	switch kind := kindOf(x); kind {
+	kind := kindOf(x)
+	if complexes() {
+		if kind > aByteSlice {
+			p.float(x, kind, verb)
+			return
+		}
+	}
+	switch kind {
 	case aBool:
 		if verb == 't' || verb == 'v' {
 			p.pad(word(x))
@@ -382,10 +389,8 @@ func (p *pp) value(x any, verb rune, deep bool, access int32) {
 		}
 	case anInt, aUint:
 		p.integer(x, verb, kind == aUint)
-	case aFloat32:
-		p.float(x, 32, verb)
-	case aFloat64:
-		p.float(x, 64, verb)
+	case aFloat32, aFloat64:
+		p.float(x, kind, verb)
 	case aString:
 		p.text(x, asText(x), verb)
 	case aPointer:
@@ -435,7 +440,8 @@ func (p *pp) hexadecimal(i int64, before bool) {
 	p.add(integer(i, 'x', f, p.w, p.p))
 }
 
-func (p *pp) float(x any, bits int, verb rune) {
+// float prints a float or a complex number.
+func (p *pp) float(x any, kind int32, verb rune) {
 	prec := int32(-1)
 	switch verb {
 	case 'v':
@@ -451,6 +457,16 @@ func (p *pp) float(x any, bits int, verb rune) {
 	}
 	if p.p >= 0 {
 		prec = p.p
+	}
+	bits := 64
+	if kind == aFloat32 || kind == aComplex64 {
+		bits = 32
+	}
+	if complexes() {
+		if kind > aByteSlice {
+			p.add(pair(asComplex(x), bits, verb, p.f, p.w, prec))
+			return
+		}
 	}
 	p.add(decimal(asFloat(x), bits, verb, p.f, p.w, prec))
 }

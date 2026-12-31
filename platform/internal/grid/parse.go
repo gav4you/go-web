@@ -9,6 +9,8 @@ func listParse() {
 	add("ParseFloat_size", []string{"text", "Decimals", "size", "[]int{0, 16, 128, -1}"}, "f, err := strconv.ParseFloat(text, size)\ns.F(f)\ns.All(err)")
 	add("ParseFloat_halfway", []string{"seed", "3000"}, "Halfway(s, Dice(seed))")
 	add("ParseFloat_any", []string{"seed", "20000"}, "AnyFloat(s, Dice(seed))")
+	add("ParseComplex", []string{"text", "Twofolds"}, "ReadComplex(s, text)")
+	add("ParseComplex_any", []string{"seed", "20000"}, "AnyComplex(s, Dice(seed))")
 	add("ParseBool", []string{"text", `[]string{"1", "t", "T", "true", "TRUE", "True", "0", "f", "F", "false", "FALSE", "False", "", "tRUE", "yes", "2", " 1", "é"}`}, "s.All(strconv.ParseBool(text))")
 	add("Unquote", []string{"text", "Quoted"}, "Quotation(s, text)")
 	add("Unquote_any", []string{"seed", "20000"}, "AnyQuotation(s, Dice(seed))")

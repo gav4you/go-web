@@ -56,7 +56,7 @@ func init() {
 		// The order in which package fmt prints keys, which are in interfaces here. Go leaves
 		// open what comes first of two types.
 		"$rank":   `const $rank=(a,b)=>a===b||a!==a&&b!==b?0:a!==a||a<b?-1:1`,
-		"$inTurn": `const $inTurn=(a,b)=>{if(!a||!b)return a?1:b?-1:0;const x=a.$,y=b.$;if(a.constructor!=b.constructor)return $rank($inFace(a),$inFace(b));if(typeof x=="string")return x==y?0:$less(x,y)?-1:1;if(typeof x!="object")return $rank(x,y);if(a.$kind==8)return $rank($inPointer(x),$inPointer(y));const p=[...a.$parts()],q=[...b.$parts()];let c=0;for(let i=0;!c&&i<p.length;i++)c=$inTurn(p[i],q[i]);return c}`,
+		"$inTurn": `const $inTurn=(a,b)=>{if(!a||!b)return a?1:b?-1:0;const x=a.$,y=b.$;if(a.constructor!=b.constructor)return $rank($inFace(a),$inFace(b));if(typeof x=="string")return x==y?0:$less(x,y)?-1:1;if(typeof x!="object")return $rank(x,y);if(a.$kind==8)return $rank($inPointer(x),$inPointer(y));if(a.$kind>14)return $rank(x.r,y.r)||$rank(x.i,y.i);const p=[...a.$parts()],q=[...b.$parts()];let c=0;for(let i=0;!c&&i<p.length;i++)c=$inTurn(p[i],q[i]);return c}`,
 	})
 	// The identity of a value in an interface, if that isn't the value itself.
 	special["$id"] = func(b *builder) *wish {
@@ -167,8 +167,8 @@ func limited(t types.Type) bool {
 	return true
 }
 
-// partsOf returns the types of the parts of a struct or an array that make it equal to another
-// one, and how code gets there.
+// partsOf returns the types of the parts of a struct, an array or a complex number that make it
+// equal to another one, and how code gets there.
 func partsOf(t types.Type) (of []types.Type, ways []string) {
 	switch u := types.Unalias(t).Underlying().(type) {
 	case *types.Struct:
@@ -181,6 +181,8 @@ func partsOf(t types.Type) (of []types.Type, ways []string) {
 		for i := range u.Len() {
 			of, ways = append(of, u.Elem()), append(ways, "["+strconv.FormatInt(i, 10)+"]")
 		}
+	case *types.Basic: // a complex number
+		return []types.Type{halfOf(t), halfOf(t)}, []string{".r", ".i"}
 	}
 	return of, ways
 }

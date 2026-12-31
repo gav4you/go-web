@@ -165,6 +165,11 @@ func decimal(x float64, bits int, verb rune, f, w, p int32) string {
 	return sign + pad(s, f, w)
 }
 
+// pair prints a complex number. Each part has the width w, and the second one always a sign.
+func pair(z complex128, bits int, verb rune, f, w, p int32) string {
+	return "(" + decimal(real(z), bits, verb, f, w, p) + decimal(imag(z), bits, verb, f|plus, w, p) + "i)"
+}
+
 // pointed makes sure that s has a point, and does not lose the zeros at its end.
 func pointed(s string, verb rune, p int32) string {
 	digits := int32(0)

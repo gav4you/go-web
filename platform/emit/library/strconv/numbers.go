@@ -66,6 +66,22 @@ func FormatFloat(f float64, fmt byte, prec, bitSize int) string {
 	return "%" + string(rune(fmt))
 }
 
+func FormatComplex(c complex128, fmt byte, prec, bitSize int) string {
+	if bitSize != 64 && bitSize != 128 {
+		panic("invalid bitSize")
+	}
+	bitSize >>= 1 // complex64 uses float32 internally
+
+	// Check if imaginary part has a sign. If not, add one.
+	im := FormatFloat(imag(c), fmt, prec, bitSize)
+	if _, minus := CutPrefix(im, "-"); !minus {
+		if _, plus := CutPrefix(im, "+"); !plus {
+			im = "+" + im
+		}
+	}
+	return "(" + FormatFloat(real(c), fmt, prec, bitSize) + im + "i)"
+}
+
 // odd reports whether the page can ask for a format that is no ordinary letter.
 func odd() bool
 

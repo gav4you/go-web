@@ -56,8 +56,6 @@ func TestLibraryNames(t *testing.T) {
 		"time.Ticker.Reset": "the method Reset", "time.Ticker.Stop": "the method Stop", "time.Timer.Reset": "the method Reset", "time.Timer.Stop": "the method Stop",
 		// It only works for a name that stands in the code.
 		"time.LoadLocation": "a name that isn't constant",
-		// Page code has no complex numbers.
-		"strconv.FormatComplex": "strconv.FormatComplex", "strconv.ParseComplex": "strconv.ParseComplex",
 		// They need math/big.
 		"secret.Int": "crypto/rand.Int", "secret.Prime": "crypto/rand.Prime",
 		// Its fields are types of package reflect.
@@ -170,7 +168,7 @@ func TestLibraryNames(t *testing.T) {
 var uses = map[string]string{
 	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
 	"errors": "errors.New", "io": "io.EOF", "maps": "maps.Clone[map[int]int]", "math/bits": "bits.UintSize", "slices": "slices.Max[[]int]", "sort": "sort.Ints",
-	"crypto/rand": "secret.Text", "encoding/base64": "base64.StdEncoding", "encoding/json": "json.Valid", "html": "html.EscapeString", "math": "math.Sin", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
+	"crypto/rand": "secret.Text", "encoding/base64": "base64.StdEncoding", "encoding/json": "json.Valid", "html": "html.EscapeString", "math": "math.Sin", "math/cmplx": "cmplx.Abs", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",
 }
 
 // arguments gives types for the type parameters of a function.

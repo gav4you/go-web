@@ -94,7 +94,7 @@ var withPointer = []string{
 // JSON for a pointer, of the kinds of values that can have JSON.
 const withJSON = "var o TYPE = OTHER\ndata, err := json.Marshal(p)\ns.All(string(data), err == nil)\ndata, err = json.Marshal(&o)\ns.All(string(data), err == nil)\nerr = json.Unmarshal(data, p)\ns.All(err == nil, AT)\nerr = json.Unmarshal([]byte(\"null\"), p)\ns.All(err == nil, AT)\nAT = VALUE\npp := &p\nerr = json.Unmarshal(data, pp)\ns.All(err == nil, AT)\nerr = json.Unmarshal([]byte(\"null\"), pp)\ns.All(err == nil, p == nil, AT)\nerr = json.Unmarshal(data, pp)\ns.All(err == nil, *p, AT)\nCHANGE(*p)\ns.A(AT)\nb := struct { P *TYPE; Q **TYPE; L []*TYPE }{P: &AT}\nerr = json.Unmarshal([]byte(`{\"P\": `+string(data)+`, \"Q\": `+string(data)+`, \"L\": [`+string(data)+`, null]}`), &b)\ns.All(err == nil, AT, **b.Q, *b.L[0], b.L[1] == nil)\ndata, err = json.Marshal(b)\ns.All(string(data), err == nil)\nfor _, wrong := range []string{`[]`, `{}`, `5`, `\"a\"`, `true`, `[5, \"a\"]`, `-1`, `300`, `1.5`, `{\"a\": 1, \"X\": 2}`, ``, `nul`} {\nerr = json.Unmarshal([]byte(wrong), &AT)\ns.All(err == nil, AT)\n}"
 
-var haveJSON = strings.Fields("bool int int8 Num int16 int32 int64 uint8 uint16 uint32 Word uint64 uint Long float64 string Tag Pair *Pair Loose None [2]int Few []int Names map[string]int Table")
+var haveJSON = strings.Fields("bool int int8 Num int16 int32 int64 uint8 uint16 uint32 Word uint64 uint Long float64 complex64 string Tag Pair *Pair Loose None [2]int Few []int Names map[string]int Table")
 
 // Arrays of three TYPE that are {VALUE, OTHER, VALUE}.
 var arrays = []place{

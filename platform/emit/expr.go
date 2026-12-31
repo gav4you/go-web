@@ -214,6 +214,9 @@ func (f *fn) constant(e ast.Expr, v constant.Value, t types.Type) js {
 			return js{number(x), precUnary}
 		}
 		return call(number(x))
+	case imaginary:
+		part := func(v constant.Value) string { return f.constant(e, v, halfOf(t)).at(precAssign) }
+		return call(f.use("$complex") + "(" + part(constant.Real(v)) + "," + part(constant.Imag(v)) + ")")
 	}
 	return f.unsupported(e, "a constant of type %s", typeName(t))
 }
@@ -923,12 +926,15 @@ func (f *fn) unary(x *ast.UnaryExpr) js {
 	case token.ADD:
 		return f.expr(x.X)
 	case token.SUB:
-		if classOf(t) == floating {
+		switch classOf(t) {
+		case floating:
 			v := f.expr(x.X).at(precUnary)
 			if strings.HasPrefix(bare(v), "-") {
 				v = " " + v
 			}
 			return js{"-" + v, precUnary}
+		case imaginary:
+			return call(f.use("$cneg") + "(" + f.expr(x.X).at(precAssign) + ")")
 		}
 		return f.arith(x, token.SUB, t, call("0"), f.expr(x.X), nil)
 	case token.XOR:
@@ -1006,6 +1012,8 @@ func (f *fn) arith(n ast.Node, op token.Token, t types.Type, l, r js, konst cons
 			return call("Math.fround(" + v.s + ")")
 		}
 		return v
+	case imaginary:
+		return f.twofold(op, t, l, r)
 	case integer:
 	default:
 		return f.unsupported(n, "the operator %s on %s", op, typeName(t))
@@ -1163,7 +1171,7 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 			return js{"!" + v.s, precUnary}
 		}
 		return v
-	case c == object || c == array:
+	case c == object || c == array || c == imaginary:
 		v := f.b.comparing(f.d, t, l.at(precAssign), r.at(precAssign))
 		if x.Op == token.NEQ {
 			return js{"!" + v, precUnary}
@@ -1245,6 +1253,8 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 			return call("Math.fround(" + f.expr(e).s + ")")
 		}
 		return f.expr(e)
+	case to == imaginary && src == imaginary && !isComplex64(from):
+		return f.rounded(t, f.expr(e))
 	case to == text && src == integer:
 		return call(f.use("$rune") + "(" + f.expr(e).s + ")")
 	case to == text && src == slice:
@@ -1873,6 +1883,13 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			}
 			return call(f.use("$"+name) + "([" + strings.Join(list, ",") + "])")
 		}
+	case "complex":
+		half := halfOf(f.typeOf(x))
+		return call(f.use("$complex") + "(" + f.operand(x.Args[0], half).at(precAssign) + "," + f.operand(x.Args[1], half).at(precAssign) + ")")
+	case "real":
+		return call(arg(0).at(precCall) + ".r")
+	case "imag":
+		return call(arg(0).at(precCall) + ".i")
 	case "println":
 		// Of several texts, a browser would replace %s and the like in the first one.
 		line := call(`""`)
@@ -1880,8 +1897,13 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			t := f.typeOf(a)
 			part := f.operand(a, t)
 			switch c := classOf(t); {
-			case c == floating && !isFloat32(t):
+			case c == floating:
+				if isFloat32(t) {
+					part = call(f.use("$f32") + "(" + part.at(precAssign) + ")")
+				}
 				part = call(f.use("$float") + "(" + part.at(precAssign) + ")")
+			case c == imaginary:
+				part = call(f.b.twofoldText(f.d, t, part.at(precAssign)))
 			case c != text && c != integer && c != boolean:
 				return f.unsupported(a, "println for %s: fmt.Println shows everything", typeName(t))
 			}

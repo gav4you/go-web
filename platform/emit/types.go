@@ -14,18 +14,19 @@ import (
 type class uint8
 
 const (
-	noClass  class = iota
-	boolean        // true or false
-	integer        // a number without a fraction, never -0
-	floating       // a number
-	text           // a string, see loose.go for one with bytes that are no letter
-	object         // a struct: an object that belongs to one variable
-	array          // [N]T: an Array that belongs to one variable
-	slice          // []T: a $Slice, which shares its elements like in Go
-	table          // map[K]V: a Map or null, see keys.go for the keys that JavaScript can't find
-	pointer        // *T: null, a struct or an array itself, or an object that has another value in its property $, see pointers.go
-	function       // a function or null
-	dynamic        // an interface: null, or an object that has a value with its type, see interfaces.go
+	noClass   class = iota
+	boolean         // true or false
+	integer         // a number without a fraction, never -0
+	floating        // a number
+	imaginary       // a complex number, see complex.go
+	text            // a string, see loose.go for one with bytes that are no letter
+	object          // a struct: an object that belongs to one variable
+	array           // [N]T: an Array that belongs to one variable
+	slice           // []T: a $Slice, which shares its elements like in Go
+	table           // map[K]V: a Map or null, see keys.go for the keys that JavaScript can't find
+	pointer         // *T: null, a struct or an array itself, or an object that has another value in its property $, see pointers.go
+	function        // a function or null
+	dynamic         // an interface: null, or an object that has a value with its type, see interfaces.go
 )
 
 func classOf(t types.Type) class {
@@ -38,6 +39,8 @@ func classOf(t types.Type) class {
 			return integer
 		case info&types.IsFloat != 0:
 			return floating
+		case info&types.IsComplex != 0:
+			return imaginary
 		case info&types.IsString != 0:
 			return text
 		}
@@ -485,6 +488,8 @@ func (b *builder) zero(d *decl, t types.Type) string {
 		return "false"
 	case integer, floating:
 		return "0"
+	case imaginary:
+		return b.use(d, "$complex") + "(0,0)"
 	case text:
 		return `""`
 	case slice:
@@ -522,6 +527,8 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 	switch classOf(t) {
 	case boolean, integer, floating, text, pointer:
 		return x + "===" + y
+	case imaginary:
+		return b.use(d, "$csame") + "(" + x + "," + y + ")"
 	case dynamic:
 		return b.use(d, "$same") + "(" + x + "," + y + ")"
 	case object:

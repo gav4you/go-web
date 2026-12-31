@@ -13,6 +13,7 @@ var jsonTypes = [][2]string{
 	{"int8", "int8"}, {"int16", "int16"}, {"int32", "int32"}, {"int64", "int64"}, {"int", "int"}, {"Num", "marshal.Num"},
 	{"uint8", "uint8"}, {"uint16", "uint16"}, {"uint32", "uint32"}, {"uint64", "uint64"}, {"uint", "uint"}, {"Word", "marshal.Word"}, {"Long", "marshal.Long"},
 	{"float64", "float64"}, {"float32", "float32"}, {"Real", "marshal.Real"}, {"Deg", "marshal.Deg"},
+	{"wave", "complex128"}, {"Wave", "marshal.Wave"}, {"waves", "[]complex64"}, {"byWave", "map[string]complex128"}, {"toWave", "*complex128"}, {"Waved", "marshal.Waved"},
 	{"string", "string"}, {"Tag", "marshal.Tag"}, {"any", "any"}, {"Empty", "marshal.Empty"},
 	{"ints", "[]int"}, {"strings", "[]string"}, {"anys", "[]any"}, {"rows", "[][]int"}, {"floats", "[]float32"}, {"Names", "marshal.Names"}, {"Nest", "marshal.Nest"},
 	{"bytes", "[]byte"}, {"Bytes", "marshal.Bytes"}, {"ofByte", "[]marshal.Byte"}, {"uppers", "[]marshal.Upper"}, {"points", "[]marshal.Point"}, {"temps", "[]marshal.Temp"},
@@ -30,19 +31,19 @@ var jsonTypes = [][2]string{
 // Those that can be the key of a map.
 var jsonKeys = []string{
 	"string", "Tag", "int", "int8", "int16", "int64", "Num", "uint8", "uint32", "uint64", "Word", "Long", "Upper", "Hex", "Unsure", "Literal", "bool", "Bool", "number", "month",
-	"any", "Empty", "Point", "Temp", "Heat", "Spot", "Adds", "Fails", "two", "twoBytes", "Row", "nothing", "time", "span", "Reads", "Says", "Writes", "Texts", "error",
+	"any", "Empty", "Point", "Temp", "Heat", "Spot", "Adds", "Fails", "two", "twoBytes", "Row", "nothing", "time", "span", "Reads", "Says", "Writes", "Texts", "error", "wave", "Wave",
 }
 
 // Those that a map can have more than once.
 var (
 	jsonTwins = []string{"float64", "float32", "Real", "Deg"}
-	jsonAimed = []string{"int", "string", "Tag", "float64", "Deg", "bool", "any", "Empty", "Upper", "Hex", "Unsure", "Point", "Temp", "Heat", "Spot", "two", "bytes", "Bytes", "ints", "Table", "number", "time", "func", "Texts", "error"}
+	jsonAimed = []string{"int", "string", "Tag", "float64", "Deg", "bool", "any", "Empty", "Upper", "Hex", "Unsure", "Point", "Temp", "Heat", "Spot", "two", "bytes", "Bytes", "ints", "Table", "number", "time", "func", "Texts", "error", "wave"}
 )
 
 // Structs, and names for their fields.
 var jsonNames = [][2]string{
 	{"Plain", "EmbedsKeys"}, {"Tagged", "TaggedKeys"}, {"Cases", "CasesKeys"}, {"Embeds", "EmbedsKeys"}, {"Pointed", "EmbedsKeys"}, {"Closed", "EmbedsKeys"}, {"Clash", "EmbedsKeys"}, {"Outer", "EmbedsKeys"},
-	{"Funcs", "EmbedsKeys"}, {"Dated", "EmbedsKeys"}, {"Placed", "EmbedsKeys"}, {"Upped", "EmbedsKeys"}, {"Zeroed", "EmbedsKeys"}, {"Half", "EmbedsKeys"},
+	{"Funcs", "EmbedsKeys"}, {"Dated", "EmbedsKeys"}, {"Placed", "EmbedsKeys"}, {"Upped", "EmbedsKeys"}, {"Zeroed", "EmbedsKeys"}, {"Half", "EmbedsKeys"}, {"Waved", "EmbedsKeys"},
 }
 
 // listJSON asks everything about JSON. Its types and texts are in package marshal.

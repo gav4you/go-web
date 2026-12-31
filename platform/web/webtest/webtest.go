@@ -428,6 +428,20 @@ func Dump(v any) string {
 	return b.String()
 }
 
+func number(x float64) string {
+	switch {
+	case math.IsNaN(x):
+		return `"NaN"`
+	case math.IsInf(x, 1):
+		return `"Infinity"`
+	case math.IsInf(x, -1):
+		return `"-Infinity"`
+	case x == 0 && math.Signbit(x):
+		return `"-0"`
+	}
+	return show(x)
+}
+
 func dump(b *strings.Builder, v reflect.Value) {
 	switch v.Kind() {
 	case reflect.Bool:
@@ -437,19 +451,10 @@ func dump(b *strings.Builder, v reflect.Value) {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		fmt.Fprint(b, v.Uint())
 	case reflect.Float32, reflect.Float64:
-		x := v.Float()
-		switch {
-		case math.IsNaN(x):
-			b.WriteString(`"NaN"`)
-		case math.IsInf(x, 1):
-			b.WriteString(`"Infinity"`)
-		case math.IsInf(x, -1):
-			b.WriteString(`"-Infinity"`)
-		case x == 0 && math.Signbit(x):
-			b.WriteString(`"-0"`)
-		default:
-			b.WriteString(show(x))
-		}
+		b.WriteString(number(v.Float()))
+	case reflect.Complex64, reflect.Complex128:
+		z := v.Complex()
+		b.WriteString(`{"r":` + number(real(z)) + `,"i":` + number(imag(z)) + "}")
 	case reflect.String:
 		b.WriteString(show(v.String()))
 	case reflect.Slice, reflect.Array:
@@ -471,7 +476,7 @@ func dump(b *strings.Builder, v reflect.Value) {
 			return
 		}
 		switch v.Type().Key().Kind() {
-		case reflect.Pointer, reflect.Struct, reflect.Array, reflect.Interface, reflect.Float32, reflect.Float64:
+		case reflect.Pointer, reflect.Struct, reflect.Array, reflect.Interface, reflect.Float32, reflect.Float64, reflect.Complex64, reflect.Complex128:
 			// Several pointers can lead to the same value, and the others have no name.
 			separator := `{"$keys":[`
 			for iter := v.MapRange(); iter.Next(); separator = "," {

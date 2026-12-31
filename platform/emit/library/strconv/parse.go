@@ -146,7 +146,47 @@ func ParseFloat(s string, bitSize int) (float64, error) {
 // readFloat gives the float64 or, if single is true, the float32 that is nearest to s.
 func readFloat(s string, single bool) (f float64, what int)
 
+// ParseComplex goes the same way as Go's own, and so does readComplex.
+func ParseComplex(s string, bitSize int) (complex128, error) {
+	z, what := readComplex(s, bitSize == 64)
+	return z, failed("ParseComplex", s, what)
+}
+
+func readComplex(s string, single bool) (complex128, int) {
+	if t, ok := CutPrefix(s, "("); ok {
+		if t, ok = CutSuffix(t, ")"); ok {
+			s = t
+		}
+	}
+	part := beginning(s)
+	s, _ = CutPrefix(s, part)
+	re, what := readFloat(part, single)
+	switch {
+	case what > tooLarge:
+		return 0, noNumber
+	case s == "":
+		return complex(re, 0), what
+	case s == "i":
+		return complex(0, re), what
+	}
+	// The plus can have another sign behind it, but not another plus.
+	next, plus := CutPrefix(s, "+")
+	_, minus := CutPrefix(s, "-")
+	_, wrong := CutPrefix(next, "+")
+	part = beginning(next)
+	next, _ = CutPrefix(next, part)
+	im, more := readFloat(part, single)
+	if !plus && !minus || wrong || next != "i" || more > tooLarge {
+		return 0, noNumber
+	}
+	return complex(re, im), max(what, more)
+}
+
+// beginning gives the number that s begins with, if there is one.
+func beginning(s string) string
+
 func CutPrefix(s, prefix string) (string, bool)
+func CutSuffix(s, suffix string) (string, bool)
 
 func Unquote(s string) (string, error) {
 	if out, ok := unquote(s); ok {
