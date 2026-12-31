@@ -246,7 +246,7 @@ func checkCall(d, last *decl, before, after string) {
 	before = bare(before[max(0, len(before)-100):])
 	waits := strings.HasSuffix(before, "yield*")
 	if !strings.HasPrefix(d.code, "function*") {
-		if !waits || d.kind != funcDecl {
+		if !waits || d.name == "$may" { // which gives the generator that it gets
 			return
 		}
 	} else if waits || before == "(" && last != nil && (last.name == "$may" || last.name == "$now") {
@@ -305,7 +305,7 @@ func (b *builder) function(fn *types.Func) *decl {
 	if piece := b.prog.piece(fn); piece != "" {
 		return b.piece(piece)
 	}
-	if made != nil && made.of.FullName() == "cmp.Compare" {
+	if b.prog.compares(fn) {
 		return b.comparer(made.args[0])
 	}
 	name := fn.Name()

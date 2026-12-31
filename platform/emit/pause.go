@@ -86,15 +86,25 @@ func (b *builder) halts(x flow) bool {
 	if b.pause == nil {
 		return false
 	}
+	var at token.Position
+	var is string
 	switch x := x.(type) {
-	case *types.Func, *ast.FuncLit:
-		at := b.prog.fset.Position(x.(interface{ Pos() token.Pos }).Pos())
-		return !uninterrupted.MatchString(at.Filename) && b.pause(at)
+	case *types.Func:
+		if b.prog.compares(x) {
+			return false
+		}
+		at, is = b.prog.fset.Position(x.Pos()), types.TypeString(x.Signature(), nil)
+	case *ast.FuncLit:
+		at, is = b.prog.fset.Position(x.Pos()), types.ExprString(x.Type)
+	default:
+		return false
 	}
-	return false
+	return !uninterrupted.MatchString(at.Filename+" "+is) && b.pause(at)
 }
 
-var uninterrupted = regexp.MustCompile(`^/library/(sync|internal/sync|runtime)/`)
+// Pieces of the runtime such as $quoted call functions of the directory library that they get.
+// They don't wait for them, because these never have to wait.
+var uninterrupted = regexp.MustCompile(`^/library/((sync|internal/sync|runtime)/|\S+ func\((r rune\) bool|text string\) (any|string)|name string\) error)$)`)
 
 // halt writes that at the beginning of the current function.
 func (f *fn) halt() {

@@ -16,7 +16,13 @@ import (
 // JavaScript needs neither a list for cmp.Or nor the comparison of names that comes too late to
 // count: $order(a.Price,b.Price)||$Compare(a.Name,b.Name).
 
-// comparer returns what stands for cmp.Compare for values of the type t.
+// compares reports whether fn is cmp.Compare for one type. A piece of the runtime stands for it.
+func (prog *Program) compares(fn *types.Func) bool {
+	made := prog.made[fn]
+	return made != nil && made.of.FullName() == "cmp.Compare"
+}
+
+// comparer returns that piece for values of the type t.
 func (b *builder) comparer(t types.Type) *decl {
 	if classOf(t) == text {
 		return b.piece("$Compare")
