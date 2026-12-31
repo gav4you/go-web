@@ -139,9 +139,19 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 		return js{}, false
 	}
 	name, args := callee.Name(), x.Args
+	how := "" // if it is one of package log
+	if writesLog(callee) {
+		if name == "Output" {
+			return js{}, false
+		}
+		how, name = name[:len("Print")], "Print"+name[len("Print"):]
+	}
 	var writer ast.Expr
 	if rest, ok := strings.CutPrefix(name, "Fp"); ok {
 		name, writer, args = "P"+rest, args[0], args[1:]
+		if f.isConsole(writer) {
+			writer = nil
+		}
 	}
 	var list []directive
 	switch name {
@@ -204,6 +214,11 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	// if a call in one of them can change what another one shows, or a method that prints
 	// one, and for an error that is used twice.
 	first := wraps >= 0
+	quiet := !slices.ContainsFunc(list, func(d directive) bool { return d.verb != 0 && !f.settled(operands[d.operand], d) }) // no method of the page is called
+	if how != "" && how != "Panic" && !quiet {
+		// Go also looks at the logger and at the clock before it calls a method.
+		first = !f.b.logsOnly() || slices.ContainsFunc(args, f.acts)
+	}
 	talks := make([]bool, len(operands)) // a method of the page can print it, or a part of it
 	for i, o := range operands {
 		if slices.ContainsFunc(list, func(d directive) bool { return d.verb != 0 && d.operand == i && !f.settled(o, d) }) {
@@ -220,11 +235,14 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 		return n
 	}
 	to := ""
-	if writer != nil {
+	switch {
+	case writer != nil:
 		to = f.value(writer, callee.Signature().Params().At(0).Type())
-		if first {
-			to = param(to)
-		}
+	case how == "Panic" || how != "" && !f.b.logsOnly():
+		to = f.logger(x)
+	}
+	if to != "" && first {
+		to = param(to)
 	}
 	for i := range operands {
 		o := &operands[i]
@@ -241,7 +259,6 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	}
 
 	var pieces []piece
-	quiet := true // no method of the page is called
 	for _, d := range list {
 		p := known(d.text)
 		if d.verb != 0 {
@@ -249,7 +266,6 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			if o.code.s == "" {
 				o.code = f.looked(o.e)
 			}
-			quiet = quiet && f.settled(o, d)
 			f.b.now = o.e.Pos()
 			p = f.verb(o, d)
 		}
@@ -263,8 +279,10 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	f.b.now = x.Pos()
 	unused := f.unused == ast.Expr(x)
 	ends := false // it is a line for the console
-	if n := len(pieces); writer == nil && name[0] == 'P' && unused && n > 0 && pieces[n-1].known {
+	line := writer == nil && name[0] == 'P' && unused && (how == "" && !f.b.silences() || how != "" && how != "Panic" && f.b.logsOnly())
+	if n := len(pieces); line && n > 0 && pieces[n-1].known {
 		pieces[n-1].konst, ends = strings.CutSuffix(pieces[n-1].konst, "\n")
+		ends = ends || how != "" // package log adds it
 		if pieces[n-1].konst == "" {
 			pieces = pieces[:n-1]
 		}
@@ -273,6 +291,8 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 
 	var code js
 	switch {
+	case how != "":
+		code = f.logLine(x, how, to, text, ends, quiet)
 	case writer != nil:
 		code = f.calls("fmt.write", to+","+text.at(precAssign))
 	case wraps >= 0:
@@ -282,8 +302,8 @@ func (f *fn) printing(x *ast.CallExpr, callee *types.Func) (js, bool) {
 	case name[0] == 'S':
 		code = text
 	case ends:
-		code = f.writes(text)
-	case unused:
+		code = f.writes(text, true)
+	case unused && !f.b.silences():
 		code = call(f.use("$out") + "(" + text.at(precAssign) + ")")
 	default:
 		code = f.calls("fmt.printed", text.at(precAssign))
@@ -533,28 +553,42 @@ func (f *fn) fact(e ast.Expr) (yes, known bool) {
 // them, console.log stands where fmt.Println stood, so that a browser names the line of
 // the Go code beside what it shows.
 func (b *builder) halves() bool {
-	lines := map[ast.Expr]bool{}
+	lines := map[*ast.Ident]bool{} // names that stand for whole lines
 	return b.finds("halves", func(f *fn, n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
 			if f.p.info.Types[x.Fun].IsBuiltin() && nameIn(x.Fun).Name == "print" && !f.p.endsLine(x) {
 				return true
 			}
-			if o := named(f.p, x.Fun); o != nil && o.FullName() == "fmt.Printf" {
-				if format := f.p.info.Types[x.Args[0]].Value; format != nil && !x.Ellipsis.IsValid() && endsLine(constant.StringVal(format), len(x.Args)-1) {
-					lines[ast.Unparen(x.Fun)] = true
-					if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
-						lines[s.Sel] = true
-					}
+			o := named(f.p, x.Fun)
+			if o == nil || len(x.Args) == 0 {
+				return false
+			}
+			whole := func(args []ast.Expr) bool {
+				if len(args) == 0 || x.Ellipsis.IsValid() {
+					return false
+				}
+				format := f.p.info.Types[args[0]].Value
+				return format != nil && endsLine(constant.StringVal(format), len(args)-1)
+			}
+			switch name := o.FullName(); name {
+			case "fmt.Printf":
+				lines[nameIn(x.Fun)] = whole(x.Args)
+			case "fmt.Fprintf", "fmt.Fprintln", "log.New", "log.SetOutput", "(*log.Logger).SetOutput":
+				if id := nameIn(x.Args[0]); id != nil {
+					lines[id] = name != "fmt.Fprintf" || whole(x.Args[1:])
 				}
 			}
-		case *ast.Ident, *ast.SelectorExpr:
-			o := named(f.p, x.(ast.Expr))
-			return o != nil && (o.FullName() == "fmt.Print" || o.FullName() == "fmt.Printf") && !lines[x.(ast.Expr)]
+		case *ast.Ident:
+			o, _ := f.p.info.Uses[x].(*types.Func)
+			return !lines[x] && (f.isOf(x, "os.Stdout", "os.Stderr") || o != nil && halfway.MatchString(o.FullName()))
 		}
 		return false
 	})
 }
+
+// halfway are the functions that can write a part of a line, or give somebody else the console for that.
+var halfway = regexp.MustCompile(`^(fmt\.Printf?|log\.Writer|\(\*log\.Logger\)\.Writer)$`)
 
 // endsLine reports whether what the built-in function print writes in x ends a line for sure.
 func (p *pkg) endsLine(x *ast.CallExpr) bool {
@@ -586,12 +620,20 @@ func endsLine(format string, values int) bool {
 	}
 }
 
-// writes prints a text that ends a line, given without this end.
-func (f *fn) writes(text js) js {
+// writes prints a line. The text has no end of a line, or if ends is false, it can have one.
+func (f *fn) writes(text js, ends bool) js {
 	if f.b.halves() {
-		return call(f.use("$out") + "(" + binary(text, "+", precAdd, call(`"\n"`)).at(precAssign) + ")")
+		if ends {
+			text = binary(text, "+", precAdd, call(`"\n"`))
+		} else {
+			text = call(f.use("$ended") + "(" + text.at(precAssign) + ")")
+		}
+		return call(f.use("$out") + "(" + text.at(precAssign) + ")")
 	}
 	line := text.at(precAssign)
+	if !ends {
+		line = f.use("$unended") + "(" + line + ")"
+	}
 	if f.b.loose {
 		line = f.use("$str") + "(" + line + ")"
 	}

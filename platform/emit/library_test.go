@@ -70,7 +70,7 @@ func TestLibraryNames(t *testing.T) {
 		refused["atomic."+name+"Pointer"] = "atomic." + name + "Pointer"
 	}
 	packages := slices.DeleteFunc(slices.Sorted(maps.Keys(fromGo)), func(path string) bool { return strings.HasPrefix(path, "internal/") })
-	packages = append(packages, "crypto/rand", "encoding/json", "errors", "iter", "strconv", "sync", "sync/atomic", "unique")
+	packages = append(packages, "crypto/rand", "encoding/json", "errors", "iter", "os", "strconv", "sync", "sync/atomic", "unique")
 	// Three of them are called rand.
 	others := map[string]string{"math/rand": "rand1", "math/rand/v2": "rand2", "crypto/rand": "secret"}
 	page := func(body string) string {
@@ -105,6 +105,10 @@ func TestLibraryNames(t *testing.T) {
 				if !o.Exported() {
 					continue
 				}
+				// Most of package os is about files, which a page doesn't have.
+				if _, ok := o.(*types.TypeName); !ok && p.Path() == "os" && prog.ours(o) == nil && !isConst(o) {
+					refused["os."+name] = "os." + name + ": a page has no"
+				}
 				name = cmp.Or(others[p.Path()], p.Name()) + "." + name
 				switch o := o.(type) {
 				case *types.Func:
@@ -118,6 +122,9 @@ func TestLibraryNames(t *testing.T) {
 					}
 					for m := range types.NewMethodSet(types.NewPointer(n)).Methods() {
 						if m := m.Obj().(*types.Func); m.Exported() {
+							if p.Path() == "os" && prog.ours(m) == nil {
+								refused[name+"."+m.Name()] = "the method " + m.Name()
+							}
 							add(name+"."+m.Name(), "(*"+name+")."+m.Name()+arguments(m.Signature().TypeParams()))
 						}
 					}
@@ -148,11 +155,14 @@ func TestLibraryNames(t *testing.T) {
 			t.Errorf("page code can use %s now", name)
 		}
 	}
-	t.Logf("%d functions, methods and variables", len(lines))
+	t.Logf("%d functions, methods and variables work, and %d don't", len(lines)-len(refused), len(refused))
 }
+
+func isConst(o types.Object) bool { _, is := o.(*types.Const); return is }
 
 // uses has something of each package for the first page, which only finds out what else there is.
 var uses = map[string]string{
+	"bufio": "bufio.NewReader", "io/fs": "fs.ValidPath", "log": "log.Flags", "os": "os.Args",
 	"bytes": "bytes.MinRead", "cmp": "cmp.Compare[int]", "context": "context.TODO", "iter": "iter.Pull[int]", "container/heap": "heap.Init", "container/list": "list.New", "container/ring": "ring.New",
 	"errors": "errors.New", "io": "io.EOF", "maps": "maps.Clone[map[int]int]", "math/bits": "bits.UintSize", "slices": "slices.Max[[]int]", "sort": "sort.Ints",
 	"crypto/rand": "secret.Text", "encoding/base64": "base64.StdEncoding", "encoding/json": "json.Valid", "html": "html.EscapeString", "math": "math.Sin", "math/cmplx": "cmplx.Abs", "math/rand": "rand1.Intn", "math/rand/v2": "rand2.IntN", "net/netip": "netip.ParseAddr", "net/url": "url.Parse", "path": "path.Base", "strconv": "strconv.IntSize", "strings": "strings.Cut", "sync": "sync.OnceFunc", "sync/atomic": "atomic.AddInt32", "time": "time.Now", "unique": "unique.Make[int]", "unicode": "unicode.IsDigit", "unicode/utf16": "utf16.IsSurrogate", "unicode/utf8": "utf8.RuneLen",

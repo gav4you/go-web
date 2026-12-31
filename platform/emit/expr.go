@@ -92,6 +92,7 @@ type fn struct {
 	waiting  []ast.Expr          // the keys of kept in their order, see complete
 	asked    map[ast.Expr]bool   // those of them that someone has asked for
 	did      map[ast.Expr]bool   // the calls and function literals that are translated, see once
+	logs     map[ast.Expr]string // where a call of package log stands, see logging
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -374,7 +375,7 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 				o = own
 			}
 			if f.b.prog.standard(o.Pkg()) {
-				return f.unsupported(x, "the variable %s.%s", o.Pkg().Name(), o.Name())
+				return f.unsupported(x, "the variable %s.%s%s", o.Pkg().Name(), o.Name(), hintFor(o))
 			}
 			code := call(f.ref(f.b.variable(o)))
 			if f.b.prog.boxed(o) {
@@ -1378,6 +1379,7 @@ func (f *fn) call(x *ast.CallExpr) js {
 	if f.p.info.Types[x.Fun].IsBuiltin() {
 		return f.builtin(x)
 	}
+	f.logging(x)
 	if callee := f.fromLibrary(x); callee != nil {
 		if callee.FullName() == "cmp.Or" {
 			if code, ok := f.either(x); ok {
@@ -1394,6 +1396,11 @@ func (f *fn) call(x *ast.CallExpr) js {
 		return f.standard(x, callee)
 	}
 	f.bytewise(x)
+	if fn := named(f.p, x.Fun); writesLog(fn) && through(f.p, x.Fun) == nil && f.p.info.Selections[ast.Unparen(x.Fun).(*ast.SelectorExpr)].Kind() == types.MethodVal {
+		if code, ok := f.printing(x, fn); ok {
+			return code
+		}
+	}
 	if code, ok := f.layout(x); ok {
 		return code
 	}
@@ -1738,7 +1745,7 @@ func (f *fn) request(x ast.Expr) {
 func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
 	params := sig.Params()
 	if f.handsOn(x) {
-		return "..." + f.tuple(x.Args[0], params, sig.Variadic()).at(precAssign)
+		return "..." + f.logged(x, f.tuple(x.Args[0], params, sig.Variadic()).at(precAssign))
 	}
 	var list []string
 	fixed := params.Len()
@@ -1764,6 +1771,9 @@ func (f *fn) args(x *ast.CallExpr, sig *types.Signature) string {
 			}
 			list = append(list, f.use("$list")+"(["+strings.Join(rest, ",")+"])")
 		}
+	}
+	if n := len(list) - 1; n >= 0 {
+		list[n] = f.logged(x, list[n])
 	}
 	return strings.Join(list, ",")
 }
@@ -1996,7 +2006,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			last := x.Args[len(x.Args)-1]
 			pieces[len(pieces)-1] = known(strings.TrimSuffix(constant.StringVal(f.known(last)), "\n"))
 		}
-		return f.writes(f.joined(pieces))
+		return f.writes(f.joined(pieces), true)
 	case "recover":
 		// For Go, the body of a loop over a function is a function that is called by another.
 		if p := f.end().caught; p != "" && f.over(-1) == nil {
@@ -2020,7 +2030,10 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	sig := f.typeOf(x.Fun).Underlying().(*types.Signature)
 	switch callee.Pkg().Path() {
-	case "fmt":
+	case "fmt", "log":
+		if callee.Pkg().Path() == "log" && !writesLog(callee) {
+			break
+		}
 		if code, ok := f.printing(x, callee); ok {
 			return code
 		}
@@ -2099,23 +2112,38 @@ func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js
 // library refuses a function of Go's packages that page code can't have, with a hint what does
 // the same.
 func (f *fn) library(x ast.Node, callee *types.Func) js {
-	name := callee.FullName()
-	hint := ""
-	switch callee.Pkg().Path() {
-	case "fmt":
-		hint = ": packages strconv and strings take texts apart"
-		if strings.HasPrefix(callee.Name(), "Scan") {
-			hint = ": a page has no standard input. What a visitor types comes with an Event"
-		}
-	case "log", "log/slog":
-		hint = ": fmt.Println writes to the browser's console"
-	case "time":
-		hint = ": use Browser.After"
-		if callee.Name() == "LoadLocation" {
-			hint = " with a name that isn't constant: what Go knows about a time zone becomes part of the page"
-		}
-	case "net/http":
-		hint = ": use Browser.Fetch or Browser.Put"
-	}
-	return f.unsupported(x, "%s%s", name, hint)
+	return f.unsupported(x, "%s%s", callee.FullName(), hintFor(callee))
 }
+
+// hintFor says what a page has in place of something in Go's packages, for the end of a message.
+func hintFor(o types.Object) string {
+	const input = ": a page has no standard input. What a visitor types comes with an Event"
+	switch name := o.Name(); o.Pkg().Path() {
+	case "fmt":
+		if strings.HasPrefix(name, "Scan") {
+			return input
+		}
+		return ": packages strconv and strings take texts apart"
+	case "io/ioutil":
+		if name == "ReadAll" || name == "NopCloser" || name == "Discard" {
+			return ": it's in package io"
+		}
+		return noFiles
+	case "log/slog":
+		return ": package log and fmt.Println write to the browser's console"
+	case "net/http":
+		return ": use Browser.Fetch or Browser.Put"
+	case "os":
+		if name == "Stdin" {
+			return input
+		}
+		return noFiles
+	case "time":
+		if name == "LoadLocation" {
+			return " with a name that isn't constant: what Go knows about a time zone becomes part of the page"
+		}
+	}
+	return ""
+}
+
+const noFiles = ": a page has no files and no processes. Browser.Fetch asks the server, and //go:embed makes a file a part of the page"

@@ -308,6 +308,13 @@ func (b *builder) function(fn *types.Func) *decl {
 	if b.prog.compares(fn) {
 		return b.comparer(made.args[0])
 	}
+	if fn == b.prog.libraryFunction("fmt.printed") && b.silences() {
+		fn = b.prog.libraryFunction("os.printed")
+		if d := b.byObj[fn]; d != nil {
+			return d
+		}
+		p = b.prog.of[fn.Pkg()]
+	}
 	name := fn.Name()
 	if n := receiver(fn); n != nil {
 		name = n.Obj().Name() + "$" + name

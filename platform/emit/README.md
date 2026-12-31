@@ -15,9 +15,11 @@ around it. When anything is refused, no file is written.
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
 | Built in | `append`, `cap`, `clear`, `close`, `complex`, `copy`, `delete`, `imag`, `len`, `make`, `max`, `min`, `new`, `panic`, `real`, `recover`, and `print` and `println`, which write strings, numbers and `bool` to the browser's console |
 | Packages | your own packages and other modules, their variables, and `init` functions, one package after the other as Go starts them |
-| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `context`, `encoding/base64`, `io`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder` and `WriteString` of a `strings.Replacer` |
+| `strings`, `bytes`, `slices`, `maps`, `sort`, `cmp`, `unicode`, `unicode/utf8`, `unicode/utf16`, `math/bits`, `container/heap`, `container/list`, `container/ring`, `context`, `encoding/base64`, `io`, `io/fs`, `bufio`, `path`, `html`, `net/url`, `net/netip`, `unique` | everything except for `Cap` of a `strings.Builder` and `WriteString` of a `strings.Replacer` |
 | `time` | everything. The name for `LoadLocation` has to stand in the code |
 | `fmt` | `Print`, `Sprint`, `Fprint` and `Append`, each also with `f` and `ln` at the end, `Errorf`, `FormatString`, `Stringer`, `GoStringer`, `Formatter`, `State`. What `Print` writes goes to the browser's console |
+| `log` | everything. A logger writes to the browser's console, or to any `io.Writer` |
+| `os` | `Args`, `Exit`, the environment, `Expand`, `ExpandEnv`, `Stdout` and `Stderr`, which are both the browser's console, `File` for these two, the errors, and functions such as `IsNotExist`. A page has no files |
 | `strconv`, `math`, `math/cmplx`, `math/rand`, `math/rand/v2` | everything |
 | `crypto/rand` | `Read`, `Reader`, `Text` |
 | `encoding/json` | everything except for what belongs to the new packages behind it in Go 1.27: their options, the methods `MarshalJSONTo` and `UnmarshalJSONFrom`, and `Kind`, `IsValid`, `Format`, `Compact`, `Indent` and `Canonicalize` of a `RawMessage`. The errors have no field `Type` |
@@ -166,6 +168,17 @@ only the running page knows needs all of `fmt`, 9 KB. In the browser's tools, ea
 console leads to the line of Go that wrote it, unless some code of the page writes half a line with
 `Print` or `Printf`.
 
+`log` puts the visitor's date and time in front of a line, and with `log.Lshortfile` the file and the
+line of the call. A page's first `log.Println` adds a third of a KB to it after compression.
+`log.Fatal` and `os.Exit` end the page's code at once, without its deferred calls, and a visitor sees
+the same as after a panic. `os.Getenv` finds only what the page's own code has set with `os.Setenv`,
+and `os.Args` is `["js"]`, as for Go's own programs in a browser. So a package that a page shares with
+its server can read settings from the environment, as long as it has a value for each one that is
+missing.
+
+A `bufio.Scanner` adds 2.5 KB, because it reads from any `io.Reader`. For a text that is there as a
+whole, `strings.Split(text, "\n")` adds a tenth of that.
+
 Go computes the variables of all packages when a program starts, also those that a page never uses.
 Page code leaves such a variable out if nobody can miss it: its value is made of literals, of operators
 that can't fail, and of functions that only make something, such as `errors.New`, `sync.OnceValue`, or
@@ -179,14 +192,16 @@ than a page can use.
   value comes from the clock or from chance. The program of a job has package variables of its own, and
   new ones each time. Constants, variables that stay as start-up code leaves them, and errors from
   `errors.New` work. Where goweb can't follow a value, such as one that a function in a variable
-  returns, that counts as a change.
+  returns, that counts as a change. The standard logger of package `log`, the environment and
+  `os.Args` are such variables, too. An `init` function can set them for the page and its jobs.
 * **Types:** `unsafe.Pointer`, and types from the standard library, except interfaces, plain numbers
   such as `time.Duration`, and those in the table.
   A slice can be converted to an array, but not to a pointer to one.
-* **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: an
-  `fs.FileMode` in an interface, if something calls `String` on such an interface.
-* **Reading:** `fmt.Scan` and the functions like it. A page has no standard input: what a visitor
-  types comes with an `Event`. There are also no files, so `fmt.Fprintln(os.Stderr)` doesn't work.
+* **Interfaces:** a value whose type has a method that page code lacks, where the page asks for it: a
+  `token.Token` of `go/token` in an interface, if something calls `String` on such an interface.
+* **Reading:** `os.Stdin`, `fmt.Scan` and the functions like it. A page has no standard input: what a
+  visitor types comes with an `Event`. It has no files either, so `os.Open` and `os.ReadFile` are
+  refused. `Browser.Fetch` asks the server for one, and `//go:embed` makes it a part of the page.
 * **Start-up code:** a package variable that a method can come to when Go has only a part of its first
   value ready, such as the length of a list whose elements are computed. Go orders these variables by
   the names in their values, and doesn't see a method that is called through an interface, as
@@ -199,8 +214,8 @@ than a page can use.
   for a map or a `json.RawMessage`, and the option `format`, which is an error in Go 1.27, too.
 * **Constants:** lists that leave out more than 65,536 elements (`[]int{1 << 17: 1}`). A field
   called `_` can only get a constant, and none can be called `__proto__`.
-* **Libraries:** every standard function that is not in the table, assignments to variables of the
-  standard library, cgo and assembly.
+* **Libraries:** every standard function that is not in the table, pointers to variables of the
+  standard library, such as `&os.Args`, cgo and assembly.
 * **Names:** those with the letter U+2E2F (ⸯ), the only one that Go allows in names and JavaScript
   doesn't. A page whose names have letters that Unicode has got since 2020 doesn't start in browsers
   from that year.
@@ -275,6 +290,8 @@ answer:
 * waiting where the browser or JavaScript itself needs an answer at once: in the first value of a
   package variable and in `init`, in the methods for JSON, and in `Error` or `String` of a value that
   somebody has panicked with, when that ends the page. A lock that is free is fine there,
+* the file and line that `log.Lshortfile` asks for, if the call of package `log` isn't a direct one:
+  when it stands behind `defer` or `go`, or goes through a variable or an interface,
 * code with more inside of each other than a browser can read. Of brackets, calls, `if` and the parts
   of a long sum, 500 work in every browser, of loops and array types 200, and of functions 150. A
   chain of `else if` and a `switch` can have 1,000 conditions, and a function 300 `goto`. One after
@@ -333,6 +350,7 @@ These differences remain:
   them.
 * The console only has whole lines. What `fmt.Print` leaves without an end shows when the line
   ends, and as a line of its own when the page's code has ended or waits.
+* After `os.Stderr.Close()`, `print`, `println` and the message of a panic still show in the console.
 * An adapter gets `Effect.Num` as a JavaScript number, rounded if it is beyond 2⁵³ − 1.
 * Pointers to two variables of a type without a size, such as `struct{}`, are never equal in page code.
   Go promises nothing about them, and often gives both the same address.
@@ -380,6 +398,7 @@ that it uses:
 | `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
 | `turns.go` | Lets the goroutines of a page take turns, gives the browser its own turn every 10 milliseconds, and keeps timers and those who wait for a lock. |
 | `channels.go` | Channels: sending, receiving, `select` and `close`. |
+| `console.go` | The date and time that `log` puts in front of a line, and the end of the page's code with `os.Exit`. |
 | `pause.go` | Forms of a few other pieces for functions that can wait, such as `defer` and loops over functions. |
 | `jsonread.go`, `jsonwrite.go` | Read and write JSON with Go's rules. `json.go` puts these pieces together for each type. |
 | `interfaces.go` | Gives each type that goes into an interface a class in JavaScript, with the methods that the page asks for. |
@@ -388,11 +407,11 @@ that it uses:
 
 What page code gets of the standard library is written in Go, too, and translated like page code. Most
 of it is the source code of the Go that builds the page. The directory `library` has the rest: the
-packages that are tied to Go's own runtime or to the memory, such as `sync` and `fmt`, and single
-functions that a browser does much faster in its own way. `library.go` puts both together. A
-function without a body in `library` is one of the small functions above. `fmt` and `strconv` there
-follow Go's own source, whose licence is in `library/LICENSE`. A call of `fmt` whose format is known
-is taken apart when the page is built, in `print.go`.
+packages that are tied to Go's own runtime, to the memory or to an operating system, such as `sync`,
+`fmt` and `os`, and single functions that a browser does much faster in its own way. `library.go` puts
+both together. A function without a body in `library` is one of the small functions above. `fmt` and
+`strconv` there follow Go's own source, whose licence is in `library/LICENSE`. A call of `fmt` whose
+format is known is taken apart when the page is built, in `print.go`.
 
 A package can bring its own adapter: a comment `//goweb:adapter file.js` names a file next to the Go
 code. Its default export takes `{ find, fire, text, leaving, attach }` and returns an object that has a

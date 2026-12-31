@@ -240,7 +240,7 @@ func (f *fn) holder(x *ast.Ident, o types.Object) js {
 		panic("emit: nobody knew that something points to " + v.Name() + " at " + f.b.prog.where(x.Pos()))
 	case v.Pkg() != nil && v.Parent() == v.Pkg().Scope():
 		if f.b.prog.standard(v.Pkg()) {
-			return f.unsupported(x, "the variable %s.%s", v.Pkg().Name(), v.Name())
+			return f.unsupported(x, "the variable %s.%s%s", v.Pkg().Name(), v.Name(), hintFor(v))
 		}
 		return call(f.ref(f.b.variable(v)))
 	}

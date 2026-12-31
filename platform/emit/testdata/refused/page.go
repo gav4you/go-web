@@ -4,14 +4,15 @@
 package refused
 
 import (
+	"compress/gzip"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	gotoken "go/token"
 	"iter"
-	"log"
+	"log/slog"
 	"math"
-	"os"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -105,7 +106,7 @@ func types(s *State, b *web.Browser, e web.Event) {
 	var a any = z                              // refused: unsafe.Pointer
 	_ = a.(unsafe.Pointer)                     // refused: unsafe.Pointer
 	_, _ = a.(*unsafe.Pointer)                 // refused: unsafe.Pointer
-	a = os.ModeDir                             // refused: (io/fs.FileMode).String, and an interface with this value
+	a = gotoken.ADD                            // refused: (go/token.Token).String, and an interface with this value
 	a = other.List[*error]{}                   // fine, as opposed to the next one
 	a = other.List[**map[unsafe.Pointer]int]{} // refused: unsafe.Pointer
 	seen := map[any]int{}
@@ -144,9 +145,9 @@ func types(s *State, b *web.Browser, e web.Event) {
 	_ = first
 	var u unsafe.Pointer // refused: unsafe.Pointer
 	_ = u
-	mode := os.ModeDir
-	s.Count = int(mode)
-	_ = mode.IsDir() // refused: (io/fs.FileMode).IsDir
+	plus := gotoken.ADD
+	s.Count = int(plus)
+	_ = plus.IsOperator() // refused: (go/token.Token).IsOperator
 	var v number
 	v.set()
 }
@@ -242,9 +243,9 @@ func statements(s *State, b *web.Browser, e web.Event) {
 }
 
 func library(s *State, b *web.Browser, e web.Event) {
-	fmt.Scanln(&s.Count)         // refused: fmt.Scanln: a page has no standard input
-	log.Printf("x")              // refused: log.Printf: fmt.Println writes
-	fmt.Fprintln(os.Stderr, "x") // refused: the standard library type os.File
+	fmt.Scanln(&s.Count)              // refused: fmt.Scanln: a page has no standard input
+	slog.Info("x")                    // refused: slog.Info: package log and fmt.Println write to the browser's console
+	fmt.Fprintln(&gzip.Writer{}, "x") // refused: the standard library type gzip.Writer
 	time.Sleep(time.Second)
 	_ = time.NewTimer(time.Second).Stop()
 	_, _ = time.LoadLocation(e.Value) // refused: time.LoadLocation with a name that isn't constant
@@ -545,7 +546,7 @@ func none(yield func(int) bool)       {}
 func wrapped() unsafe.Pointer         { return nil } // refused: unsafe.Pointer
 
 func values(s *State, b *web.Browser, e web.Event) {
-	_ = os.Args // refused: the variable os.Args
+	_ = runtime.MemProfileRate // refused: the variable runtime.MemProfileRate
 	f := generic[int]
 	_ = f
 	_ = []int{1 << 17: 1} // refused: elements left out
@@ -590,7 +591,7 @@ func (n nested) MarshalJSON() ([]byte, error) { return nil, nil }
 
 // The translator failed on these once.
 func crashes(s *State, b *web.Browser, e web.Event) {
-	time.Local = time.UTC // refused: the variable time.Local
+	runtime.MemProfileRate = 1 // refused: the variable runtime.MemProfileRate
 	var p endless
 	_ = p == nil
 	p = &p

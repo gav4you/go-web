@@ -192,14 +192,24 @@ func (l *layout) alone(j job, page *layout) {
 	}
 	stays, sure, whole := keeps(changed, false), keeps(chance, true), keeps(missed, true)
 	for _, d := range b.decls {
-		// What a package of Go keeps for itself makes no difference to others, and page code
-		// can't change the rest.
-		if d.v == nil || !late[l][d] || b.prog.lib[d.pkg.path] == d.pkg {
+		if d.v == nil || !late[l][d] {
 			continue
+		}
+		// What a package of Go keeps for itself makes no difference to others. Page code can give the
+		// variables with a capital letter another value, and it can change what is in some others.
+		what, deep, ours := "the variable "+d.label(), true, true
+		if b.prog.lib[d.pkg.path] == d.pkg {
+			name, known := "", false
+			name, deep, known = inLibrary(d.pkg.path + "." + d.v.Name())
+			if !known && !d.v.Exported() {
+				continue
+			} else if name != "" {
+				what, ours = name, false
+			}
 		}
 		at := l.user(j, d, late[l])
 		refuse := func(why, how string) {
-			b.fail(at, "the job %q uses the variable %s, and %s. A job has package variables of its own, and new ones each time. %s", j.name, d.label(), why, how)
+			b.fail(at, "the job %q uses %s, and %s. A job has package variables of its own, and new ones each time. %s", j.name, what, why, how)
 		}
 		const (
 			input   = "Hand over what the job needs in its input"
@@ -209,7 +219,8 @@ func (l *layout) alone(j job, page *layout) {
 			inside  = "what it holds can change while the page runs"
 		)
 		holds := places{}
-		if own := func(x *layout) bool { return x.changing.pointed(d.v) }; own(l) || own(page) {
+		if own := func(x *layout) bool { return x.changing.pointed(d.v) }; !deep {
+		} else if own(l) || own(page) {
 			if !owned(d.v.Type()) {
 				holds[values(d.v.Type())] = true
 			}
@@ -224,6 +235,8 @@ func (l *layout) alone(j job, page *layout) {
 		holds = l.changing.firsts(holds)
 		within := changed.meets(hidden) || changed.meets(holds) && !stays(d.v)
 		switch {
+		case !ours && (changed[d.v] || within):
+			refuse(changes, "Change it in an init function, so that both have it")
 		case changed[d.v]:
 			refuse(changes, input+", or use a variable inside of the function")
 		case within:
@@ -287,6 +300,20 @@ func (l *layout) user(j job, d *decl, late map[*decl]bool) token.Pos {
 		}
 	}
 	return j.pos
+}
+
+// inLibrary says what the variables of Go's library are for which others can change, and whether
+// that is in something that the variable leads to.
+func inLibrary(name string) (what string, deep, known bool) {
+	switch name {
+	case "log.std":
+		return "the standard logger of package log", true, true
+	case "os.environment":
+		return "the environment in package os", false, true
+	case "os.Args", "os.Stdout", "os.Stderr":
+		return "", true, true
+	}
+	return "", false, false
 }
 
 // begins returns what start-up code sets, and which part of that can be something else each
@@ -394,6 +421,9 @@ func (l *layout) held(set places, t types.Type, seen map[types.Type]bool) {
 		l.held(set, u.Elem(), seen)
 	case *types.Struct:
 		for f := range u.Fields() {
+			if f.Name() == "outMu" && f.Pkg().Path() == "log" {
+				continue // nobody sees a lock that is free again when the job begins
+			}
 			set[f] = true
 			in(f.Type(), o.b.prog.aimed[o.b.prog.field(f)])
 		}

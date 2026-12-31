@@ -733,8 +733,12 @@ func (f *fn) store(l ast.Expr, value string, from ...ast.Expr) string {
 	if v := f.target(l); v != nil {
 		if v.Parent() == v.Pkg().Scope() {
 			if f.b.prog.standard(v.Pkg()) {
-				f.unsupported(l, "the variable %s.%s", v.Pkg().Name(), v.Name())
-				return ""
+				own, ok := f.b.prog.ours(v).(*types.Var)
+				if !ok {
+					f.unsupported(l, "the variable %s.%s%s", v.Pkg().Name(), v.Name(), hintFor(v))
+					return ""
+				}
+				v = own
 			}
 			return f.setVariable(v, value)
 		}
@@ -991,6 +995,9 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 // plainTarget reports whether l is written as a JavaScript name or property.
 func (f *fn) plainTarget(l ast.Expr) bool {
 	if v := f.target(l); v != nil {
+		if own, ok := f.b.prog.ours(v).(*types.Var); ok {
+			v = own
+		}
 		if v.Parent() == v.Pkg().Scope() && !f.b.prog.boxed(v) {
 			f.b.variable(v).assigned = true
 		}

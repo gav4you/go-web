@@ -723,6 +723,8 @@ func (t *turns) quiet(x *ast.CallExpr) bool {
 		return false
 	}
 	switch name := fn.FullName(); {
+	case name == "os.Getenv" || name == "os.LookupEnv" || name == "time.Now":
+		return false // it depends on when they run
 	case harmless[name]:
 	case quiet[name] && name != "errors.Join":
 		for _, a := range x.Args {

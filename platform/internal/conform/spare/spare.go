@@ -4,8 +4,10 @@
 package spare
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"regexp"
 	"strings"
@@ -22,6 +24,10 @@ var (
 	Wrong   = fmt.Errorf("%d files are missing", half/2)
 	Known   = map[string]*regexp.Regexp{"number": regexp.MustCompile("[0-9]+"), "word": Pattern}
 	Text    = sync.OnceValue(func() string { return Pattern.String() + Home })
+	Input   = bufio.NewReader(os.Stdin)
+	Output  = bufio.NewWriter(os.Stdout)
+	Log     = log.New(os.Stderr, "spare: ", log.LstdFlags|log.LUTC)
+	Host, _ = os.Hostname()
 	_       = Known["word"]
 
 	unused, half = errors.New("nobody sees this"), len(os.Args)*0 + 7

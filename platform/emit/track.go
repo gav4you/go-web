@@ -66,7 +66,7 @@ type tracker struct {
 	takes    map[*decl][]*types.Var        // variables of other functions that a literal uses
 	names    map[*decl][]*decl             // and package variables
 	kinds    map[string]*decl              // all with one signature, see kind
-	printers map[[2]bool]*decl             // see printer
+	printers map[string]*decl              // see printer
 }
 
 func (o *tracker) pointed(v *types.Var) bool { return o.open == nil || o.open[v] }
@@ -446,8 +446,13 @@ func (o *tracker) callee(p *pkg, e ast.Expr) *decl {
 		return nil
 	}
 	if own := o.b.prog.callee(p, e); own != nil {
-		if fn.Pkg().Path() == "fmt" && fn.Signature().Variadic() {
-			return o.printer(strings.HasPrefix(fn.Name(), "F"), o.b.quiet[ast.Unparen(e)])
+		if quiet := o.b.quiet[ast.Unparen(e)]; writesLog(fn) {
+			return o.printer("log", quiet)
+		} else if fn.Pkg().Path() == "fmt" && fn.Signature().Variadic() {
+			if strings.HasPrefix(fn.Name(), "F") {
+				return o.printer("fmt", quiet)
+			}
+			return o.printer("", quiet)
 		}
 		if name := fn.FullName(); (name == "errors.As" || name == "errors.AsType") && o.b.byObj[own] == nil {
 			own = o.b.prog.libraryFunction("errors.find") // see finding
@@ -458,27 +463,34 @@ func (o *tracker) callee(p *pkg, e ast.Expr) *decl {
 }
 
 // printer stands for the methods that a call of fmt.Println and its relatives may call:
-// those that print a value, unless it is quiet, and that of a writer.
-func (o *tracker) printer(writer, quiet bool) *decl {
-	key := [2]bool{writer, quiet}
+// those that print a value, unless it is quiet, and that of a writer, which package fmt or log
+// calls, or nobody.
+func (o *tracker) printer(writer string, quiet bool) *decl {
+	key := writer
+	if quiet {
+		key += " quiet"
+	}
 	if d := o.printers[key]; d != nil {
 		return d
 	}
 	d := &decl{}
 	var names []string
-	if writer {
-		names = append(names, "write")
+	switch writer {
+	case "fmt":
+		names = append(names, "fmt.write")
+	case "log":
+		names = append(names, "log.line", "log.front", "log.said", "log.begin", "log.goes", "log.panics", "log.says", "log.fails")
 	}
 	if !quiet {
-		names = append(names, "Errorf", "Sprintf", "format", "show", "told")
+		names = append(names, "fmt.Errorf", "fmt.Sprintf", "fmt.format", "fmt.show", "fmt.told")
 	}
 	for _, n := range names {
-		if f := o.b.byObj[o.b.prog.libraryFunction("fmt."+n)]; f != nil {
+		if f := o.b.byObj[o.b.prog.libraryFunction(n)]; f != nil {
 			d.refs = append(d.refs, f)
 		}
 	}
 	if o.printers == nil {
-		o.printers = map[[2]bool]*decl{}
+		o.printers = map[string]*decl{}
 	}
 	o.printers[key] = d
 	return d

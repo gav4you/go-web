@@ -2,6 +2,8 @@ package page
 
 import (
 	"fmt"
+	"os"
+	"time"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
 )
@@ -27,6 +29,7 @@ func sameLine(s *conform.State) {
 	placesThenRound(s)
 	oneEntryAfterTheOther(s)
 	boundToTheVariable(s)
+	inTheirTurn(s)
 }
 
 func lengthsFirst(s *conform.State) {
@@ -118,4 +121,32 @@ func boundToTheVariable(s *conform.State) {
 	o, r.twins = office{desk{tally{5, 6}}, 7}, twins{}
 	both := []any{o.first, change(), r.last, o.desk.first}
 	s.Int(both[0].(func() int)(), both[1].(int), both[2].(func() int)(), both[3].(func() int)())
+}
+
+// inTheirTurn reads the environment and the clock beside calls that change them.
+func inTheirTurn(s *conform.State) {
+	const name = "GOWEB_SAME_LINE"
+	defer os.Unsetenv(name)
+	set := func(value string) int { os.Setenv(name, value); return len(value) & 1 }
+	words, by := []string{"p", "q"}, map[string]int{}
+	set("a")
+	by[os.Getenv(name)] = set("b")
+	by[os.Getenv(name)] += set("cc")
+	by[os.Getenv(name)], words[set("d")] = 5, "r"
+	s.Text(fmt.Sprint(by, words))
+	text, n := os.Getenv(name), set("e")
+	words[set("f")], text = os.Getenv(name)+text, words[set("gg")]
+	s.Text(fmt.Sprint(words, text, n))
+	var value any
+	value, text = os.Getenv(name), words[set("h")]
+	s.Text(fmt.Sprint(value, text, []string{os.Getenv(name), words[set("i")]}, os.Getenv(name)))
+
+	wait := func() int {
+		began := time.Now()
+		for time.Since(began) < 2*time.Millisecond {
+		}
+		return 0
+	}
+	value, text = time.Now(), words[wait()]
+	s.Bool(time.Since(value.(time.Time)) >= 2*time.Millisecond)
 }

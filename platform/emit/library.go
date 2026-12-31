@@ -35,13 +35,15 @@ var fromGo = map[string]bool{
 	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
 	"path": true, "net/url": true, "net/netip": true, "html": true, "time": true,
 	"math": true, "math/cmplx": true, "math/rand": true, "math/rand/v2": true, "encoding/base64": true,
-	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true,
+	"bufio": true, "io/fs": true, "log": true,
+	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true, "internal/oserror": true,
 }
 
 // leftOut are files and functions of these packages that page code can do nothing with.
 var leftOut = map[string][]string{
 	"time":      {"sleep.go", "tick.go", "LoadLocation"}, // timers, and the files of time zones, see zone
 	"math/rand": {"globalRandGenerator", "randautoseed", "randseednop"},
+	"log":       {"init"}, // it is there for log/slog
 	// What asks the processor and changes memory as if it had another type.
 	"internal/chacha8rand": {"chacha8_generic.go", "offsetLOONG64HasLSX", "offsetRISCV64HasV"},
 }
@@ -136,12 +138,18 @@ func (prog *Program) checkLibrary(p *pkg, std types.Importer) error {
 	if std == nil {
 		return nil
 	}
-	// The fields of both types are one place for track.go.
+	// The variables of both packages and the fields of both types are one place for track.go.
 	real, err := std.Import(name)
 	if err != nil {
 		return err
 	}
 	for _, n := range p.types.Scope().Names() {
+		if v, ok := p.types.Scope().Lookup(n).(*types.Var); ok {
+			if o, ok := real.Scope().Lookup(n).(*types.Var); ok {
+				prog.first[o] = v
+			}
+			continue
+		}
 		a, _ := p.types.Scope().Lookup(n).(*types.TypeName)
 		b, _ := real.Scope().Lookup(n).(*types.TypeName)
 		if a == nil || b == nil {

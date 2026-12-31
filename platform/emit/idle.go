@@ -127,8 +127,10 @@ func canCompare(t types.Type) bool {
 // Those of quiet can call the methods of an argument.
 var (
 	harmless = map[string]bool{
+		"bufio.NewReader": true, "bufio.NewScanner": true, "bufio.NewWriter": true,
 		"bytes.NewBuffer": true, "bytes.NewBufferString": true, "bytes.NewReader": true, "context.Background": true, "context.TODO": true,
-		"errors.Join": true, "errors.New": true, "math/big.NewInt": true, "os.Getenv": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
+		"errors.Join": true, "errors.New": true, "log.Default": true, "log.New": true, "math/big.NewInt": true, "os.Getenv": true, "os.Getpid": true, "os.Getwd": true,
+		"os.Hostname": true, "os.LookupEnv": true, "os.TempDir": true, "os.UserHomeDir": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
 		"strconv.Atoi": true, "strconv.Itoa": true, "strconv.Quote": true, "strings.Contains": true, "strings.Fields": true, "strings.HasPrefix": true, "strings.HasSuffix": true,
 		"strings.Index": true, "strings.Join": true, "strings.NewReader": true, "strings.Replace": true, "strings.ReplaceAll": true, "strings.Split": true, "strings.ToLower": true,
 		"strings.ToUpper": true, "strings.TrimPrefix": true, "strings.TrimSpace": true, "strings.TrimSuffix": true, "sync.OnceFunc": true, "sync.OnceValue": true, "sync.OnceValues": true,
