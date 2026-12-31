@@ -467,7 +467,7 @@ func (s *sharing) method(x *ast.Ident, fn *types.Func) {
 	c, _ := up.(*ast.CallExpr)
 	called := c != nil && nameIn(c.Fun) == x
 	switch name := fn.Origin().FullName(); {
-	case name == "(*encoding/json/jsontext.Value).UnmarshalJSON", library && adders.MatchString(name) && !called:
+	case name == "(*encoding/json/jsontext.Value).UnmarshalJSON", name == "(*encoding/json.RawMessage).UnmarshalJSON", library && adders.MatchString(name) && !called:
 		s.yes = true // nobody knows what is there
 	case jsonReaders[name] && !called:
 		s.read = append(s.read, nil)
