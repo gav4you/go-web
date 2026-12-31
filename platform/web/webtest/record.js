@@ -5,8 +5,11 @@
 	// What is being written, from the outside in. Something can lead back to a thing that it is
 	// a part of, see Dump in webtest.go.
 	const path = [];
+	// Two slices are the same if they are the same part of the same list a. An old library can give
+	// every list a function toJSON, too, but no a.
+	const same = (x, v) => x === v || (x.a && x.toJSON && v.toJSON && x.a === v.a && x.o === v.o && x.n === v.n);
 	const inside = (v, f) => {
-		const i = path.findIndex((x) => x === v || (x.toJSON && v.toJSON && x.a === v.a && x.o === v.o && x.n === v.n));
+		const i = path.findIndex((x) => same(x, v));
 		if (i >= 0) return { $up: path.length - i };
 		path.push(v);
 		try {
