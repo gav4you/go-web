@@ -173,7 +173,7 @@ func functions(s *State, b *web.Browser, e web.Event) {
 	_ = unsafe.String(nil, 0) // refused: unsafe.String here
 	f := generic[*unsafe.Pointer]
 	_ = f
-	print("x")         // refused: print here: println and fmt.Print write
+	print("x", s.List) // refused: print for []int: fmt.Println shows everything
 	println(1, s.List) // refused: println for []int: fmt.Println shows everything
 	println(float32(1), 1i)
 	h := fmt.Sscan // refused: fmt.Sscan: packages strconv and strings

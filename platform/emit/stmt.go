@@ -924,7 +924,7 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 		if !shift {
 			right = f.valueJS(r, t)
 		} else {
-			right = f.expr(r)
+			right = f.count(r)
 		}
 		if f.p.info.Types[r].Value == nil {
 			x = right.at(precAssign)
@@ -956,7 +956,7 @@ func (f *fn) update(n ast.Node, l ast.Expr, op token.Token, r ast.Expr) []string
 	left := f.expr(l)
 	var right js
 	if shift {
-		right = f.expr(r)
+		right = f.count(r)
 	} else {
 		right = f.valueJS(r, t)
 	}

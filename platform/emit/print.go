@@ -535,6 +535,9 @@ func (b *builder) halves() bool {
 	return b.finds("halves", func(f *fn, n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.CallExpr:
+			if f.p.info.Types[x.Fun].IsBuiltin() && nameIn(x.Fun).Name == "print" && !f.p.endsLine(x) {
+				return true
+			}
 			if o := named(f.p, x.Fun); o != nil && o.FullName() == "fmt.Printf" {
 				if format := f.p.info.Types[x.Args[0]].Value; format != nil && !x.Ellipsis.IsValid() && endsLine(constant.StringVal(format), len(x.Args)-1) {
 					lines[ast.Unparen(x.Fun)] = true
@@ -549,6 +552,15 @@ func (b *builder) halves() bool {
 		}
 		return false
 	})
+}
+
+// endsLine reports whether what the built-in function print writes in x ends a line for sure.
+func (p *pkg) endsLine(x *ast.CallExpr) bool {
+	if len(x.Args) == 0 {
+		return false
+	}
+	v := p.info.Types[x.Args[len(x.Args)-1]].Value
+	return v != nil && v.Kind() == constant.String && strings.HasSuffix(constant.StringVal(v), "\n")
 }
 
 // endsLine reports whether what Printf prints for so many values ends a line. It is not

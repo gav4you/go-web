@@ -76,6 +76,7 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	var zero [20]int
 	s.Int(n, len([12]string{}), zero[19], [20]int{}[3])
 	for i, c := range [3]rune{'a', c} {
+	s.Int(n<<(1+0i), n<<2.0, n>>(1+0i)) // a whole number in any form
 		s.Int(i, int(c))
 	}
 

@@ -308,11 +308,11 @@ func F(s *S, b *web.Browser, start web.Start) { old.F() }
 
 // The reasons come in the order of the source, and a long list is cut short.
 func TestErrors(t *testing.T) {
-	many := strings.Repeat("	print()\n", 22)
-	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { print() }\n")
+	many := strings.Repeat("	print(s)\n", 22)
+	dir := module(t, "1.26", "page.go", start+"var Page = web.Page[S]{Open: Two}\nfunc Two(s *S, b *web.Browser, start web.Start) {\n"+many+"\tother()\n}\n", "other.go", "package site\n\nfunc other() { print([]int{}) }\n")
 	_, err := build(dir)
 	lines := strings.Split(err.Error(), "\n")
-	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:16: ") || !strings.HasPrefix(lines[1], "page.go:12:2: ") || lines[20] != "and 3 more" {
+	if len(lines) != 21 || !strings.HasPrefix(lines[0], "other.go:3:22: ") || !strings.HasPrefix(lines[1], "page.go:12:8: ") || lines[20] != "and 3 more" {
 		t.Errorf("got %v", err)
 	}
 	if msg := (&Error{Msg: "no place"}).Error(); msg != "no place" {
@@ -1004,6 +1004,8 @@ var Page = web.Page[S]{Open: Open}
 		{"fmt.Println", `fmt.Println("n", s.N)`, ``, `line`},
 		{"whole lines", `fmt.Printf("%d\n", s.N); fmt.Println(); println()`, ``, `line`},
 		{"half a line", `fmt.Printf("%d, ", s.N); println()`, ``, `line collect`},
+		{"print", `print(s.N, "\n"); println()`, ``, `line`},
+		{"half a line with print", `print(s.N); println()`, ``, `line collect`},
 		{"too many values", `fmt.Printf("%d\n", s.N, 1); println()`, ``, `line collect methods parts`},
 		{"a verb that is no verb", `fmt.Printf("100%\n"); println()`, ``, `line collect methods parts`},
 		{"Print", `fmt.Print(s.N, "\n")`, ``, `line collect`},

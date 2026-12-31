@@ -986,7 +986,7 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
 		return f.compare(x)
 	case token.SHL, token.SHR:
-		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.expr(x.Y), f.known(x.Y))
+		return f.arith(x, x.Op, f.typeOf(x), f.expr(x.X), f.count(x.Y), f.known(x.Y))
 	}
 	t := f.typeOf(x)
 	l, r := f.valueJS(x.X, t), f.valueJS(x.Y, t)
@@ -994,6 +994,14 @@ func (f *fn) binary(x *ast.BinaryExpr) js {
 		return f.cat(l, r, f.border(x.X), f.border(x.Y))
 	}
 	return f.arith(x, x.Op, t, l, r, f.known(x.Y))
+}
+
+// count translates the number of places of a shift. As a constant it can be written as 1+0i, too.
+func (f *fn) count(e ast.Expr) js {
+	if v := f.known(e); v != nil {
+		return f.constant(e, v, types.Typ[types.Uint])
+	}
+	return f.expr(e)
 }
 
 // arith translates an arithmetic operation on operands of type t. konst is the
@@ -1890,31 +1898,38 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 		return call(arg(0).at(precCall) + ".r")
 	case "imag":
 		return call(arg(0).at(precCall) + ".i")
-	case "println":
+	case "println", "print":
 		// Of several texts, a browser would replace %s and the like in the first one.
-		line := call(`""`)
+		var pieces []piece
 		for i, a := range x.Args {
 			t := f.typeOf(a)
-			part := f.operand(a, t)
+			part := piece{code: f.operand(a, t)}
 			switch c := classOf(t); {
+			case c == text:
+				part.text, part.border = true, f.border(a)
 			case c == floating:
 				if isFloat32(t) {
-					part = call(f.use("$f32") + "(" + part.at(precAssign) + ")")
+					part.code = call(f.use("$f32") + "(" + part.code.at(precAssign) + ")")
 				}
-				part = call(f.use("$float") + "(" + part.at(precAssign) + ")")
+				part.code = call(f.use("$float") + "(" + part.code.at(precAssign) + ")")
 			case c == imaginary:
-				part = call(f.b.twofoldText(f.d, t, part.at(precAssign)))
-			case c != text && c != integer && c != boolean:
-				return f.unsupported(a, "println for %s: fmt.Println shows everything", typeName(t))
+				part.code = call(f.b.twofoldText(f.d, t, part.code.at(precAssign)))
+			case c != integer && c != boolean:
+				return f.unsupported(a, "%s for %s: fmt.Println shows everything", name, typeName(t))
 			}
-			if i > 0 {
-				line = binary(line, "+", precAdd, call(`" "`))
+			if i > 0 && name == "println" {
+				pieces = append(pieces, known(" "))
 			}
-			line = binary(line, "+", precAdd, part) // the border is a blank
+			pieces = append(pieces, part)
 		}
-		return f.writes(line)
-	case "print":
-		return f.unsupported(x, "print here: println and fmt.Print write to the browser's console")
+		if name == "print" {
+			if !f.p.endsLine(x) {
+				return call(f.use("$out") + "(" + f.joined(pieces).at(precAssign) + ")")
+			}
+			last := x.Args[len(x.Args)-1]
+			pieces[len(pieces)-1] = known(strings.TrimSuffix(constant.StringVal(f.known(last)), "\n"))
+		}
+		return f.writes(f.joined(pieces))
 	case "recover":
 		// For Go, the body of a loop over a function is a function that is called by another.
 		if p := f.end().caught; p != "" && f.over(-1) == nil {
