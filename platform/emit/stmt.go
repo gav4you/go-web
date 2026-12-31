@@ -826,7 +826,7 @@ func (f *fn) unpack(lhs []ast.Expr, r ast.Expr, define bool) []string {
 			declared = append(declared, tmp)
 			value := tmp
 			if i == 0 && first != nil {
-				value = f.b.copying(f.d, first, tmp)
+				value = f.b.given(f.d, first, tmp)
 			}
 			f.b.now = r.Pos()
 			value = f.into(value, from, to)
@@ -1090,7 +1090,7 @@ func (f *fn) results() string {
 		if !owned(v.Type()) || f.dies(v) {
 			list = append(list, f.local(v))
 		} else {
-			list = append(list, f.b.copying(f.d, v.Type(), f.local(v)))
+			list = append(list, f.b.given(f.d, v.Type(), f.local(v)))
 		}
 	}
 	if len(list) == 1 {
@@ -1262,7 +1262,7 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 			// Go copies structs and arrays for the next round, too, and what something
 			// points to.
 			if v != nil && (f.b.prog.boxed(v) || owned(v.Type()) && (f.closures || f.b.pointed(v.Type()))) {
-				post = append(post, f.name(v)+"="+put(f.b.copying(f.d, v.Type(), f.local(v)), v.Type()).s)
+				post = append(post, f.name(v)+"="+put(f.b.given(f.d, v.Type(), f.local(v)), v.Type()).s)
 			}
 		}
 	} else if x.Init != nil {
@@ -1471,7 +1471,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		}
 		if owned(t) {
 			if classOf(t) != object || f.b.sharedStruct(t) || f.modifies(x.Body, v) || x.Tok == token.ASSIGN {
-				code = f.b.copying(f.d, t, code)
+				code = f.b.given(f.d, t, code)
 			} else {
 				f.lent[v] = true // nothing changes it, so it needs no copy here
 			}

@@ -1084,7 +1084,7 @@ func (f *fn) finding(x *ast.CallExpr, callee *types.Func) (js, bool) {
 			t, v := f.typeOf(to), f.temp()
 			found, value := f.found(x, t), v
 			if classOf(t) != dynamic {
-				value = f.b.copying(f.d, t, v+".$")
+				value = f.b.given(f.d, t, v+".$")
 			}
 			return f.apply(v, f.own(v+"?("+f.store(to, value)+",true):false"), found), true
 		}
@@ -1099,8 +1099,8 @@ func (f *fn) asType(x *ast.CallExpr, t types.Type) js {
 		return call(f.use("$fits") + "(" + found + ")")
 	}
 	code := f.use("$has") + "(" + found + "," + f.ref(f.b.class(t)) + "," + f.b.zero(f.d, t) + ")"
-	if owned(t) {
-		code = "(([a,b])=>" + f.own("["+f.b.copying(f.d, t, "a")+",b]") + ")(" + code + ")"
+	if owned(t) && !f.b.prog.still(t) {
+		code = "(([a,b])=>" + f.own("["+f.b.given(f.d, t, "a")+",b]") + ")(" + code + ")"
 	}
 	return call(code)
 }
@@ -1184,7 +1184,7 @@ func (f *fn) typeSwitch(x *ast.TypeSwitchStmt, label string) {
 			code += ".$"
 			if owned(o.Type()) {
 				if classOf(o.Type()) != object || f.b.sharedStruct(o.Type()) || slices.ContainsFunc(c.Body, func(s ast.Stmt) bool { return f.modifies(s, o) }) {
-					code = f.b.copying(f.d, o.Type(), code)
+					code = f.b.given(f.d, o.Type(), code)
 				} else {
 					f.lent[o] = true // nothing changes it, so it needs no copy here
 				}

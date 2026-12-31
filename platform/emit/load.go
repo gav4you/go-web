@@ -52,10 +52,14 @@ type Program struct {
 	// by arrayKey, and sliced the types of the elements of the latter. aimed has the
 	// other places that something points to, see pointers.go.
 	arrays, sliced map[string]bool
-	aimed          map[place]bool
-	asks           bool            // a type has a method As(any) bool, see simpleAs
-	catching       map[string]bool // the methods that call recover, by their names, see catches
-	sizes          types.Sizes     // of values in native Go on a computer with 64 bits
+	// changed are the structs that code changes after they were made, by their outline, and
+	// stills are the types about which still knows.
+	changed  map[string]bool
+	stills   map[*types.Named]bool
+	aimed    map[place]bool
+	asks     bool            // a type has a method As(any) bool, see simpleAs
+	catching map[string]bool // the methods that call recover, by their names, see catches
+	sizes    types.Sizes     // of values in native Go on a computer with 64 bits
 	// nameless are the struct types without a name, each one once. first leads from
 	// the fields of the same type at another place in the source to its fields.
 	nameless []*types.Struct
@@ -322,6 +326,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 		sizes: quickSizes{types.SizesFor("gc", "wasm")}, fset: token.NewFileSet(), root: root,
 		pkgs: map[string]*pkg{}, of: map[*types.Package]*pkg{}, lib: map[string]*pkg{}, other: map[*types.TypeName]bool{}, short: map[*types.TypeName]bool{},
 		shared: map[*types.Named]bool{}, filled: map[*types.Named]bool{}, first: map[*types.Var]*types.Var{},
+		changed: map[string]bool{}, stills: map[*types.Named]bool{},
 		arrays: map[string]bool{}, sliced: map[string]bool{}, aimed: map[place]bool{},
 		sources: map[string][]byte{}, others: map[string]asset.Module{}, letters: letters,
 		context: types.NewContext(), generic: map[*types.Named][]*types.Named{}, instances: map[*types.Func][]*instance{}, made: map[*types.Func]*instance{},
@@ -397,6 +402,7 @@ func Load(dir string, patterns ...string) (*Program, error) {
 	prog.asks = slices.ContainsFunc(prog.all(), (*pkg).asks)
 	for _, p := range prog.all() {
 		prog.findShared(p)
+		prog.findChanged(p)
 	}
 	if prog.fillAll {
 		for _, p := range prog.all() {

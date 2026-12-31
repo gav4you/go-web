@@ -879,7 +879,7 @@ func (f *fn) startValue(i *types.Initializer) {
 		names = append(names, t)
 		if v.Name() != "_" {
 			if k == 0 && first != nil {
-				t = b.copying(f.d, first, t)
+				t = b.given(f.d, first, t)
 			}
 			stores = append(stores, f.setFirst(v, f.into(t, have.At(k).Type(), v.Type())))
 		}

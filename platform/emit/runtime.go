@@ -177,6 +177,9 @@ var runtime = map[string]string{
 	"$bind":  `const $bind=(x,m)=>x[m].bind(x)`,
 	// The same for a pointer in x, which has to lead to something when m is called.
 	"$lead": `const $lead=(x,m)=>{const f=x[m];return(...a)=>{x.$.$;return f.apply(x,a)}}`,
+	// $there is for a struct that never changes, so its copy is the struct itself. It fails for
+	// a nil pointer, as a copy does.
+	"$there": `const $there=p=>(p.$,p)`,
 	// A pointer to a type t of package p, for its method m that takes a value.
 	"$sameType":   `const $sameType=(a,b)=>a.constructor==b.constructor`,
 	"$held":       `const $held=(x,p,t,m)=>x||$fault("value method "+p+"."+t+"."+m+" called using nil *"+t+" pointer",1)`,

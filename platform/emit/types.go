@@ -466,7 +466,7 @@ func (b *builder) setting(d *decl, t types.Type) string {
 		h = b.add(helperDecl, "array$set")
 		b.byKey[key] = h
 		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
-		one := "a[i]=" + b.copying(h, elem, "b[i]")
+		one := "a[i]=" + b.given(h, elem, "b[i]")
 		if b.pointed(elem) {
 			one = b.setting(h, elem) + "(a[i],b[i])"
 		}
@@ -511,14 +511,18 @@ func (b *builder) zero(d *decl, t types.Type) string {
 	return "null"
 }
 
-// copying returns code that copies the value in the expression v.
+// copying returns code that copies the value in the expression v. If nobody can tell a copy
+// from v, it is v, but fails for a nil pointer.
 func (b *builder) copying(d *decl, t types.Type, v string) string {
 	switch classOf(t) {
 	case object:
+		if b.prog.still(t) {
+			return b.use(d, "$there") + "(" + v + ")"
+		}
 		return b.structHelper(d, t, "copy") + "(" + v + ")"
 	case array:
 		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
-		if owned(elem) {
+		if owned(elem) && !b.prog.still(elem) {
 			return v + ".map(x=>" + b.copying(d, elem, "x") + ")"
 		}
 		return v + ".slice()"
@@ -584,7 +588,7 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 			case "zero":
 				parts = append(parts, name+":"+b.zero(d, f.Type()))
 			case "copy":
-				if owned(f.Type()) {
+				if owned(f.Type()) && !b.prog.still(f.Type()) {
 					parts = append(parts, name+":"+b.copying(d, f.Type(), "o."+name))
 				}
 			case "equal":
@@ -593,7 +597,7 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 				if b.pointed(f.Type()) {
 					parts = append(parts, b.setting(d, f.Type())+"(a."+name+",b."+name+")")
 				} else {
-					parts = append(parts, "a."+name+"="+b.copying(d, f.Type(), "b."+name))
+					parts = append(parts, "a."+name+"="+b.given(d, f.Type(), "b."+name))
 				}
 			}
 		}

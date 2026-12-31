@@ -248,7 +248,7 @@ func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 	if classOf(t) == noClass {
 		return f.unsupported(e, "%s", f.b.prog.badType(t))
 	}
-	if owned(t) && !f.fresh(e) {
+	if owned(t) && !f.fresh(e) && (!f.b.prog.still(t) || f.throughPointer(e)) {
 		return f.from(spot(e), func() js { return call(f.b.copying(f.d, t, f.expr(e).at(precCall))) })
 	}
 	return f.expr(e)
@@ -813,7 +813,7 @@ func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 		code = f.b.held(f.d, code, s)
 	}
 	code = f.b.bearer(f.d, code, s)
-	if !owned(want) || own && classOf(s.Recv()) != pointer && f.fresh(x.X) {
+	if !owned(want) || own && classOf(s.Recv()) != pointer && (f.fresh(x.X) || f.b.prog.still(want) && !f.throughPointer(x.X)) {
 		return code.at(precAssign)
 	}
 	return f.b.copying(f.d, want, code.at(precCall))
