@@ -756,6 +756,9 @@ func (r *ranges) called(x *ast.CallExpr, k intKind) span {
 	case id.Name == "copy":
 		return span{0, longest}
 	case id.Name == "cap":
+		if t, ok := types.Unalias(r.p.info.TypeOf(x.Args[0])).Underlying().(*types.Chan); ok && r.b.prog.sizes.Sizeof(t.Elem()) == 0 {
+			break // see make
+		}
 		return span{0, roomiest}
 	case id.Name == "min", id.Name == "max":
 		s := r.of(x.Args[0])

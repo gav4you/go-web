@@ -1876,7 +1876,11 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			if len(x.Args) > 1 {
 				n = arg(1).at(precAssign)
 			}
-			return call(f.use("$chan") + "(" + n + ",()=>" + f.b.zero(f.d, types.Unalias(t).Underlying().(*types.Chan).Elem()) + ")")
+			elem, more := types.Unalias(t).Underlying().(*types.Chan).Elem(), ""
+			if n := f.b.prog.sizes.Sizeof(elem); n != 8 {
+				more = "," + strconv.FormatInt(n, 10)
+			}
+			return call(f.use("$chan") + "(" + n + ",()=>" + f.b.zero(f.d, elem) + more + ")")
 		case table:
 			if len(x.Args) > 1 && !f.p.idle(x.Args[1]) {
 				return call("(" + arg(1).at(precAssign) + "," + f.b.newMap(f.d, t, "") + ")")

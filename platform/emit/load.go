@@ -58,6 +58,7 @@ type Program struct {
 	stills   map[*types.Named]bool
 	aimed    map[place]bool
 	asks     bool            // a type has a method As(any) bool, see simpleAs
+	sets     bool            // errors.As gets a pointer that can lead to any error
 	catching map[string]bool // the methods that call recover, by their names, see catches
 	sizes    types.Sizes     // of values in native Go on a computer with 64 bits
 	// nameless are the struct types without a name, each one once. first leads from

@@ -38,10 +38,10 @@ import (
 
 func init() {
 	addPieces(map[string]string{
-		// A channel has room for n values, and z gives the zero value. The values that nobody
+		// A channel has room for n values of s bytes, and z gives the zero value. The values that nobody
 		// has received yet are in the ring b: m of them from h on. s and r are the lists of
 		// those who wait to send and to receive.
-		"$chan": `const $chan=(n,z)=>n<0||n>2**47?$fault("makechan: size out of range",1):{n,z,b:[],h:0,m:0,s:{},r:{}}`,
+		"$chan": `const $chan=(n,z,s=8)=>n<0||n>=2**48/s?$fault("makechan: size out of range",1):{n,k:Number(n),z,b:[],h:0,m:0,s:{},r:{}}`,
 		// A list has a first element f and a last one l. q is the list in which an element is.
 		// on is for the timers of turns.go: it hears of each change.
 		"$join": `const $join=(q,w)=>{w.q=q;w.n=null;(w.p=q.l)?q.l.n=w:q.f=w;q.l=w;q.on?.()}`,
@@ -53,8 +53,8 @@ func init() {
 		// $pull receives a value, and $push sends one, if nobody has to wait for that. What a
 		// receiver gets comes in a list, with false for the zero value of a closed channel. t is
 		// there if the channel belongs to a timer, see turns.go.
-		"$pull": `const $pull=c=>{let v=c.t?.();if(v)return[v,true];const w=$pick(c.s);if(c.m){v=c.b[c.h];c.b[c.h]=w?w.v:0;c.h=(c.h+1)%c.n;w||c.m--}else if(w)v=w.v;else return c.x?[c.z(),false]:null;w&&$wake(w.g);return[v,true]}`,
-		"$push": `const $push=(c,v)=>{c.x&&$fault("send on closed channel",1);const w=$pick(c.r);if(w){w.v=[v,true];$wake(w.g)}else if(c.m<c.n)c.b[(c.h+c.m++)%c.n]=v;else return;return 1}`,
+		"$pull": `const $pull=c=>{let v=c.t?.();if(v)return[v,true];const w=$pick(c.s);if(c.m){v=c.b[c.h];c.b[c.h]=w?w.v:0;c.h=(c.h+1)%c.k;w||c.m--}else if(w)v=w.v;else return c.x?[c.z(),false]:null;w&&$wake(w.g);return[v,true]}`,
+		"$push": `const $push=(c,v)=>{c.x&&$fault("send on closed channel",1);const w=$pick(c.r);if(w){w.v=[v,true];$wake(w.g)}else if(c.m<c.n)c.b[(c.h+c.m++)%c.k]=v;else return;return 1}`,
 		// nil is a channel for which everybody waits for good.
 		"$received": `function*$received(c){c||(yield);const r=$pull(c);if(r)return r;const w={g:$pool.me};$join(c.r,w);yield;return w.v}`,
 		"$receive":  `function*$receive(c){return(yield*$received(c))[0]}`,

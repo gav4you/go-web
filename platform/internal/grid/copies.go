@@ -251,6 +251,11 @@ var waysToChange = [][2]string{
 	{"twin_number_method", "(*tally)(&X.A).up()"},
 	{"list_interface", "var i interface{ fill() } = &X\ni.fill()"},
 	{"list_interfaces", "list := []interface{ fill() }{&X}\nfor _, i := range list {\ni.fill()\n}"},
+	{"as", "s.B(errors.As(mistake(9), &X))"},
+	{"as_any", "s.B(func(to any) bool { return errors.As(mistake(9), to) }(&X))"},
+	{"decoder", "s.B(json.NewDecoder(strings.NewReader(`{\"A\": 9}`)).Decode(&X) == nil)"},
+	{"decoder_interface", "var d interface{ Decode(any) error } = json.NewDecoder(strings.NewReader(`{\"A\": 9}`))\ns.B(d.Decode(&X) == nil)"},
+	{"decoder_interfaces", "list := []interface{ Decode(any) error }{json.NewDecoder(strings.NewReader(`{\"A\": 9}`))}\nfor _, d := range list {\ns.B(d.Decode(&X) == nil)\n}"},
 }
 
 // copyTypes are what a case declares if its code has the word, in this order. One has a line
@@ -266,6 +271,7 @@ var copyTypes = [][2]string{
 	{"", "type One struct {\n\tA int\n\tB string\n\tL [3]num\n\tN inner\nEMBEDDED}"},
 	{"", "func (t One) show() string { return fmt.Sprint(t.A, t.B, t.L, t.N.U, t.N.KSHOWN) }"},
 	{"set", "func (t *One) set() { t.A, t.L[2] = 9, 9 }"},
+	{"mistake", "func (t One) Error() string { return \"one\" }\n\nfunc mistake(n int) error { return One{A: n} }"},
 	{"itself", "func (t One) itself() One { return t }"},
 	{"me", "func (t *One) me() *One { return t }"},
 	{"give", "func give(t One) One { return t }"},
@@ -340,7 +346,7 @@ func addCopy(name, body, over, size string) {
 	// All these names belong to this case alone, also those of the fields, because a type also
 	// counts as changed when that happens to another one with the same fields, and that of the
 	// elements, because an array counts together with all others of its type.
-	own := regexp.MustCompile(`\b(One|inner|other|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|base|num|number|numbers|(s\.)?[ABFGKLNUZ])\b`)
+	own := regexp.MustCompile(`\b(One|inner|other|tagged|twin|within|marked|three|tally|outer|deep|embeds|global|give|mistake|base|num|number|numbers|(s\.)?[ABFGKLNUZ])\b`)
 	mine := func(code string) string {
 		return own.ReplaceAllStringFunc(code, func(word string) string {
 			if strings.HasPrefix(word, "s.") {

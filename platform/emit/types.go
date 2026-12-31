@@ -370,10 +370,15 @@ func (prog *Program) findShared(p *pkg) {
 }
 
 // readsJSON reports whether o is a function that reads JSON into what its last argument, a
-// pointer, leads to.
+// pointer, leads to. The method Decode of an interface can be the one of a json.Decoder.
 func readsJSON(o types.Object) bool {
 	fn, ok := o.(*types.Func)
-	return ok && (fn.FullName() == "encoding/json.Unmarshal" || fn.FullName() == "(*encoding/json.Decoder).Decode")
+	if !ok || fn.FullName() == "encoding/json.Unmarshal" || fn.FullName() == "(*encoding/json.Decoder).Decode" {
+		return ok
+	}
+	sig := fn.Signature()
+	return fn.Name() == "Decode" && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) && sig.Params().Len() == 1 && !sig.Variadic() &&
+		types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("any").Type())
 }
 
 // fillPointed marks all types that a pointer in the code of p leads to, for JSON that can go on

@@ -24,7 +24,7 @@ func (prog *Program) still(t types.Type) bool {
 	if !known {
 		p, s := prog.of[n.Obj().Pkg()], n.Underlying().(*types.Struct)
 		// JavaScript that comes with a package may change what it gets and gives.
-		is = p != nil && p.adapter == "" && prog.lib[p.path] != p && !prog.shared[n] && !prog.changed[outline(s)]
+		is = p != nil && p.adapter == "" && prog.lib[p.path] != p && !prog.shared[n] && !prog.changed[outline(s)] && !(prog.sets && isError(n))
 		for f := range s.Fields() {
 			is = is && !(f.Embedded() && prog.reached(f)) // see lend
 		}
@@ -58,7 +58,8 @@ func outline(s *types.Struct) string {
 }
 
 // findChanged notes which structs the code of p changes. That is so when it gives a value to
-// one of their fields or to a part of it, and it can be so when something points there.
+// one of their fields or to a part of it, and it can be so when something points there. It also
+// notes whether errors.As changes the error that a pointer leads to, as new(T) does.
 func (prog *Program) findChanged(p *pkg) {
 	change := func(t types.Type) {
 		if classOf(t) == pointer {
@@ -98,9 +99,18 @@ func (prog *Program) findChanged(p *pkg) {
 			}
 		}
 	}
+	simple := map[*ast.Ident]bool{} // see simpleAs
 	for _, n := range p.code() {
 		ast.Inspect(n, func(n ast.Node) bool {
 			switch x := n.(type) {
+			case *ast.CallExpr:
+				if prog.simpleAs(p, x) != nil {
+					simple[nameIn(x.Fun)] = true
+				}
+			case *ast.Ident:
+				if fn, ok := p.info.Uses[x].(*types.Func); ok && fn.FullName() == "errors.As" && !simple[x] {
+					prog.sets = true
+				}
 			case *ast.AssignStmt:
 				for _, l := range x.Lhs {
 					part(l)
