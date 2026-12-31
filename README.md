@@ -497,6 +497,36 @@ Page code is a part of Go, not all of it. What can't be translated exactly is re
 and line. [`platform/emit/README.md`](platform/emit/README.md) has the list, the few places where a
 browser differs from Go, and all the JavaScript that is written by hand.
 
+### Waiting, goroutines and channels
+
+An action can wait for the clock, for a channel or for another goroutine. The page goes on meanwhile,
+and other actions run:
+
+```go
+// Search asks the server when somebody has stopped typing for a moment.
+func Search(s *State, b *web.Browser, e web.Event) {
+	s.Letters++
+	letters := s.Letters
+	time.Sleep(300 * time.Millisecond)
+	if letters == s.Letters {
+		b.Fetch("found", "/search?q="+url.QueryEscape(e.Value), 5000)
+	}
+}
+```
+
+* `go`, channels, `select`, the locks of package `sync`, timers and package `context` work as in Go. The
+  first goroutine makes a page about 550 bytes larger, and one with a channel 950, after compression.
+* All goroutines of a page share one thread, as in a Go program with one processor. While one of them
+  calculates, nobody can click or type, so a long calculation still belongs into a job.
+* The state can have changed when an action goes on after a wait. The example relies on that.
+* The answer to a request comes as an event of its own. To wait for it in the middle of a function, let
+  the action for the answer send it to a channel.
+* A page whose goroutines all wait isn't broken, because the next click can wake one. So a goroutine
+  that waits for something that never comes just stays there. A job in which all wait stops the page
+  with Go's words, "all goroutines are asleep".
+* `go test` runs such pages, too. `Sleep` in package [`web/webtest`](platform/web/webtest) lets time
+  pass for them.
+
 ### What several pages share
 
 A header with a menu, or the number of things in the basket, stands on every page. Its code is a
