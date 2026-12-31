@@ -333,10 +333,14 @@ func (f *fn) later(c *ast.CallExpr) (code string, to flow) {
 		}
 		f.unused = c
 		f.flows = append(f.flows, c)
-		code := f.expr(c).at(precAssign)
+		call := f.expr(c)
 		f.flows = f.flows[:len(f.flows)-1]
+		code := call.at(precAssign)
 		if strings.Contains(code, yields_) {
 			return f.own("function*()") + generator(code), c
+		}
+		if !strings.HasPrefix(bare(code), "console.") {
+			code = lasting(js{code, max(call.prec, precAssign)})
 		}
 		return f.own("()=>") + code, c
 	}

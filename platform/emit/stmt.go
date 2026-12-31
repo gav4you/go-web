@@ -1130,8 +1130,16 @@ func together(word, code string) string {
 // to the wrong line, so the call must not be the last that a function does. With a defer
 // it isn't.
 func (f *fn) stay(x js) string {
+	if f.end().list != "" {
+		return x.s
+	}
+	return lasting(x)
+}
+
+// lasting returns the code of x so that a call isn't the last that it does.
+func lasting(x js) string {
 	code := bare(x.s)
-	if f.end().list != "" || !strings.HasSuffix(code, ")") || strings.HasPrefix(code, "new ") || x.prec > precAnd && x.prec < precCall {
+	if !strings.HasSuffix(code, ")") || strings.HasPrefix(code, "new ") || x.prec > precAnd && x.prec < precCall {
 		return x.s
 	}
 	return x.at(precCall) + "??null"
