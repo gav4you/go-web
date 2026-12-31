@@ -35,7 +35,7 @@ func classOf(t types.Type) class {
 		switch info := u.Info(); {
 		case info&types.IsBoolean != 0:
 			return boolean
-		case info&types.IsInteger != 0 && u.Kind() != types.Uintptr:
+		case info&types.IsInteger != 0:
 			return integer
 		case info&types.IsFloat != 0:
 			return floating
@@ -93,7 +93,7 @@ func kindOf(t types.Type) intKind {
 		return intKind{16, false}
 	case types.Uint32:
 		return intKind{32, false}
-	case types.Uint, types.Uint64:
+	case types.Uint, types.Uint64, types.Uintptr:
 		return intKind{64, false}
 	}
 	return intKind{64, true}

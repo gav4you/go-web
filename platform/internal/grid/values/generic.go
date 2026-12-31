@@ -283,7 +283,7 @@ func Keyed[K comparable](s *State, v, w K) {
 }
 
 // Sum is for all types that can be added.
-func Sum[T ~int8 | ~int16 | ~int32 | ~int64 | ~int | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~float32 | ~float64 | ~string](s *State, v, w T) {
+func Sum[T ~int8 | ~int16 | ~int32 | ~int64 | ~int | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~uintptr | ~float32 | ~float64 | ~string](s *State, v, w T) {
 	x := v + w + v
 	x += w
 	s.A(x)

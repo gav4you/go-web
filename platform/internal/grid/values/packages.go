@@ -128,6 +128,8 @@ func (s *State) Show(list ...any) {
 			s.I(int(x))
 		case uint:
 			s.I(int(x))
+		case uintptr:
+			s.I(int(x))
 		case string:
 			s.T(x)
 		case []byte:

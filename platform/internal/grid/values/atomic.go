@@ -17,7 +17,7 @@ type whole[T any] interface {
 }
 
 // atoms does the same things with a type of package atomic and with its functions.
-func atoms[T int32 | int64 | uint32 | uint64](s *State, roll func(int) int, list []T, x whole[T], load func(*T) T, store func(*T, T), swap, add, and, or func(*T, T) T, exchange func(*T, T, T) bool) {
+func atoms[T int32 | int64 | uint32 | uint64 | uintptr](s *State, roll func(int) int, list []T, x whole[T], load func(*T) T, store func(*T, T), swap, add, and, or func(*T, T) T, exchange func(*T, T, T) bool) {
 	places := make([]T, 3)
 	p := &places[roll(3)]
 	for range 8 {
@@ -48,7 +48,7 @@ func atoms[T int32 | int64 | uint32 | uint64](s *State, roll func(int) int, list
 
 // Atoms has everything of package atomic.
 func Atoms(s *State, roll func(int) int) {
-	switch roll(7) {
+	switch roll(8) {
 	case 0:
 		atoms(s, roll, Xint32, new(atomic.Int32), atomic.LoadInt32, atomic.StoreInt32, atomic.SwapInt32, atomic.AddInt32, atomic.AndInt32, atomic.OrInt32, atomic.CompareAndSwapInt32)
 	case 1:
@@ -57,6 +57,8 @@ func Atoms(s *State, roll func(int) int) {
 		atoms(s, roll, Xuint32, new(atomic.Uint32), atomic.LoadUint32, atomic.StoreUint32, atomic.SwapUint32, atomic.AddUint32, atomic.AndUint32, atomic.OrUint32, atomic.CompareAndSwapUint32)
 	case 3:
 		atoms(s, roll, Xuint64, new(atomic.Uint64), atomic.LoadUint64, atomic.StoreUint64, atomic.SwapUint64, atomic.AddUint64, atomic.AndUint64, atomic.OrUint64, atomic.CompareAndSwapUint64)
+	case 7:
+		atoms(s, roll, Xuintptr, new(atomic.Uintptr), atomic.LoadUintptr, atomic.StoreUintptr, atomic.SwapUintptr, atomic.AddUintptr, atomic.AndUintptr, atomic.OrUintptr, atomic.CompareAndSwapUintptr)
 	case 4:
 		var x atomic.Bool
 		for range 5 {

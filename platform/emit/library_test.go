@@ -76,11 +76,8 @@ func TestLibraryNames(t *testing.T) {
 	for _, name := range strings.Fields("Clear CompareAndDelete CompareAndSwap Delete Load LoadAndDelete LoadOrStore Range Store Swap") {
 		refused["sync.Map."+name] = "the method " + name // it needs maps whose keys are interfaces
 	}
-	for _, name := range strings.Fields("Add And CompareAndSwap Load Or Store Swap") { // page code has no uintptr and no unsafe.Pointer
-		refused["atomic."+name+"Uintptr"], refused["atomic.Uintptr."+name] = "atomic."+name+"Uintptr", "the method "+name
-		if name != "Add" && name != "And" && name != "Or" {
-			refused["atomic."+name+"Pointer"] = "atomic." + name + "Pointer"
-		}
+	for _, name := range strings.Fields("CompareAndSwap Load Store Swap") { // page code has no unsafe.Pointer
+		refused["atomic."+name+"Pointer"] = "atomic." + name + "Pointer"
 	}
 	packages := slices.DeleteFunc(slices.Sorted(maps.Keys(fromGo)), func(path string) bool { return strings.HasPrefix(path, "internal/") })
 	packages = append(packages, "crypto/rand", "encoding/json", "errors", "strconv", "sync", "sync/atomic", "unique")

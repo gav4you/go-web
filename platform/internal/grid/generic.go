@@ -122,7 +122,7 @@ func listGeneric() {
 			s.L(fmt.Sprintf(verbs, []any{x, x, x, x}[:len(verbs)/3]...))`))
 	}
 	for _, t := range integers {
-		if t.name != "uint64" && t.name != "uint" && t.name != "Long" {
+		if t.signed || t.bits < 64 {
 			add("numbers_"+t.name, one(t.name), "Numbers1(s, x)")
 		}
 	}

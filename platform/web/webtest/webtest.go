@@ -448,7 +448,7 @@ func dump(b *strings.Builder, v reflect.Value) {
 		fmt.Fprint(b, v.Bool())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		fmt.Fprint(b, v.Int())
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		fmt.Fprint(b, v.Uint())
 	case reflect.Float32, reflect.Float64:
 		b.WriteString(number(v.Float()))

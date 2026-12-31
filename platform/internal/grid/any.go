@@ -30,6 +30,7 @@ var kinds = []kind{
 	{name: "uint64", value: "1", other: "1<<63", change: "w++"},
 	{name: "uint", value: "1", other: "2", change: "w++"},
 	{name: "Long", value: "1", other: "1<<63", change: "w++"},
+	{name: "uintptr", value: "1", other: "1<<63", change: "w++"},
 	{name: "float64", value: "1.5", other: "0", change: "w++"},
 	{name: "float32", value: "0.1", other: "1", change: "w++"},
 	{name: "Deg", value: "1", other: "2", change: "w++"},

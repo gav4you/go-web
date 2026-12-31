@@ -11,7 +11,7 @@ import (
 var jsonTypes = [][2]string{
 	{"bool", "bool"}, {"Bool", "marshal.Bool"},
 	{"int8", "int8"}, {"int16", "int16"}, {"int32", "int32"}, {"int64", "int64"}, {"int", "int"}, {"Num", "marshal.Num"},
-	{"uint8", "uint8"}, {"uint16", "uint16"}, {"uint32", "uint32"}, {"uint64", "uint64"}, {"uint", "uint"}, {"Word", "marshal.Word"}, {"Long", "marshal.Long"},
+	{"uint8", "uint8"}, {"uint16", "uint16"}, {"uint32", "uint32"}, {"uint64", "uint64"}, {"uint", "uint"}, {"uintptr", "uintptr"}, {"Word", "marshal.Word"}, {"Long", "marshal.Long"},
 	{"float64", "float64"}, {"float32", "float32"}, {"Real", "marshal.Real"}, {"Deg", "marshal.Deg"},
 	{"wave", "complex128"}, {"Wave", "marshal.Wave"}, {"waves", "[]complex64"}, {"byWave", "map[string]complex128"}, {"toWave", "*complex128"}, {"Waved", "marshal.Waved"},
 	{"string", "string"}, {"Tag", "marshal.Tag"}, {"any", "any"}, {"Empty", "marshal.Empty"},

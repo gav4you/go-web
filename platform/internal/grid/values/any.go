@@ -97,7 +97,7 @@ var (
 var Any = []any{
 	nil, false, true,
 	0, 1, 1, -1, 1 << 60, 1 << 60, int8(1), Num(1), Num(3), int16(1), int32(1), 'a', int64(1), int64(1 << 60),
-	uint8(1), uint16(1), uint32(1), Word(1), uint64(1), uint64(1 << 63), uint64(1 << 63), uint(1), Long(1), Long(1 << 63),
+	uint8(1), uint16(1), uint32(1), Word(1), uint64(1), uint64(1 << 63), uint64(1 << 63), uint(1), Long(1), Long(1 << 63), uintptr(1), uintptr(1 << 63),
 	0.0, -zero, zero / zero, 1.0, 1.5, 1 / zero, float32(1), float32(0.1), 0.1, Deg(1),
 	0i, complex(-zero, -zero), complex(zero, zero/zero), 1 + 0i, 1i, 1i, complex64(1i), complex64(1), complex64(0.1i), Wave(1i), [1]complex128{1i}, struct{ C complex64 }{1i},
 	"", "a", "1", Tag("a"), Tag(""), Tag("is"),
@@ -159,6 +159,8 @@ func (s *State) A(v any) {
 	case uint:
 		s.I(int(v))
 	case Long:
+		s.I(int(v))
+	case uintptr:
 		s.I(int(v))
 	case float64:
 		s.F(v)

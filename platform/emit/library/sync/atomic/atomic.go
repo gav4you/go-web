@@ -58,18 +58,18 @@ func compareAndSwap[T comparable](addr *T, old, new T) (swapped bool) {
 	return true
 }
 
-func add[T int32 | int64 | uint32 | uint64](addr *T, delta T) (new T) {
+func add[T int32 | int64 | uint32 | uint64 | uintptr](addr *T, delta T) (new T) {
 	*addr += delta
 	return *addr
 }
 
-func and[T int32 | int64 | uint32 | uint64](addr *T, mask T) (old T) {
+func and[T int32 | int64 | uint32 | uint64 | uintptr](addr *T, mask T) (old T) {
 	old = *addr
 	*addr &= mask
 	return old
 }
 
-func or[T int32 | int64 | uint32 | uint64](addr *T, mask T) (old T) {
+func or[T int32 | int64 | uint32 | uint64 | uintptr](addr *T, mask T) (old T) {
 	old = *addr
 	*addr |= mask
 	return old
@@ -172,6 +172,31 @@ func CompareAndSwapUint64(addr *uint64, old, new uint64) (swapped bool) {
 func AddUint64(addr *uint64, delta uint64) (new uint64) { return add(addr, delta) }
 func AndUint64(addr *uint64, mask uint64) (old uint64)  { return and(addr, mask) }
 func OrUint64(addr *uint64, mask uint64) (old uint64)   { return or(addr, mask) }
+
+type Uintptr struct {
+	_ noCopy
+	v uintptr
+}
+
+func (x *Uintptr) Load() uintptr                  { return x.v }
+func (x *Uintptr) Store(val uintptr)              { x.v = val }
+func (x *Uintptr) Swap(new uintptr) (old uintptr) { return swap(&x.v, new) }
+func (x *Uintptr) CompareAndSwap(old, new uintptr) (swapped bool) {
+	return compareAndSwap(&x.v, old, new)
+}
+func (x *Uintptr) Add(delta uintptr) (new uintptr) { x.v += delta; return x.v }
+func (x *Uintptr) And(mask uintptr) (old uintptr)  { return and(&x.v, mask) }
+func (x *Uintptr) Or(mask uintptr) (old uintptr)   { return or(&x.v, mask) }
+
+func LoadUintptr(addr *uintptr) (val uintptr)              { return *addr }
+func StoreUintptr(addr *uintptr, val uintptr)              { *addr = val }
+func SwapUintptr(addr *uintptr, new uintptr) (old uintptr) { return swap(addr, new) }
+func CompareAndSwapUintptr(addr *uintptr, old, new uintptr) (swapped bool) {
+	return compareAndSwap(addr, old, new)
+}
+func AddUintptr(addr *uintptr, delta uintptr) (new uintptr) { return add(addr, delta) }
+func AndUintptr(addr *uintptr, mask uintptr) (old uintptr)  { return and(addr, mask) }
+func OrUintptr(addr *uintptr, mask uintptr) (old uintptr)   { return or(addr, mask) }
 
 type Value struct{ v any }
 

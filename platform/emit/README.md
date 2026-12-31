@@ -9,7 +9,7 @@ around it. When anything is refused, no file is written.
 
 | | |
 |---|---|
-| Types | `bool`, `string`, every integer type except `uintptr`, `float32`, `float64`, `complex64`, `complex128`, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
+| Types | `bool`, `string`, every type of numbers, structs, slices, arrays, pointers to all of these and to each other, maps with every type of key that Go can compare, functions, interfaces, such as `any`, `error` and `fmt.Stringer` |
 | Statements | assignments, `if`, `for`, `range` over integers, slices, arrays, maps, strings and functions, `switch`, type switches, `break`, `continue` and `goto`, with labels where needed, `return`, `defer` |
 | Functions | functions, methods, closures, several results, variadic arguments, functions and methods as values |
 | Generic code | functions, types, methods and aliases with type parameters, also what is new in Go 1.27: type parameters for methods |
@@ -25,7 +25,7 @@ around it. When anything is refused, no file is written.
 | `iter` | `Seq`, `Seq2` |
 | `runtime` | `Error`, and the types `PanicNilError` and `TypeAssertionError` |
 | `sync` | `Mutex`, `RWMutex`, `Locker`, `Once`, `OnceFunc`, `OnceValue`, `OnceValues`, `Pool`, `WaitGroup` without `Go` |
-| `sync/atomic` | everything except for `uintptr` and `unsafe.Pointer` |
+| `sync/atomic` | everything except for the functions with `unsafe.Pointer` |
 | `embed` | `//go:embed` for one file in a `string` or `[]byte`. For a picture, its address in an element `img` is better: in page code it is two to three times as large |
 
 Assigning a struct or an array copies it, two slices can share their elements, a missing map key
@@ -146,8 +146,8 @@ than a page can use.
   it or what it holds, or if its first value comes from the clock or from chance. The program of a job
   has package variables of its own, and new ones each time. Constants, variables that stay as start-up
   code leaves them, and errors from `errors.New` work.
-* **Types:** `uintptr`, `unsafe.Pointer`, and types from the standard library, except interfaces, plain
-  numbers such as `time.Duration`, and those in the table.
+* **Types:** `unsafe.Pointer`, and types from the standard library, except interfaces, plain numbers
+  such as `time.Duration`, and those in the table.
   A pointer also can't be converted to one for another struct type, because then one struct would have
   two types. Converting the struct itself makes a copy, and that works. So does a conversion of a
   slice to an array, but not to a pointer to one.

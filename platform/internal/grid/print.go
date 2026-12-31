@@ -8,7 +8,7 @@ import (
 // prints has the types whose values are printed with a format that is known when the
 // page is built, in lists X and the name.
 var prints = []string{
-	"bool", "int", "int8", "Num", "int16", "int32", "int64", "uint8", "uint16", "uint32", "Word", "uint64", "uint", "Long", "float64", "float32", "Deg", "complex128", "complex64", "Wave", "string", "Tag",
+	"bool", "int", "int8", "Num", "int16", "int32", "int64", "uint8", "uint16", "uint32", "Word", "uint64", "uint", "Long", "uintptr", "float64", "float32", "Deg", "complex128", "complex64", "Wave", "string", "Tag",
 	"error", "Pair", "pPair", "Text", "pText", "Point", "pPoint", "Code", "Form", "pForm", "Echo", "Both2", "Wrong", "Sides", "Hold", "Names", "Bytes", "Table", "Make", "Shape",
 	"ints", "texts", "bytes", "three", "map", "rows", "anys", "errors", "func", "empty", "deep", "pints", "pmap", "ptwo", "pNames",
 }

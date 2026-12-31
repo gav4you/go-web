@@ -50,7 +50,7 @@ type integer struct {
 
 var integers = []integer{
 	{"int8", 8, true}, {"Num", 8, true}, {"int16", 16, true}, {"int32", 32, true}, {"int64", 64, true}, {"int", 64, true},
-	{"uint8", 8, false}, {"uint16", 16, false}, {"uint32", 32, false}, {"Word", 32, false}, {"uint64", 64, false}, {"uint", 64, false}, {"Long", 64, false},
+	{"uint8", 8, false}, {"uint16", 16, false}, {"uint32", 32, false}, {"Word", 32, false}, {"uint64", 64, false}, {"uint", 64, false}, {"Long", 64, false}, {"uintptr", 64, false},
 }
 var floats = []string{"float64", "float32", "Deg"}
 var complexes = []string{"complex128", "complex64", "Wave"}
