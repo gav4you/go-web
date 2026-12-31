@@ -235,6 +235,12 @@ a limit, a letter of a text, what is left of a division, and what a function mak
 small numbers. For parameters, fields, elements of a list, and variables that something points to, only
 the type counts. There, one with at most 32 bits is quicker than `int`.
 
+What runs often gets a longer form that takes less time: code in loops in loops, what is called from
+there, and the loops of a job. There, page code asks once for a whole formula whether all of its numbers
+are small, finds the elements of lists without a call, and keeps a `uint32` in the form that engines
+like best. So most calculations take one to three times as long there as JavaScript that somebody wrote
+by hand. A hash with 64 bits is an exception, because its numbers are as large as those above.
+
 A JavaScript string has no bytes, so page code works them out and remembers them for the last eight
 long texts. A loop over the bytes of a text takes time in proportion to its length, as in Go. Only a
 loop that goes back and forth between more than eight long texts reads them again and again.
@@ -364,6 +370,8 @@ that it uses:
 | `letters.go` | Upper and lower case, and which letters can be printed, from tables that Go has made. |
 | `random.go` | Numbers by chance, from the browser's own. |
 | `heat.go` | Quicker forms of some pieces, for jobs, and for pages that have loops in loops. |
+| `inline.go` | Whole formulas and elements of lists without calls, where code runs often. |
+| `signed.go` | Variables of the type `uint32` as signed numbers, which are quicker in Safari. |
 | `pointers.go` | Pointers to variables, fields and elements that aren't structs or arrays. |
 | `turns.go` | Lets the goroutines of a page take turns, gives the browser its own turn every 10 milliseconds, and keeps timers and those who wait for a lock. |
 | `channels.go` | Channels: sending, receiving, `select` and `close`. |
