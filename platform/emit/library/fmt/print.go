@@ -568,6 +568,9 @@ func (p *pp) list(x any, kind int32, verb rune, deep bool, access int32) {
 		if y != nil {
 			p.value(y, verb, true, inner)
 		} else if code {
+			if kind == aMap {
+				i %= 2 // a key or a value
+			}
 			p.buf += faceName(x, i) + "(nil)"
 		} else {
 			p.buf += "<nil>"

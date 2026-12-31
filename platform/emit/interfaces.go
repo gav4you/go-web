@@ -492,8 +492,8 @@ func init() {
 			},
 		}
 	}
-	// The names of the interface types in a type: one for each field of a struct, or 0,
-	// and otherwise that of the elements.
+	// The names of the interface types in a type, or 0 for another type: one for each field of a
+	// struct, two for the keys and the values of a map, and otherwise that of the elements.
 	special["$faces"] = func(b *builder) *wish {
 		names := func(t types.Type) (list []string, some bool) {
 			add := func(t types.Type) {
@@ -508,6 +508,9 @@ func init() {
 				for f := range u.Fields() {
 					add(f.Type())
 				}
+			case *types.Map:
+				add(u.Key())
+				add(u.Elem())
 			case interface{ Elem() types.Type }:
 				add(u.Elem())
 			}

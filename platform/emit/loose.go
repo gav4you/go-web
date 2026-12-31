@@ -179,6 +179,12 @@ func (b *builder) cutsIn(in body) (yes bool) {
 					yes = yes || list && len(x.Args) > 1 && number(x.Args[1]) != 0
 				}
 			default:
+				if sig, ok := types.Unalias(tv.Type).Underlying().(*types.Signature); ok && sig.Variadic() && !x.Ellipsis.IsValid() {
+					// The last arguments become a list.
+					if n := sig.Params().Len() - 1; hasBytes(sig.Params().At(n).Type()) {
+						yes = yes || slices.ContainsFunc(x.Args[min(n, len(x.Args)):], func(e ast.Expr) bool { return !letter(e) })
+					}
+				}
 				fn := named(in.p, x.Fun)
 				if fn == nil || len(x.Args) == 0 {
 					break
@@ -490,9 +496,9 @@ func (f *fn) replacer(callee *types.Func, x *ast.CallExpr) {
 func (f *fn) textOf(e ast.Expr) js {
 	more, page := "", f.b.prog.lib[f.p.path] != f.p
 	switch {
-	case page && f.isJSON(e):
-	case f.b.loose:
+	case f.b.loose: // also for JSON, in which a json.RawMessage can have any bytes
 		more = "," + f.use("$stray")
+	case page && f.isJSON(e):
 	case page || f.tidy():
 		f.b.hopes = true // see cuts
 	default:

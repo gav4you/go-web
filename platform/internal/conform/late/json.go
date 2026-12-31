@@ -312,6 +312,10 @@ func Writing(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(string(number) + strconv.Itoa(len(number)))
 	ptr, _ := json.Marshal(&point{X: 2})
 	s.Text(string(ptr))
+	// What is JSON already goes in as it is, also with a byte that is no letter.
+	odd, _ := json.Marshal([]json.RawMessage{{'"', 0xff, '"'}})
+	s.Text(string(odd))
+	s.Int(len(string(odd)))
 	// Not every float has a place in JSON.
 	zero := float64(s.Count - s.Count)
 	for _, x := range []float64{zero / zero, 1 / zero, -1 / zero} {

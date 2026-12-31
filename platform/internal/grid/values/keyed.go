@@ -200,6 +200,25 @@ func Steps[K comparable](s *State, keys []K, roll func(int) int, shown int) {
 	}
 }
 
+// Shown prints maps with the key k in every way, also with an element that is nil.
+func Shown[K comparable](s *State, k K) {
+	for _, f := range []func() any{
+		func() any { return map[K]int{k: 1} },
+		func() any { return map[K]error{k: nil} },
+		func() any { return map[K]any{k: k} },
+		func() any { return map[K]map[K]Shape{k: {k: nil}} },
+		func() any { return []map[K][]any{{k: {nil, k}}, nil, {}} },
+		func() any { return struct{ M map[K]any }{map[K]any{k: nil}} },
+	} {
+		safely(s, func() {
+			m := f()
+			for _, verb := range []string{"%v", "%+v", "%#v", "%q", "%t", "%5s", "%T"} {
+				s.T(bare(fmt.Sprintf(verb, m)))
+			}
+		})
+	}
+}
+
 // Finds looks for y in a map that has x.
 func Finds[K comparable](s *State, x, y K) {
 	m := map[K]int{x: 1}

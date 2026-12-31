@@ -273,6 +273,9 @@ func (o *own) MarshalText() ([]byte, error) { return o.b, nil }
 func (o *own) Name() []byte { return o.b }
 
 func put[T any](l []T, x T) { l[0] = x }
+func list[T any](l ...T) []T { return l }
+func all(l ...byte) []byte { return l }
+func two() (byte, byte) { return 0xc3, 'a' }
 
 var raw struct{ R json.RawMessage }
 
@@ -368,6 +371,12 @@ func Open(s *S, b *web.Browser, start web.Start) {
 		{"a letter of a text", `s.B = append(s.B, s.T[0]); ` + text, true},
 		{"a byte that is no letter", `s.B = append(s.B, 0xc3); ` + text, true},
 		{"a literal", `s.B = []byte{0xc3}; ` + text, true},
+		{"the last arguments", `s.B = all('a', 0xc3); ` + text, true},
+		{"the last arguments, which are letters", `s.B = all('a', ','); ` + text, false},
+		{"a list instead of the last arguments", `s.B = all(s.B...); ` + text, false},
+		{"the results of a function as the last arguments", `s.B = all(two()); ` + text, true},
+		{"the last arguments of a function literal", `f := func(n int, l ...byte) { s.B = l }; f(0xc3, byte(s.N)); ` + text, true},
+		{"the last arguments of something generic", `s.B = list[byte](0xc3); ` + text, true},
 		{"a literal with a variable", `s.B = []byte{'a', byte(s.N)}; ` + text, true},
 		{"a literal of an array", `a := [2]byte{1: 0xc3}; s.B = a[:]; ` + text, true},
 		{"the end", `s.B = s.B[1:]; ` + text, true},

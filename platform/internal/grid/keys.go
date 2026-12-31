@@ -91,5 +91,8 @@ func listKeys() {
 	for _, k := range keyKinds {
 		add("Steps_"+strings.TrimPrefix(k.of, "Key"), []string{"seed", "400"}, "Steps(s, "+k.of+", Dice(seed), "+strconv.Itoa(k.shown)+")")
 		add("Finds_"+strings.TrimPrefix(k.of, "Key"), []string{"x", k.of, "y", k.of}, "Finds(s, x, y)")
+		if k.shown > 0 {
+			add("Shown_"+strings.TrimPrefix(k.of, "Key"), []string{"x", k.of}, "Shown(s, x)")
+		}
 	}
 }

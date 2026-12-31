@@ -139,6 +139,10 @@ func Keys(s *conform.State, b *web.Browser, e web.Event) {
 	}
 	s.Keyed.Shapes = shapes
 
+	// Without a value, a key has another type than the value next to it.
+	s.Text(fmt.Sprintf("%#v %#v %#v", map[any]int{nil: 1}, map[any]error{nil: nil}, map[named]any{nil: 2, failed: nil}[failed]))
+	s.Text(fmt.Sprintf("%#v %#v", map[named]any{nil: nil}, []map[conform.Shape][]any{{nil: {nil, 1}}}))
+
 	// A key that can't be compared stops all that is done with it.
 	wrong := any([]int{1})
 	for i, do := range []func(){
