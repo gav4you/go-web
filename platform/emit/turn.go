@@ -50,6 +50,7 @@ const (
 	asValue   as = iota // its value
 	asPointer           // to look whether this pointer leads to something
 	asBearer            // the selector x.m, to call m: what the method gets
+	asKey               // the key of an entry in a literal: whether it can be one
 	asPlace             // the struct or array in which a place is, but not what is in it
 	asTarget            // the place that something is assigned to
 )
@@ -64,9 +65,10 @@ type part struct {
 // turns finds the order for one statement.
 type turns struct {
 	f    *fn
-	list []turn            // in the order of Go
-	done map[ast.Expr]bool // what has had its turn in this list, or has none
-	at   map[turn]int      // the order in which page code does it by itself
+	list []turn                  // in the order of Go
+	done map[ast.Expr]bool       // what has had its turn in this list, or has none
+	at   map[turn]int            // the order in which page code does it by itself
+	keys map[ast.Expr]types.Type // the types of keys that Go may refuse, by the keys
 }
 
 // effect says who can tell when something has its turn.
@@ -100,10 +102,13 @@ func (l *followers) add(e effect, place int) { l[e] = min(l[e], place) }
 // ahead returns the statements that do first what page code would do too late. do goes
 // through a statement in both orders. If all is set, everything in the list is done first.
 func (f *fn) ahead(all bool, do func(t *turns)) []string {
-	t := &turns{f: f, done: map[ast.Expr]bool{}, at: map[turn]int{}}
+	t := &turns{f: f, done: map[ast.Expr]bool{}, at: map[turn]int{}, keys: map[ast.Expr]types.Type{}}
 	do(t)
 	n := len(t.list)
 	later := followers{nowhere, nowhere, nowhere}
+	if all {
+		later.add(acts, -1) // whoever needs the list may do anything next
+	}
 	for ; !all && n > 0; n-- {
 		x := t.list[n-1]
 		if e, place := t.effect(x), t.place(x); later.wait(e, place) {
@@ -148,6 +153,10 @@ func (f *fn) ahead(all bool, do func(t *turns)) []string {
 		f.copied[x.e] = copies[x]
 		f.heads = append(f.heads, x.e)
 		code = append(code, "let "+name+"="+value)
+		if x.as == asKey {
+			to := t.keys[x.e]
+			code = append(code, f.b.identity(f.d, to)+"("+f.element(x.e, to)+")")
+		}
 	}
 	return code
 }
@@ -166,7 +175,7 @@ func (t *turns) place(x turn) int {
 // effect returns who can tell when x has its turn.
 func (t *turns) effect(x turn) effect {
 	info := t.f.p.info
-	if x.as == asPointer {
+	if x.as == asPointer || x.as == asKey {
 		return fails
 	} else if !t.counts(x.e, x.as) {
 		return looks
@@ -319,6 +328,9 @@ func (t *turns) operands(e ast.Expr) []part {
 		if s := info.Selections[x]; s != nil && s.Kind() == types.FieldVal {
 			return []part{t.base(x.X)}
 		} else if s != nil && s.Kind() == types.MethodVal {
+			if lies(t.f.p, x) {
+				return []part{t.base(x.X)}
+			}
 			return []part{{e: x.X}}
 		}
 	case *ast.IndexExpr:
@@ -363,6 +375,23 @@ func (t *turns) operands(e ast.Expr) []part {
 		return append([]part{fun}, args...)
 	}
 	return nil
+}
+
+// lies reports whether x.m is a method that gets a pointer to x, or to something that is embedded
+// in x and not behind a pointer. Then nobody reads x.
+func lies(p *pkg, x *ast.SelectorExpr) bool {
+	if !onPointer(p, x) {
+		return false
+	}
+	s := p.info.Selections[x]
+	at := s.Recv()
+	for _, i := range s.Index()[:len(s.Index())-1] {
+		at = types.Unalias(at).Underlying().(*types.Struct).Field(i).Type()
+		if _, ok := types.Unalias(at).Underlying().(*types.Pointer); ok {
+			return false
+		}
+	}
+	return true
 }
 
 // base returns the operand that a place is a part of. If that is a struct or an array, only its
@@ -817,6 +846,9 @@ func (t *turns) readParts(e ast.Expr) {
 				t.note(turn{p, asPointer})
 			}
 		}
+		if i%2 == 1 && t.keys[list[i-1].e] != nil { // the entry is in the map now
+			t.note(turn{list[i-1].e, asKey})
+		}
 	}
 }
 
@@ -940,6 +972,10 @@ func (t *turns) early(o part) {
 			t.earlyKey(m, key)
 			t.step(value)
 			t.finish(key)
+			if t.f.risky(key.e) {
+				t.keys[key.e] = m.Key()
+				t.list = append(t.list, turn{key.e, asKey})
+			}
 		}
 		t.add(e, asValue)
 	case *ast.SliceExpr:

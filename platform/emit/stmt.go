@@ -1430,6 +1430,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 	}
 	var head string
 	var first []string // the first statements of the body
+	var last string    // one that comes when Go has found the places for what a round gives
 	// counter returns the variable that counts. The body may change its own.
 	counter := func() string {
 		if key == nil {
@@ -1453,6 +1454,10 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 			} else {
 				f.lent[v] = true // nothing changes it, so it needs no copy here
 			}
+		}
+		if c := classOf(f.typeOf(x.X)); x.Tok == token.ASSIGN && (c == slice || c == pointer) {
+			last = f.let(v, code) // a call in there can change the element
+			return
 		}
 		first = append(first, f.let(v, code))
 	}
@@ -1511,8 +1516,21 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 		}
 	case table:
 		m := f.expr(x.X)
+		grows := f.grows(x.Body, t)
+		for _, l := range []ast.Expr{x.Key, x.Value} {
+			if l == nil || x.Tok == token.DEFINE {
+				continue
+			}
+			if f.grows(l, t) {
+				// Go reads the entry after this call. If the call deletes it, or if the map grows, what
+				// Go finds there depends on where the entry was in memory.
+				f.unsupported(l, "a call in the place for what a loop over a map gives: call it inside of the loop")
+				return
+			}
+			grows = grows || f.entryOf(l, t)
+		}
 		from := m.at(precOr+1) + "||[]"
-		if f.grows(x.Body, t) {
+		if grows {
 			from = f.use("$each") + "(" + m.at(precAssign) + ")"
 		}
 		k, v := "", ""
@@ -1539,7 +1557,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 	for _, s := range first {
 		f.line(s + ";")
 	}
-	f.round(x, list)
+	f.round(x, list, last)
 	end := f.enclose(&frame{label: label, loop: true})
 	f.block(x.Body.List)
 	end()
@@ -1572,8 +1590,8 @@ func rounds(t types.Type) [2]types.Type {
 }
 
 // round gives variables that a loop doesn't declare the values of a round, which are in
-// list.
-func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
+// list. The statement last comes before that, if there is one.
+func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var, last string) {
 	if x.Tok != token.ASSIGN {
 		return
 	}
@@ -1602,6 +1620,9 @@ func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
 		}
 		f.wrote(l, &before)
 	}
+	if last != "" {
+		f.line(last + ";")
+	}
 	for i, l := range []ast.Expr{x.Key, x.Value} {
 		if list[i] != nil && !one {
 			put(i, l)
@@ -1609,15 +1630,17 @@ func (f *fn) round(x *ast.RangeStmt, list [2]*types.Var) {
 	}
 }
 
+// entryOf reports whether l is an entry of a map of type t.
+func (f *fn) entryOf(l ast.Expr, t types.Type) bool {
+	x, ok := ast.Unparen(l).(*ast.IndexExpr)
+	return ok && f.b.prog.elements(f.typeOf(x.X)) == f.b.prog.elements(t)
+}
+
 // grows reports whether the code in n may add entries to maps of type t. A
 // function of the page that it calls may do that, too.
 func (f *fn) grows(n ast.Node, t types.Type) bool {
 	found := false
-	adds := func(l ast.Expr) {
-		if x, ok := ast.Unparen(l).(*ast.IndexExpr); ok && f.b.prog.elements(f.typeOf(x.X)) == f.b.prog.elements(t) {
-			found = true
-		}
-	}
+	adds := func(l ast.Expr) { found = found || f.entryOf(l, t) }
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.AssignStmt:

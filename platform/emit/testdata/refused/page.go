@@ -214,6 +214,13 @@ func statements(s *State, b *web.Browser, e web.Event) {
 	}
 	for range pipe { // refused: range over chan int
 	}
+	counts := map[int]int{}
+	for i, s.List[many()] = range counts { // refused: a call in the place for what a loop over a map gives: call it inside of the loop
+	}
+	for i, s.List[len(counts)] = range counts {
+	}
+	for _, counts[len(counts)] = range counts {
+	}
 	var w wrap
 	w.Point, w.X = &s.Point, 1
 	switch s.List { // refused: a switch on []int

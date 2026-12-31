@@ -24,6 +24,7 @@ func handOnError(n int) (x int, _ error) { return named(n) }
 
 func odds(s *conform.State, b *web.Browser, e web.Event) {
 	atOnce(s)
+	sameLine(s)
 	order := ""
 	say := func(name string, n int) int { order += name; return n }
 
@@ -75,8 +76,8 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	const c = 'z'
 	var zero [20]int
 	s.Int(n, len([12]string{}), zero[19], [20]int{}[3])
-	for i, c := range [3]rune{'a', c} {
 	s.Int(n<<(1+0i), n<<2.0, n>>(1+0i)) // a whole number in any form
+	for i, c := range [3]rune{'a', c} {
 		s.Int(i, int(c))
 	}
 
