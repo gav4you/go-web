@@ -1822,9 +1822,6 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 	case *ast.SelectorExpr:
 		name = "unsafe." + y.Sel.Name
 	}
-	if f.handsOn(x) {
-		return f.unsupported(x, "several results as the arguments of %s: put them into variables first", name)
-	}
 	arg := func(i int) js { return f.expr(x.Args[i]) }
 	switch name {
 	case "len", "cap":

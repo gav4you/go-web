@@ -588,14 +588,9 @@ type nested []nested
 
 func (n nested) MarshalJSON() ([]byte, error) { return nil, nil }
 
-func pair() ([]int, int) { return []int{1}, 2 }
-func both() (a, b []int) { return []int{1}, []int{2} }
-
 // The translator failed on these once.
 func crashes(s *State, b *web.Browser, e web.Event) {
-	s.List = append(pair()) // refused: several results as the arguments of append
-	_ = copy(both())        // refused: several results as the arguments of copy
-	time.Local = time.UTC   // refused: the variable time.Local
+	time.Local = time.UTC // refused: the variable time.Local
 	var p endless
 	_ = p == nil
 	p = &p

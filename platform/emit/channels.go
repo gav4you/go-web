@@ -139,6 +139,12 @@ func (prog *Program) talk(p *pkg) {
 			if c, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Chan); ok {
 				return prog.rounds(p, x, c.Elem())
 			}
+		case *ast.CallExpr:
+			return p.unpacked(x)
+		case *ast.DeferStmt:
+			x.Call = p.unpacked(x.Call)
+		case *ast.GoStmt:
+			x.Call = p.unpacked(x.Call)
 		}
 		return n
 	}

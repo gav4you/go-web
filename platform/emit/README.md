@@ -189,8 +189,7 @@ than a page can use.
   value ready, such as the length of a list whose elements are computed. Go orders these variables by
   the names in their values, and doesn't see a method that is called through an interface, as
   `fmt.Sprint(x)` does with `String`. Declaring the variable first helps.
-* **Calls:** a function with several results as all the arguments of `append`, `copy` and the other
-  built-in functions, and a call in the place for what a loop over a map gives, as in
+* **Calls:** a call in the place for what a loop over a map gives, as in
   `for k, list[next()] = range m`. If `next` changed the map, Go's answer would depend on where the
   entry was in memory.
 * **JSON:** structs of the standard library whose fields page code doesn't have, such as a
