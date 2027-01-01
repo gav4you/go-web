@@ -219,8 +219,8 @@ const pages = {
 		act: async (page) => {
 			const front = await page.evaluate(() => !!dialog.showModal);
 			for (const [button, n] of [["yes", 1], ["shut", 2]]) {
-				await page.evaluate(() => button.focus()); // on a Mac, a click in Safari doesn't do this
-				await page.click("#button");
+				// In Safari on a Mac, a button doesn't get the focus from the mouse.
+				await page.evaluate(() => (button.focus(), button.click()));
 				await until(page, "the dialog", () => dialog.open);
 				if (front) is(await page.evaluate(() => [dialog.matches(":modal") || "old", dialog.contains(document.activeElement)]).catch(() => [true, true]), [true, true], "the dialog in front of the page");
 				else if (button == "yes") throw new NotHere("this browser knows no dialogs");
