@@ -234,7 +234,8 @@ const pages = {
 			});
 			await page.click("#emoji");
 			await until(page, "the emoji", () => field.value == "o😀éd");
-			is(await page.evaluate(() => [field.selectionStart, field.selectionEnd]), [4, 4], "the cursor behind it");
+			// On a phone, the keyboard goes when somebody taps a button, and takes the cursor along.
+			if (!page.phone) is(await page.evaluate(() => [field.selectionStart, field.selectionEnd]), [4, 4], "the cursor behind it");
 			await page.click("#all");
 			await until(page, "the selected field", () => document.activeElement == field && field.selectionStart == 0 && field.selectionEnd == 5);
 			await page.click("#check");
@@ -374,7 +375,7 @@ const live = {
 				return (globalThis.kept = document.getElementById("b-text")) == document.activeElement;
 			});
 			ok(same, "the focus on a note");
-			if (other.mouse) await other.click("#area", { position: { x: 120, y: 30 } });
+			if (other.mouse && !other.phone) await other.click("#area", { position: { x: 120, y: 30 } });
 			else await send(other, "area", "MouseEvent", "click", { clientX: 120, clientY: 30 });
 			await shows(other, "n2 a b");
 			await shows(page, "n2 a b");

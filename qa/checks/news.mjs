@@ -93,7 +93,8 @@ const shown = (t) => ({
 			await ask("set typed.html");
 			is(await page.evaluate(() => [document.activeElement.id, typed.mine, typed.value, typed.selectionStart, typed.selectionEnd]), ["typed", null, "xyz", 1, 2], "the field that somebody writes in");
 			const place = await page.evaluate(() => scrollY);
-			ok(place > 2500, `the page has jumped to the field, at ${place}`);
+			// A phone shows the field when its keyboard opens.
+			if (!page.phone) ok(place > 2500, `the page has jumped to the field, at ${place}`);
 			await page.evaluate(() => typed.setSelectionRange(0, 2));
 			await ask("set typed.html");
 			is(await page.evaluate(() => [typed.selectionStart, typed.selectionEnd]), [0, 2], "what is selected from the beginning on");
