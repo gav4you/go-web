@@ -577,6 +577,74 @@ func (b *Browser) Remove(id string) { b.Do(Effect{Op: "remove", ID: id}) }
 // focus stays where it is.
 func (b *Browser) MoveBefore(id, other string) { b.Do(Effect{Op: "move", ID: id, Name: other}) }
 
+// Arrange changes the rows of a list as little as possible. before has the ids of the rows
+// that stand in the element now, and after those that should stand there, in their order.
+// It removes the ones that are gone, calls add for each new one, and moves the others. So
+// a row that stays keeps the focus, the cursor and what somebody has written in it. An id
+// can't come twice.
+//
+// add has to put the row with this id at the end of the element, for example with Add. The
+// element holds nothing else than these rows. What is new in a row that stays is for the
+// page to change, for example with SetText.
+func (b *Browser) Arrange(parent string, before, after []string, add func(id string)) {
+	place := map[string]int{}
+	for i, id := range after {
+		place[id] = i
+	}
+	// now has the places that the rows should get, in the order in which they stand.
+	var now []int
+	for _, id := range before {
+		if i, ok := place[id]; ok {
+			now = append(now, i)
+			delete(place, id)
+		} else {
+			b.Remove(id)
+		}
+	}
+	for i, id := range after {
+		if _, ok := place[id]; ok {
+			now = append(now, i)
+			add(id)
+		}
+	}
+	// The longest part of now that is in order already can stay. ends has the last row of
+	// the best one of each length, and links the row in front of each.
+	var ends []int
+	links := make([]int, len(after))
+	for _, n := range now {
+		at, end := 0, len(ends)
+		for at < end {
+			if half := (at + end) / 2; ends[half] < n {
+				at = half + 1
+			} else {
+				end = half
+			}
+		}
+		links[n] = -1
+		if at > 0 {
+			links[n] = ends[at-1]
+		}
+		if at == len(ends) {
+			ends = append(ends, n)
+		} else {
+			ends[at] = n
+		}
+	}
+	stays := make([]bool, len(after))
+	if len(ends) > 0 {
+		for n := ends[len(ends)-1]; n >= 0; n = links[n] {
+			stays[n] = true
+		}
+	}
+	next := ""
+	for i := len(after) - 1; i >= 0; i-- {
+		if !stays[i] {
+			b.MoveBefore(after[i], next)
+		}
+		next = after[i]
+	}
+}
+
 // SetHTML shows HTML from your server in an element, in place of what stands there.
 // It takes the event with the reply to a request. If the server says "text/html" in
 // the header Content-Type, that is HTML. Any other reply shows as a text, with all of

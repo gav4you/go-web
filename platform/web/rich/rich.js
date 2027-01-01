@@ -131,6 +131,7 @@ export default ({ find, fire, text, attach }) => {
 				const { nodeType, tagName } = y;
 				if (nodeType == 3) {
 					const s = plain(y.data);
+					if (!s) continue;
 					if (!b && !/[^ ]/.test(s)) continue;
 					if (!b) open(item || head || "p");
 					b[1].push([s, look, link]);
@@ -161,6 +162,19 @@ export default ({ find, fire, text, attach }) => {
 			}
 		};
 		visit(root, 0, "", "", "", "");
+		// Where a browser joins or ends two texts, it writes such a space in place of another
+		// one that nobody would see there. Those inside of a text come from people.
+		const space = (x) => x == " " || x == "\u00a0";
+		for (const [, runs] of blocks) {
+			const said = runs.map(([s]) => s);
+			runs.forEach((run, i) => {
+				const s = said[i];
+				const before = (said[i - 1] || "").slice(-1);
+				const after = (said[i + 1] || "").slice(0, 1);
+				if (s[0] == "\u00a0" && !space(before) && !space(s[1] ?? after)) run[0] = " " + s.slice(1);
+				if (s.length > 1 && s.endsWith("\u00a0") && !space(s.slice(-2, -1)) && !space(after)) run[0] = run[0].slice(0, -1) + " ";
+			});
+		}
 		return blocks;
 	};
 
@@ -326,15 +340,15 @@ export default ({ find, fire, text, attach }) => {
 		"rich.set": ({ ID, Text }) => {
 			const x = find(ID);
 			const html = write(tidy(read(Text)));
-			const same = shown(x) == html;
+			const fine = shown(x) == html;
 			//goweb:if rich.edit
 			const s = editors.get(x);
 			if (s) s.text = html;
-			if (same) return;
+			if (fine) return;
 			if (s) s.place = undefined;
 			if (s && !html) return x.replaceChildren(build("<p><br></p>"));
 			//goweb:end
-			if (!same) x.replaceChildren(build(html));
+			if (!fine) x.replaceChildren(build(html));
 		},
 		//goweb:end
 		//goweb:if rich.format

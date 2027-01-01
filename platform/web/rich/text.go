@@ -175,11 +175,36 @@ func plain(s string) string {
 	}, unescape(s))
 }
 
-var signs = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#34;", `"`, "&#39;", "'", "&nbsp;", "\u00a0")
+// signs are written in another way in HTML. Clean writes the first four.
+var signs = [...][2]string{{"&", "&amp;"}, {"<", "&lt;"}, {">", "&gt;"}, {`"`, "&#34;"}, {`"`, "&quot;"}, {"'", "&#39;"}, {"\u00a0", "&nbsp;"}}
 
-func unescape(s string) string { return signs.Replace(s) }
+func unescape(s string) string {
+	var out strings.Builder
+	for {
+		at := strings.IndexByte(s, '&')
+		if at < 0 {
+			out.WriteString(s)
+			return out.String()
+		}
+		out.WriteString(s[:at])
+		s = s[at:]
+		sign, size := "&", 1
+		for _, x := range signs {
+			if strings.HasPrefix(s, x[1]) {
+				sign, size = x[0], len(x[1])
+			}
+		}
+		out.WriteString(sign)
+		s = s[size:]
+	}
+}
 
-var escapes = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;")
+func escape(s string) string {
+	for _, x := range signs[:4] {
+		s = strings.ReplaceAll(s, x[0], x[1])
+	}
+	return s
+}
 
 // tidy takes out spaces that a browser doesn't show, and looks that are there anyway: a
 // heading is bold, and a link has its line. At the end of a block, a browser needs one
@@ -276,7 +301,7 @@ func write(blocks []block) string {
 		for _, r := range b.runs {
 			var tags []string
 			if r.link != "" {
-				tags = append(tags, `a href="`+escapes.Replace(r.link)+`"`)
+				tags = append(tags, `a href="`+escape(r.link)+`"`)
 			}
 			for i, x := range looks {
 				if r.look&(1<<i) != 0 {
@@ -287,7 +312,7 @@ func write(blocks []block) string {
 			if r.text == "\n" {
 				out.WriteString("<br>")
 			} else {
-				out.WriteString(escapes.Replace(r.text))
+				out.WriteString(escape(r.text))
 			}
 		}
 		around(nil)
