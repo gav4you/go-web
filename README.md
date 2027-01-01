@@ -670,6 +670,8 @@ other websites are missing.
   `http://localhost`. A browser keeps the last 50 that somebody has opened. Safari forgets them after
   [seven days](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/) on which
   somebody used Safari, but not the website.
+* On a Mac, the copy can have a style sheet or a picture from before for up to a day when its address
+  has stayed the same. With a connection, everybody sees the new one at once.
 * To stop, take the line of the mux away. As soon as your server says that nothing is at the address,
   a browser removes all that it has kept, at the next visit of any page in the folder. To stop for one
   page, leave out its `Offline`.
