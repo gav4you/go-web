@@ -14,8 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: webkit, only: "early,offline,swap-back-turbo" }
-          - { os: macos-26-intel, browser: webkit, only: "device,offline-c,offline-o" }
+          - { os: ubuntu-latest, browser: webkit, only: "html,early,offline-tabs,swap-back-turbo" }
     defaults:
       run:
         working-directory: qa
