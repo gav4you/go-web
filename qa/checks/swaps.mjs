@@ -301,8 +301,9 @@ const returning = async (t, site) => {
 	const address = (data) => until(page, `the address of page ${data}`, (data) => location.search.startsWith("?" + data), data);
 	const fields = () => page.evaluate(() => [...document.getElementsByName("n")].map((x) => x.value));
 	// Firefox doesn't tell of a link to a place in the page any more, and Turbo then shows
-	// nothing else when somebody goes back to that place, also on pages without page code.
-	const low = t.world.name == "firefox" && (await page.evaluate(() => typeof Turbo == "object")) ? "" : "#low";
+	// nothing else when somebody goes back to that place. WebKit goes to it in the page
+	// before, and Turbo takes that for where somebody was. Both happen without page code, too.
+	const low = /^(firefox|webkit|safari)$/.test(t.world.name) && (await page.evaluate(() => typeof Turbo == "object")) ? "" : "#low";
 	/** Writes into the fields that have the same name, and scrolls down. */
 	const write = async (...texts) => {
 		await drawn(); // HTMX scrolls to the top a moment after it has put a page in

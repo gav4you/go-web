@@ -713,7 +713,11 @@ export default (p) => {
 		change();
 		const now = had?.isConnected ? had : document.getElementById(had?.getAttribute("id"));
 		if (!now) return;
-		if (now != document.activeElement) now.focus({ preventScroll: true });
+		if (now != document.activeElement) {
+			now.focus({ preventScroll: true });
+			// Safari scrolls to it all the same, unless it knows already where that is.
+			now.getBoundingClientRect();
+		}
 		// If nothing has moved the cursor, a letter that takes several keys stays unfinished.
 		if (from == null || now.selectionStart == null || (now.selectionStart == from && now.selectionEnd == to)) return;
 		now.setSelectionRange(from, to);
