@@ -1,0 +1,32 @@
+28 small programs and a page with a form, next to each library
+  jQuery 3.7.1                        nothing goes wrong
+  core-js 3.52.0                      nothing goes wrong
+  babel-polyfill 6.26.0               nothing goes wrong
+  es6-shim 0.35.8                     nothing goes wrong
+  zone.js 0.16.4                      nothing goes wrong
+  Sentry 11.29.0                      nothing goes wrong
+  Sugar 1.4.1                         nothing goes wrong
+  MooTools 1.4.5, with its old names  nothing goes wrong
+  MooTools 1.6.0                      nothing goes wrong
+  Prototype 1.6.0.3                   nothing goes wrong
+  Prototype 1.7.3                     nothing goes wrong
+
+53 ordinary pages and test apps that work alone, next to each library
+  jQuery 3.7.1                        nothing goes wrong
+  core-js 3.52.0                      nothing goes wrong
+  babel-polyfill 6.26.0               nothing goes wrong
+  es6-shim 0.35.8                     nothing goes wrong
+  zone.js 0.16.4                      nothing goes wrong
+  Sentry 11.29.0                      nothing goes wrong
+  Sugar 1.4.1                         nothing goes wrong
+  MooTools 1.4.5, with its old names  nothing goes wrong
+  MooTools 1.6.0                      nothing goes wrong
+  Prototype 1.6.0.3                   nothing goes wrong
+  Prototype 1.7.3                     nothing goes wrong
+
+These pages call 113 of the browser's functions. When another script has replaced one by a function that does nothing
+  nobody is told for 37: Array.isArray, Array.prototype.every, Array.prototype.forEach, Array.prototype.join, Array.prototype.pop, Array.prototype.push, Array.prototype.toString, Element.prototype.setAttribute, Event.prototype.preventDefault, EventTarget.prototype.addEventListener, Map.prototype.delete, Map.prototype.get, Map.prototype.has, Map.prototype.set, Math.imul, Math.max, Math.min, Number.isFinite, Object.prototype.valueOf, RegExp, RegExp.prototype.test, Response.prototype.text, Set.prototype.add, Set.prototype.delete, Storage.prototype.getItem, Storage.prototype.setItem, String.fromCodePoint, String.prototype.codePointAt, String.prototype.includes, String.prototype.indexOf, String.prototype.padStart, String.prototype.repeat, String.prototype.replace, String.prototype.startsWith, TextDecoder.prototype.decode, new URL, parseInt
+  the visitor is told for 46: Array, Array.prototype.fill, Array.prototype.filter, Array.prototype.map, Array.prototype.shift, Array.prototype.slice, Array.prototype.sort, Array.prototype.splice, BigInt, BigInt.asIntN, Crypto.prototype.getRandomValues, Document.prototype.createElement, Document.prototype.getElementById, Document.prototype.querySelectorAll, Element.prototype.append, JSON.parse, JSON.stringify, Math.random, Math.trunc, Node.prototype.appendChild, Number, Number.isInteger, Number.prototype.toString, Object.assign, Object.create, Object.keys, Promise.prototype.then, Promise.resolve, RegExp.prototype.exec, String, String.prototype.charCodeAt, String.prototype.slice, String.prototype.split, String.prototype.toLowerCase, String.prototype.toWellFormed, TextEncoder.prototype.encode, fetch, new CustomEvent, new FormData, new Map, new MutationObserver, new Promise, new Set, new TextDecoder, new TextEncoder, new Uint8Array
+  nothing changes for 30: Array.prototype.find, Array.prototype.lastIndexOf, Date.now, Document.prototype.querySelector, Element.prototype.getAttribute, Element.prototype.remove, EventTarget.prototype.dispatchEvent, EventTarget.prototype.removeEventListener, FormData.prototype.get, FormData.prototype.has, HTMLElement.prototype.focus, HTMLInputElement.prototype.setSelectionRange, Map.prototype.clear, Map.prototype.forEach, Map.prototype.values, Math.abs, Math.floor, MutationObserver.prototype.observe, Number.isSafeInteger, Object.is, Promise.prototype.catch, Set.prototype.has, Storage.prototype.removeItem, String.prototype.endsWith, WebKitMutationObserver.prototype.observe, clearTimeout, getComputedStyle, new AbortController, new Blob, setTimeout
+
+~ Chrome 159.0.8154.112

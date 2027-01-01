@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Film</title>
+{{.Head}}
+</head>
+<body>
+<p id="goweb-waiting">A part of this page is missing.</p>
+<p id="goweb-stopped" hidden>This page stopped.</p>
+<p id="out"></p>
+<p id="place"></p>
+<p><input id="at" aria-label="At"> <button id="seek">Go there</button> <button id="play">Play</button> <button id="pause">Pause</button>
+<button id="again">Again</button> <button id="english">English</button></p>
+<video id="film" preload="none" playsinline width="192" height="108"><source src="film.webm" type="video/webm"><track kind="captions" srclang="en" label="English" src="en.vtt"><track kind="captions" srclang="fr" label="Français" src="fr.vtt"></video>
+{{.Body}}
+</body>
+</html>

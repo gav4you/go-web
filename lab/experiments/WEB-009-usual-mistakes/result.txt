@@ -1,0 +1,116 @@
+
+In the server
+  the page's name is misspelled                             the server
+  the comment names a folder that isn't there               goweb build
+  the comment names the file in place of the folder         it makes no difference
+  the page's code stands in the server's package            goweb build
+  go generate is forgotten after a change                   the server
+  nobody gives out the files                                the console
+  the files are given out at another address                the console
+  StripPrefix stands around the files                       it makes no difference
+  the address of the files has no / at its end              the server
+  the page's rules forbid all code                          the console
+  the page's rules don't have the digests                   the console
+  the error of Body is only written down                    the server
+  the data for the page has a field with a small letter     the server
+
+In the HTML
+  .Head is forgotten                                        NOBODY, and the page says that something is missing
+  .Body is forgotten                                        the console
+  both are forgotten                                        NOBODY, and the page says that something is missing
+  .Body stands in the head                                  it makes no difference
+  .Head stands at the end of the body                       it makes no difference
+  both stand there twice                                    the console
+  an id is misspelled                                       the console
+  two buttons have the same id                              the console
+  a field has no name                                       the console
+  a second button stands in the form                        the console
+  the fields stand in no form                               the console
+
+In the list of actions
+  an event is misspelled                                    goweb build
+  the event is called onclick                               goweb build
+  the event has a capital letter                            goweb build
+  an id is misspelled                                       the console
+  an id begins with #, as in CSS                            the console
+  the id of a form is misspelled                            the console
+  Form has the id of the button                             the console
+  a form has ID in place of Form                            goweb build
+  it waits for the button, and not for the form             the console
+  two actions have the same name                            goweb build
+  an action has no name                                     goweb build
+  an action has no function                                 goweb build
+  the function stands in the list itself                    goweb build
+  a function has one parameter too few                      goweb build
+  the list is a variable of its own                         goweb build
+  the variable is called page                               goweb build
+  a key is called Esc                                       goweb build
+  a key is written small                                    goweb build
+  a comma stands between two keys                           goweb build
+  a click has Keys                                          goweb build
+
+In what page code asks for
+  the id of a text is misspelled                            the console
+  SetText for a field                                       the console
+  SetValue for a text                                       the console
+  Empty for a field                                         the console
+  SetValue for a box                                        the console
+  checked is set to false                                   goweb build
+  disabled is set to false                                  goweb build
+  a choice that isn't in the list                           the console
+  className in place of class                               goweb build
+  onclick as an attribute                                   the console
+  Show for something that a style sheet hides               the console
+  Enable for a text                                         the console
+  a tag in its brackets                                     the console
+  new elements have the same id                             the console
+  a new element goes into one that isn't there              the console
+  the name for the answer is misspelled                     goweb build
+  the address is misspelled                                 the console
+  an address of another website                             the console
+  a time limit in seconds                                   goweb build
+  no time limit                                             goweb build
+  JSON for a server that wants a form                       goweb build
+  a panic of its own                                        the console
+
+In Go
+  fmt.Println, to see what happens                          goweb build
+  println, to see what happens                              the console
+  fmt.Sprintf                                               goweb build
+  time.Now                                                  goweb build
+  time.Sleep                                                goweb build
+  rand.IntN                                                 goweb build
+  http.Get                                                  goweb build
+  go                                                        goweb build
+  defer                                                     goweb build
+  a map that nobody made                                    the console
+  an index that is too large                                the console
+  calls without an end                                      the console
+  a field of the answer has a small letter                  goweb build
+  a function in the state                                   goweb build
+  any in the state                                          goweb build
+  the Browser is kept for later                             it makes no difference
+
+In what everybody can read
+  a password beside a setting that page code uses           NOBODY, and every visitor can read it
+  a key for another service, in page code                   NOBODY, and every visitor can read it
+  the same settings, in a package that is only for servers  goweb build
+
+With a second page
+  each page has a comment of its own                        the server, but not what it is
+  the comment doesn't name it                               the server
+  its package still has the name of the first               goweb build
+  it gets .Head of the first page                           NOBODY, and the page says that something is missing
+  it gets .Body of the first page                           NOBODY, and the page says that something is missing
+  it gets the HTML of the first page                        the console
+  it saves under the name of the first page                 NOBODY, and the first page has lost its list
+  its HTML has the ids of the first page                    the console
+
+On another computer
+  an older Go looks whether the files fit                   goweb build --check, but not what it is
+  goweb was installed with an older Go than the one there   goweb build, but not what it is
+  git gives a text of the page other line ends on Windows   goweb build --check, but not what it is
+
+Of 96 mistakes, the maker hears of 80. Of 4 they hear something, but not what it is. 5 make no difference, and nobody tells them of 7.
+
+~ Chrome 159.0.8154.112

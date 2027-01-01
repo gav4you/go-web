@@ -1,0 +1,69 @@
+# Repeats eleven experiments of the lab whenever the platform changes: ordinary pages, files that get lost on the way,
+# ordinary Go, random forms, large websites, the usual mistakes of somebody who starts, old libraries on the same page,
+# websites that put their pages into one document, other programs that change a page, a new version that reaches one
+# server after the other, and what the guide promises in rare moments. They fail if anything does less than before.
+# When the experiments themselves change, lab.yml repeats them, and also every week on Linux.
+name: Ordinary pages and code
+
+on:
+  pull_request:
+    paths: [platform/**, .github/workflows/ordinary.yml]
+  push:
+    branches: [main]
+    paths: [platform/**, .github/workflows/ordinary.yml]
+  schedule:
+    - cron: "41 5 * * 1" # Mondays, with the newest Safari
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux: # with Chrome and Firefox
+    name: ${{ matrix.experiment }}, Linux
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 3 # the platform's own tests need computers, too
+      matrix:
+        experiment: [WEB-002, WEB-003, WEB-004, WEB-005, WEB-006, WEB-009, WEB-010, WEB-011, WEB-013, WEB-015, WEB-017]
+    steps: &steps
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false # the platform needs nothing but Go
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Run it
+        env:
+          EXPERIMENT: ${{ matrix.experiment }}
+          FLAGS: ${{ runner.os == 'macOS' && '-browser safari' || '' }} ${{ matrix.flags }}
+        run: |
+          cd lab/experiments/"$EXPERIMENT"-*/
+          { echo '```'; go run . $FLAGS 2>&1 || result=$?; echo '```'; exit ${result:-0}; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  mac: # only for Safari, whose driver doesn't start on macos-26-intel
+    name: ${{ matrix.experiment }}, Safari
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        experiment: [WEB-002, WEB-003, WEB-005, WEB-011, WEB-017]
+        include:
+          - experiment: WEB-011
+            flags: -random 0 # this driver opens one page at a time, so the random ways would take much longer
+    steps: *steps

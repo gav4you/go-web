@@ -1,0 +1,53 @@
+The 50 extensions of Firefox that most people used every day, on 25 December 2026, from https://addons.mozilla.org.
+Each line has the digest (SHA-256) of a file, its address, and the name of the extension.
+
+8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe  https://addons.mozilla.org/firefox/downloads/file/5456990/ublock_origin-1.78.2.xpi  uBlock Origin 1.78.2
+c3737fc7f3c0fe0540570cac3f5a4a8145eb640a2779a9de66d4193d156a342d  https://addons.mozilla.org/firefox/downloads/file/5449949/adblock_plus-4.56.1.xpi  Adblock Plus 4.56.1
+97cd8911e3486da34a532a7c7f2806cd6d0cfa117a1fbe5e8747042a94442d62  https://addons.mozilla.org/firefox/downloads/file/5032646/privacy_badger17-2026.9.15.xpi  Privacy Badger 2026.9.15
+eb983b76f34a9947cbb34db41cf2f41e98f2cd7b7ee0cff7e6f8da8a67b4354a  https://addons.mozilla.org/firefox/downloads/file/5454476/adguard_adblocker-5.6.4.15.xpi  AdGuard AdBlocker 5.6.4.15
+7eb4d628b7be3c78a2e74495389af88b26fd57133726ea9d3b8abff5451182f8  https://addons.mozilla.org/firefox/downloads/file/5425583/video_downloadhelper-10.7.27.2.xpi  Video Download Helper 10.7.27.2
+e079732056b6756457cbfc3d13fdfbd8366b579dfa1749ea0e0528d74b12b476  https://addons.mozilla.org/firefox/downloads/file/5408419/adblock_for_firefox-6.58.0.xpi  AdBlock for Firefox 6.58.0
+a0dc9c656e3de2bdc1a99353bf7c0c4108b4d1ad2bee63d82b3af801e8c24394  https://addons.mozilla.org/firefox/downloads/file/5448875/darkreader-4.9.138.xpi  Dark Reader 4.9.138
+423331c11a55a7cf393c1c4b650a0c29594ba4e429ed50685531a916a2d77a3a  https://addons.mozilla.org/firefox/downloads/file/4049242/easyscreenshot-3.109.xpi  Easy Screenshot 3.109
+74fb5d8cde45467d2b84211725ecbe864f69f868f131131d14868f34fe9e0a2a  https://addons.mozilla.org/firefox/downloads/file/5352129/duckduckgo_for_firefox-2026.12.4.xpi  DuckDuckGo Search & Tracker Protection 2026.12.4
+fe78d254ec93d423db75cf303d8a19f00815c0c4941a038fe66555706a1ad191  https://addons.mozilla.org/firefox/downloads/file/5426152/adblocker_ultimate-4.4.8.xpi  AdBlocker Ultimate 4.4.8
+c14295d6e4f72220ad9123eb4ea79e081292c8573b7cb35aaa08febdbb843448  https://addons.mozilla.org/firefox/downloads/file/5423211/bitwarden_password_manager-2026.11.2.xpi  Bitwarden Password Manager 2026.11.2
+cfa5d9d47156675385c444d0ccf9a6a4e619234e4cb40e80448e67247b049d45  https://addons.mozilla.org/firefox/downloads/file/5415930/ghostery-10.6.18.xpi  Ghostery – Privacy Ad Blocker 10.6.18
+ac52f0786bbf4e4a669009be0e2847c21c642e60cfe358c01a80057c52d507d6  https://addons.mozilla.org/firefox/downloads/file/5222672/return_youtube_dislikes-4.1.7.xpi  Return YouTube Dislike 4.1.7
+c0be9dbd0c5f46efdd39581bd0773a6c2f875a65ae806167fc2ed0107c89583f  https://addons.mozilla.org/firefox/downloads/file/5362658/tampermonkey-5.5.1.xpi  Tampermonkey 5.5.1
+0d50e1632c6f15ee15a543e670e1c572974605a5c02622916e08e026803df83f  https://addons.mozilla.org/firefox/downloads/file/4897574/sponsorblock-6.1.7.xpi  SponsorBlock - Skip Sponsorships on YouTube 6.1.7
+3369bd865877860e6d7d38399d5902b300d3d5737acb2d1342ff5beb1d3780c1  https://addons.mozilla.org/firefox/downloads/file/4451874/facebook_container-2.3.12.xpi  Facebook Container 2.3.12
+fa52fbf9cc36bd5c458ee5bdf0a3121c6291d2e0b06008944233e9e9a78348b8  https://addons.mozilla.org/firefox/downloads/file/4575673/to_google_translate-4.3.1.xpi  To Google Translate 4.3.1
+1f64a68e3e3d576f82c2f01a7c1f100efab71941de5e92cfaf424cef475969f6  https://addons.mozilla.org/firefox/downloads/file/5455482/enhancer_for_youtube-2.0.136.1.xpi  Enhancer for YouTube™ 2.0.136.1
+9cfa94b69b654b39fe06ad240dca0b90e5317860a6c69f4cef22c38f097d587a  https://addons.mozilla.org/firefox/downloads/file/4832010/tonec_idm_integration_module-6.43.1.xpi  IDM Integration Module 6.43.1
+67f4b90279426590ccf88f85aef14509948b4e661682d938a93c0bcce94c523b  https://addons.mozilla.org/firefox/downloads/file/4962745/traduzir_paginas_web-10.2.1.0.xpi  TWP - Translate Web Pages 10.2.1.0
+c57d4fd18834752e8cf1e835a9851f34cb5e533912cd40838454e13c1ab29a3f  https://addons.mozilla.org/firefox/downloads/file/4780259/adblock_for_youtube-0.5.4.xpi  AdBlocker for YouTube™ 0.5.4
+eef3a5fad40f42a08555513a93d43e19231a99d802166b23192c62d69e28bffe  https://addons.mozilla.org/firefox/downloads/file/5376168/malwarebytes-3.3.12.xpi  Malwarebytes Browser Guard 3.3.12
+ca2fae7a2f428147de2a18e2d1ab46eb302712f984384c8711313b34ffe009ca  https://addons.mozilla.org/firefox/downloads/file/5387167/grammarly_1-8.941.0.xpi  Grammarly: AI Writing and Grammar Checker App 8.941.0
+693601ba1f21c6940374f76acc2dd4bd3201869b0fe10ab1b927b593ee2508d1  https://addons.mozilla.org/firefox/downloads/file/5286652/clearurls-1.28.0.xpi  ClearURLs 1.28.0
+ba3919e3ef0f62813bcc783e2a6c7e56e7ce045af07a8aac5723e239adacdfa1  https://addons.mozilla.org/firefox/downloads/file/5396914/betterttv-7.7.36.xpi  BetterTTV 7.7.36
+a0932316c1af960618587dfec25acbbb8001c26eb452e4aab196398cfb05a452  https://addons.mozilla.org/firefox/downloads/file/5463629/browsec-4.3.0.xpi  Browsec VPN 4.3.0
+4acb09db3144bcc1d08caf24e09fb95d9c4de3df4e113c1c400f5746328795b6  https://addons.mozilla.org/firefox/downloads/file/5461588/easy_youtube_video_download-25.6.xpi  Easy Youtube Video Downloader Express 25.6
+ba604478b50f5c46e13011ea7e3e2906abc7b1b72cb7e87b02c4fbdefa64ae37  https://addons.mozilla.org/firefox/downloads/file/4840197/search_by_image-8.5.3.xpi  Search by Image 8.5.3
+a8bac1404b7250ece3309c42faf35a0b7df6072501666ad4c37fa4556ac738df  https://addons.mozilla.org/firefox/downloads/file/4338094/wikibuy_for_firefox-0.1.1219.xpi  Capital One Shopping: Save Now 0.1.1219
+01f85d5f93b461ecb27e9a0974370bbaca0de6da4a279c56afdd5dafcf5e0122  https://addons.mozilla.org/firefox/downloads/file/3978942/cisco_webex_extension-1.20.2.xpi  Cisco Webex Extension 1.20.2
+095d9d470158c2c09638b460dee0fca4489b9e47f512ea168d9498f964c79b64  https://addons.mozilla.org/firefox/downloads/file/5272233/multi_account_containers-8.4.1.xpi  Firefox Multi-Account Containers 8.4.1
+f09ff9bb4de6710fa7a479df5205b88eda5925230b4af516fc3eaa0f49f4da6e  https://addons.mozilla.org/firefox/downloads/file/5413118/lastpass_password_manager-4.159.1.xpi  LastPass Password Manager 4.159.1
+a080d672b921509edcfa99320dc7607125d73d2c03c8ed627295f29df28d498d  https://addons.mozilla.org/firefox/downloads/file/5408630/1password_x_password_manager-8.12.50.20.xpi  1Password: Password Manager 8.12.50.20
+817d38bb1c49cf9da930a8416ebc0be1f0cc8c3cf49ed43ffcdf76da3db53d85  https://addons.mozilla.org/firefox/downloads/file/5211223/kaspersky_protection_2021-2.16.2.4.xpi  Kaspersky Protection 2021 2.16.2.4
+109f85a8a889fd3abfff0a4f7dd714c2966d73770ac94148ec4c039522913a4d  https://addons.mozilla.org/firefox/downloads/file/5465685/savefromnet_helper-10.65.xpi  SaveFrom.net helper all-in-1 / youtube downloader 10.65
+f39b0fd27b4889c6386501ae48e158ad63d41380b6a4617e3cf2a886d5f72c34  https://addons.mozilla.org/firefox/downloads/file/4409776/norton_safe_web-3.23.0.29.xpi  Norton Safe Web 3.23.0.29
+faa20379505955b489fe7db929984545ea5de4c27391141c581bf77013339445  https://addons.mozilla.org/firefox/downloads/file/5354184/ether_metamask-13.59.0.0.xpi  MetaMask – Crypto Wallet 13.59.0.0
+f7cd43356957348db28f1a7ac22312ba303e8b06658e54d4f984b383ad88c57d  https://addons.mozilla.org/firefox/downloads/file/5178132/nordvpn_proxy_extension-6.3.1.xpi  NordVPN - a VPN proxy extension for Firefox 6.3.1
+54919c8f79989646e9ea4db5901eec7ce123170838b6db909cfd0e1e262854ae  https://addons.mozilla.org/firefox/downloads/file/4958761/languagetool-11.3.1.xpi  Grammar and Spell Checker - LanguageTool 11.3.1
+3957d651e786ec4d98d17d13917cb7bc0d57e552660b5530a3f3293d1e8401d8  https://addons.mozilla.org/firefox/downloads/file/5194564/reddit_enhancement_suite-5.26.3.xpi  Reddit Enhancement Suite 5.26.3
+e03a74556f47be7a5892d798565cb9a242ae14ef6f6e12e28b1c48445c5c608b  https://addons.mozilla.org/firefox/downloads/file/5166835/keepa-5.68.xpi  Keepa.com - Amazon Price Tracker 5.68
+1abc41b3d81879e8687696bb084ecceb40edec95ffa5b4516ad86185e13114cb  https://addons.mozilla.org/firefox/downloads/file/3731265/honey-12.8.4.xpi  PayPal Honey: Automated Coupons & Rewards 12.8.4
+4a85ddc1cd19d2a156c4efe76225d424c0c32e700ab77601f8c1e50d7975cd9d  https://addons.mozilla.org/firefox/downloads/file/4205650/private_relay-2.8.1.xpi  Firefox Relay 2.8.1
+c27591eae7363fb0635f21277ac4e0bc5709e6cff299d33bec4de8106c298951  https://addons.mozilla.org/firefox/downloads/file/4979122/simple_translate-3.1.0.xpi  Simple Translate 3.1.0
+08e61692f6efa3cbaa786c87f47e3c0633ccc68b8bc36999ae2dc77545bacca0  https://addons.mozilla.org/firefox/downloads/file/5366947/decentraleyes-3.0.3.xpi  Decentraleyes 3.0.3
+4dfe50da8302237e5698f3046d8fd5800a5d43fa1fb135c494c4b40e32278b7f  https://addons.mozilla.org/firefox/downloads/file/5449856/eset_browser_privacy_security-1.2.11.xpi  ESET Browser Privacy & Security 1.2.11
+3ec7ccb031f06dff971b34814dfe3a658faecc0ad3a8964cdb6dd10195f65b35  https://addons.mozilla.org/firefox/downloads/file/5367052/noscript-13.6.40.xpi  NoScript Security Suite 13.6.40
+4de284454217fc4bee0744fb0aad8e0e10fa540dc03251013afc3ee4c20e49b0  https://addons.mozilla.org/firefox/downloads/file/4202634/i_dont_care_about_cookies-3.5.0.xpi  I don't care about cookies 3.5.0
+b04e7e489262b5c9bcd4dbf8219a4bd6fb665d0ff7cf9f4526eda0147025f550  https://addons.mozilla.org/firefox/downloads/file/4394140/video_background_play_fix-1.8.1.xpi  Video Background Play Fix 1.8.1
+be3822abe7f201dfe7243b4265a2fea13205f5b6b9d56e9b1cb2b2d4e463cb5c  https://addons.mozilla.org/firefox/downloads/file/5384785/foxyproxy_standard-9.10.xpi  FoxyProxy Standard 9.10

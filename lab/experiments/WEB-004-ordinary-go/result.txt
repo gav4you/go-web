@@ -1,0 +1,344 @@
+~ go1.27.5
+
+The language: 97 features of Go's specification
+    52  right
+    40  refused
+     5  stops at a limit that the guide names
+  Lexical elements
+    right      names with letters of any language
+    right      numbers: 0b, 0o, 0x, _ and 0x1p-2
+    right      texts: escapes and raw texts
+    refused    texts with bytes that are not UTF-8
+  Constants
+    right      iota, skipped values, typed constants
+    right      exact arithmetic with big constants
+    right      the largest int, math.MaxInt64
+  Types
+    right      whole numbers of every size wrap around
+    right      float32 and float64
+    refused    complex128
+    refused    uintptr
+    right      arrays are values
+    right      slices share their elements
+    right      structs, embedded structs, promoted fields
+    right      pointers to structs
+    refused    pointers to numbers and texts
+    refused    pointers to arrays
+    refused    pointers to slices and maps
+    refused    pointers to pointers
+    right      functions as values, nil functions
+    refused    interfaces with methods
+    refused    interfaces that contain others
+    refused    any
+    right      error with errors.New
+    refused    own error types
+    right      maps with text, number and boolean keys
+    refused    maps with struct keys
+    refused    maps with array keys
+    refused    maps with float keys
+    refused    maps with pointer keys
+    refused    maps with keys of an interface
+    refused    channels
+    right      recursive types
+    right      recursive slices, maps and functions
+  Declarations
+    right      type definitions and aliases
+    right      methods on types that are not structs
+    refused    generic functions
+    refused    generic types
+    right      several variables, := that keeps an existing one
+  Expressions
+    right      literals: nested, with keys, and [...]
+    right      closures share variables
+    right      methods as values and as functions
+    right      functions with several results, f(g())
+    right      a variable number of arguments
+    refused    append with the results of a call
+    refused    a slice of an array
+    refused    a slice with a capacity, a[i:j:k]
+    limit      a slice made longer again, up to its capacity
+    refused    type assertions
+    right      operators on numbers
+    right      shifts by more than 31 and 63 bits
+    right      comparing structs and arrays
+    refused    comparing interfaces
+    right      text: bytes, parts, comparing
+    limit      text cut in the middle of a letter
+    right      text from and to []byte and []rune
+    limit      bytes that are not UTF-8 as a text
+    right      conversions between numbers
+    refused    conversion of a slice to an array
+    right      conversion between structs with the same fields
+    refused    new(T) and new(value)
+    refused    dividing by zero stops the program
+  Statements
+    right      if, else if, with a statement in front
+    right      switch: several values, none, fallthrough, default
+    refused    switch on a type
+    right      switch on an error or a struct
+    right      for with a condition, with three parts, without end
+    right      range over numbers, slices, arrays, texts
+    right      range over a map
+    right      range over a map that changes meanwhile
+    refused    range over a function
+    refused    range into variables that exist already
+    right      every round of a loop has its own variable
+    right      break and continue with a label
+    refused    goto
+    refused    go, and waiting with sync.WaitGroup
+    refused    select
+    refused    defer
+    refused    recover from a panic
+    right      results with names, and a bare return
+    right      assignments: a, b = b, a and a[i], i = …
+    right      counting in a place that is calculated
+  Built-in functions
+    right      append, copy, len
+    refused    cap
+    right      clear for maps
+    refused    clear for slices
+    right      delete, make, min, max
+    right      println
+    refused    print
+    refused    panic with a value that is not a text
+  Packages
+    right      variables that need each other, init
+    right      a variable of a package, set with ok from a map
+    refused    a loop in a module that names no version of Go
+    right      another name for an import, and import .
+  Limits
+    limit      9,000 nested calls
+    limit      100,000 nested calls
+    right      unsafe.Sizeof
+
+The library: the 150 functions that most of the 64 modules call
+    31  right
+   119  refused
+  page code can use errors.New, strings.Join, strings.Split, strings.ToLower, strings.HasPrefix, strconv.Itoa, strings.TrimSpace, strings.Index, strings.Contains, strings.HasSuffix, strconv.Atoi, strings.Repeat, strings.ReplaceAll, unicode/utf8.RuneCountInString, math.Abs, math.Floor, math.IsNaN, math.IsInf, strings.ToUpper, math.Sqrt, math.Ceil, math.Inf, strings.Fields, math.Max, math.Min, math.Float64bits, math.Round, math.Copysign, math.Float64frombits, math.NaN, math.Signbit
+  the most used of the others: fmt.Sprintf, fmt.Errorf, regexp.MustCompile, strconv.ParseUint, time.Now, fmt.Fprintf, strconv.ParseFloat, strings.Replace, unicode/utf8.DecodeRuneInString, strconv.ParseInt, strconv.FormatInt, sort.Sort, bytes.Equal, strings.LastIndex, sort.Slice, unicode.IsLetter, unicode.IsDigit, strings.SplitN, bytes.IndexByte, unicode/utf8.DecodeRune, strings.IndexByte, strconv.FormatUint, strings.TrimPrefix, strconv.FormatFloat, strings.Count, time.Parse, encoding/json.Unmarshal, strconv.AppendInt, sort.Strings, time.ParseDuration, encoding/json.Marshal, strings.TrimRight, unicode/utf8.EncodeRune, strings.ContainsAny, strconv.ParseBool, math.Pow, math.Log, strings.Trim, strings.TrimSuffix, errors.Is
+
+Every name in Go's library: 177 packages
+                       asked  page code can use
+  functions             1889     43
+  functions as values   1889     38
+  methods               3686      0
+  variables              483      0
+  types                 1131    203
+  constants             3076   3076
+  functions that page code can use, but the guide doesn't name: none
+  names that the guide has, but page code can't use: none
+  all of these constants have the same value as in Go
+  JSON with these types, but for those of syscall:
+   153  right
+    46  refused
+     1  WRONG
+    WRONG      JSON with encoding/json.Number
+               Go says "{\"X\":0,\"L\":null}\nerror\ncan't read \n{\"X\":0,\"L\":null}\n{\"X\":300,\"L\":null}\n{\"X\":-1,\"L\":null}\n{\"X\":1.5,\"L\":null}\n{\"X\":1e2,\"L\":null}\n{\"X\":0,\"L\":null}\ncan't read {\"X\":true}\ncan't read {\"X\":\"\"}\n{\"X\":12,\"L\":null}\ncan't read {\"X\":\"x\"}\ncan't read {\"X\":[1]}\ncan't read {\"X\":[null]}\ncan't read {\"X\":{\"a\":1}}\ncan't read {\"X\":{\"a\":[\"x\"]}}\n", Go Web says "{\"X\":\"\",\"L\":null}\n{\"X\":\"a\\u003cb é\",\"L\":[\"a\\u003cb é\"]}\n{\"X\":\"a\\u003cb é\",\"L\":[\"a\\u003cb é\"]}\ncan't read {\"X\":0}\ncan't read {\"X\":300}\ncan't read {\"X\":-1}\ncan't read {\"X\":1.5}\ncan't read {\"X\":1e2}\n{\"X\":\"\",\"L\":null}\ncan't read {\"X\":true}\n{\"X\":\"\",\"L\":null}\n{\"X\":\"12\",\"L\":null}\n{\"X\":\"x\",\"L\":null}\ncan't read {\"X\":[1]}\ncan't read {\"X\":[null]}\ncan't read {\"X\":{\"a\":1}}\ncan't read {\"X\":{\"a\":[\"x\"]}}\n"
+
+Examples that people copy: 942 programs
+    87  right
+   843  refused
+    12  can't be compared, because it doesn't build for a browser
+  the documentation of Go's packages: 768 programs
+      0 work as they stand, 12 more with println instead of fmt.Println, and 19 more if the page shows the results itself
+    of these packages: errors 1 of 12, fmt 4 of 17, math 11 of 35, strconv 2 of 31, strings 12 of 57, unicode/utf8 1 of 16
+    none of these: archive/tar 1, archive/zip 1, bufio 8, bytes 67, cmp 4, compress/flate 3, compress/gzip 3, compress/zlib 2, container/heap 2, container/list 1, container/ring 7, context 5, crypto/cipher 7, crypto/hkdf 1, crypto/md5 2, crypto/mldsa 1, crypto/sha1 2, crypto/sha256 2, encoding/base32 5, encoding/base64 6, encoding/binary 10, encoding/csv 5, encoding/gob 3, encoding/hex 6, encoding/json 13, encoding/json/jsontext 3, encoding/json/v2 13, encoding/pem 2, encoding/xml 5, flag 4, go/ast 4, go/constant 6, go/doc 1, go/format 1, go/parser 1, go/printer 1, go/scanner 1, go/token 1, hash 1, hash/crc32 1, hash/maphash 1, html 2, html/template 9, image 2, index/suffixarray 1, io 18, io/fs 3, io/ioutil 2, log 2, log/slog 10, maps 10, math/big 14, math/bits 36, math/cmplx 3, math/rand 2, math/rand/v2 2, mime 5, mime/multipart 1, mime/quotedprintable 2, net 19, net/http/httptest 4, net/http/httputil 4, net/mail 4, net/url 28, os 8, os/signal 1, path 8, path/filepath 10, reflect 10, regexp 31, runtime 2, slices 41, sort 19, sync 4, testing/iotest 1, testing/slogtest 1, text/scanner 4, text/tabwriter 3, text/template 8, time 39, unicode 14
+  4% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                33%       40%   the rest of strings, strconv, unicode, bytes, sort, slices
+                48%       25%   other packages (net/url, html, image, base64, …)
+                58%       10%   the rest of math
+                67%       18%   files, network and system (os, io, net, log, runtime)
+                73%       11%   interfaces and own error types
+                79%        6%   time
+                83%        5%   fmt
+                87%        4%   regexp
+                89%        3%   something else
+                91%        4%   defer and recover
+                93%        2%   range over functions
+                95%        2%   goroutines and channels
+                96%        2%   reflect
+                97%        1%   pointers to other things than structs
+  A Tour of Go: 79 programs
+      0 work as they stand, 14 more with println instead of fmt.Println, and 28 more if the page shows the results itself
+  53% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                63%       13%   interfaces and own error types
+                71%        8%   slices of arrays, cap, clear
+                77%        9%   goroutines and channels
+                82%        6%   time
+                86%        4%   the rest of math
+                89%        4%   defer and recover
+                91%        3%   other packages (net/url, html, image, base64, …)
+                94%        3%   fmt
+                95%        1%   random numbers
+                96%        1%   pointers to other things than structs
+                97%        1%   locks (sync)
+                97%        1%   the rest of strings, strconv, unicode, bytes, sort, slices
+                99%        1%   files, network and system (os, io, net, log, runtime)
+               100%        1%   complex numbers
+  Go by Example: 83 programs
+      0 work as they stand, 9 more with println instead of fmt.Println, and 5 more if the page shows the results itself
+  17% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                31%       24%   goroutines and channels
+                37%       14%   the rest of strings, strconv, unicode, bytes, sort, slices
+                42%       24%   files, network and system (os, io, net, log, runtime)
+                51%       16%   other packages (net/url, html, image, base64, …)
+                57%       12%   fmt
+                64%       12%   defer and recover
+                72%       14%   interfaces and own error types
+                81%       10%   time
+                84%        5%   generic types and functions
+                88%        4%   pointers to other things than structs
+                90%        5%   something else
+                94%        4%   locks (sync)
+                95%        1%   the rest of math
+                96%        1%   slices of arrays, cap, clear
+                98%        1%   regexp
+                99%        1%   range over functions
+               100%        1%   random numbers
+
+Go's own tests: 1082 programs, without what they print
+   228  right
+   824  refused
+     2  stops at a limit that the guide names
+    28  can't be compared, because it doesn't build for a browser
+    limit      fixedbugs/bug341.go
+    limit      fixedbugs/issue27278.go
+  22% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                29%       23%   interfaces and own error types
+                37%       15%   generic types and functions
+                44%       15%   defer and recover
+                50%       16%   pointers to other things than structs
+                56%       12%   fmt
+                62%        8%   panic with a value that isn't a text
+                67%       11%   goroutines and channels
+                73%       12%   files, network and system (os, io, net, log, runtime)
+                77%        6%   unsafe, uintptr, assembly
+                80%        4%   reflect
+                83%        4%   slices of arrays, cap, clear
+                87%        4%   something else
+                89%        3%   the rest of strings, strconv, unicode, bytes, sort, slices
+                91%        3%   other packages (net/url, html, image, base64, …)
+                93%        2%   maps with other keys
+                94%        2%   complex numbers
+                95%        2%   time
+                97%        1%   some kinds of assignment
+                98%        1%   locks (sync)
+
+The tests that Go has for its own packages: 1991 functions and lines of a table
+    26  right
+  1962  refused
+     1  stops at a limit that the guide names
+     2  WRONG
+                             tests  right  wait only for more of the package itself
+  errors                        10      2      4
+  fmt                           48      0     23
+  fmt.Sprintf, line by line    760      0    753
+  strings                       60      3     23
+  strconv                       34      0      7
+  bytes                         84      0     45
+  unicode                       27      0     26
+  unicode/utf8                  14      1      4
+  unicode/utf16                  6      0      3
+  sort                          24      0     11
+  slices                        62      0     28
+  maps                          14      0      9
+  cmp                            4      0      1
+  iter                          12      0      4
+  math                          71     17     52
+  math/bits                     25      0     16
+  math/cmplx                    24      0      0
+  math/rand                     11      0      3
+  math/rand/v2                  15      0      4
+  math/big                     117      1     78
+  time                          98      0     54
+  container/heap                 7      0      0
+  container/list                 7      0      1
+  regexp                        35      0     11
+  path                           8      0      8
+  html                           2      0      2
+  html/template                 69      0     15
+  text/template                 30      0      9
+  text/tabwriter                 3      0      0
+  text/scanner                  18      0     11
+  net/url                       25      0     15
+  bufio                         71      0     25
+  io                            47      0      7
+  encoding/json                 74      2     16
+  encoding/base64               17      0      3
+  encoding/hex                  12      0      2
+  encoding/csv                   1      0      0
+  encoding/binary               28      0      6
+  hash/crc32                     4      0      0
+  hash/fnv                      13      0      0
+    limit      math TestSignbit
+    WRONG      encoding/json TestMarshalNumberZeroVal
+               only Go Web stops: Error: the test finds a mistake
+    WRONG      encoding/json TestIssue10281
+               only Go Web stops: Error: the test finds a mistake
+
+Go's own tests with several packages: 120 programs
+    22  right
+    94  refused
+     4  can't be compared, because it doesn't build for a browser
+
+The same tests and features in a module for Go 1.21
+   274  right
+   848  refused
+     7  stops at a limit that the guide names
+    50  can't be compared, because it doesn't build for a browser
+    limit      fixedbugs/bug341.go
+    limit      fixedbugs/issue27278.go
+    limit      a slice made longer again, up to its capacity
+    limit      text cut in the middle of a letter
+    limit      bytes that are not UTF-8 as a text
+    limit      9,000 nested calls
+    limit      100,000 nested calls
+
+Popular modules: 64 modules, 143 packages, 6222 exported functions and methods
+  37 modules ask for Go 1.21 or older, and 11 name no version, which Go reads as 1.16
+  page code can use 444 functions, of 21 modules
+  8% are accepted now. What would help most, one after the other:
+    accepted with it   need it
+                15%       50%   interfaces and own error types
+                20%       46%   the rest of strings, strconv, unicode, bytes, sort, slices
+                25%       19%   regexp
+                30%       11%   generic types and functions
+                34%       31%   fmt
+                39%       13%   time
+                43%       19%   files, network and system (os, io, net, log, runtime)
+                47%       14%   pointers to other things than structs
+                51%       18%   other packages (net/url, html, image, base64, …)
+                56%       12%   the rest of math
+                60%       18%   slices of arrays, cap, clear
+                64%       17%   defer and recover
+                68%       19%   locks (sync)
+                73%        9%   maps with other keys
+                75%       10%   reflect
+                81%       12%   unsafe, uintptr, assembly
+                84%        9%   something else
+                89%        7%   goto and other labels
+                94%        5%   random numbers
+                96%        3%   goroutines and channels
+                98%        2%   panic with a value that isn't a text
+
+Every function in 2148 of Go's own test files and in 65 standard packages
+  2898 are accepted, and 9354 refused. 660 of them are generic, and got types that fit
+
+The language with an older version, bc87d23, which makes mistakes
+    49  right
+    39  refused
+     5  stops at a limit that the guide names
+     3  WRONG
+     1  crashes the translator
+    WRONG      append with the results of a call
+               Go says "2\n", Go Web says "undefined\n"
+    CRASH      switch on a type
+               the translator crashes: runtime error: invalid memory address or nil pointer dereference
+    WRONG      a variable of a package, set with ok from a map
+               Go says "Guten Tag true\n", Go Web says "G true\n"
+    WRONG      a loop in a module that names no version of Go
+               Go says "9\n", Go Web says "3\n"

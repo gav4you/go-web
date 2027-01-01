@@ -1,0 +1,77 @@
+Does a page still do the same when Firefox has this extension?
+
+  same    yes
+  told    no, and the page says that it stopped or that a part is missing
+  SILENT  no, and nobody is told
+
+uBlock Origin 1.78.2                                                  same
+Adblock Plus 4.56.1                                                   same
+Privacy Badger 2026.9.15                                              same
+AdGuard AdBlocker 5.6.4.15                                            same
+Video Download Helper 10.7.27.2                                       same
+AdBlock for Firefox 6.58.0                                            same
+Dark Reader 4.9.138                                                   same
+Easy Screenshot 3.109                                                 same
+DuckDuckGo Search & Tracker Protection 2026.12.4                      same
+AdBlocker Ultimate 4.4.8                                              same
+Bitwarden Password Manager 2026.11.2                                  same
+Ghostery – Privacy Ad Blocker 10.6.18                                 same
+Return YouTube Dislike 4.1.7                                          same
+Tampermonkey 5.5.1                                                    same
+SponsorBlock - Skip Sponsorships on YouTube 6.1.7                     same
+Facebook Container 2.3.12                                             same
+To Google Translate 4.3.1                                             same
+Enhancer for YouTube™ 2.0.136.1                                       same
+IDM Integration Module 6.43.1                                         same
+TWP - Translate Web Pages 10.2.1.0                                    same
+AdBlocker for YouTube™ 0.5.4                                          same
+Malwarebytes Browser Guard 3.3.12                                     same
+Grammarly: AI Writing and Grammar Checker App 8.941.0                 same
+ClearURLs 1.28.0                                                      same
+BetterTTV 7.7.36                                                      same
+Browsec VPN 4.3.0                                                     same
+Easy Youtube Video Downloader Express 25.6                            same
+Search by Image 8.5.3                                                 same
+Capital One Shopping: Save Now 0.1.1219                               same
+Cisco Webex Extension 1.20.2                                          same
+Firefox Multi-Account Containers 8.4.1                                same
+LastPass Password Manager 4.159.1                                     same
+1Password: Password Manager 8.12.50.20                                same
+Kaspersky Protection 2021 2.16.2.4                                    same
+SaveFrom.net helper all-in-1 / youtube downloader 10.65               same
+Norton Safe Web 3.23.0.29                                             same
+MetaMask – Crypto Wallet 13.59.0.0                                    same
+NordVPN - a VPN proxy extension for Firefox 6.3.1                     same
+Grammar and Spell Checker - LanguageTool 11.3.1                       same
+Reddit Enhancement Suite 5.26.3                                       same
+Keepa.com - Amazon Price Tracker 5.68                                 same
+PayPal Honey: Automated Coupons & Rewards 12.8.4                      same
+Firefox Relay 2.8.1                                                   same
+Simple Translate 3.1.0                                                same
+Decentraleyes 3.0.3                                                   same
+ESET Browser Privacy & Security 1.2.11                                same
+NoScript Security Suite 13.6.40                                       told
+I don't care about cookies 3.5.0                                      same
+Video Background Play Fix 1.8.1                                       same
+FoxyProxy Standard 9.10                                               same
+
+~ What is different
+~   NoScript Security Suite 13.6.40, when the visitor has opened
+~     offer: "" instead of "Advertisement: the last pair"
+~     price: "" instead of "24 euros"
+~     members: "" instead of "Anna Say helloBen Say helloChloe Say helloHanna Say helloJonathan Say hello"
+~     tip: "" instead of "Tip 1: start slowly"
+
+~ What extensions change that page code doesn't care about
+~   Dark Reader 4.9.138: +11 elements, +24 attributes, rgb(211, 207, 201) on rgb(24, 26, 27)
+~   DuckDuckGo Search & Tracker Protection 2026.12.4: +1 elements, +2 attributes, hides cookies, offer, joined, said, shares and not cookies, joined, said, shares
+~   Facebook Container 2.3.12: +4 elements, +6 attributes
+~   Malwarebytes Browser Guard 3.3.12: +1 attributes
+~   Grammarly: AI Writing and Grammar Checker App 8.941.0: +1 elements, +4 attributes
+~   LastPass Password Manager 4.159.1: +2 elements, +6 attributes
+~   Grammar and Spell Checker - LanguageTool 11.3.1: +1 attributes, +13 elements
+~   Firefox Relay 2.8.1: +1 elements, +3 attributes
+~   NoScript Security Suite 13.6.40: -9 elements, -16 attributes, hides offer, joined, members, said, shares, tip and not cookies, joined, said, shares
+~   I don't care about cookies 3.5.0: +1 attributes, hides cookies, joined, said, shares and not joined, said, shares
+
+~ Firefox 162.0.2

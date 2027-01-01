@@ -1,0 +1,98 @@
+Why no test notices these mistakes. main_test.go sees to it that each one in result.txt has its reason here.
+
+A number is one higher, or a limit that nobody reaches exactly. Nobody can see that.
+  web.js: }, [4000 -> 4001]);
+  web.js: const late = after([20000 -> 20001]);
+  web.js: if (e != limit) await Promise.race([after([3000 -> 3001]), ask]).then((r) => (status =…
+  web.js: let kept = [0 -> 1];
+  web.js: const size = new Blob([String(body)]).size + [1000 -> 1001];
+  web.js: const keepalive = kept + size [< -> <=] 65000;
+  web.js: const keepalive = kept + size < [65000 -> 65001];
+  web.js: …isit = [...crypto.getRandomValues(new Uint8Array([9 -> 10]))].map((n) => (n % 36).toStri…
+  web.js: …RandomValues(new Uint8Array(9))].map((n) => (n % [36 -> 37]).toString(36)).join("");
+  first.js: …es(what) ? stack : what + "\n" + stack).slice(0, [10000 -> 10001]));
+  first.js: }, [20000 -> 20001]);
+  first.js: }, tries ? [2000 -> 2001] : 250);
+  first.js: }, tries ? 2000 : [250 -> 251]);
+  start.js: timer = timer || setTimeout(stop, [2000 -> 2001], "one document can only have …
+
+Something stays that nobody uses again: a timer, an element, a listener or an entry in a list.
+  web.js: if ([stopped -> false]) return;
+  web.js: [clearTimeout(timer); -> ;]
+  web.js: [clearTimeout(timer); -> ;] (2)
+  web.js: [script.remove(); -> ;]
+  web.js: [pending.delete(name); -> ;]
+  web.js: [stop(); -> ;] (2)
+  web.js: …entListener("prerenderingchange", begin, { once: [true -> false] });
+
+The same comes out in another way, sometimes later or once more.
+  web.js: [await Promise.race([checked, late]); -> ;]
+  web.js: if ([!on -> false]) return;
+  web.js: if (t.currentTime [>= -> >] 0) {
+  web.js: if ([x == here -> false]) return;
+  web.js: if ([x.type == "select-one" -> false]) {
+  web.js: if ([x.selectedIndex == Math.max(list.lastIndexOf(true)… -> false]) return true;
+  web.js: …th.max(list.lastIndexOf(true), x.size < 2 ? 0 : -[1 -> 2])) return true;
+  first.js: …("popstate", () => (document.goweb.back = true), [true -> false]);
+  start.js: count[key] = (count[key] || [0 -> 1]) + 1;
+  start.js: count[key] = (count[key] || 0) [+ -> -] 1;
+  start.js: count[key] = (count[key] || 0) + [1 -> 2];
+  start.js: [run = next.dataset.run; -> ;]
+  start.js: [tell = () => {}; -> ;]
+  start.js: if ([first -> true]) fill();
+
+Only whoever looks into the console, or listens for the platform's own events, sees it.
+  web.js: if ([config.trace -> true]) dispatchEvent(new CustomEven…
+  web.js: if ([x instanceof Error -> true]) Object.defineProperty(x, "me…
+  first.js: if ([page && !files.includes(page.dataset.code) -> true]) files += page.outerHTML;
+  first.js: if (page [&& -> ||] !files.includes(page.dataset.…
+
+Only when somebody presses Shift together with a key from F1 to F9.
+  web.js: …y || e.altKey || (e.shiftKey && x.Value.length > [1 -> 2]) || !keys.split(" ").includes…
+
+Only when another script takes the id away from an element, and the element stays in the page.
+  web.js: [here?.removeEventListener(on, hear); -> ;]
+
+Only when the browser fills in a field once more in which somebody has typed before the page's code was there.
+  web.js: [early.length = 0; -> ;]
+  web.js: early.length = [0 -> 1];
+
+The place was wrong without the mistake, too. These were found by reading what the tests had missed: gaps 24 and 25.
+  web.js: [f.slow = false; -> ;]
+  web.js: …) => m.default(p.actions, steps), () => (steps = [0 -> 1]));
+  start.js: if ([!next.dataset.run -> true]) dispatchEvent(new CustomEven…
+
+Only browsers from before 2023 need it, and the tests run in new ones.
+  web.js: const text = (s) => ([s.toWellFormed -> !(s.toWellFormed)] ? s.toWellFormed() : new Text…
+  web.js: …Formed() : new TextDecoder("utf-8", { ignoreBOM: [true -> false] }).decode(new TextEncoder().e…
+  web.js: if ([r.status < 200 || r.status > 999 -> false]) throw Error("no reply");
+  web.js: if (r.status < 200 [|| -> &&] r.status > 999) throw Error("…
+  web.js: if (r.status < 200 || r.status [> -> >=] 999) throw Error("no reply");
+  web.js: if (r.status < 200 || r.status > [999 -> 1000]) throw Error("no reply");
+  web.js: [Object.assign(probe.appendChild(document.createEle… -> ;]
+  web.js: const files = [example.get("b") === "" -> !(example.get("b") =…] ? "input[type=file]" : "none";
+  web.js: const files = example.get("b") [=== -> !==] "" ? "input[type=file]" : "no…
+  web.js: …nt.querySelectorAll(files)].filter((x) => x.form [== -> !=] form).map((x) => x.name);
+
+Only Safari needs it, and these tests run in Chrome.
+  web.js: if ([on == "storage" -> true]) localStorage.length;
+  web.js: if ([on == "storage" -> false]) localStorage.length;
+  web.js: if (on [== -> !=] "storage") localStorage.lengt…
+  web.js: if (on == "storage") [localStorage.length; -> ;]
+  web.js: let typed = [false -> true];
+  web.js: [typed = false; -> ;]
+  web.js: typed = [false -> true];
+  web.js: [before = t.value; -> ;]
+  web.js: [attach(window, "focusin", settled, true); -> ;]
+  web.js: attach(window, "focusin", settled, [true -> false]);
+  web.js: attach(window, "change", settled, [true -> false]);
+  web.js: [attach(window, "input", () => (typed = true), true… -> ;]
+  web.js: attach(window, "input", () => (typed = [true -> false]), true);
+  web.js: attach(window, "input", () => (typed = true), [true -> false]);
+  web.js: [attach(window, "focusout", ({ target: t }) => { if… -> ;]
+  web.js: if ([typed && t.value != before -> false]) t.dispatchEvent(new CustomEv…
+  web.js: if (typed [&& -> ||] t.value != before) t.dispatch…
+  web.js: if (typed && t.value [!= -> ==] before) t.dispatchEvent(new C…
+  web.js: if (typed && t.value != before) [t.dispatchEvent(new CustomEvent("change", { bubble… -> ;]
+  web.js: …spatchEvent(new CustomEvent("change", { bubbles: [true -> false] }));
+  web.js: }, [true -> false]);
