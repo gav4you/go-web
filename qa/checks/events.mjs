@@ -125,7 +125,7 @@ const pages = {
 			const menu = () => page.evaluate(() => addEventListener("contextmenu", (e) => (globalThis.prevented = e.defaultPrevented)) && undefined);
 			await corner(page, "area");
 			await menu();
-			if (page.mouse) {
+			if (page.mouse && !page.phone) {
 				await page.click("#spot");
 				await page.click("#spot", { modifiers: ["Shift", "Alt"] });
 				await page.dblclick("#spot");

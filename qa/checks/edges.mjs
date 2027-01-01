@@ -332,7 +332,7 @@ export default [
 							scripts: [does(act)],
 							act: async (page) => {
 								if (!webkit) return;
-								await until(page, "the link", () => document.getElementById("jump"));
+								await until(page, `the link, after ${what} and ${JSON.stringify(answer)}`, () => document.getElementById("jump"));
 								await page.evaluate(later);
 							},
 							shows: "jump jump ",
