@@ -326,15 +326,15 @@ export default ({ find, fire, text, attach }) => {
 		"rich.set": ({ ID, Text }) => {
 			const x = find(ID);
 			const html = write(tidy(read(Text)));
-			const same = shown(x) == html;
+			const fine = shown(x) == html;
 			//goweb:if rich.edit
 			const s = editors.get(x);
 			if (s) s.text = html;
-			if (same) return;
+			if (fine) return;
 			if (s) s.place = undefined;
 			if (s && !html) return x.replaceChildren(build("<p><br></p>"));
 			//goweb:end
-			if (!same) x.replaceChildren(build(html));
+			if (!fine) x.replaceChildren(build(html));
 		},
 		//goweb:end
 		//goweb:if rich.format

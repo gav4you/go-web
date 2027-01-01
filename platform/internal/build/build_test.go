@@ -482,7 +482,7 @@ const d="-----BEGIN RSA PRIVATE KEY-----\n";
 // would go to every visitor.
 func TestComments(t *testing.T) {
 	behind := regexp.MustCompile(`(?m)^\s*[^\s/].*[;,(){}] // .*$`)
-	for _, file := range []string{"emit/start.js", "emit/job.js", "pages/first.js", "pages/offline.js", "web/web.js", "web/canvas/canvas.js", "web/gl/gl.js", "web/media/media.js"} {
+	for _, file := range []string{"emit/start.js", "emit/job.js", "pages/first.js", "pages/offline.js", "web/web.js", "web/canvas/canvas.js", "web/device/device.js", "web/gl/gl.js", "web/media/media.js", "web/rich/rich.js", "web/socket/socket.js"} {
 		js, err := os.ReadFile(filepath.Join("../..", file))
 		if err != nil {
 			t.Fatal(err)

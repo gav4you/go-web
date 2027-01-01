@@ -424,11 +424,19 @@ func TestAdapterParts(t *testing.T) {
 import (
 	"` + WebPath + `"
 	"` + WebPath + `/canvas"
+	"` + WebPath + `/device"
+	"` + WebPath + `/rich"
+	"` + WebPath + `/socket"
 )
 
 type S struct{ N int }
 
-var _ canvas.Drawing
+var (
+	_ canvas.Drawing
+	_ = device.Refused
+	_ = rich.Bold
+	_ = socket.Opened
+)
 
 func Do(s *S, b *web.Browser, e web.Event) { s.N++ }
 
@@ -528,6 +536,34 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		"pixels":    "new ImageData(",
 		"working":   "work: (e)",
 		"reason":    "const status = ",
+		"front":     "x.showModal()",
+		"selecting": "x.select();",
+		"inserting": "x.setRangeText(",
+		"saying":    "x.setCustomValidity(",
+		"editing":   `"rich.edit": (`,
+		"showing":   `"rich.set": (`,
+		"looks":     `"rich.format": (`,
+		"naming":    `"rich.link": (`,
+		"editors":   "const editors = ",
+		"locating":  `"device.locate": (e)`,
+		"following": `"device.follow": (e)`,
+		"allowing":  `"device.allowed": (e)`,
+		"notifying": `"device.notify": (e)`,
+		"sharing":   `"device.share": (e)`,
+		"reaching":  `"device.pasted": (e)`,
+		"printing":  `"device.print": (`,
+		"filling":   `"device.full": (e)`,
+		"waking":    `"device.awake": (e)`,
+		"saving":    `"device.save": (e)`,
+		"telling":   `"device.tell": (e)`,
+		"listening": `"device.hear": (e)`,
+		"once":      "const once = ",
+		"until":     "const until = ",
+		"why":       "const no = ",
+		"where":     "const place = ({",
+		"over":      "over: (f)",
+		"socket":    `"socket.open": (`,
+		"talking":   `"socket.send": (`,
 	}
 	for _, c := range []struct{ name, open, actions, want string }{
 		{"nothing", ``, ``, ``},
@@ -553,8 +589,8 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"method value", `f := b.Focus; f("x")`, ``, `focus`},
 		{"method expression", `(*web.Browser).Focus(b, "x")`, ``, `focus`},
 		{"constant", `const op = "fo" + "cus"; b.Do(web.Effect{Op: op, ID: "x"})`, ``, `focus`},
-		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving working files reason`},
-		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving working files reason`},
+		{"unknown", `b.Do(web.Effect{Op: start.Data})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving working files reason front selecting inserting saying over`},
+		{"any effect", `f := b.Do; f(web.Effect{Op: "focus"})`, ``, `requests addresses JSON fields timers canceling storing elements focus values sending reading leading cookies gone leaving asking matching measuring changing settling back jumping moved sizes staying HTML policy removing ordering keeping seeing copying streaming pieces hearing news same moving working files reason front selecting inserting saying over`},
 		{"send", `b.Send(web.Request{Action: "a"})`, action(``), `requests addresses JSON fields sending gone leaving`},
 		{"send a file", `var e web.Event; b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `requests addresses JSON fields sending files gone leaving`},
 		{"read a file", `var e web.Event; b.ReadText("a", e.Files[0])`, action(``), `reading files`},
@@ -637,6 +673,27 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"file of a canvas to send", `var e web.Event; canvas.File(b, "a", "x", "x.png", 0); b.Send(web.Request{Action: "a", Files: e.Files})`, action(``), `drawing matching sizes filing files requests addresses JSON fields sending gone leaving`},
 		{"work", `b.Work("a", "j", "")`, action(``) + `, Jobs: []web.Job{{Name: "j", Do: Job}}`, `addresses working files reason`},
 		{"a job that nobody asks for", ``, `, Jobs: []web.Job{{Name: "j", Do: Job}}`, ``},
+		{"show a dialog", `b.ShowDialog("x")`, ``, `front`},
+		{"close a dialog", `b.CloseDialog("x")`, ``, `front`},
+		{"select", `b.Select("x")`, ``, `selecting`},
+		{"insert", `b.Insert("x", "y")`, ``, `inserting`},
+		{"problem", `b.SetProblem("x", "y")`, ``, `saying`},
+		{"rich text", `rich.Set(b, "x", "y")`, ``, `showing`},
+		{"an editor", `rich.Edit(b, "a", "x")`, action(``), `editing editors`},
+		{"an editor with a text and buttons", `rich.Edit(b, "a", "x"); rich.Set(b, "x", "y"); rich.Format(b, "x", rich.Bold); rich.Link(b, "x", "y.z")`, action(``), `editing editors showing looks naming`},
+		{"locate", `device.Locate(b, "a", 1000)`, action(``), `locating once why where`},
+		{"follow", `device.Follow(b, "a")`, action(``), `following until why where over`},
+		{"ask to notify", `device.AskToNotify(b, "a")`, action(``), `allowing once why`},
+		{"notify", `device.Notify(b, "a", "x", "y")`, action(``), `notifying why`},
+		{"share", `device.Share(b, "a", "x", "y", "")`, action(``), `sharing once why`},
+		{"paste from a button", `device.Paste(b, "a")`, action(``), `reaching once why`},
+		{"print", `device.Print(b)`, ``, `printing`},
+		{"fill the screen", `device.FillScreen(b, "x", true)`, ``, `filling`},
+		{"stay awake", `device.StayAwake(b, true)`, ``, `waking over sight`},
+		{"save a file", `device.SaveFile(b, "x", "y")`, ``, `saving files`},
+		{"tell other tabs", `device.Tell(b, "x", "y")`, ``, `telling`},
+		{"hear other tabs", `device.Hear(b, "a", "x")`, action(``), `listening until over`},
+		{"socket", `socket.Open(b, "a", "/x"); socket.Send(b, "a", "y")`, action(``), `socket talking over`},
 		{"width of a text", `canvas.MeasureText(b, "a", "x", "9px serif", "text")`, action(``), `drawing matching sizes texts`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -658,8 +715,13 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 				t.Errorf("got the parts %v, want %v", got, want)
 			}
 			files := []string{"web.js"}
-			if strings.Contains(c.want, "drawing") {
-				files = append(files, "canvas/canvas.js")
+			for part, file := range map[string]string{"drawing": "canvas/canvas.js", "editing": "rich/rich.js", "showing": "rich/rich.js", "socket": "socket/socket.js"} {
+				if strings.Contains(c.want, part) {
+					files = append(files, file)
+				}
+			}
+			if strings.Contains(c.open, "device.") {
+				files = append(files, "device/device.js")
 			}
 			if names := missingNames(t, out.Modules[0].Code, files...); names != nil {
 				t.Errorf("the page has code that uses %v, and not what these are", names)

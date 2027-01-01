@@ -33,6 +33,7 @@ import (
 	"github.com/gav4you/go-web/platform/internal/conform/jobs"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
 	"github.com/gav4you/go-web/platform/internal/conform/later"
+	"github.com/gav4you/go-web/platform/internal/conform/live"
 	"github.com/gav4you/go-web/platform/internal/conform/logs"
 	"github.com/gav4you/go-web/platform/internal/conform/logs/own"
 	conform "github.com/gav4you/go-web/platform/internal/conform/page"
@@ -56,6 +57,7 @@ const (
 	brokenPage  = "github.com/gav4you/go-web/platform/internal/conform/parts/broken"
 	laterPage   = "github.com/gav4you/go-web/platform/internal/conform/later"
 	printedPage = "github.com/gav4you/go-web/platform/internal/conform/printed"
+	livePage    = "github.com/gav4you/go-web/platform/internal/conform/live"
 	logsPage    = "github.com/gav4you/go-web/platform/internal/conform/logs"
 	ownPage     = "github.com/gav4you/go-web/platform/internal/conform/logs/own"
 )
@@ -184,6 +186,8 @@ func checkOne(name string) error {
 		err = webtest.Replay(later.Far, trace.Steps)
 	case "Printed":
 		err = webtest.Replay(printed.Page, trace.Steps)
+	case "Live":
+		err = webtest.Replay(live.Page, trace.Steps)
 	case "Logs":
 		err = webtest.Replay(logs.Page, trace.Steps)
 	case "Own":
@@ -254,7 +258,7 @@ func calls(f func()) (list []string) {
 
 // write writes the pages that check the translation.
 func write(dir string) error {
-	prog, err := emit.Load(".", conformPage, partsPages, jobPages, waitPages, brokenPage, laterPage, printedPage, logsPage, ownPage)
+	prog, err := emit.Load(".", conformPage, partsPages, jobPages, waitPages, brokenPage, laterPage, printedPage, logsPage, ownPage, livePage)
 	if err != nil {
 		return err
 	}
@@ -290,6 +294,8 @@ func write(dir string) error {
 			content = astray
 		} else if name == "Unheard" {
 			content = unheard
+		} else if path == livePage {
+			content = wall
 		} else if slices.Contains(acting, name) {
 			content = acts + fields
 		} else if slices.Contains(drawing, name) {
@@ -325,6 +331,7 @@ func write(dir string) error {
 	return errors.Join(
 		part(jobPages, "Lost", "Ruled", emit.Auto, "b25jZQ=="),
 		part(brokenPage, "Page", "Broken", emit.Auto, ""),
+		part(livePage, "Page", "Live", emit.Auto, ""),
 		part(laterPage, "Page", "Later", emit.Divided, ""),
 		part(laterPage, "Page", "Nonce", emit.Divided, "b25jZQ=="),
 		part(laterPage, "Links", "Links", emit.Divided, ""),
@@ -544,6 +551,15 @@ const acts = `
 <dialog id="dialog"><form method="dialog"><button id="yes" value="yes">Yes</button></form><button id="shut">Shut</button></dialog>
 <div id="area">area</div>
 <p id="does"><button value="locate">locate</button> <button value="follow">follow</button> <button value="unfollow">unfollow</button> <button value="ask">ask</button> <button value="notify">notify</button> <button value="share">share</button> <button value="paste">paste</button> <button value="print">print</button> <button value="full">full</button> <button value="small">small</button> <button value="awake">awake</button> <button value="asleep">asleep</button> <button value="save">save</button> <button value="tell">tell</button> <button value="deaf">deaf</button></p>
+`
+
+// wall is for the page of package live.
+const wall = `
+<style>#area { width: 300px; height: 60px; background: silver; } #list { position: relative; height: 300px; touch-action: none; } #list li { position: absolute; padding: 20px; background: gold; }</style>
+<div id="area">Tap here</div>
+<ul id="list"></ul>
+<p id="note" hidden>No connection</p>
+<button id="button">Leave</button>
 `
 
 // links has those that page code can answer, and those that belong to the browser.

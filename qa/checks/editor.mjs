@@ -316,7 +316,101 @@ const pages = {
 	},
 };
 
+/** A server for the page Live. It keeps the notes, and tells everybody about them. */
+const board = (site) => {
+	const notes = (site.notes = [{ id: "a", text: "first", x: 10, y: 10 }, { id: "b", text: "second", x: 10, y: 90 }]);
+	const people = (site.people = new Set());
+	site.tell = () => people.forEach((r) => r.write(`data: ${JSON.stringify(notes)}\n\n`));
+	site.fault = ({ path, sent }) => {
+		const form = Object.fromEntries(new URLSearchParams(sent));
+		const at = { x: Number(form.x), y: Number(form.y) };
+		const change = {
+			"/pin": () => notes.unshift({ id: "n" + notes.length, text: `<b>${form.x}</b>`, ...at }),
+			"/move": () => Object.assign(notes.find((n) => n.id == form.id), at),
+			"/remove": () => notes.splice(notes.findIndex((n) => n.id == form.id), 1),
+		}[path];
+		if (path == "/wall") {
+			return {
+				live: (r) => {
+					people.add(r.on("close", () => people.delete(r)));
+					r.writeHead(200, { "Content-Type": "text/event-stream" }).write(`data: ${JSON.stringify(notes)}\n\n`);
+				},
+			};
+		}
+		if (!change) return {};
+		change();
+		site.tell();
+		return { live: (r) => void r.writeHead(204).end() };
+	};
+};
+
+/** Two people look at the same notes. */
+const live = {
+	Live: {
+		serve: board,
+		act: async (page, open, site) => {
+			const shows = (page, ids) => until(page, "the notes " + ids, (ids) => [...list.children].map((x) => x.id).join(" ") == ids, ids);
+			const place = (page, id) => page.evaluate((id) => [document.getElementById(id).offsetLeft, document.getElementById(id).offsetTop], id);
+			await shows(page, "a b");
+			const other = await open("Live");
+			await shows(other, "a b");
+			// Somebody reads a note with the keyboard while another one pins more.
+			const same = await page.evaluate(() => {
+				document.getElementById("b-text").focus();
+				return (globalThis.kept = document.getElementById("b-text")) == document.activeElement;
+			});
+			ok(same, "the focus on a note");
+			if (other.mouse) await other.click("#area", { position: { x: 120, y: 30 } });
+			else await send(other, "area", "MouseEvent", "click", { clientX: 120, clientY: 30 });
+			await shows(other, "n2 a b");
+			await shows(page, "n2 a b");
+			is(await place(page, "n2"), [120, 30], "the place where somebody has tapped");
+			is(await page.evaluate(() => [document.activeElement == kept, kept.isConnected, document.getElementById("n2-text").textContent]), [true, true, "<b>120</b>"], "the focus, and the new note");
+			// The order changes, and the focus stays as well.
+			site.notes.reverse();
+			site.tell();
+			await shows(page, "b a n2");
+			ok(await page.evaluate(() => document.activeElement == kept), "the focus is lost when the order changes");
+			// The button of a note that came later.
+			await page.evaluate(() => document.getElementById("n2-remove").click());
+			await shows(other, "b a");
+			// Somebody pulls a note, also out of the list, and the other one sees where it is then.
+			const from = await other.evaluate(() => {
+				const { left, top } = document.getElementById("a").getBoundingClientRect();
+				return [left + 5, top + 5];
+			});
+			if (other.mouse) {
+				await other.mouse.move(...from);
+				await other.mouse.down();
+				await other.mouse.move(from[0] + 200, from[1] + 20);
+				await other.mouse.move(from[0] + 60, from[1] + 30);
+				await other.mouse.up();
+			} else for (const [type, x, y] of [["pointerdown", 5, 5], ["pointermove", 205, 25], ["pointermove", 65, 35], ["pointerup", 65, 35]]) await other.evaluate(([type, x, y, [left, top]]) => void document.getElementById("a").dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: left - 5 + x, clientY: top - 5 + y })), [type, x, y, from]);
+			await until(page, "the note at its new place", () => document.getElementById("a").offsetLeft == 70 && document.getElementById("a").offsetTop == 40);
+			// The connection is lost, and comes back with what is new by then.
+			for (const r of site.people) r.destroy();
+			site.notes.push({ id: "c", text: "later", x: 0, y: 0 });
+			await shows(page, "b a c");
+			await shows(other, "b a c");
+			ok(await page.evaluate(() => document.activeElement == kept), "the focus is lost after a lost connection");
+			// Whoever leaves the page, or another script that puts the next page there, ends the connection.
+			await eventually("two connections", () => site.people.size == 2);
+			await other.evaluate(() => void (document.body.textContent = ""));
+			await eventually("the end of the other one's connection", () => site.people.size == 1);
+			await page.evaluate(() => document.getElementById("button").click());
+			await eventually("the end of the connection", () => site.people.size == 0);
+		},
+		shows: "left",
+	},
+};
+
 export default [
+	{
+		id: "live",
+		area: "Correctness",
+		name: "On a page that several people use at the same time, each of them sees what the others do, and keeps the focus",
+		run: (t) => compare(t, live),
+	},
 	{
 		id: "editor",
 		area: "Correctness",

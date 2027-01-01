@@ -1,6 +1,7 @@
 // The browser adapter of package socket.
 export default ({ fire, text, hold, over }) => {
-	const all = new Map(); // the sockets by their action
+	// The sockets by their action.
+	const all = new Map();
 	const closed = { OK: false, Value: "closed" };
 	return {
 		//goweb:if socket.open
