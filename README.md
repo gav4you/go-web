@@ -257,6 +257,8 @@ func Saved(s *State, b *web.Browser, e web.Event) {
 }
 ```
 
+* `Upload` is `Send` for large files. Its action also hears how much is there, as a number up to 100 in
+  `Value`, which can go right into a `<progress max="100">`.
 * `Files` in the event of a form or of a field has the files that somebody chose. What is in them stays
   in the browser: `ReadText` asks for the text of one, and `SetAttr("photo", "src", file.Address)` shows
   a photo. Your server gets them as if the browser had sent the form, so `r.FormFile` finds them.

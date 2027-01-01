@@ -756,6 +756,23 @@ func (b *Browser) Stream(r Request) {
 	b.Do(Effect{Op: "stream", ID: r.Action, Name: r.Address, Text: string(text), Num: r.Timeout})
 }
 
+// Upload is Send for large files. While they are on their way, the action gets an event
+// with Part true for each new percent, and how many it is in Value, such as "45". So it can
+// set the attribute value of a progress element to that. The last event has the reply, as
+// with Send. After 100, the server may still be busy with what it has got.
+//
+// Timeout counts anew with each percent. When somebody leaves the page, the upload ends.
+func (b *Browser) Upload(r Request) {
+	if r.Timeout == 0 {
+		r.Timeout = 30000
+	}
+	text, err := json.Marshal(r)
+	if err != nil {
+		panic(err)
+	}
+	b.Do(Effect{Op: "upload", ID: r.Action, Name: r.Address, Text: string(text), Num: r.Timeout})
+}
+
 // Listen hears what your server sends by itself, such as a new price or a message in a
 // chat. The named action gets an event for each, with its data in Body and its name in
 // Value. If a name ends with "html", as in "comment.html", the data is HTML for SetHTML.
