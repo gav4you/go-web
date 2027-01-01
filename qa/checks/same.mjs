@@ -201,7 +201,7 @@ export default [
 			await eventually("the server hearing of a mistake in later code", () => page.mistakes().length > stops);
 			const found = await places(t, build, page.mistakes());
 			const { Stops, Late } = JSON.parse(await run(t.world.replay, "lines"));
-			is(found.pop(), Late[0], "the calls that lead to the mistake in later code");
+			is(found.pop(), Late[0], "the calls that lead to the mistake in later code, in " + JSON.stringify(page.mistakes().at(-1)));
 			const source = readFileSync(join(platform, "internal", "conform", "stops", "stops.go"), "utf8").split("\n");
 			const line = (text, from = 0) => source.findIndex((l, i) => i >= from && l.startsWith(text)) + 1;
 			for (const [i, calls] of found.entries()) {

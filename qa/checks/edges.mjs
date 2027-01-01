@@ -823,7 +823,7 @@ export default [
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
 				await until(page, "the error", () => qa.problems.length > 0);
 				match((await page.evaluate(() => qa.problems)).join("; "), pattern, "the error");
-				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes"));
+				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes" && e.sent));
 				await sleep(150);
 				const told = site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
 				is(told.length, 1, "how often the server heard of it");
