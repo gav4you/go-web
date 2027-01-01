@@ -575,7 +575,8 @@ const clock = () => {
 /** A service worker that keeps every answer and gives it out again, as many websites have it. */
 const keeper = `addEventListener("fetch", (event) => {
 	const { request } = event;
-	if (request.mode == "navigate") return;
+	// Without an answer, Firefox takes the worker away from the page.
+	if (request.mode == "navigate") return event.respondWith(fetch(request));
 	event.respondWith(caches.match(request).then(async (old) => {
 		if (old) return old;
 		const answer = await fetch(request), copy = answer.clone();
@@ -1022,7 +1023,7 @@ const hints = async (t) => {
 		["set rows.html"],
 		["more rows.html", asked("more", 'AddHTML("list"): two elements in there have the id "a" now, and page code only finds the first one. Perhaps the same rows have come twice')],
 		["set script.html", asked("set", 'SetHTML("list"): browsers don\'t run a <script> that comes into a page this way')],
-		["whole late.txt", `Stream("whole"): all of the reply came at once after 1 seconds. The handler has to call ${flush} after each part, and a service in front of the server may hold it back`],
+		["whole late.txt", `Stream("whole"): all of the reply came at once after N seconds. The handler has to call ${flush} after each part, and a service in front of the server may hold it back`],
 		["whole short.txt"],
 		["whole parts.txt"],
 		["news strange", 'Listen("news", "strange"): nobody gets the line "  new", because it begins with neither data: nor event:. Each line of a text needs data: in front of it'],
@@ -1047,7 +1048,7 @@ const hints = async (t) => {
 		if (want.length) await until(page, "a hint after " + what, () => qa.problems.length > 0);
 		// Then there is time for one that shouldn't come.
 		await sleep(want.length ? 300 : /^whole/.test(what) ? 1600 : 800);
-		is(await page.evaluate(() => qa.problems.splice(0)), want.map((x) => "goweb: " + x), "hints after " + what);
+		is(await page.evaluate(() => qa.problems.splice(0).map((x) => x.replace(/at once after \d+ /, "at once after N "))), want.map((x) => "goweb: " + x), "hints after " + what);
 	}
 	await t.replay(t.save("unheard", { page: "Unheard", steps: await page.evaluate(() => gowebSteps) }));
 

@@ -557,9 +557,8 @@ func Doubles(input string, tell func(text string)) (string, error) {
 * The browser downloads the code of a job when a page asks for it for the first time. If it doesn't
   come, `OK` is false, too, and the next `Work` tries again.
 * As many jobs run at once as the computer has processors, without the one that the page needs, and the
-  others wait. So what can be divided
-  is ready sooner with a job for each part. `Cancel` ends the jobs of an action, and leaving the page
-  ends all.
+  others wait. So what can be divided is ready sooner with a job for each part. `Cancel` ends the jobs of
+  an action, and leaving the page ends all.
 * A job shares nothing with its page. `goweb build` refuses one that uses a package variable that can
   change, and names it. Hand over what the job needs in its input.
 * Starting a job takes the browser 5 to 40 milliseconds, so short work stays in the action. In the

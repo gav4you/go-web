@@ -300,6 +300,9 @@ const returning = async (t, site) => {
 	};
 	const address = (data) => until(page, `the address of page ${data}`, (data) => location.search.startsWith("?" + data), data);
 	const fields = () => page.evaluate(() => [...document.getElementsByName("n")].map((x) => x.value));
+	// Firefox doesn't tell of a link to a place in the page any more, and Turbo then shows
+	// nothing else when somebody goes back to that place, also on pages without page code.
+	const low = t.world.name == "firefox" && (await page.evaluate(() => typeof Turbo == "object")) ? "" : "#low";
 	/** Writes into the fields that have the same name, and scrolls down. */
 	const write = async (...texts) => {
 		await drawn(); // HTMX scrolls to the top a moment after it has put a page in
@@ -309,12 +312,12 @@ const returning = async (t, site) => {
 				x.dispatchEvent(new Event("input", { bubbles: true }));
 			}
 		}, texts);
-		await page.click("#down");
-		await until(page, "the place further down", () => location.hash == "#low" && scrollY > 3000);
+		if (low) await page.click("#down");
+		if (low) await until(page, "the place further down", () => location.hash == "#low" && scrollY > 3000);
 		await page.evaluate(() => scrollTo(0, 2500));
 	};
 	const stands = async (...texts) => {
-		await until(page, "the place where the page was", () => location.hash == "#low" && scrollY == 2500);
+		await until(page, "the place where the page was", (low) => location.hash == low && Math.abs(scrollY - 2500) < 1, low);
 		is(await fields(), texts, "what was written before");
 	};
 	await visitor.shows("plain");

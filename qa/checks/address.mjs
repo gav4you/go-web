@@ -237,7 +237,7 @@ const pages = {
 		act: async (page) => {
 			const y = () => page.evaluate(() => scrollY);
 			await moves(page, "focus=field to=form", moving);
-			is(await top(page, "form"), 0, "the place to which page code has scrolled");
+			ok(Math.abs(await top(page, "form")) < 2, "page code has scrolled to another place"); // a part of a pixel can be missing
 			is(await page.evaluate(() => document.activeElement.id), "field", "the focus after that");
 			const far = await y();
 			await moves(page, "push=?a", moving + "?a");

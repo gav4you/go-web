@@ -36,8 +36,8 @@ const paste = (page, data) =>
 		const clipboardData = new DataTransfer();
 		for (const type in data) clipboardData.setData(type, data[type]);
 		const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData });
-		// Firefox 79 takes what it gets, and older versions of other browsers don't.
-		if (!e.clipboardData) Object.defineProperty(e, "clipboardData", { value: clipboardData });
+		// Firefox takes nothing from a script here.
+		Object.defineProperty(e, "clipboardData", { value: clipboardData });
 		return editor.dispatchEvent(e);
 	}, data);
 

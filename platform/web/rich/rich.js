@@ -304,6 +304,8 @@ export default ({ find, fire, text, attach }) => {
 				if (blocks.length) {
 					const one = blocks.length == 1 && blocks[0][0] == "p";
 					const clean = write(blocks);
+					// Otherwise Chrome takes away the space behind the words that stood here.
+					if (!getSelection().isCollapsed) run("delete");
 					try {
 						if (run("insertHTML", one ? clean.slice(3, -4) : clean)) return;
 					} catch {
