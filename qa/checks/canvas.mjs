@@ -230,7 +230,8 @@ const differ = (page) =>
 				// On edges, a graphics card may count a little differently.
 				const wrong = Array.from(b.keys()).filter((i) => Math.abs(b[i] - a[i]) > 48);
 				const [across, down] = [(i) => ((i >> 2) % x.width) / k, (i) => Math.floor((i >> 2) / x.width) / k].map((f) => wrong.map(f));
-				return wrong.length ? `${id}: ${wrong.length} numbers from ${Math.min(...across)}, ${Math.min(...down)} to ${Math.max(...across)}, ${Math.max(...down)}` : "";
+				// Where a pixel of the page is 2.6 pixels of the screen, many edges lie between two.
+				return wrong.length > (k % 1 ? b.length / 500 : 0) ? `${id}: ${wrong.length} numbers from ${Math.min(...across)}, ${Math.min(...down)} to ${Math.max(...across)}, ${Math.max(...down)}` : "";
 			})
 			.filter(Boolean);
 	});

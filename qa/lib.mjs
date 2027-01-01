@@ -228,6 +228,7 @@ export class Test {
 	/** Runs recorded steps again in Go. Returns the lines that the steps of the last file wrote,
 	 * without those of start-up code, since the program has all pages in it. */
 	async replay(...files) {
+		if (!files.length) return []; // this browser could open none of the pages
 		const { stderr } = await execute(this.world.replay, ["check", ...files], { cwd: platform, maxBuffer: 1 << 26 });
 		return stderr.split(/^replay begins\r?\n/m).at(-1).split("\n").slice(0, -1);
 	}

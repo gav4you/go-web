@@ -554,14 +554,14 @@ export default [
 			// The server takes its time, and the page before stays where it is until then.
 			const go = site.hold(/^\/parts\/Moves\/$/);
 			await page.evaluate(() => scrollTo(0, 2000));
-			await until(page, "the place further down", () => scrollY == 2000);
+			await until(page, "the place further down", () => Math.round(scrollY) == 2000);
 			await goes("push=?a", "/parts/Moves/?a");
 			await page.evaluate(() => (scrollTo(0, 0), void (room.style.height = "300px")));
 			await back();
 			await at(page, "/parts/Moves/");
 			await sleep(100);
 			// Without Turbo, the browser scrolls as far as it can.
-			const place = await page.evaluate(() => scrollY);
+			const place = await page.evaluate(() => Math.round(scrollY));
 			ok(place < 1500, "the page is still long enough");
 			await page.evaluate(() => {
 				room.style.height = "3000px";
@@ -569,7 +569,7 @@ export default [
 				field.dispatchEvent(new Event("change", { bubbles: true }));
 			});
 			await sleep(100);
-			is([await number(), await page.evaluate(() => scrollY)], [runs, place], "the page before, and its place");
+			is([await number(), await page.evaluate(() => Math.round(scrollY))], [runs, place], "the page before, and its place");
 			go();
 			await starts("/parts/Moves/");
 			// Somebody goes on from an address that page code has made, and comes back.

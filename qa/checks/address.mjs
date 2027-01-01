@@ -235,7 +235,7 @@ const pages = {
 	},
 	"Moves, up and down": {
 		act: async (page) => {
-			const y = () => page.evaluate(() => scrollY);
+			const y = () => page.evaluate(() => Math.round(scrollY));
 			await moves(page, "focus=field to=form", moving);
 			ok(Math.abs(await top(page, "form")) < 2, "page code has scrolled to another place"); // a part of a pixel can be missing
 			is(await page.evaluate(() => document.activeElement.id), "field", "the focus after that");
@@ -271,13 +271,13 @@ const pages = {
 	// After Back, a browser can't scroll to where somebody was before the page is long enough again.
 	"Moves, and gets longer": {
 		act: async (page) => {
-			const y = () => page.evaluate(() => scrollY);
+			const y = () => page.evaluate(() => Math.round(scrollY));
 			const tall = (px) => page.evaluate((px) => void (room.style.height = px + "px"), px);
 			const goes = async (to) => {
 				await page.evaluate((to) => scrollTo(0, to), to);
-				await until(page, `the place ${to}`, (to) => scrollY == to, to);
+				await until(page, `the place ${to}`, (to) => Math.round(scrollY) == to, to);
 			};
-			const returns = () => until(page, "the place where the page was", () => scrollY == 2500);
+			const returns = () => until(page, "the place where the page was", () => Math.round(scrollY) == 2500);
 			/** Goes on from ?a, 2500 pixels down, and comes back when the page is shorter than that. */
 			const leaves = async () => {
 				await tall(3000);
@@ -303,9 +303,9 @@ const pages = {
 			await page.evaluate(() => {
 				document.documentElement.style.scrollBehavior = "smooth";
 				// The event about the place where it is now can still be on its way.
-				const now = scrollY;
+				const now = Math.round(scrollY);
 				globalThis.places = [];
-				addEventListener("scroll", () => scrollY == now || places.push(scrollY));
+				addEventListener("scroll", () => Math.round(scrollY) == now || places.push(Math.round(scrollY)));
 			});
 			await tall(3000);
 			await returns();
@@ -358,7 +358,7 @@ const pages = {
 			await page.evaluate(() => new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f))));
 			await page.evaluate(() => document.body.replaceWith(Object.assign(document.createElement("body"), { innerHTML: '<p style="height: 5000px">Another page</p>' })));
 			await sleep(150);
-			ok((await page.evaluate(() => scrollY)) < 2000, "the next page is where this one was");
+			ok((await page.evaluate(() => Math.round(scrollY))) < 2000, "the next page is where this one was");
 		},
 	},
 	Search: {
@@ -459,13 +459,13 @@ const pages = {
 			const books = () => until(page, "the books", () => document.querySelectorAll("#list li").length >= 100);
 			await books();
 			await page.evaluate(() => scrollTo(0, 700));
-			await until(page, "the place further down", () => scrollY == 700);
+			await until(page, "the place further down", () => Math.round(scrollY) == 700);
 			await page.evaluate(() => void book70.click());
 			await at(page, "/parts/Shelf/?book=70");
 			is(await page.evaluate(() => document.querySelectorAll("#list li").length), 0, "books on the page of one book");
 			await back(page, "/parts/Shelf/");
 			await books();
-			await until(page, "the place where the page was", () => scrollY == 700);
+			await until(page, "the place where the page was", () => Math.round(scrollY) == 700);
 		},
 		shows: "books|book /parts/Shelf/?book=70|now /parts/Shelf/|books",
 	},
@@ -484,23 +484,23 @@ const pages = {
 			await back(page, "/parts/Shelf/");
 			await books();
 			await sleep(300);
-			is(await page.evaluate(() => scrollY), 2500, "the place where the page was");
+			is(await page.evaluate(() => Math.round(scrollY)), 2500, "the place where the page was");
 			// All of it is there now, so it stays where somebody goes.
 			await page.evaluate(() => scrollTo(0, 300));
-			await until(page, "another place", () => scrollY == 300);
+			await until(page, "another place", () => Math.round(scrollY) == 300);
 			await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<p style="height: 100px">More</p>'));
 			await sleep(150);
-			is(await page.evaluate(() => scrollY), 300, "the place when the page gets longer once more");
+			is(await page.evaluate(() => Math.round(scrollY)), 300, "the place when the page gets longer once more");
 		},
 		shows: "books|book /parts/Shelf/?book=70|now /parts/Shelf/|books",
 	},
 	Chat: {
 		act: async (page) => {
 			await page.click("#field");
-			const place = await page.evaluate(() => scrollY);
+			const place = await page.evaluate(() => Math.round(scrollY));
 			for (let i = 0; i < 12; i++) await page.keyboard.press("Enter");
 			await until(page, "the last line", () => document.querySelectorAll("#list li").length == 13);
-			is(await page.evaluate(() => scrollY), place, "the place of the page, whose list shows already");
+			is(await page.evaluate(() => Math.round(scrollY)), place, "the place of the page, whose list shows already");
 			const [above, below] = await page.evaluate(() => {
 				const [box, line] = [list, line12].map((x) => x.getBoundingClientRect());
 				return [line.top - box.top, box.bottom - line.bottom];

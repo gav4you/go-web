@@ -167,7 +167,8 @@ export default [
 			for (const [i, [what, [, ...places]]] of Object.entries(crashes).entries()) {
 				const found = [...lines[i].matchAll(/^    at (\S+ \(\S+\/waits\.go:\d+\))$/gm)].map(([, place]) => place);
 				// Calls without an end stop anywhere in the last one, or in a function of the browser.
-				if (what == "deep") found.shift();
+				// Chrome 124 on a phone names two such places.
+				if (what == "deep") found.splice(0, Math.max(1, found.findIndex((place) => at("deep").test(place))));
 				for (const [k, name] of places.entries()) match(found[k] ?? "", at(name), `line ${k + 1} of ${what}`);
 			}
 		},
