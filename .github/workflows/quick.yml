@@ -5,22 +5,20 @@ on:
     branches: [claude/go-web-quick]
 permissions:
   contents: read
-concurrency:
-  group: quick
-  cancel-in-progress: true
 jobs:
   browser:
-    name: ${{ matrix.browser }}, ${{ matrix.os }}
+    name: ${{ matrix.browser }}, ${{ matrix.os }}, ${{ matrix.only }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: firefox, only: "editor,device,events,requests,address,news,unheard,offline-tabs,swap-back-turbo" }
-          - { os: ubuntu-latest, browser: chromium, only: "editor,device,events" }
-          - { os: ubuntu-latest, browser: webkit, only: "editor,device,events" }
-          - { os: windows-latest, browser: chrome, only: "editor,device,same-library,same-logged,zones,offline-off,jobs" }
+          - { os: ubuntu-latest, browser: firefox, only: "editor,device,live" }
+          - { os: ubuntu-latest, browser: chromium, only: "editor,device,live" }
+          - { os: ubuntu-latest, browser: webkit, only: "editor,device,live" }
+          - { os: ubuntu-latest, browser: webkit, only: "stream,early,swap-back-turbo,offline" }
+          - { os: windows-latest, browser: firefox, only: "address,offline-rules,editor,device,live" }
     defaults:
       run:
         working-directory: qa
@@ -31,6 +29,6 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - if: ${{ matrix.browser != 'chrome' }}
+      - if: ${{ !contains(fromJSON('["chrome","msedge"]'), matrix.browser) }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
