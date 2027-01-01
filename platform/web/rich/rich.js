@@ -255,6 +255,29 @@ export default ({ find, fire, text, attach }) => {
 		}
 		return s;
 	};
+	// behind takes the space behind the words that somebody has chosen along with them. Chrome
+	// loses it when other words come in their place, so it comes back with these. Within one
+	// text, that would be another space than before, and nothing gets lost there.
+	const behind = (x, apart) => {
+		const all = getSelection();
+		if (all.isCollapsed) return;
+		const range = all.getRangeAt(0);
+		let { endContainer: node, endOffset: at } = range;
+		const block = (node) => node.parentNode.closest("p,h1,h2,h3,h4,h5,h6,li,div");
+		if (node.nodeType != 3) return;
+		if (at == node.length) {
+			const texts = doc.createTreeWalker(x, NodeFilter.SHOW_TEXT);
+			texts.currentNode = node;
+			const next = texts.nextNode();
+			if (!next || block(next) != block(node)) return;
+			[node, at] = [next, 0];
+		}
+		if (!/[ \u00a0]/.test(node.data[at]) || !(apart || at + 1 == node.length)) return;
+		range.setEnd(node, at + 1);
+		all.removeAllRanges();
+		all.addRange(range);
+		return true;
+	};
 	const select = (node) => {
 		const range = doc.createRange();
 		range.selectNodeContents(node);
@@ -303,11 +326,11 @@ export default ({ find, fire, text, attach }) => {
 				}
 				if (blocks.length) {
 					const one = blocks.length == 1 && blocks[0][0] == "p";
-					const clean = write(blocks);
-					// Otherwise Chrome takes away the space behind the words that stood here.
-					if (!getSelection().isCollapsed) run("delete");
+					let clean = write(blocks);
+					if (one) clean = clean.slice(3, -4);
+					if (one && behind(s.x, /.>$/.test(clean))) clean += "&nbsp;";
 					try {
-						if (run("insertHTML", one ? clean.slice(3, -4) : clean)) return;
+						if (run("insertHTML", clean)) return;
 					} catch {
 						// The same.
 					}

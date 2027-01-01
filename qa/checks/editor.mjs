@@ -122,11 +122,19 @@ const edit = async (page) => {
 	await paste(page, { "text/plain": "a <b>\r\nc" });
 	await eventually("the lines without a look", async () => (await page.evaluate(() => document.getElementById("plain").textContent)) == "a <b>\nc");
 	// Words in the middle of a line stay there.
-	await press(page, "set");
-	await until(page, "the new text", () => editor.innerHTML == "<p>new <em>text</em></p>");
-	await mark(page, "new");
-	await paste(page, { "text/html": "<b>old</b>" });
-	await tells(page, "<p><strong>old</strong> <em>text</em></p>");
+	for (const [words, data, want] of [
+		["new", { "text/html": "<b>old</b>" }, "<strong>old</strong> <em>text</em>"],
+		["new", { "text/html": "<span>old</span>" }, "old <em>text</em>"],
+		["new", { "text/plain": "old" }, "old <em>text</em>"],
+		["ext", { "text/html": "<i>on</i>" }, "new <em>ton</em>"],
+		["e", { "text/html": "<b>o</b>" }, "n<strong>o</strong>w <em>text</em>"],
+	]) {
+		await press(page, "set");
+		await until(page, "the new text", () => editor.innerHTML == "<p>new <em>text</em></p>");
+		await mark(page, words);
+		await paste(page, data);
+		await tells(page, `<p>${want}</p>`);
+	}
 	// Nothing is left.
 	await page.evaluate(() => {
 		getSelection().selectAllChildren(editor);
