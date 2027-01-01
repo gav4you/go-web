@@ -743,7 +743,7 @@ export default [
 	{
 		id: "elements",
 		area: "Correctness",
-		name: "Page code adds parts to a picture, a picture and a formula to a text, moves the focus to a heading, and hears at which place a video is",
+		name: "Page code adds parts to a picture, a picture and a formula to a text, moves the focus to a heading and a link without an address, empties a list of pictures with a text, and hears at which place a video is",
 		run: (t) =>
 			compare(t, {
 				Draw: {
@@ -754,7 +754,7 @@ export default [
 					},
 				},
 				Heading: {
-					check: async (page) => is(await page.evaluate(() => [document.activeElement.id, title.tabIndex, button.hasAttribute("tabindex")]), ["title", -1, false], "the focus, and the order of the Tab key"),
+					check: async (page) => is(await page.evaluate(() => [document.activeElement.id, title.tabIndex, button.hasAttribute("tabindex"), document.getElementById("plain").getAttribute("tabindex"), document.getElementById("picture") == null]), ["title", -1, false, "-1", true], "the focus, the order of the Tab key, a link without an address, and a list that lost its picture"),
 				},
 				Video: {
 					act: (page) =>

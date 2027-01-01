@@ -196,6 +196,11 @@ func heading(s *State, b *web.Browser, start web.Start) {
 	b.Show("button", false)
 	b.Focus("button") // can't work, and must not change how Tab gets there later
 	b.Show("button", true)
+	b.Add("list", "img", "picture")
+	b.SetText("list", "") // it has no words already, but a picture
+	b.Add("list", "a", "plain")
+	b.SetText("plain", "a link without an address")
+	b.Focus("plain")
 	b.Focus("title")
 }
 

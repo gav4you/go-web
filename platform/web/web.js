@@ -685,7 +685,7 @@ export default (p) => {
 		// The same text again would make screen readers repeat it.
 		text: (e) => {
 			const x = find(e.ID);
-			if (x.textContent != e.Text) x.textContent = e.Text;
+			if (x.textContent != e.Text || x.firstElementChild) x.textContent = e.Text;
 		},
 		//goweb:if value
 		value: (e) => {
@@ -739,8 +739,10 @@ export default (p) => {
 		focus: (e) => {
 			const x = find(e.ID);
 			x.focus(e.how);
-			// Text such as a heading has to be told that it can have the focus.
-			if (x == document.activeElement || x.tabIndex >= 0) return;
+			// Text such as a heading has to be told that it can have the focus. A link without an
+			// address and a film without controls need that, too, although their tabIndex is 0.
+			const plain = !x.hasAttribute("tabindex") && x.matches("a:not([href]), audio:not([controls]), video:not([controls])");
+			if (x == document.activeElement || (x.tabIndex >= 0 && !plain)) return;
 			x.tabIndex = -1;
 			x.focus(e.how);
 		},
