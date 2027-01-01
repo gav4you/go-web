@@ -30,7 +30,13 @@ if (self.document) {
 			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
 		} catch (e) {}
 		// When one with another name has just left, Chrome takes it back and puts this one beside it.
-		const [worker] = all(await workers.register(address));
+		const reg = await workers.register(address);
+		const [worker] = all(reg);
+		const say = () => self.traced?.push("reg " + all(reg).map((w) => w.state + (w == worker)).join("+") + " mine " + worker.state);
+		say();
+		setTimeout(say, 1000);
+		setTimeout(say, 5000);
+		setTimeout(say, 20000);
 		await new Promise((done, fail) => {
 			const look = () => {
 				if (worker.state == "activated") done();
@@ -50,6 +56,7 @@ if (self.document) {
 			...[...document.styleSheets].map((x) => ({ name: x.href || "" })),
 			...performance.getEntriesByType("resource").filter(({ name, initiatorType: by }) => /^(link|script|css|img|image)$/.test(by) || /\.(m?js|svg|ico|[ot]tf|woff2?)\b/.test(name)),
 		];
+		self.traced?.push("posts to " + worker.state);
 		const { port1, port2 } = new MessageChannel();
 		port1.onmessage = ({ data }) => data && no(data);
 		worker.postMessage([at, code, files.map(({ name }) => name.split("#")[0])], [port2]);
@@ -75,6 +82,17 @@ if (self.document) {
 	const kinds = /^(text\/css|image\/|font\/|application\/(x-)?font|(text|application)\/(x-)?javascript)/;
 	const own = (address) => address.startsWith(location.origin + "/");
 	// What the browser has of a file, without a request.
+	const T = new BroadcastChannel("trace");
+	const me = Math.random().toString(36).slice(2, 5);
+	const trace = (x) => T.postMessage(me + " " + x);
+	const real = self.fetch;
+	const fetch = (a, o) => {
+		const n = Math.random().toString(36).slice(2, 5);
+		trace("ask " + n + (a.url || a).slice(-12) + (o?.cache || ""));
+		const r = real(a, o);
+		r.then(() => trace("got " + n), (e) => trace("bad " + n));
+		return r;
+	};
 	const cached = (address) => fetch(address, { cache: "only-if-cached", mode: "same-origin" });
 	// marks has what a server says about the version of a file.
 	const marks = ({ headers }) => "" + ["etag", "last-modified", "content-length"].map((name) => headers.get(name));
@@ -206,13 +224,14 @@ if (self.document) {
 
 	// Where a policy forbids the requests of a worker, it would shut the website out. So it
 	// has to reach its own file first.
-	addEventListener("install", (e) => e.waitUntil(fetch(location.href).then(() => skipWaiting())));
+	addEventListener("install", (e) => e.waitUntil(self.fetch(location.href).then(() => skipWaiting())));
 	// Nothing waits for claim. In Firefox it waits for the jobs that a page has just begun, and
 	// their code comes through this worker, but only when that is active.
 	addEventListener("activate", () => clients.claim());
 	addEventListener("message", (e) => {
 		const [port] = e.ports;
-		if (port) e.waitUntil(next(() => keep(e.data), true).then((why) => (port.postMessage(why ? "" + why : ""), next(() => tidy(e.source.id)))));
+		trace("message " + !!port + " " + e.data[0].slice(-8));
+		if (port) e.waitUntil(next(() => keep(e.data), true).then((why) => (trace("answers " + why), port.postMessage(why ? "" + why : ""), next(() => tidy(e.source.id)))));
 	});
 	// The pages for which the browser has to ask for a name and a password. Firefox 162 and
 	// Chrome 85 never do that behind a worker, so it sends them back, and steps aside then.

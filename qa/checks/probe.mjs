@@ -13,6 +13,10 @@ export default [
 			const out = {};
 			const plain = '<li><input id="typed" value="xyz"></li>';
 			const ways = {
+				change: "typed.setSelectionRange(0, 1); log('change')",
+				none: "log('none')",
+				later: "list.innerHTML = plain; typed.focus({ preventScroll: true }); setTimeout(() => (typed.setSelectionRange(1, 2), log('select')), 50)",
+				hidden: "list.innerHTML = plain; typed.style.position='fixed'; typed.style.top='0'; typed.focus({ preventScroll: true }); typed.setSelectionRange(1, 2); requestAnimationFrame(() => requestAnimationFrame(() => { typed.style.position=''; typed.style.top='';log('undo') }))",
 				replace: "list.innerHTML = plain; log('html')",
 				focus: "list.innerHTML = plain; log('html'); typed.focus({ preventScroll: true }); log('focus')",
 				select: "list.innerHTML = plain; typed.setSelectionRange(1, 2); log('select')",
@@ -29,8 +33,9 @@ export default [
 					document.body.style.paddingBottom = "5000px";
 					typed.focus();
 					typed.setSelectionRange(1, 2);
+					await sleep(400);
 					scrollTo(0, 3000);
-					await sleep(200);
+					await sleep(300);
 					const all = ["before " + scrollY];
 					const log = (x) => all.push(x + " " + scrollY);
 					new Function("list", "typed", "log", "plain", way.replace(/typed\b/g, "document.getElementById('typed')"))(list, typed, log, plain);

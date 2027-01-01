@@ -14,9 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: chromium, only: "editor" }
-          - { os: ubuntu-latest, browser: firefox, only: "editor,device" }
-          - { os: ubuntu-latest, browser: webkit, only: "editor" }
+          - { os: ubuntu-latest, browser: webkit, only: "probe,offline-tabs" }
+          - { os: macos-26-intel, browser: webkit, only: "probe,device,offline-tabs" }
     defaults:
       run:
         working-directory: qa

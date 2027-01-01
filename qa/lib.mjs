@@ -72,6 +72,9 @@ const watch = () => {
 	const say = (x) => traced.push(Math.round(performance.now()) + ":" + x + "@" + Math.round(scrollY) + "/" + location.search + location.hash);
 	for (const on of ["scroll", "popstate", "hashchange"]) addEventListener(on, () => say(on), true);
 	for (const on of ["turbo:visit", "turbo:render", "turbo:load", "turbo:before-render"]) document.addEventListener(on, () => say(on));
+	try {
+		new BroadcastChannel("trace").onmessage = ({ data }) => traced.push(data);
+	} catch (e) {}
 	const to = scrollTo;
 	globalThis.scrollTo = (...x) => (to(...x), say("to" + JSON.stringify(x)));
 	const into = Element.prototype.scrollIntoView;
