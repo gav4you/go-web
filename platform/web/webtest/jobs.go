@@ -81,7 +81,7 @@ func says(j web.Job, e web.Effect) (next func() web.Event) {
 				more, r.held = r.held[0], r.held[1:]
 			}
 			r.mu.Unlock()
-			_, outside := others()
+			known := look()
 			switch {
 			case !begun:
 				begun = true
@@ -92,7 +92,7 @@ func says(j web.Job, e web.Effect) (next func() web.Event) {
 				<-r.came // all of the job wait, for example for the clock
 			}
 			begin := time.Now()
-			rest(outside, func() bool {
+			rest(known, func() bool {
 				r.mu.Lock()
 				defer r.mu.Unlock()
 				return len(r.said) > 0 && time.Since(begin) > time.Second // others of the job calculate for long

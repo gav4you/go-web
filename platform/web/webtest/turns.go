@@ -2,9 +2,11 @@ package webtest
 
 import (
 	"os"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -50,7 +52,7 @@ func (t *turns) turn(d time.Duration, f func()) {
 	var returned, more bool
 	var fault any
 	var trace []byte
-	_, outside := others()
+	known := look()
 	before := runtime.NumGoroutine()
 	go func() {
 		defer func() {
@@ -68,7 +70,7 @@ func (t *turns) turn(d time.Duration, f func()) {
 	runtime.Gosched()
 	t.several = t.several || !ended.Load() || more
 	if t.several {
-		rest(outside, nil)
+		rest(known, nil)
 	}
 	switch {
 	case !ended.Load(): // it waits
@@ -81,22 +83,61 @@ func (t *turns) turn(d time.Duration, f func()) {
 }
 
 // rest lets all other goroutines go on until each of them has ended or waits, or until somebody
-// has enough.
-func rest(outside uint64, enough func() bool) {
+// has enough. known are those that were outside of Go before.
+func rest(known outsiders, enough func() bool) {
+	looks := 0
 	for n := 0; enough == nil || n&1023 < 1023 || !enough(); n++ {
-		// One that prints something is outside of Go for a moment. Others can be there for good.
-		if ready, now := others(); ready == 0 && (now <= outside || n > 1e7) {
-			meet()
-			return
+		if ready, outside := others(); ready == 0 && (outside <= known.count || n > 1e7) {
+			// One that prints something is outside of Go for a moment. Others can be there for good.
+			looks++
+			if list, back := away(); !back && (looks > 20000 || n > 1e7 || !slices.ContainsFunc(list, func(id string) bool { return !slices.Contains(known.names, id) })) {
+				meet()
+				return
+			}
 		}
 		runtime.Gosched()
+	}
+}
+
+// outsiders are the goroutines that are in a call of the system, and how many Go counts.
+type outsiders struct {
+	names []string
+	count uint64
+}
+
+func look() (o outsiders) {
+	if _, o.count = others(); o.count > 0 {
+		o.names, _ = away()
+	}
+	return o
+}
+
+var heads = regexp.MustCompile(`(?m)^goroutine (\d+) .*?\[(runnable|running|syscall)\b`)
+
+// away returns the goroutines that are in a call of the system, and says whether another one is on
+// its way back from there. For a moment, such a one is in none of the two numbers of others. Go stops
+// all of them to write down how each one is, so this never misses it.
+func away() (list []string, back bool) {
+	for size := 1 << 16; ; size *= 4 {
+		text := make([]byte, size)
+		n := runtime.Stack(text, true)
+		if n == size && size < 1<<26 {
+			continue
+		}
+		for i, m := range heads.FindAllSubmatch(text[:n], -1) {
+			if string(m[2]) == "syscall" {
+				list = append(list, string(m[1]))
+			} else if i > 0 { // the first one is this one
+				back = true
+			}
+		}
+		return list, back
 	}
 }
 
 var counts = []metrics.Sample{{Name: "/sched/goroutines/runnable:goroutines"}, {Name: "/sched/goroutines/not-in-go:goroutines"}}
 
 // others says how many other goroutines can go on now, and how many are in a call of the system.
-// With one processor, Go knows this exactly.
 func others() (ready, outside uint64) {
 	metrics.Read(counts)
 	return counts[0].Value.Uint64(), counts[1].Value.Uint64()
