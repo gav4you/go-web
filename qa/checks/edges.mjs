@@ -330,7 +330,11 @@ export default [
 							how: { waitUntil: "commit" },
 							serve,
 							scripts: [does(act)],
-							act: (page) => webkit && page.evaluate(later),
+							act: async (page) => {
+								if (!webkit) return;
+								await until(page, "the link", () => document.getElementById("jump"));
+								await page.evaluate(later);
+							},
 							shows: "jump jump ",
 							check: (page, open, site) => what.startsWith("mail") && is(loads(site), 1, "requests for the page's code"),
 						},
