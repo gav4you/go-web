@@ -1,0 +1,36 @@
+# Only on this branch: a few browser checks, to look for a mistake.
+name: Quick
+on:
+  push:
+    branches: [claude/go-web-quick]
+permissions:
+  contents: read
+concurrency:
+  group: quick
+  cancel-in-progress: true
+jobs:
+  browser:
+    name: ${{ matrix.browser }}, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: firefox, only: "editor,device,events,requests,address,news,unheard,offline-tabs,swap-back-turbo" }
+          - { os: ubuntu-latest, browser: chromium, only: "editor,device,events" }
+          - { os: ubuntu-latest, browser: webkit, only: "editor,device,events" }
+          - { os: windows-latest, browser: chrome, only: "editor,device,same-library,same-logged,zones,offline-off,jobs" }
+    defaults:
+      run:
+        working-directory: qa
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - if: ${{ matrix.browser != 'chrome' }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
