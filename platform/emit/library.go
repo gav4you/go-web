@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -33,19 +34,114 @@ var fromGo = map[string]bool{
 	"cmp": true, "slices": true, "maps": true, "sort": true, "math/bits": true, "context": true,
 	"strings": true, "bytes": true, "unicode": true, "unicode/utf8": true, "unicode/utf16": true,
 	"container/heap": true, "container/list": true, "container/ring": true, "io": true,
-	"path": true, "net/url": true, "net/netip": true, "html": true, "time": true,
+	"path": true, "regexp/syntax": true, "net/url": true, "net/netip": true, "html": true, "time": true,
 	"math": true, "math/cmplx": true, "math/rand": true, "math/rand/v2": true, "encoding/base64": true,
-	"bufio": true, "io/fs": true, "log": true,
-	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true, "internal/oserror": true,
+	"bufio": true, "log": true, "encoding": true, "encoding/hex": true, "encoding/csv": true, "encoding/base32": true, "encoding/ascii85": true, "encoding/pem": true, "encoding/binary": true,
+	"text/tabwriter": true, "text/scanner": true, "hash": true, "hash/fnv": true, "hash/adler32": true, "hash/crc32": true, "hash/crc64": true, "index/suffixarray": true, "mime": true,
+	"compress/bzip2": true, "compress/flate": true, "compress/gzip": true, "compress/lzw": true, "compress/zlib": true,
+	"image": true, "image/color": true, "image/color/palette": true, "image/draw": true, "image/gif": true, "image/jpeg": true, "image/png": true, "image/internal/imageutil": true, "internal/mediatype": true,
+	"crypto": true, "crypto/md5": true, "crypto/sha1": true, "crypto/sha256": true, "crypto/sha512": true, "crypto/hmac": true, "crypto/subtle": true, "crypto/pbkdf2": true, "crypto/hkdf": true,
+	"crypto/internal/fips140deps/byteorder": true, "crypto/internal/fips140/sha256": true, "crypto/internal/fips140/sha512": true, "crypto/internal/fips140/hmac": true,
+	"crypto/internal/fips140/subtle": true, "crypto/internal/fips140/pbkdf2": true, "crypto/internal/fips140/hkdf": true,
+	"internal/bytealg": true, "internal/byteorder": true, "internal/chacha8rand": true,
+	"io/fs": true, "io/ioutil": true, "path/filepath": true, "internal/filepathlite": true, "internal/oserror": true,
+	"net": true, "net/mail": true, "net/textproto": true, "mime/quotedprintable": true, "uuid": true,
+	"internal/poll": true, "log/slog": true, "log/slog/internal": true, "log/slog/internal/buffer": true,
+}
+
+// excerpts are the files of packages of which page code can have only a little, with the names that
+// it gets from each. If there are none, it gets all.
+var excerpts = map[string]map[string][]string{
+	"net": {
+		"ip.go": nil, "mac.go": nil, "ipsock.go": {"SplitHostPort", "JoinHostPort"}, "parse.go": {"big", "dtoi", "xtoi", "xtoi2"},
+		"tcpsock.go": {"TCPAddr", "TCPAddrFromAddrPort"}, "udpsock.go": {"UDPAddr", "UDPAddrFromAddrPort"},
+		"iprawsock.go": {"IPAddr"}, "unixsock.go": {"UnixAddr"}, "interface.go": {"Flags", "flagNames"},
+		"net.go": {
+			"Addr", "Error", "ParseError", "AddrError", "UnknownNetworkError", "InvalidAddrError", "OpError", "DNSError", "DNSConfigError",
+			"ErrClosed", "errClosed", "ErrWriteToConnected", "timeout", "temporary", "Buffers", "buffersWriter",
+		},
+	},
+	"internal/poll": {"fd.go": {"errNetClosing", "ErrNetClosing"}},
 }
 
 // leftOut are files and functions of these packages that page code can do nothing with.
 var leftOut = map[string][]string{
 	"time":      {"sleep.go", "tick.go", "LoadLocation"}, // timers, and the files of time zones, see zone
 	"math/rand": {"globalRandGenerator", "randautoseed", "randseednop"},
-	"log":       {"init"}, // it is there for log/slog
+	"log":       {"init"},          // it is there for log/slog
+	"mime":      {"type_unix.go"},  // it reads the lists that a system has besides Go's own
+	"log/slog":  {"Record.Source"}, // a page doesn't know the lines of its source
+	// Tests for FIPS 140-3 that run when a program starts.
+	"crypto/internal/fips140/sha256": {"cast.go"}, "crypto/internal/fips140/sha512": {"cast.go"}, "crypto/internal/fips140/hmac": {"cast.go"},
+	"crypto/internal/fips140/pbkdf2": {"cast.go"}, "crypto/internal/fips140/hkdf": {"cast.go"},
 	// What asks the processor and changes memory as if it had another type.
 	"internal/chacha8rand": {"chacha8_generic.go", "offsetLOONG64HasLSX", "offsetRISCV64HasV"},
+}
+
+// patched has lines of these packages and what stands there for page code. A browser has no array that
+// is a part of a slice and no struct with two types, and println is less than os.Stderr.
+var patched = map[string]*strings.Replacer{
+	"compress/flate": strings.NewReplacer(
+		"*(*[256]uint16)(w.literalFreq[:]) = t.litHist", "copy(w.literalFreq[:256], t.litHist[:])",
+		"*(*[32]uint16)(w.literalFreq[256:]) = t.extraHist", "copy(w.literalFreq[256:288], t.extraHist[:])",
+		// Go 1.26
+		"var huffOffset *huffmanEncoder", "var huffOffset = onlyOffset()", "func init() {\n\toffsetFreq", "func onlyOffset() (huffOffset *huffmanEncoder) {\n\toffsetFreq", "huffOffset.generate(offsetFreq, 15)\n}", "huffOffset.generate(offsetFreq, 15)\n\treturn }",
+	),
+	"image/png": registering("image.RegisterFormat",
+		"type EncoderBuffer encoder", "type EncoderBuffer struct{ encoder *encoder }",
+		"e = (*encoder)(buffer)", "if buffer != nil { e = buffer.encoder }",
+		"(*EncoderBuffer)(e)", "&EncoderBuffer{e}",
+		"d := (*[4]byte)(dst)", "d := dst[:4]", "s := (*[4]byte)(src)", "s := src[:4]",
+	),
+	"crypto/md5": registering("crypto.RegisterHash"), "crypto/sha1": registering("crypto.RegisterHash"), "crypto/sha256": registering("crypto.RegisterHash"), "crypto/sha512": registering("crypto.RegisterHash"),
+	"image/gif": registering("image.RegisterFormat"),
+	"image/jpeg": registering("image.RegisterFormat",
+		"var theHuffmanLUT [4]huffmanLUT", "var theHuffmanLUT = huffmanLUTs()", "func init() {\n\tfor i, s := range theHuffmanSpec {\n\t\ttheHuffmanLUT[i].init(s)\n\t}\n}",
+		"func huffmanLUTs() (list [4]huffmanLUT) {\n\tfor i, s := range theHuffmanSpec {\n\t\tlist[i].init(s)\n\t}\n\treturn }",
+	),
+	// A page can leave out a variable that nobody uses, but no start-up code.
+	"compress/bzip2": strings.NewReplacer("var crctab [256]uint32", "var crctab = crcTable()", "func init() {\n\tconst poly", "func crcTable() (crctab [256]uint32) {\n\tconst poly", "crctab[i] = crc\n\t}\n}", "crctab[i] = crc\n\t}\n\treturn }"),
+	"context":        strings.NewReplacer("var closedchan = make(chan struct{})", "var closedchan = closed()", "func init() {\n\tclose(closedchan)", "func closed() chan struct{} {\n\tc := make(chan struct{}); close(c); return c"),
+	"mime":           strings.NewReplacer("osInitMime()", ""), // a page can't read the lists that a system has besides Go's own
+	"crypto/internal/fips140/hmac": strings.NewReplacer(
+		`"crypto/internal/fips140/sha256"`, "", `"crypto/internal/fips140/sha3"`, "", `"crypto/internal/fips140/sha512"`, "",
+		"switch h.inner.(type) {", "switch {", "case *sha256.Digest, *sha512.Digest, *sha3.Digest:", "case true:",
+	),
+	"log/slog": strings.NewReplacer(
+		"stringptr *byte", "stringptr string", "unsafe.StringData(value)", "value", "unsafe.String(sp, v.num)", "string(sp)", "unsafe.String(v.any.(stringptr), v.num)", "string(v.any.(stringptr))",
+		"groupptr  *Attr", "groupptr []Attr", "unsafe.SliceData(as)", "as", "unsafe.Slice((*Attr)(sp), v.num)", "[]Attr(sp)", "unsafe.Slice((*Attr)(v.any.(groupptr)), v.num)", "[]Attr(v.any.(groupptr))",
+		"runtime.Callers(3, pcs[:])", "", "runtime.Callers(4, pcs[:])", "",
+		"src := r.Source()", "src := source()",
+		"if v := reflect.ValueOf(v.any); v.Kind() == reflect.Pointer && v.IsNil() {", "if isNilPointer(v.any) {",
+		`loginternal "log/internal"`, "",
+		"var defaultLogger atomic.Pointer[Logger]", "var defaultLogger = firstLogger()", "func init() {\n\tdefaultLogger.Store(New(newDefaultHandler(loginternal.DefaultOutput)))\n}", "\n\n",
+	),
+	// Lines for looking for mistakes in Go's own code, which are switched off.
+	"net/mail": strings.NewReplacer(
+		`debug.Printf("consumeAddrSpec: %q", p.s)`, "", `debug.Printf("consumeAddrSpec: failed: %v", err)`, "", `debug.Printf("consumeAddrSpec: parsing dot-atom")`, "",
+		`debug.Printf("consumeAddrSpec: parsing quoted-string")`, "", `debug.Printf("consumePhrase: [%s]", p.s)`, "", `debug.Printf("consumePhrase: consumed %q", word)`, "",
+		`debug.Printf("consumePhrase: hit err: %v", err)`, "", `debug.Printf("parseAddress: %q", p.s)`, "", `debug.Printf("parseAddress: displayName=%q", displayName)`, "",
+		`debug.Printf("parseAddress: not an addr-spec: %v", err)`, "", `debug.Printf("parseAddress: spec=%q", spec)`, "", `debug.Printf("parseAddress: state is now %q", p.s)`, "",
+	),
+	"text/scanner": strings.NewReplacer(`fmt.Fprintf(os.Stderr, "%s: %s\n", pos, msg)`, `println(pos.String() + ": " + msg)`),
+}
+
+// registering takes the start-up code that tells package crypto or image about the functions of a package
+// out of a page in which nobody asks for them, and has more lines for patched.
+func registering(call string, more ...string) *strings.Replacer {
+	return strings.NewReplacer(append(more, "func init() {\n\t"+call+"(", "func init() { if asked() { register() } }; func register() {\n\t"+call+"(")...)
+}
+
+func init() {
+	for of, askers := range map[string][]string{
+		"crypto/md5 crypto/sha1 crypto/sha256 crypto/sha512": {"(crypto.Hash).New", "(crypto.Hash).Available", "crypto.SignMessage"},
+		"image/gif image/jpeg image/png":                     {"image.Decode", "image.DecodeConfig"},
+	} {
+		for _, path := range strings.Fields(of) {
+			facts[path+".asked"] = func(b *builder, args []types.Type) bool { return b.mentions(askers...) }
+		}
+	}
+	facts["log/slog.writesJSON"] = func(b *builder, args []types.Type) bool { return b.mentions("log/slog.NewJSONHandler") }
 }
 
 // ofGo ends the name by which code in the directory library calls what it stands for.
@@ -91,7 +187,8 @@ func (prog *Program) readLibrary(l *listed) (*pkg, error) {
 	}
 	if fromGo[name] {
 		for _, file := range l.GoFiles {
-			if own[file] {
+			names, some := excerpts[name][file]
+			if own[file] || excerpts[name] != nil && !some {
 				continue
 			}
 			file = filepath.Join(l.Dir, file)
@@ -99,11 +196,24 @@ func (prog *Program) readLibrary(l *listed) (*pkg, error) {
 			if err != nil {
 				return nil, err
 			}
+			if lines := patched[name]; lines != nil {
+				src = []byte(lines.Replace(string(src)))
+			}
 			f, err := parse(file, src)
 			if err != nil {
 				return nil, err
 			}
-			without(f, own)
+			other := own
+			if len(names) > 0 {
+				other = map[string]bool{}
+				declares(f, other)
+				maps.DeleteFunc(other, func(n string, _ bool) bool {
+					n, _, _ = strings.Cut(n, ".") // the methods of a type come with it
+					return slices.Contains(names, n)
+				})
+				maps.Copy(other, own)
+			}
+			without(f, other)
 			p.files = append(p.files, f)
 		}
 	}
@@ -352,8 +462,9 @@ func (prog *Program) fewer(t types.Type) bool {
 }
 
 // canon returns the type of the directory library that stands for t, if t is a type
-// of the standard library or a pointer to one, and t itself otherwise. Nothing in the
-// library asks for a type that has one of its own inside.
+// of the standard library or a pointer to one, or a list, a map or a function with some
+// inside, and t itself otherwise. Nothing in the library asks for a struct or a generic
+// type with one of its own inside.
 func (prog *Program) canon(t types.Type) types.Type {
 	switch u := types.Unalias(t).(type) {
 	case *types.Named:
@@ -369,8 +480,42 @@ func (prog *Program) canon(t types.Type) types.Type {
 		if e := prog.canon(u.Elem()); e != u.Elem() {
 			return types.NewPointer(e)
 		}
+	case *types.Slice:
+		if e := prog.canon(u.Elem()); e != u.Elem() {
+			return types.NewSlice(e)
+		}
+	case *types.Array:
+		if e := prog.canon(u.Elem()); e != u.Elem() {
+			return types.NewArray(e, u.Len())
+		}
+	case *types.Chan:
+		if e := prog.canon(u.Elem()); e != u.Elem() {
+			return types.NewChan(u.Dir(), e)
+		}
+	case *types.Map:
+		if k, e := prog.canon(u.Key()), prog.canon(u.Elem()); k != u.Key() || e != u.Elem() {
+			return types.NewMap(k, e)
+		}
+	case *types.Signature:
+		if x, y := prog.canons(u.Params()), prog.canons(u.Results()); u.TypeParams().Len() == 0 && (x != u.Params() || y != u.Results()) {
+			return types.NewSignatureType(nil, nil, nil, x, y, u.Variadic())
+		}
 	}
 	return t
+}
+
+func (prog *Program) canons(list *types.Tuple) *types.Tuple {
+	var own []*types.Var
+	same := true
+	for v := range list.Variables() {
+		t := prog.canon(v.Type())
+		same = same && t == v.Type()
+		own = append(own, types.NewParam(v.Pos(), v.Pkg(), v.Name(), t))
+	}
+	if same {
+		return list
+	}
+	return types.NewTuple(own...)
 }
 
 // doubled reports whether t has a type inside that is in the directory library and in the

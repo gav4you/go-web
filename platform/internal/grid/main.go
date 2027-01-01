@@ -21,8 +21,9 @@
 // math/cmplx and numbers by chance, and json has package encoding/json. The page reads has statements
 // with a call that changes what the same statement reads, keys has maps with keys of every type,
 // copies has structs that come to a second place, where one of the two changes, and busy has formulas,
-// lists and bits in loops in loops, which get other code. The page turns has statements with channels
-// and programs with goroutines. Native Go runs these with one processor, as page code does.
+// lists and bits in loops in loops, which get other code. The page patterns has package regexp, and big
+// has package math/big. The page turns has statements with channels and programs with goroutines. Native Go runs these with one
+// processor, as page code does.
 //
 // Some of the pages have a second one in their directory paused, in which other goroutines go on in
 // the middle of a third of all functions. That must not change what they do.
@@ -61,7 +62,7 @@ var driver string
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order, letters, times, numbers, json, reads, keys, copies, busy or turns")
+		fmt.Fprintln(os.Stderr, "run grid DIR [PAGE...], where PAGE is grid, interfaces, printing, generic, loops, pointers, packages, ends, order, letters, times, numbers, json, reads, keys, copies, busy, patterns, big or turns")
 		os.Exit(2)
 	}
 	if build.Default.GOROOT == "" { // built with -trimpath
@@ -76,7 +77,7 @@ func main() {
 	// no more than two packages at a time. Some of the computers that run this have little memory.
 	os.Setenv("GOFLAGS", strings.TrimSpace(os.Getenv("GOFLAGS")+" -p=2"))
 	done := make(chan error)
-	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}, {"times", "_times", listTimes}, {"numbers", "_numbers", listNumbers}, {"json", "_json", listJSON}, {"reads", "_reads", listReads}, {"keys", "_keys", listKeys}, {"copies", "_copies", listCopies}, {"busy", "_busy", listBusy}, {"turns", "_turns", listTurns}}
+	pages := []page{{"", "_grid", list}, {"interfaces", "_interfaces", listAny}, {"printing", "_printing", listPrint}, {"generic", "_generic", listGeneric}, {"loops", "_loops", listLoops}, {"pointers", "_pointers", listPointers}, {"packages", "_packages", listPackages}, {"ends", "_ends", listEnds}, {"order", "_order", listOrder}, {"letters", "_letters", listLetters}, {"times", "_times", listTimes}, {"numbers", "_numbers", listNumbers}, {"json", "_json", listJSON}, {"reads", "_reads", listReads}, {"keys", "_keys", listKeys}, {"copies", "_copies", listCopies}, {"busy", "_busy", listBusy}, {"patterns", "_patterns", listPatterns}, {"big", "_big", listBig}, {"library", "_library", listStandard}, {"turns", "_turns", listTurns}}
 	if only := os.Args[2:]; len(only) > 0 {
 		pages = slices.DeleteFunc(pages, func(p page) bool { return !slices.Contains(only, p.name[1:]) })
 	}
@@ -201,12 +202,25 @@ func ask(source, dir string) error {
 	return cmd.Run()
 }
 
+// goPackages are those of Go's library that the functions use.
+const goPackages = `bufio bytes cmp compress/bzip2 compress/flate compress/gzip compress/lzw compress/zlib context crypto crypto/hkdf crypto/hmac
+	crypto/md5 crypto/pbkdf2 crypto/sha1 crypto/sha256 crypto/sha512 crypto/subtle encoding/ascii85 encoding/base32 encoding/binary
+	encoding/csv encoding/hex encoding/json encoding/pem errors fmt hash/adler32 hash/crc32 hash/crc64 hash/fnv html image image/color
+	image/color/palette image/draw image/gif image/jpeg image/png index/suffixarray io io/fs log log/slog maps math math/big math/bits
+	math/cmplx math/rand/v2 mime mime/quotedprintable net net/mail net/textproto net/url os path path/filepath regexp regexp/syntax
+	slices sort strconv strings text/scanner text/tabwriter time unicode unicode/utf16 unicode/utf8 uuid`
+
 // imports lists the packages of Go that the code needs.
 func imports(code string) string {
 	var list strings.Builder
-	for _, p := range []string{"bytes", "cmp", "encoding/json", "errors", "fmt", "html", "io", "maps", "math", "math/bits", "math/cmplx", "math/rand/v2", "net/url", "path", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf16", "unicode/utf8", module + "/internal/grid/marshal"} {
+	for _, p := range append(strings.Fields(goPackages), module+"/internal/grid/marshal") {
 		if regexp.MustCompile(`\b` + path.Base(strings.TrimSuffix(p, "/v2")) + `\.`).MatchString(code) {
 			fmt.Fprintf(&list, "%q\n", p)
+		}
+	}
+	for name, path := range map[string]string{"rand1": "math/rand", "secret": "crypto/rand"} {
+		if strings.Contains(code, name+".") {
+			fmt.Fprintf(&list, "%s %q\n", name, path)
 		}
 	}
 	return list.String()

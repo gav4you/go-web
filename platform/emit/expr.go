@@ -375,7 +375,7 @@ func (f *fn) ident(x *ast.Ident, o types.Object) js {
 				o = own
 			}
 			if f.b.prog.standard(o.Pkg()) {
-				return f.unsupported(x, "the variable %s.%s%s", o.Pkg().Name(), o.Name(), hintFor(o))
+				return f.unsupported(x, "the variable %s.%s%s", o.Pkg().Name(), o.Name(), advice(o))
 			}
 			code := call(f.ref(f.b.variable(o)))
 			if f.b.prog.boxed(o) {
@@ -750,7 +750,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 		}
 		m := f.b.prog.callee(f.p, x)
 		if m == nil {
-			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
+			return f.unsupported(x, "the method %s as a value%s", x.Sel.Name, advice(s.Obj()))
 		}
 		f.asks(m, nil)
 		f.b.follow(valueOf(f.typeOf(x)), m)
@@ -769,7 +769,7 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	}
 	m := f.b.prog.callee(f.p, x)
 	if m == nil {
-		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
+		return f.unsupported(x, "the method %s as a value%s", x.Sel.Name, advice(s.Obj()))
 	}
 	f.asks(m, nil)
 	f.b.follow(valueOf(f.typeOf(x)), m)
@@ -802,7 +802,7 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) (in js, name string)
 			return f.unsupported(x, "this field"), ""
 		}
 		if n, ok := types.Unalias(f.b.prog.canon(t)).(*types.Named); ok && f.b.prog.standard(n.Obj().Pkg()) {
-			return f.unsupported(x, "the standard library type %s", typeName(t)), ""
+			return f.unsupported(x, "the standard library type %s%s", typeName(t), advice(n.Obj())), ""
 		} else if ok && fieldIndex(n.Underlying().(*types.Struct), st.Field(i).Name()) < 0 {
 			return f.unsupported(x, "the field %s of %s", st.Field(i).Name(), typeName(t)), ""
 		}
@@ -1453,7 +1453,7 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string, to flow) {
 			}
 			own := f.b.prog.callee(f.p, y)
 			if own == nil {
-				return f.refuse(y.X, x, "%s", callee.FullName()), "", nil // as in time.Now().String()
+				return f.refuse(y.X, x, "%s%s", callee.FullName(), advice(callee)), "", nil // as in time.Now().String()
 			}
 			if waits && f.b.prog.late[y] {
 				return f.selector(y), f.args(x, sig), own
@@ -1476,7 +1476,11 @@ func (f *fn) parts(x *ast.CallExpr, waits bool) (fun js, args string, to flow) {
 	}
 	callee = f.b.prog.callee(f.p, ast.Unparen(x.Fun))
 	f.asks(callee, x.Args)
-	args = f.args(x, sig)
+	if own, code := f.template(x, callee); own != nil {
+		callee, args = own, code
+	} else {
+		args = f.args(x, sig)
+	}
 	if recv != "" && args != "" {
 		recv += ","
 	}
@@ -2062,6 +2066,10 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		if code, ok := f.typed(x, callee); ok {
 			return code
 		}
+	case "regexp":
+		if code, ok := f.pattern(x, callee); ok {
+			return code
+		}
 	}
 	if own := f.b.prog.callee(f.p, x.Fun); own != nil {
 		fun, to := f.refTo(own)
@@ -2118,38 +2126,5 @@ func (f *fn) inline(callee *types.Func, args []ast.Expr, arg func(i int) js) (js
 // library refuses a function of Go's packages that page code can't have, with a hint what does
 // the same.
 func (f *fn) library(x ast.Node, callee *types.Func) js {
-	return f.unsupported(x, "%s%s", callee.FullName(), hintFor(callee))
+	return f.unsupported(x, "%s%s", callee.FullName(), advice(callee))
 }
-
-// hintFor says what a page has in place of something in Go's packages, for the end of a message.
-func hintFor(o types.Object) string {
-	const input = ": a page has no standard input. What a visitor types comes with an Event"
-	switch name := o.Name(); o.Pkg().Path() {
-	case "fmt":
-		if strings.HasPrefix(name, "Scan") {
-			return input
-		}
-		return ": packages strconv and strings take texts apart"
-	case "io/ioutil":
-		if name == "ReadAll" || name == "NopCloser" || name == "Discard" {
-			return ": it's in package io"
-		}
-		return noFiles
-	case "log/slog":
-		return ": package log and fmt.Println write to the browser's console"
-	case "net/http":
-		return ": use Browser.Fetch or Browser.Put"
-	case "os":
-		if name == "Stdin" {
-			return input
-		}
-		return noFiles
-	case "time":
-		if name == "LoadLocation" {
-			return " with a name that isn't constant: what Go knows about a time zone becomes part of the page"
-		}
-	}
-	return ""
-}
-
-const noFiles = ": a page has no files and no processes. Browser.Fetch asks the server, and //go:embed makes a file a part of the page"

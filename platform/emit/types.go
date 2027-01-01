@@ -159,7 +159,7 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 		return typeName(t)
 	case object:
 		if n, ok := t.(*types.Named); ok && prog.standard(n.Obj().Pkg()) {
-			return "the standard library type " + typeName(t)
+			return "the standard library type " + typeName(t) + advice(n.Obj())
 		}
 		s := t.Underlying().(*types.Struct)
 		for i := range s.NumFields() {

@@ -452,6 +452,18 @@ func (b *builder) finds(name string, what func(f *fn, n ast.Node) bool) bool {
 	return b.found[name]
 }
 
+// mentions reports whether the page's code names one of these functions of Go's library.
+func (b *builder) mentions(names ...string) bool {
+	return b.finds("mentions "+strings.Join(names, " "), func(f *fn, n ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		fn, ok := f.p.info.Uses[id].(*types.Func)
+		return ok && slices.Contains(names, fn.FullName())
+	})
+}
+
 // sharp finds formats that print a value as Go code, such as %#v.
 var sharp = regexp.MustCompile(`%[-+ 0]*#`)
 
@@ -476,15 +488,15 @@ var facts = map[string]func(b *builder, args []types.Type) bool{
 			return !slices.Contains([]class{boolean, integer, text}, classOf(t)) && !f.tells(t)
 		})
 	},
-	// formats: it has a method Format. That needs the type fmt.State.
+	// formats: it has a method Format. That needs the type fmt.State, or package math/big.
 	"fmt.formats": func(b *builder, args []types.Type) bool {
 		return b.finds("formats", func(f *fn, n ast.Node) bool {
 			id, ok := n.(*ast.Ident)
 			if !ok {
 				return false
 			}
-			o, ok := f.p.info.Uses[id].(*types.TypeName)
-			return ok && o.Pkg() != nil && o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter")
+			o := f.p.info.Uses[id]
+			return o != nil && o.Pkg() != nil && (o.Pkg().Path() == "math/big" || o.Pkg().Path() == "fmt" && (o.Name() == "State" || o.Name() == "Formatter"))
 		})
 	},
 	// complexes: it has complex numbers.

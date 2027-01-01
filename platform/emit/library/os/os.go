@@ -216,6 +216,8 @@ func Environ() []string {
 
 func ExpandEnv(s string) string { return Expand(s, Getenv) }
 
+func IsPathSeparator(c uint8) bool { return c == '/' }
+
 // The functions below are Go's own.
 
 func Expand(s string, mapping func(string) string) string {

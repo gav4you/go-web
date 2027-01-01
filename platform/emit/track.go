@@ -447,6 +447,9 @@ func (o *tracker) callee(p *pkg, e ast.Expr) *decl {
 	}
 	if own := o.b.prog.callee(p, e); own != nil {
 		if quiet := o.b.quiet[ast.Unparen(e)]; writesLog(fn) {
+			if fn.Signature().Recv() == nil {
+				return o.printer("log.std", quiet)
+			}
 			return o.printer("log", quiet)
 		} else if fn.Pkg().Path() == "fmt" && fn.Signature().Variadic() {
 			if strings.HasPrefix(fn.Name(), "F") {
@@ -463,8 +466,8 @@ func (o *tracker) callee(p *pkg, e ast.Expr) *decl {
 }
 
 // printer stands for the methods that a call of fmt.Println and its relatives may call:
-// those that print a value, unless it is quiet, and that of a writer, which package fmt or log
-// calls, or nobody.
+// those that print a value, unless it is quiet, and that of a writer, which package fmt, a logger or
+// the standard one calls, or nobody.
 func (o *tracker) printer(writer string, quiet bool) *decl {
 	key := writer
 	if quiet {
@@ -478,8 +481,11 @@ func (o *tracker) printer(writer string, quiet bool) *decl {
 	switch writer {
 	case "fmt":
 		names = append(names, "fmt.write")
-	case "log":
+	case "log", "log.std":
 		names = append(names, "log.line", "log.front", "log.said", "log.begin", "log.goes", "log.panics", "log.says", "log.fails")
+		if std := o.b.byObj[o.b.prog.lib["log"].types.Scope().Lookup("std")]; std != nil && writer == "log.std" {
+			d.refs = append(d.refs, std)
+		}
 	}
 	if !quiet {
 		names = append(names, "fmt.Errorf", "fmt.Sprintf", "fmt.format", "fmt.show", "fmt.told")

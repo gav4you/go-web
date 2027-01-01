@@ -35,6 +35,7 @@ func init() {
 		"$logs":     `const $logs=(x,...p)=>{$logged.splice(0,2,...p);return x}`,
 		"$caller":   `const $caller=d=>{const p=$logged.splice(0,2,"",0);return d?p:["",0]}`,
 		"$noLine":   `const $noLine=()=>$limit("page code only knows the line of a direct call of package log")`,
+		"$noSource": `const $noSource=()=>$limit("page code can't know which line of the source calls package slog, as AddSource asks. The browser's console names the place of each line")`,
 		"$lastPart": `const $lastPart=s=>s.slice(s.lastIndexOf("/")+1)`,
 		// $ended gives a text a newline at its end if it has none, and $unended takes one away.
 		"$ended":   `const $ended=s=>s.endsWith("\n")?s:s+"\n"`,
@@ -116,7 +117,7 @@ func (b *builder) logsOnly() bool {
 		}
 		o := f.p.info.Uses[id]
 		if o == nil || o.Pkg() == nil || o.Pkg().Path() != "log" {
-			return false
+			return o != nil && o.Name() == "SetDefault" && o.Pkg() != nil && o.Pkg().Path() == "log/slog"
 		}
 		_, constant := o.(*types.Const)
 		fn, _ := o.(*types.Func)

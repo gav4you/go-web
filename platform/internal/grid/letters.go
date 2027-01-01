@@ -19,19 +19,22 @@ var texts = map[string]any{
 	"Words()":     slices.Concat(values.AllWords([]string{"a", "b"}, 6), values.AllWords([]string{"a", "é", "😀"}, 3)),
 	"Short()":     slices.Concat(values.AllWords([]string{"a", "b"}, 3), values.AllWords([]string{"a", "é", "😀"}, 2)),
 	"Misplaced()": values.Misplaced(),
+	"Subjects":    values.Subjects,
+	"Templates":   values.Templates,
+	"Patterns":    values.Patterns,
 }
 
 // The functions of the other pages that never cut a text or make one out of bytes. These would
 // give the page texts with loose bytes, or code for them at least.
 var (
-	uncut = regexp.MustCompile(`^((at|byte_at|concat|eq|ne|lt|le|gt|ge|key|minmax|rune_at|rune_from|switch)_(string|Tag)|atoi|case|repeat|strings|trim|unicode|(strings|utf8)_.*)$`)
+	uncut = regexp.MustCompile(`^((at|byte_at|concat|eq|ne|lt|le|gt|ge|key|minmax|rune_at|rune_from|switch)_(string|Tag)|atoi|case|repeat|strings|trim|unicode|(pattern|strings|utf8)_.*)$`)
 	cuts  = regexp.MustCompile(`^strings_(FieldsFuncSeq|FieldsSeq|LastIndexAny|LastIndexFunc|Lines|Split(After)?Seq|Trim(Left|Right)?Func)(_words)?$`)
 )
 
 // listLetters lists these functions once more, for texts without loose bytes. The other pages
 // have some, and a page without them gets other code for texts, see loose.go in package emit.
 func listLetters() {
-	for _, list := range []func(){list, listPrint, listPackages} {
+	for _, list := range []func(){list, listPrint, listPackages, listPatterns} {
 		list()
 	}
 	fns = slices.DeleteFunc(fns, func(f fn) bool { return !uncut.MatchString(f.name) || cuts.MatchString(f.name) })
@@ -107,7 +110,7 @@ func listLetters() {
 		}
 		s.B(json.Valid([]byte(x)))`)
 	for i, f := range fns {
-		fns[i].body = strings.ReplaceAll(f.body, "s.Show(", "s.Plain(")
+		fns[i].body = strings.NewReplacer("s.Show(", "s.Plain(", "range Templates", "range whole.Templates").Replace(f.body)
 		for i := 1; i < len(f.over); i += 2 {
 			if texts[f.over[i]] != nil {
 				f.over[i] = "whole." + strings.TrimSuffix(f.over[i], "()")
@@ -119,10 +122,17 @@ func listLetters() {
 // wholeLists writes a package with these lists, but without the texts that have loose bytes.
 func wholeLists() string {
 	var b strings.Builder
-	b.WriteString("// Package whole has lists of package values without loose bytes.\npackage whole\n\nimport \"" + module + "/internal/grid/values\"\n")
+	b.WriteString("// Package whole has lists of package values without loose bytes.\npackage whole\n\nimport (\n\t\"regexp\"\n\n\t\"" + module + "/internal/grid/values\"\n)\n")
 	for _, name := range slices.Sorted(maps.Keys(texts)) {
 		var list any
 		switch l := texts[name].(type) {
+		case []*regexp.Regexp:
+			fmt.Fprintf(&b, "\nvar %s = []*regexp.Regexp{\n", name)
+			for _, p := range l {
+				fmt.Fprintf(&b, "\tregexp.MustCompile(%q),\n", p)
+			}
+			b.WriteString("}\n")
+			continue
 		case []string:
 			list = keep(l)
 		case []values.Tag:
