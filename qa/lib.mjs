@@ -343,7 +343,8 @@ export async function healthy(page) {
 	is(page.problems, [], "problems in the console");
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 	const { wasm, workers, problems } = await page.evaluate(() => globalThis.qa);
-	is(problems, [], "problems in the page");
+	// Nobody waits for an emulated phone, which can take long for everything.
+	is(page.phone ? problems.filter((x) => !/^goweb: opening this page took/.test(x)) : problems, [], "problems in the page");
 	is(wasm, [], "uses of WebAssembly");
 	is(workers, [], "workers");
 }

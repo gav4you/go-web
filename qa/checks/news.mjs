@@ -205,7 +205,7 @@ const seen = {
 				[() => (title.hidden = true), "gone title"],
 				[() => (title.hidden = false), "seen title"],
 				[() => (title.style.cssText = "height: 0; margin: 0; overflow: hidden; position: absolute; top: -9px"), "gone title"],
-				[() => (title.style.top = "9px") && title.scrollIntoView(), "seen title"],
+				[() => (title.style.top = "9px") && scrollTo(0, 0), "seen title"],
 			]) {
 				await page.evaluate(step);
 				await says(page, last);
