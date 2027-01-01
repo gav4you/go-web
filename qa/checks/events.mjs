@@ -209,6 +209,7 @@ const pages = {
 			// This one begins a new line there.
 			for (const keys of ["Shift+Enter", "Control+b", "Control+a"]) await press(keys);
 			await page.click("#press");
+			await page.evaluate(() => press.focus()); // on a Mac, a click in Safari doesn't do this
 			is(await key({ key: "ы", keyCode: 83, ctrlKey: true }), false, "the key S on a Russian keyboard, with Ctrl");
 			is(await key({ key: "s", keyCode: 83, metaKey: true }), false, "Command and S");
 			is(await key({ key: "≈", keyCode: 88, altKey: true }), false, "Option and X on a Mac");
