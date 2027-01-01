@@ -14,9 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: firefox, only: "editor,events,news,unheard,swap-back-turbo" }
-          - { os: ubuntu-latest, browser: chromium, only: "editor,jobs" }
-          - { os: windows-latest, browser: chrome, only: "jobs,offline-off,same-logged,zones,same-library" }
+          - { os: macos-26-intel, browser: webkit, only: "html,events,canvas,fail-opening,editor,live,device" }
+          - { os: ubuntu-latest, browser: webkit, only: "html,offline,swap-back-turbo" }
     defaults:
       run:
         working-directory: qa
