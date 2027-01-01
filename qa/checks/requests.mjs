@@ -169,7 +169,7 @@ const pages = (t) => ({
 			const other = await open("Chosen");
 			await other.evaluate(() => void (chosen.webkitdirectory = true));
 			await other.setInputFiles("#chosen", folder);
-			await until(other, "a file in a folder", (name) => out.textContent.startsWith(`chosen a list|file ${name}/cat.txt text/plain 5 `), basename(folder));
+			await until(other, "a file in a folder", (name) => RegExp(`^chosen a list\\|file ${name}/cat.txt (text/plain)? 5 `).test(out.textContent), basename(folder)); // Firefox doesn't say of what type it is
 			rmSync(folder, { recursive: true });
 		},
 	},

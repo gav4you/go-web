@@ -165,7 +165,8 @@ var compilers = make(chan bool, 2)
 // It is compiled without optimizations, because these can change which one of two mistakes
 // in one statement is found first. Page code finds the same one as Go without them.
 //
-// The page numbers is compiled as Go's own WebAssembly, and Node.js runs it, see listNumbers.
+// The page numbers is compiled as Go's own WebAssembly, and Node.js runs it, see listNumbers. On
+// Windows, so is the page library, because package path/filepath works in another way there.
 func ask(source, dir string) error {
 	program := filepath.Join(source, "native.exe")
 	args := []string{"build", "-o", program, "-gcflags=" + module + "/out/...=-N -l"}
@@ -182,7 +183,7 @@ func ask(source, dir string) error {
 	if filepath.Base(source) == "_turns" {
 		cmd.Env = append(cmd.Env, "GRID_TURNS=1", "GOMAXPROCS=1", "GODEBUG=asyncpreemptoff=1")
 	}
-	if filepath.Base(source) == "_numbers" {
+	if name := filepath.Base(source); name == "_numbers" || name == "_library" && runtime.GOOS == "windows" {
 		compile.Env = append(compile.Environ(), "GOOS=js", "GOARCH=wasm")
 		cmd = exec.Command("node", "--stack-size=8192", filepath.Join(build.Default.GOROOT, "lib", "wasm", "wasm_exec_node.js"), program)
 		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "SYSTEMROOT=" + os.Getenv("SYSTEMROOT")} // it has room for only a few

@@ -591,7 +591,7 @@ const working = async (page) => {
 		const { active } = await navigator.serviceWorker.ready;
 		while (active.state != "activated") await new Promise((yes) => setTimeout(yes, 20));
 	});
-	await page.reload();
+	await page.goto(await page.url());
 	await until(page, "the page with its worker", () => navigator.serviceWorker.controller && globalThis.gowebSteps?.length > 0);
 };
 

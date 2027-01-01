@@ -184,7 +184,7 @@ export const compare = async (t, pages) => {
 	};
 	for (const [name, how] of Object.entries(pages)) {
 		await one(name, how).catch((e) => {
-			if (!(e instanceof NotHere)) throw e;
+			if (!(e instanceof NotHere)) throw Error(`the page ${name}: ${e.message}`, { cause: e.cause });
 			t.leaves(`the page ${name}: ${e.message}`);
 		});
 	}

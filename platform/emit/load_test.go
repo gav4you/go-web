@@ -218,6 +218,7 @@ func TestBadPages(t *testing.T) {
 			var Page = web.Page[T]{Open: OpenT}`, "page code can't use an array with 268435456 elements"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := build(module(t, "1.26", "page.go", start+c.page))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("got %v, want %q", err, c.want)
@@ -246,6 +247,7 @@ func TestBadModules(t *testing.T) {
 		{"adapter without a start", "1.26", []string{"page.go", start + page + "//goweb:adapter x.js\n", "x.js", "//goweb:end\n//goweb:if a\nexport default 0;\n"}, "goweb:if and goweb:end don't match in x.js"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := build(module(t, c.version, c.files...))
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("got %v, want %q", err, c.want)
@@ -287,6 +289,7 @@ func TestOldLoops(t *testing.T) {
 		{"copies of structs", "go 1.21\n", "", structs, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			prog, err := Load(module(t, "1.26", "old/go.mod", "module old\n"+c.module, "old/old.go", c.file+`
 package old
 
@@ -637,6 +640,7 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"width of a text", `canvas.MeasureText(b, "a", "x", "9px serif", "text")`, action(``), `drawing matching sizes texts`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			out, err := build(module(t, "1.26", "page.go", page+c.open+" }\n\nvar Page = web.Page[S]{Open: Open"+c.actions+"}\n"))
 			if err != nil {
 				t.Fatal(err)
@@ -907,6 +911,7 @@ func Do(s *S, b *web.Browser, e web.Event) { `
 		{"another type in an interface", `s.Whole = s.N; s.N = e.Num`, "Num"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			dir := module(t, "1.26", "page.go", page+c.do+" }\n")
 			out, err := build(dir)
 			if err != nil {
@@ -975,6 +980,7 @@ func Do(s *S, b *web.Browser, e web.Event) {
 		{"without HTML", `	json.Unmarshal([]byte(e.Body), &e); b.SetText("x", e.Value)`, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := build(module(t, "1.26", "page.go", page+c.do+"\n}\n"))
 			if c.column == 0 {
 				if err != nil {
@@ -1041,6 +1047,7 @@ var Page = web.Page[S]{Open: Open}
 		{"a method Format", `fmt.Println(s.Any)`, `func (s *S) Format(f fmt.State, verb rune) {}`, `line format methods parts`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			out, err := build(module(t, "1.26", "page.go", page+"func Open(s *S, b *web.Browser, start web.Start) { "+c.open+" }\n\n"+c.rest+"\n"))
 			if err != nil {
 				t.Fatal(err)

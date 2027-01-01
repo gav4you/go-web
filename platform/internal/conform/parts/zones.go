@@ -36,6 +36,11 @@ func zoned(s *State, b *web.Browser, start web.Start) {
 		}
 		_, before := next.Add(-1).Zone()
 		_, after := next.Zone()
+		if before == after && next.IsDST() == next.Add(-1).IsDST() {
+			// Where Go only has a rule for all years to come, a year begins with such a change.
+			at = next
+			continue
+		}
 		line := fmt.Sprint(next.Unix(), " ", before, " ", after, " ", next.IsDST())
 		for minutes := -180; minutes <= 180; minutes += 30 {
 			t := time.Date(next.Year(), next.Month(), next.Day(), next.Hour(), next.Minute()+minutes, 0, 0, time.Local)

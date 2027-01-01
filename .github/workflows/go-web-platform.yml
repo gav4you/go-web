@@ -39,7 +39,7 @@ jobs:
   go:
     name: Go ${{ matrix.go }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +60,7 @@ jobs:
           go-version: ${{ matrix.go }}
           cache: false # there is nothing to download
       - run: go vet ./...
-      - run: go test -timeout 5m ./...
+      - run: go test -timeout 12m ./... # a Mac with an Intel processor takes more than twice as long as the others
       - run: go vet ./... && go test -timeout 5m ./...
         working-directory: examples/landing
 

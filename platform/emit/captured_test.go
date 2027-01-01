@@ -44,7 +44,7 @@ func TestCaptured(t *testing.T) {
 			if id, ok := n.(*ast.Ident); ok {
 				if v, ok := p.info.ObjectOf(id).(*types.Var); ok && !v.IsField() {
 					at := prog.fset.Position(cmp.Or(where[v], v.Pos())).String()
-					got[at[strings.LastIndex(at, "/")+1:]+": "+v.Name()] = f.exposed(v)
+					got[at[strings.LastIndexAny(at, `/\`)+1:]+": "+v.Name()] = f.exposed(v)
 				}
 			}
 			return true

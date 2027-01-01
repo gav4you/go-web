@@ -84,7 +84,7 @@ func say(s *conform.State, b *web.Browser, e web.Event) {
 	defer os.Unsetenv(name)
 	_, before := os.LookupEnv(name)
 	err = os.Setenv(name, "it's here")
-	s.Text(fmt.Sprint(before, err, os.Getenv(name), os.ExpandEnv("<$"+name+"|${"+name+"}>"), os.Setenv("a=b", "")))
+	s.Text(fmt.Sprint(before, err, os.Getenv(name), os.ExpandEnv("<$"+name+"|${"+name+"}>"), os.Setenv("a=b", "") != nil)) // Windows has other words for that mistake
 }
 
 func exit(s *conform.State, b *web.Browser, e web.Event) {
