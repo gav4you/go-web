@@ -152,6 +152,7 @@ const pages = {
 			await page.click("#inside");
 			await page.keyboard.press("a");
 			await page.click("#press");
+			await page.evaluate(() => press.focus()); // on a Mac, a click in Safari doesn't do this
 			await page.keyboard.press("b");
 		},
 		shows: "typed inside a|key inside a|key press b",

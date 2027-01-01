@@ -524,7 +524,7 @@ export default [
 			fail(conform, /\/page-/, { status: 404 }, Infinity);
 			const other = await (await t.profile()).newPage();
 			await other.goto(conform.url + "auto/");
-			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes"));
+			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes" && e.sent));
 			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+&retry=\d+\n$/, "what the server heard");
 			await sleep(2500);
 			is(conform.log.filter((e) => /\/page-/.test(e.path)).length, 3, "requests for the missing code");

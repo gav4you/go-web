@@ -150,7 +150,7 @@ export default [
 				}, what);
 				await until(page, "the message of " + what, () => !document.getElementById("goweb-stopped").hidden && qa.problems.length);
 				match((await page.evaluate(() => qa.problems)).join("; "), message, "the error of " + what);
-				await eventually("the server hearing of " + what, () => site.log.some((e) => e.path == "/mistakes"));
+				await eventually("the server hearing of " + what, () => site.log.some((e) => e.path == "/mistakes" && e.sent));
 				const [{ sent }] = site.log.filter((e) => e.path == "/mistakes");
 				match(sent, message, "what the server heard of " + what);
 				told.push(sent);

@@ -121,7 +121,10 @@ const byHand = () => {
 			c.strokeStyle = ring;
 			c.lineWidth = 10;
 			c.strokeRect(250, 105, 30, 30);
-			c.fillStyle = "#0a7";
+			// On a Mac, the edges of a gradient are others than those of a color.
+			const same = c.createLinearGradient(0, 0, 0, 20);
+			[0, 1].forEach((at) => same.addColorStop(at, "#0a7"));
+			c.fillStyle = same;
 			c.fillRect(220, 5, 20, 20);
 			c.fillRect(250, 5, 20, 20);
 		},

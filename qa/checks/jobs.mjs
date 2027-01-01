@@ -352,7 +352,7 @@ export default [
 				}, what);
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden && qa.problems.length);
 				match((await page.evaluate(() => qa.problems)).join("; "), pattern, "the error");
-				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes"));
+				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes" && e.sent));
 				const [{ sent }] = site.log.filter((e) => e.path == "/mistakes");
 				match(sent, pattern, "what the server heard");
 				ok(!sent.includes("blob:"), "the server heard of a copy: " + sent);
