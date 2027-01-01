@@ -366,6 +366,9 @@ export default [
 				marks = more;
 				changed.extra["/shop.css"] = style.replace("rgb(1, 2, 3)", color);
 				await later(tab, hours);
+				// WebKit can write a new file down only after the worker has looked for it. Then the
+				// next visit brings it.
+				if (forgets(t)) await visited(tab, changed);
 				is(await visited(tab, changed), "", "what speaks against keeping a page with a style that has " + what);
 				is((await looks(tab))[1], color, "the page with a style that has " + what);
 				changed.gone = true;
