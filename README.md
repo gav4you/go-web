@@ -205,6 +205,18 @@ func Menu(s *State, b *web.Browser, e web.Event) {
 }
 ```
 
+* A list that changes needs one action and not one for each row. An action for `click` on the list gets
+  the `value` of the button that somebody has pressed, also of one that came later:
+
+  ```go
+  {Name: "remove", On: "click", ID: "notes", Do: Remove}, // <ul id="notes">… <button value="7">Remove</button>
+
+  func Remove(s *State, b *web.Browser, e web.Event) {
+  	if e.Value != "" { // "" is a click beside the buttons
+  		b.PostForm("removed", "/notes/remove", web.Form{"id": {e.Value}}, 5000)
+  	}
+  }
+  ```
 * `Prevent` switches off what the browser does by itself, such as following a link. Whoever presses
   Ctrl still gets the link in a new tab. The browser also follows it before the page's code is there,
   so give it an address that your server answers, such as `/notes?page=2`.
@@ -219,6 +231,9 @@ func Menu(s *State, b *web.Browser, e web.Event) {
 * `AskBeforeLeaving(true)` lets the browser ask before somebody leaves something that isn't saved.
 * `Measure` asks how large an element is and where it stands. Actions for `resize` and `scroll` with an
   `ID` hear when that element gets another size, and how far it is scrolled.
+* `ShowDialog` opens a `<dialog>` in front of the page, and the rest of the page waits until it's closed.
+  `SetProblem` says what is wrong in a field, as the browser does with one that is required. `Insert` puts
+  a text where the cursor is, such as an emoji, and `Select` selects all that is in a field.
 
 ### Requests, files and cookies
 
@@ -337,6 +352,10 @@ func Rows(s *State, b *web.Browser, e web.Event) {
 * When somebody's login has ended, your server may send the browser on to the page for that. `Address`
   in the event says where a reply came from. Better, let the handler answer 401.
 * `Remove` and `MoveBefore` take a row out or put it elsewhere, for example after somebody has dragged it.
+* `Arrange` makes the rows of a list those that your data has now, and only touches what is different. So
+  nobody who reads with the keyboard or writes in a row loses the place when others change the list.
+  [Package live](platform/internal/conform/live/live.go) is a wall on which several people pin and move
+  notes, with `Listen` and `Arrange`.
 * `Copy` puts a text on the clipboard when somebody clicks. Have the text ready by then.
 
 `Listen` hears what your server sends by itself, such as a new price or a message in a chat.
@@ -389,6 +408,62 @@ func answer(w http.ResponseWriter, r *http.Request) {
 
 When somebody leaves the page or presses a button for `Cancel`, `r.Context()` ends on the server. With
 Fiber it never does, and writing gives an error after a while.
+
+### Text with bold words, links and lists
+
+Package [`web/rich`](platform/web/rich) makes an editor of any element:
+
+```go
+var Page = web.Page[State]{Open: Open, Actions: []web.Action[State]{
+	{Name: "text", Do: Text},
+	{Name: "look", On: "click", ID: "buttons", Do: Look}, // <button id="bold" value="strong">Bold</button> …
+}}
+
+func Open(s *State, b *web.Browser, start web.Start) {
+	rich.Set(b, "note", s.Note)
+	rich.Edit(b, "text", "note")
+}
+
+func Look(s *State, b *web.Browser, e web.Event) { rich.Format(b, "note", e.Value) }
+
+func Text(s *State, b *web.Browser, e web.Event) {
+	b.SetAttr("bold", "aria-pressed", strconv.FormatBool(rich.Has(e, rich.Bold)))
+	if e.OK { // the text is new, and not only the place of the cursor
+		s.Note = e.Value // <p>Bring <strong>two</strong> lamps</p>
+	}
+}
+```
+
+* The text is a short piece of HTML with paragraphs, headings, lists, links, and bold, italic, underlined
+  and struck words. All browsers give the same one. Colors, sizes and pictures that somebody pastes stay out.
+* Your server has to pass what it gets through `rich.Clean` before it stores or shows it, because anybody can
+  send it something else: `template.HTML(rich.Clean(r.PostFormValue("note")))`. Whatever goes in, no code
+  comes out, and links only lead to websites, mail addresses and phone numbers.
+* `rich.Plain` gives the words alone, for a search or a limit.
+
+### What the computer of a visitor can do
+
+Package [`web/device`](platform/web/device) asks where the visitor is, shows notifications, shares something
+with other apps, reads the clipboard for a button "Paste", prints, fills the screen, keeps it on, saves a
+text as a file, and tells the other open tabs of your website something:
+
+```go
+func Near(s *State, b *web.Browser, e web.Event) { device.Locate(b, "here", 10000) }
+
+func Here(s *State, b *web.Browser, e web.Event) {
+	north, east, _, ok := device.Place(e)
+	if !ok {
+		b.Show("town", true) // a field to write it
+		return
+	}
+	b.Fetch("shops", fmt.Sprintf("/shops?north=%f&east=%f", north, east), 5000)
+}
+```
+
+* Visitors can say no, and no browser has everything. `OK` is false then, so a page needs another way, too.
+* Ask when somebody has pressed a button for it. Browsers refuse most of it otherwise.
+* Package [`web/socket`](platform/web/socket) keeps a WebSocket open. `Listen` and a request do for most
+  pages, and need nothing else on the server.
 
 ### Charts and other drawings
 
@@ -481,7 +556,8 @@ func Doubles(input string, tell func(text string)) (string, error) {
   the job returns an error, `OK` is false, and `Body` has its text.
 * The browser downloads the code of a job when a page asks for it for the first time. If it doesn't
   come, `OK` is false, too, and the next `Work` tries again.
-* As many jobs run at once as the computer has processors, and the others wait. So what can be divided
+* As many jobs run at once as the computer has processors, without the one that the page needs, and the
+  others wait. So what can be divided
   is ready sooner with a job for each part. `Cancel` ends the jobs of an action, and leaving the page
   ends all.
 * A job shares nothing with its page. `goweb build` refuses one that uses a package variable that can

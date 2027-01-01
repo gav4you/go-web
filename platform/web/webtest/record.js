@@ -1,6 +1,8 @@
 // Records every step of a page that was built with tracing on. A step is
 // [name, input, effects, state], with the values written as Go would show them.
 (() => {
+	// WebKit's driver runs this once more in the same page when a link leads to a file or a mail.
+	if (globalThis.gowebSteps) return;
 	const steps = (globalThis.gowebSteps = []);
 	// What is being written, from the outside in. Something can lead back to a thing that it is
 	// a part of, see Dump in webtest.go.
