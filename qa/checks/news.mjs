@@ -85,13 +85,15 @@ const shown = (t) => ({
 				typed.setSelectionRange(1, 2);
 				typed.mine = true;
 			});
+			await sleep(400); // WebKit scrolls to a field a moment after it has got the focus
 			await page.evaluate(() => {
 				document.body.style.paddingBottom = "5000px";
 				scrollTo(0, 3000);
 			});
 			await ask("set typed.html");
 			is(await page.evaluate(() => [document.activeElement.id, typed.mine, typed.value, typed.selectionStart, typed.selectionEnd]), ["typed", null, "xyz", 1, 2], "the field that somebody writes in");
-			ok((await page.evaluate(() => scrollY)) > 2500, "the page has jumped to the field");
+			const place = await page.evaluate(() => scrollY);
+			ok(place > 2500, `the page has jumped to the field, at ${place}`);
 			await page.evaluate(() => typed.setSelectionRange(0, 2));
 			await ask("set typed.html");
 			is(await page.evaluate(() => [typed.selectionStart, typed.selectionEnd]), [0, 2], "what is selected from the beginning on");

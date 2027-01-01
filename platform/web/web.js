@@ -675,14 +675,10 @@ export default (p) => {
 		change();
 		const now = had?.isConnected ? had : document.getElementById(had?.getAttribute("id"));
 		if (!now) return;
+		if (now != document.activeElement) now.focus({ preventScroll: true });
 		// If nothing has moved the cursor, a letter that takes several keys stays unfinished.
-		// A field without the focus gets its cursor first, because Safari on a Mac scrolls to
-		// one that moves.
-		const moved = () => from != null && now.selectionStart != null && (now.selectionStart != from || now.selectionEnd != to);
-		const other = now != document.activeElement;
-		if (other && moved()) now.setSelectionRange(from, to);
-		if (other) now.focus({ preventScroll: true });
-		if (moved()) now.setSelectionRange(from, to);
+		if (from == null || now.selectionStart == null || (now.selectionStart == from && now.selectionEnd == to)) return;
+		now.setSelectionRange(from, to);
 	};
 	//goweb:end
 
