@@ -14,6 +14,9 @@ export default [
 			const plain = '<li><input id="typed" value="xyz"></li>';
 			const ways = {
 				none: "log('none')",
+				flush: "list.innerHTML = plain; typed.focus({ preventScroll: true }); typed.getBoundingClientRect(); typed.setSelectionRange(1, 2)",
+				before: "list.innerHTML = plain; typed.getBoundingClientRect(); typed.focus({ preventScroll: true }); typed.setSelectionRange(1, 2)",
+				twice: "list.innerHTML = plain; typed.getBoundingClientRect(); typed.focus({ preventScroll: true }); typed.getBoundingClientRect(); typed.setSelectionRange(1, 2); typed.getBoundingClientRect()",
 				focus: "list.innerHTML = plain; typed.focus({ preventScroll: true })",
 				both: "list.innerHTML = plain; typed.focus({ preventScroll: true }); typed.setSelectionRange(1, 2)",
 				turned: "list.innerHTML = plain; typed.setSelectionRange(1, 2); typed.focus({ preventScroll: true })",

@@ -14,8 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: webkit, only: "probe,html,early,offline-tabs,swap-back-turbo" }
-          - { os: macos-26-intel, browser: webkit, only: "offline-tabs,offline-c,early" }
+          - { os: ubuntu-latest, browser: webkit, only: "probe,html,swap-back-turbo,swap-late-turbo" }
     defaults:
       run:
         working-directory: qa
@@ -30,3 +29,39 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
 
+  android:
+    name: android ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["35", "37.2"]
+    defaults:
+      run:
+        working-directory: qa
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Start the phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd" # avdmanager and emulator don't agree without it
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          for try in 1 2 3; do # the download breaks off sometimes
+            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
+          done
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+      - run: node run.mjs --browser android --only html,events,clipboard,swap-,offline-o,misdrawn,canvas,editor,live,device,requests,seen,early,turns-stop,address,landing --out "$RUNNER_TEMP/qa"
