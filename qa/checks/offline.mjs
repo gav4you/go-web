@@ -997,7 +997,7 @@ export default [
 			});
 			await visit(page, taken);
 			is(await said(page), ["the service worker /other.js looks after it"], "the console about another worker");
-			is(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).active.scriptURL.split("/").pop()), "other.js", "the worker");
+			is(await page.evaluate(async () => (await navigator.serviceWorker.ready).active.scriptURL.split("/").pop()), "other.js", "the worker");
 
 			// These rules would forbid the worker to ask for anything, also for the pages.
 			const strict = await shop(t);

@@ -422,7 +422,7 @@ const pages = {
 			if (!page.emulateMedia) return;
 			await page.emulateMedia({ media: "print" });
 			await until(page, "hearing that the page is printed", () => out.textContent.endsWith("|other print  ok 0 "));
-			await page.click("#button");
+			await page.evaluate(() => button.click()); // in Firefox, nobody can press a printed button
 			await page.emulateMedia({ media: "screen" });
 			await sleep(300);
 			is(await page.evaluate(() => out.textContent.split("|").length), 4, "events after Cancel");
