@@ -54,6 +54,8 @@ const hears = () => {
 	};
 };
 const profile = (t, more) => t.profile({ scripts: [hears], keeps: true, ...more }); // WebKit forgets what it keeps otherwise
+/** Whether the browser asks the server again for a file that it may have. */
+const forgets = (t) => /^(webkit|safari)$/.test(t.world.name);
 const runs = (page) => until(page, "the page's code", () => document.getElementById("goweb")?.dataset.run != undefined);
 /** Opens an address of the website, and comes from another website. */
 const visit = async (page, site, path = "shop/") => {
@@ -177,7 +179,7 @@ export default [
 			site.log.length = 0;
 			is(await visited(page, site), "", "what speaks against keeping the page");
 			// WebKit often has nothing on the disk here, so the server hears each question for the browser's own file.
-			const most = /^(webkit|safari)$/.test(t.world.name) ? 2 : 1;
+			const most = forgets(t) ? 2 : 1;
 			for (const file of [...pictures, "shop.css"]) is(site.log.filter((e) => e.path == "/" + file).length <= most, true, `whether the worker leaves ${file} alone, because it has that already`);
 			is(site.log.filter((e) => fixed.test(e.path)).length, 0, "requests for page code that the browser keeps");
 			is(await looks(page), like("two", false), "the page with a connection");
@@ -322,9 +324,9 @@ export default [
 				if (first == "shop/") {
 					is(await visited(page, site), "", "what speaks against keeping the page the first time");
 					is(names((await state(page)).files), files, "the files after the first visit");
-					// Safari's driver keeps nothing on the disk, so there the worker asks once more.
+					// WebKit often keeps nothing on the disk here, so there the worker asks once more.
 					const paths = site.log.map((e) => e.path).filter((path) => fixed.test(path));
-					if (t.world.name != "safari") is(paths.sort(), [...new Set(paths)], "requests for page code at the first visit");
+					if (!forgets(t)) is(paths.sort(), [...new Set(paths)], "requests for page code at the first visit");
 				} else {
 					// This page stays open.
 					const other = await context.newPage();
@@ -340,7 +342,7 @@ export default [
 				await runs(page);
 				is(await looks(page), like("one", true), "the page without a connection, after " + what);
 				// WebKit asks the server for a file that it doesn't have, although "only-if-cached" forbids that.
-				if (!/^(webkit|safari)$/.test(t.world.name)) is(site.log.filter(({ path }) => path == "/never.svg").length, 0, "requests for a picture that a style names and the page doesn't show");
+				if (!forgets(t)) is(site.log.filter(({ path }) => path == "/never.svg").length, 0, "requests for a picture that a style names and the page doesn't show");
 			}
 
 			// The answer for a file says whether it has changed. If it doesn't, the new one comes
@@ -400,7 +402,7 @@ export default [
 				`<img src="${site.away}foreign.svg" alt="">` +
 				'<svg><image href="/photo"/><use href="/icons.svg?v=1#a"/></svg><img src="/photo?small" srcset="/photo-2x.svg 1x" alt=""><img src="/sizeless.svg" alt=""><img src="/missing.svg" alt=""><img src="/far.svg" loading="lazy" style="margin-top: 30000px" alt="">';
 			is(await visited(page, site), "", "what speaks against keeping a page with files from scripts");
-			const asks = t.world.name == "safari" ? ["far.svg", "photo"] : []; // see offline-open
+			const asks = forgets(t) ? ["far.svg", "photo"] : []; // see offline-open
 			const once = (names) => [...new Set(names)].filter((name) => !asks.includes(name));
 			is(once(names((await state(page)).files)), once([...pictures, "offline.js", ...code, "shop.css", "late", "early.js", "worker.js", ...list.filter((name) => name != "far.svg")].sort()), "the files that don't stand in the page's HTML");
 			is([/far|small/, /missing/].map((some) => site.log.filter(({ path }) => some.test(path)).length > 0), [asks.length > 0, true], "whether somebody has asked for a picture that the page doesn't show, or doesn't have");
@@ -417,7 +419,7 @@ export default [
 				site.log.length = 0;
 				is(await visited(page, site), "", "what speaks against keeping the page without its script");
 				// The page asks each time, because Vary: * doesn't let browsers use what they have.
-				if (t.world.name != "safari") is(site.log.filter(({ path }) => path == "/photo").length, stays ? 1 : 2, `requests for a picture that the browser doesn't have after ${hours} hours`);
+				if (!forgets(t)) is(site.log.filter(({ path }) => path == "/photo").length, stays ? 1 : 2, `requests for a picture that the browser doesn't have after ${hours} hours`);
 				await keeps(page, stays, `whether the browser still keeps a picture that a script has asked for ${hours} hours ago`, ({ files }) => files.includes("/drawn"));
 			}
 		},

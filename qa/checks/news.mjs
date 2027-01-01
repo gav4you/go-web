@@ -276,7 +276,7 @@ const real = (t) => {
 };
 /** Allows Chromium what it allows every page that somebody looks at. Without its window, it asks for that and gets no answer. */
 const allowed = async (page) => {
-	if (page.context().grantPermissions && page.context().browser().browserType().name() == "chromium") await page.context().grantPermissions(["clipboard-write"]);
+	if (page.context().grantPermissions && (page.phone || page.context().browser().browserType().name() == "chromium")) await page.context().grantPermissions(["clipboard-write"]);
 };
 
 /** Copies what stands in this element, as somebody does it who selects it and presses Ctrl+C, and returns it. */
