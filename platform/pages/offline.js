@@ -39,7 +39,8 @@ if (self.document) {
 		setTimeout(say, 20000);
 		await new Promise((done, fail) => {
 			const look = () => {
-				if (worker.state == "activated") done();
+				// Among several tabs, Safari doesn't tell each of them that it's activated.
+				if (/^activat/.test(worker.state)) done();
 				if (worker.state == "redundant") fail(`its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`);
 			};
 			worker.addEventListener("statechange", look);
