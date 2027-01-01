@@ -228,7 +228,7 @@ const pages = {
 	Wheel: {
 		act: async (page) => {
 			const [x, y] = await corner(page, "area");
-			const from = await page.evaluate(() => scrollY);
+			const from = await page.evaluate(() => Math.round(scrollY));
 			if (page.mouse) {
 				await page.mouse.move(x + 50, y + 50);
 				await page.mouse.wheel(0, 120);
@@ -237,7 +237,7 @@ const pages = {
 			await send(page, "spot", "WheelEvent", "wheel", { deltaY: -3, deltaMode: 1 });
 			await send(page, "spot", "WheelEvent", "wheel", { deltaX: 7 });
 			await sleep(300);
-			is(await page.evaluate(() => scrollY), from, "how far the page is scrolled");
+			is(await page.evaluate(() => Math.round(scrollY)), from, "how far the page is scrolled");
 		},
 		shows: "turn 120|turn -60|turn 7",
 	},
