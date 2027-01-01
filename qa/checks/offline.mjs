@@ -53,7 +53,7 @@ const hears = () => {
 		return channel;
 	};
 };
-const profile = (t, more) => t.profile({ scripts: [hears], ...more });
+const profile = (t, more) => t.profile({ scripts: [hears], keeps: true, ...more }); // WebKit forgets what it keeps otherwise
 const runs = (page) => until(page, "the page's code", () => document.getElementById("goweb")?.dataset.run != undefined);
 /** Opens an address of the website, and comes from another website. */
 const visit = async (page, site, path = "shop/") => {
@@ -893,7 +893,7 @@ export default [
 				} else t.leaves("only the drivers of Chromium, Firefox and WebKit show downloads");
 				is(await page.evaluate(() => !!navigator.serviceWorker.controller), worker, "whether there is a worker");
 				// WebKit gives the address of the worker's file when somebody comes without a referrer.
-				const own = t.world.name == "safari" ? /^\/offline\.js$/ : /^$/;
+				const own = /safari|webkit/.test(t.world.name) ? /^\/offline\.js$/ : /^$/;
 				seen.requests = site.log.filter((e) => !e.copies && /^\/(start|moved|lost|broken|asked|posted|inner)/.test(e.path)).map((e) => [e.method, e.path, e.sent, from(e.referer).replace(own, "")]);
 				seen.others = [...new Set(site.log.filter((e) => /^\/(data|news|film|load)/.test(e.path)).map((e) => [e.method, e.path, e.range, e.status].join(" ")))].sort();
 				results.push(seen);

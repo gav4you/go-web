@@ -355,8 +355,9 @@ export default (p) => {
 	//goweb:end
 
 	//goweb:if work
-	// As many jobs run at once as the computer has processors. The others wait in line.
-	let free = navigator.hardwareConcurrency || 2;
+	// As many jobs run at once as the computer has processors, without the one that the page
+	// needs to answer clicks. The others wait in line.
+	let free = Math.max(1, (navigator.hardwareConcurrency || 2) - 1);
 	const line = [];
 	// jobs has how to end those that run or wait, and programs the code of each job.
 	const jobs = new Set();

@@ -234,6 +234,7 @@ export default [
 	{
 		id: "jobs-left",
 		area: "Correctness",
+		alone: true, // its jobs need all processors
 		name: "Jobs that run or wait end with Cancel, and when another script takes the page out. After Back, a job goes on or begins anew, and says all of it once",
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
@@ -245,7 +246,7 @@ export default [
 			await says(page, "turn forever part 200 turn 1");
 			ok(await page.evaluate(() => late.splice(0).map((f) => f()).length), "no limit of 20 seconds was set");
 			is(await page.evaluate(() => running), 1, "jobs that run after 20 seconds");
-			const most = await page.evaluate(() => navigator.hardwareConcurrency || 2);
+			const most = await page.evaluate(() => Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
 			ok(most < 101, `this computer does ${most} jobs at once, more than the page has`);
 			/** Asks for 100 more jobs that never end, and for a short one behind them. */
 			const fills = async (n) => {

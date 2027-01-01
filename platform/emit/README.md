@@ -438,6 +438,9 @@ that it uses:
 | `../internal/build/hints.js` | Names usual mistakes in the console, on the computer of whoever makes the page. Visitors never download it. |
 | `../web/media/media.js` | Plays, pauses and seeks a video, switches captions, and tells page code what the video does and when the browser switched captions itself. Tells the end of a video from a jump over a damaged part, which browsers also report as the end. Says after four seconds that a video waits, and reports it as broken after 15 seconds without anything new. Makes Safari, and WebKit on Linux, wait for data that comes late. |
 | `../web/canvas/canvas.js` | Carries out the steps of a drawing. Gives a canvas as many pixels as the screen has in its place, without a change of the page's layout. Draws once more when the size, the screen, the colors of the style sheet, a font or a picture changes. Makes files of drawings, and asks how wide a text is. |
+| `../web/rich/rich.js` | Lets people write into an element, turns what each browser makes of it into the same short HTML, cleans what they paste, and tells the looks at the cursor. Shows such a text without letting the browser read HTML. |
+| `../web/device/device.js` | Asks the browser for places, notifications, sharing, the clipboard, printing, the whole screen and a screen that stays on, saves files, and talks with other tabs. |
+| `../web/socket/socket.js` | Keeps a WebSocket open, and opens it again when it breaks. |
 | `../web/gl/gl.js` | Opens a canvas for WebGL 2, runs one shader, and cleans up. |
 | `runtime.go` | Small functions for what JavaScript does differently: exact integers, slices, maps, bytes of strings, order of strings, and the digits of numbers. |
 | `texts.go` | Searches, splits, joins and trims strings with what the browser has for this. |

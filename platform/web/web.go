@@ -909,8 +909,8 @@ func (b *Browser) Copy(action, text string) {
 // fails, OK is false, and Status has what the server answered, or 0. Status is 200 as soon
 // as the job runs.
 //
-// Several jobs run at the same time, as many as the computer has processors, and the first
-// one that is ready answers first. When only the last one counts, as in a search, call
+// Several jobs run at the same time, as many as the computer has processors without the one
+// that the page needs, and the first one that is ready answers first. When only the last one counts, as in a search, call
 // Cancel before Work. It ends those that run for this action, and so does leaving the page.
 // If a job panics, the page stops, as with an action.
 func (b *Browser) Work(action, job, input string) {
