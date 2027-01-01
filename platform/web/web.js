@@ -67,7 +67,7 @@ export default (p) => {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
+	//goweb:if fetch put post postform send stream upload listen read after frame cancel match visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -87,7 +87,7 @@ export default (p) => {
 	let started;
 	//goweb:end
 
-	//goweb:if late fetch put post postform send stream listen open push replace work
+	//goweb:if late fetch put post postform send stream upload listen open push replace work
 	// An address is meant for the folder of this page. A script that puts the next
 	// page into the document can change the browser's own address before that. Page
 	// code can do so, too, but its later modules stay where they are.
@@ -199,7 +199,7 @@ export default (p) => {
 		//goweb:end
 	};
 
-	//goweb:if fetch put post postform send stream listen read after frame cancel fire match measure visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
+	//goweb:if fetch put post postform send stream upload listen read after frame cancel fire match measure visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -311,7 +311,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send stream after
+	//goweb:if fetch put post postform send stream upload after
 	// later runs f after some milliseconds, and returns how to stop that. A browser
 	// counts up to 2^31-1 of them, about 25 days, and runs anything later at once.
 	const later = (f, ms) => {
@@ -326,7 +326,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
+	//goweb:if fetch put post postform send stream upload listen read after frame cancel match visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -485,7 +485,33 @@ export default (p) => {
 	end.signal.addEventListener("abort", () => longer.disconnect());
 	//goweb:end
 
-	//goweb:if fetch put post postform send stream
+	//goweb:if upload
+	// carry is fetch for what takes a while. Only the older way to ask a server tells how much
+	// has gone out.
+	const carry = (gone) => (address, { method, headers, body, credentials, signal }) =>
+		new Promise((done, fail) => {
+			const x = new XMLHttpRequest();
+			let last;
+			x.open(method, address);
+			new Headers(headers).forEach((value, name) => x.setRequestHeader(name, value));
+			x.withCredentials = credentials == "include";
+			x.responseType = "blob";
+			x.upload.onprogress = ({ loaded, total }) => {
+				const now = `${Math.floor((100 * loaded) / (total || loaded || 1))}`;
+				if (now != last) gone((last = now));
+			};
+			x.onerror = x.onabort = () => fail(Error("the server didn't get it, or didn't answer"));
+			x.onload = () => {
+				const { status, response, responseURL: value } = x;
+				const headers = x.getAllResponseHeaders().split("\r\n").filter(Boolean).map((line) => line.split(/: ?(.*)/, 2));
+				done(Object.defineProperty(new Response([204, 205, 304].includes(status) ? null : response, { status, headers }), "url", { value }));
+			};
+			signal.addEventListener("abort", () => x.abort());
+			x.send(body);
+		});
+	//goweb:end
+
+	//goweb:if fetch put post postform send stream upload
 	const request = (e, init, done, address = full(e.Name)) => {
 		const abort = new AbortController();
 		const wanted = hold(e.ID, () => abort.abort());
@@ -510,7 +536,16 @@ export default (p) => {
 			done?.();
 			if (wanted()) fire(e.ID, { ID: e.Name, ...x });
 		};
-		fetch(address, { ...init, signal: abort.signal })
+		let ask = fetch;
+		//goweb:if upload
+		if (e.Op == "upload") ask = carry((Value) => {
+			if (abort.signal.aborted) return;
+			stop();
+			stop = later(expire, e.Num);
+			fire(e.ID, { ID: e.Name, Value, Part: true });
+		});
+		//goweb:end
+		ask(address, { ...init, signal: abort.signal })
 			.then(async (r) => {
 				// When the connection breaks, Firefox 79 can make up a number, such as 0 or 58560.
 				if (r.status < 200 || r.status > 999) throw Error("no reply");
@@ -589,7 +624,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if put post postform send stream
+	//goweb:if put post postform send stream upload
 	// A request with keepalive goes on when the page is closed. Browsers allow that
 	// for 64 KB at a time, all requests together, and refuse what is more. A reply that
 	// comes in parts is for somebody who reads it, so its server hears when they leave.
@@ -597,6 +632,9 @@ export default (p) => {
 	const send = (e, init, size = new Blob([String(init.body)]).size + 1000) => {
 		//goweb:if stream
 		if (e.Op == "stream") return request(e, init);
+		//goweb:end
+		//goweb:if upload
+		if (e.Op == "upload") return request(e, init);
 		//goweb:end
 		const keepalive = kept + size < 65000;
 		if (keepalive) kept += size;
@@ -608,7 +646,7 @@ export default (p) => {
 	const json = (e, method) => send(e, { method, body: e.Text, headers: { "Content-Type": "application/json" } });
 	//goweb:end
 
-	//goweb:if postform send stream
+	//goweb:if postform send stream upload
 	// encoded writes the fields of a web.Form as the browser would.
 	const encoded = (form) => new URLSearchParams(Object.entries(form || {}).flatMap(([name, list]) => (list || []).map((x) => [name, x])));
 	//goweb:end
@@ -848,7 +886,7 @@ export default (p) => {
 		//goweb:if postform
 		postform: (e) => send(e, { method: "POST", body: encoded(JSON.parse(e.Text)), headers: {} }),
 		//goweb:end
-		//goweb:if send stream
+		//goweb:if send stream upload
 		// Nothing that a visitor wrote may stop the page here, so what the browser
 		// refuses is a request without a reply.
 		send: (e) => {
@@ -889,6 +927,9 @@ export default (p) => {
 		//goweb:end
 		//goweb:if stream
 		stream: (e) => effects.send(e),
+		//goweb:end
+		//goweb:if upload
+		upload: (e) => effects.send(e),
 		//goweb:end
 		//goweb:if listen
 		// Browsers have an EventSource for this. It gives up as soon as a server says 503,

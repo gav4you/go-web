@@ -74,7 +74,7 @@ var small = map[string]web.Page[parts.State]{
 	"Early": parts.Early, "Once": parts.Once, "Written": parts.Written, "Fields": parts.Fields, "Pressed": parts.Pressed, "Attr": parts.Attr, "Draw": parts.Draw, "Heading": parts.Heading, "Video": parts.Video, "Big": parts.Big,
 	"Leave": parts.Leave, "Full": parts.Full, "Wrong": parts.Wrong, "Careful": parts.Careful, "Missing": parts.Missing, "NoForm": parts.NoForm,
 	"Odd": parts.Odd, "Vote": parts.Vote, "Halted": parts.Halted, "Stuck": parts.Stuck, "Again": parts.Again, "Other": parts.Other, "Usual": parts.Usual, "Missed": parts.Missed, "Astray": parts.Astray, "Unheard": parts.Unheard,
-	"Sent": parts.Sent, "Replied": parts.Replied, "Upload": parts.Upload, "Chosen": parts.Chosen, "Cookies": parts.Cookies, "Opens": parts.Opens, "Elsewhere": parts.Elsewhere, "Last": parts.Last,
+	"Sent": parts.Sent, "Replied": parts.Replied, "Upload": parts.Upload, "Carried": parts.Carried, "Chosen": parts.Chosen, "Cookies": parts.Cookies, "Opens": parts.Opens, "Elsewhere": parts.Elsewhere, "Last": parts.Last,
 	"Pulled": parts.Pulled, "Touched": parts.Touched, "Held": parts.Held, "Within": parts.Within, "Link": parts.Link, "Together": parts.Together, "Wheel": parts.Wheel, "Dropped": parts.Dropped,
 	"Pasted": parts.Pasted, "Opened": parts.Opened, "Rich": parts.Rich, "Scrolled": parts.Scrolled, "Sized": parts.Sized, "Resized": parts.Resized, "Matched": parts.Matched, "Measured": parts.Measured, "Placed": parts.Placed, "Asking": parts.Asking,
 	"Address": parts.Address, "Moves": parts.Moves, "Search": parts.Search, "Anchors": parts.Anchors, "Closes": parts.Closes, "Menu": parts.Menu, "Visits": parts.Visits, "Shelf": parts.Shelf, "Chat": parts.Chat,

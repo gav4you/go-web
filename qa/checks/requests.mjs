@@ -102,6 +102,32 @@ const pages = (t) => ({
 			await page.evaluate(() => void (document.cookie = "who=; path=/; max-age=0"));
 		},
 	},
+	Carried: {
+		serve: heads,
+		act: async (page) => {
+			await page.evaluate(() => {
+				globalThis.seen = [];
+				new MutationObserver(() => seen.push(+out.title)).observe(out, { attributeFilter: ["title"] });
+			});
+			await choose(page, "#chosen", ["large.txt", "text/plain", "x".repeat(5e6)], plain);
+			await until(page, "the reply", () => /hello/.test(out.textContent));
+		},
+		shows: "reply.json /parts/Carried/reply.json 200 application/json; charset=utf-8 hello",
+		check: async (page, open, site) => {
+			const seen = await page.evaluate(() => globalThis.seen);
+			is([seen.length > 0, seen.at(-1), seen.every((x, i) => !i || x > seen[i - 1])], [true, 100, true], "how far the files were: " + seen);
+			const [{ method, headers, sent, sentType }] = at(site, "Carried");
+			match(sentType, /^multipart\/form-data; ?boundary=./, "the type of a form with files");
+			is([method, headers["x-token"], sent.length > 5e6, sent.includes("Ann")], ["POST", "abc", true, true], "what the server got");
+			// Somebody thinks again.
+			site.fault = ({ path }) => path.endsWith("reply.json") && { wait: 700 };
+			await choose(page, "#chosen", plain);
+			await eventually("the next files", () => at(site, "Carried").length == 2);
+			await page.click("#press");
+			await sleep(1000);
+			is(await page.evaluate(() => out.textContent.split("hello").length), 2, "replies after Cancel");
+		},
+	},
 	Upload: {
 		act: async (page) => {
 			const count = (n) => until(page, `reply ${n}`, (n) => out.textContent.split("|").filter((x) => /^reply/.test(x)).length == n, n);

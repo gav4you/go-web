@@ -80,6 +80,30 @@ func raw(s *State, b *web.Browser, e web.Event) {
 	b.Send(web.Request{Action: "reply", Address: "reply.json", Method: "PUT", BodyFile: e.Files[0]})
 }
 
+// Carried sends files while it shows how far they are.
+var Carried = page{Open: quiet, Actions: []action{
+	{Name: "chosen", On: "change", ID: "chosen", Do: carry},
+	{Name: "stop", On: "click", ID: "press", Do: stopped},
+	{Name: "reply", Do: carried},
+}}
+
+func carry(s *State, b *web.Browser, e web.Event) {
+	if e.Restored {
+		return
+	}
+	b.Upload(web.Request{Action: "reply", Address: "reply.json", Form: web.Form{"name": {"Ann"}}, Files: e.Files, Header: web.Header{"X-Token": "abc"}})
+}
+
+func stopped(s *State, b *web.Browser, e web.Event) { b.Cancel("reply") }
+
+func carried(s *State, b *web.Browser, e web.Event) {
+	if e.Part {
+		b.SetAttr("out", "title", e.Value)
+		return
+	}
+	say(s, b, e.ID, e.Address, strconv.Itoa(e.Status), e.Header.Get("Content-Type"), e.Body)
+}
+
 // forgotten sends files from an earlier visit.
 func forgotten(s *State, b *web.Browser, e web.Event) {
 	old := web.File{Field: "file", Name: "old.txt", Address: "blob:nothing"}
