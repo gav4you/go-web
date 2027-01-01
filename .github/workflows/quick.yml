@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26-intel, browser: webkit, only: "html,events,canvas,fail-opening,editor,live,device" }
-          - { os: ubuntu-latest, browser: webkit, only: "html,offline,swap-back-turbo" }
+          - { os: ubuntu-latest, browser: webkit, only: "probe,offline-open,offline-cached,offline-tabs,early,swap-back-turbo" }
+          - { os: macos-26-intel, browser: webkit, only: "probe,events,device,offline-tabs" }
     defaults:
       run:
         working-directory: qa

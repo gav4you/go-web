@@ -38,6 +38,7 @@ import swaps from "./checks/swaps.mjs";
 import timing from "./checks/timing.mjs";
 import turns from "./checks/turns.mjs";
 import use from "./checks/use.mjs";
+import probe from "./checks/probe.mjs";
 
 const { values: flags } = parseArgs({
 	options: {
@@ -57,7 +58,7 @@ const world = { name: flags.browser, program: flags.program, out, goweb: join(ou
 
 const only = flags.only.split(",").filter(Boolean);
 const [part, of] = flags.part.split("/").map(Number);
-const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...requests, ...events, ...address, ...news, ...offline, ...canvas, ...editor, ...jobs, ...turns, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
+const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...requests, ...events, ...address, ...news, ...offline, ...canvas, ...editor, ...probe, ...jobs, ...turns, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
 if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.

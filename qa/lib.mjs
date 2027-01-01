@@ -68,6 +68,17 @@ export function match(got, pattern, what) {
 // first result and the first picture of the video. Browsers that are too old for
 // Go Web can run it, too.
 const watch = () => {
+	const traced = (globalThis.traced = []);
+	const say = (x) => traced.push(Math.round(performance.now()) + ":" + x + "@" + Math.round(scrollY) + "/" + location.search + location.hash);
+	for (const on of ["scroll", "popstate", "hashchange"]) addEventListener(on, () => say(on), true);
+	for (const on of ["turbo:visit", "turbo:render", "turbo:load", "turbo:before-render"]) document.addEventListener(on, () => say(on));
+	const to = scrollTo;
+	globalThis.scrollTo = (...x) => (to(...x), say("to" + JSON.stringify(x)));
+	const into = Element.prototype.scrollIntoView;
+	Element.prototype.scrollIntoView = function (...x) {
+		into.apply(this, x);
+		say("into" + this.id);
+	};
 	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
