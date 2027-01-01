@@ -466,6 +466,11 @@ const d="-----BEGIN RSA PRIVATE KEY-----\n";
 	if want := []string{"key.go:9", "settings.go:5"}; !slices.Equal(got, want) {
 		t.Errorf("secrets in %q, want %q", got, want)
 	}
+	got = Secrets(translate(t, emit.Options{}, "./testdata/secrets"))
+	const dir = "github.com/gav4you/go-web/platform/internal/build/testdata/secrets/"
+	if want := []string{dir + "page.go:25", dir + "shop/shop.go:13", dir + "shop/shop.go:16"}; !slices.Equal(got, want) {
+		t.Errorf("secrets by their names in %q, want %q", got, want)
+	}
 	for _, page := range []string{home, lesson} {
 		if got := Secrets(translate(t, emit.Options{}, page)); got != nil {
 			t.Errorf("%s has secrets in %q", page, got)

@@ -57,7 +57,8 @@ page with a form that the browser and the server check with the same Go code.
    Every visitor can read this code, and what it uses from your other packages. Of a struct or a map,
    that is always all of it, also a password that stands beside the name of your shop. The line
    `//go:build !js` at the top of each file of a package keeps it on the server: `goweb build` refuses
-   page code that uses it.
+   page code that uses it. It also warns when a page gets a private key, an address with a password, or
+   a text with a name such as `Password`, `APIKey` or `BotToken`. It can't know others.
 
 3. Write this comment into your server, and run `go generate` after each change of the page code, and
    after an update of Go Web or of another module that page code uses. It puts JavaScript into the
