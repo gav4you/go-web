@@ -313,6 +313,8 @@ export default [
 			// The third one comes when the page has looked for its code already.
 			const stays = [["more.click()", { status: 204 }], ["more.click()", { status: 204, wait: webkit ? 4000 : 1500 }], ["more.click()", { status: 204 }, 800], ["more.click()", file], ["stop()"]];
 			if (!webkit) stays.push(["mail.click()"]);
+			// Without Safari around it, WebKit shows this download as a page.
+			if (t.world.name == "webkit") stays.splice(3, 1);
 			for (const [what, answer, after = 0] of stays) {
 				const later = () => document.getElementById("jump").click();
 				// A mistake in another script has nothing to do with this.
