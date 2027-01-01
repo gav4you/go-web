@@ -16,13 +16,15 @@ const tells = async (page, text, on) => {
 /** Writes at the cursor, as somebody does. */
 const write = (page, text) => page.evaluate((text) => void document.execCommand("insertText", false, text), text);
 
-/** Selects these words in the editor. */
+/** Selects these words in the editor. Browsers tell that a moment later, and nobody is faster. */
 const mark = (page, words) =>
-	page.evaluate((words) => {
+	page.evaluate(async (words) => {
 		const all = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
 		for (let x; (x = all.nextNode()); ) {
 			const at = x.data.indexOf(words);
-			if (at >= 0) return getSelection().setBaseAndExtent(x, at, x, at + words.length);
+			if (at < 0) continue;
+			getSelection().setBaseAndExtent(x, at, x, at + words.length);
+			return void (await new Promise((done) => setTimeout(done, 100)));
 		}
 		throw Error("the editor doesn't have " + words);
 	}, words);
@@ -90,7 +92,10 @@ const edit = async (page) => {
 	await tells(page, one("two"), "");
 	await link("javascript:alert(1)");
 	await until(page, "refusing this address", () => out.textContent == "no address");
-	await page.evaluate(() => getSelection().setBaseAndExtent(editor.firstChild, 0, editor.firstChild, 0));
+	await page.evaluate(async () => {
+		getSelection().setBaseAndExtent(editor.firstChild, 0, editor.firstChild, 0);
+		await new Promise((done) => setTimeout(done, 100));
+	});
 	await link("/lamps");
 	await tells(page, `<p><a href="/lamps">/lamps</a>Bring two lamps</p>`);
 	await press(page, "set");

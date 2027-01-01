@@ -55,7 +55,7 @@ func links(s *State, b *web.Browser, e web.Event) {
 
 // Dialogs opens one in front of the page, and helps with a field.
 var Dialogs = page{Open: quiet, Actions: []action{
-	{Name: "open", On: "click", ID: "button", Do: helps},
+	{Name: "ask", On: "click", ID: "button", Do: helps},
 	{Name: "closed", On: "close", ID: "dialog", Do: closed},
 	{Name: "shut", On: "click", ID: "shut", Do: helps},
 	{Name: "emoji", On: "click", ID: "emoji", Do: helps},
@@ -66,7 +66,7 @@ var Dialogs = page{Open: quiet, Actions: []action{
 
 func helps(s *State, b *web.Browser, e web.Event) {
 	switch e.Name {
-	case "open":
+	case "ask":
 		b.ShowDialog("dialog")
 	case "shut":
 		b.CloseDialog("dialog")
