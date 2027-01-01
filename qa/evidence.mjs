@@ -17,7 +17,8 @@ const read = (...path) => JSON.parse(readFileSync(join(...path)));
 
 const order = ["chromium", "chrome", "msedge", "firefox", "webkit", "safari", "android"];
 const names = { chromium: "Chromium", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", webkit: "WebKit", safari: "Safari", android: "Chrome" };
-const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", 35: "Android 15, emulated", 37.2: "Android 17, emulated" };
+const systems = { ubuntu: "Linux", windows: "Windows", macos: "macOS", 35: "Android 15, emulated", 37.2: "Android 17, emulated", 79: "79, Linux", 83: "83, Linux", 86: "86, Linux" };
+const old = (r) => /-(79|83|86)$/.test(r.id); // from 2020
 
 // The recordings of the comparison with Go are large and the same everywhere, so
 // the count in the report has to do.
@@ -44,7 +45,7 @@ for (const folder of readdirSync(flags.from).sort()) {
 		cpSync(join(traces, name), join(evidence, "traces", id, name));
 	}
 }
-reports.sort((a, b) => order.indexOf(a.browser) - order.indexOf(b.browser) || (a.id < b.id ? -1 : 1));
+reports.sort((a, b) => old(a) - old(b) || order.indexOf(a.browser) - order.indexOf(b.browser) || (a.id < b.id ? -1 : 1));
 
 const number = (n) => n.toLocaleString("en");
 const table = (head, ...rows) => [head, head.map(() => "---"), ...rows].map((row) => `| ${row.join(" | ")} |`).join("\n");
@@ -56,6 +57,7 @@ for (const { id, title, ...report } of reports) {
 	writeFileSync(join(evidence, "results", id + ".json"), JSON.stringify(report, null, "\t") + "\n");
 }
 const areas = [...new Set(checks.map((c) => c.area))];
+const full = reports.filter((r) => r.checks.length > 1); // a browser that is too old only has to say so
 const tables = {};
 
 tables.browsers = table(
@@ -64,10 +66,10 @@ tables.browsers = table(
 );
 
 tables.areas = table(
-	["Area", ...reports.map((r) => r.title)],
+	["Area", ...full.map((r) => r.title)],
 	...areas.map((area) => [
 		area,
-		...reports.map((r) => {
+		...full.map((r) => {
 			const list = r.checks.filter((c) => c.area == area);
 			const count = (result) => list.filter((c) => c.result == result).length;
 			return `${count("passed")} of ${list.length}${count("failed") ? `, ${count("failed")} failed` : ""}`;
@@ -76,7 +78,7 @@ tables.areas = table(
 );
 
 const signs = { passed: "yes", failed: "**no**", "not tested": "not tested" };
-tables.checks = table(["Area", "Check", ...reports.map((r) => r.title)], ...checks.map((c) => [c.area, c.name, ...reports.map((r) => signs[find(r, c.id)?.result] ?? "")]));
+tables.checks = table(["Area", "Check", ...full.map((r) => r.title)], ...checks.map((c) => [c.area, c.name, ...full.map((r) => signs[find(r, c.id)?.result] ?? "")]));
 
 // One line for each reason, with all the checks that it applies to.
 const list = (result) =>
@@ -87,7 +89,8 @@ const list = (result) =>
 			return Object.entries(why).map(([reason, found]) => `- ${r.title}, ${found.map((c) => c.id + times(c)).join(", ")}: ${reason}`);
 		})
 		.join("\n") || "None.";
-tables.untested = list("not tested");
+const parts = reports.flatMap((r) => r.checks.flatMap((c) => (c.notes?.untested ?? []).map((what) => `- ${r.title}, a part of ${c.id}: ${what}`)));
+tables.untested = [list("not tested"), ...parts].join("\n");
 tables.failed = list("failed");
 const runs = reports.flatMap((r) => r.checks).filter((c) => c.result != "not tested");
 tables.rate = `In all browsers together, checks ran ${number(runs.reduce((n, c) => n + c.runs, 0))} times, and ${number(runs.reduce((n, c) => n + c.failures.length, 0))} of these failed.`;
@@ -137,7 +140,7 @@ opens the 3D model.`,
 const lines = { none: "none", fast: "165 ms, 9 Mbit/s", slow: "560 ms, 1.6 Mbit/s" };
 tables.times = table(
 	["Browser", "Network", "Text visible", "Play can be pressed", "Click to answer", "Click to first picture", "The same with one bundle"],
-	...reports.flatMap((r) =>
+	...full.filter((r) => find(r, "time-none-auto")?.result == "passed").flatMap((r) =>
 		Object.entries(lines).map(([line, name]) => {
 			const [auto, bundle] = ["auto", "bundle"].map((mode) => find(r, `time-${line}-${mode}`)?.notes?.milliseconds ?? {});
 			return [r.title, name, auto.text, auto.usable, auto.click, auto.picture, bundle.picture].map((x) => x ?? "");
@@ -154,7 +157,7 @@ tables.same = `* ${number(same.values)} values from page code in the style of or
   ${number(Object.values(grid.limits).reduce((a, b) => a + b))} cases the page stops at one of the limits that
   [the guide](../platform/emit/README.md#where-a-browser-differs-from-go) names, where Go goes on.
 * The other case of every Unicode character.
-* The steps of real lessons, recorded in the browser and repeated by native Go: ${reports.map((r) => `${r.title} ${steps(r)}`).join(", ")}.`;
+* The steps of real lessons, recorded in the browser and repeated by native Go: ${full.map((r) => `${steps(r)} from ${r.title}`).join("; ")}.`;
 
 const pages = join(flags.from, "pages-check");
 if (existsSync(pages)) {

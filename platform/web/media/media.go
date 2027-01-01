@@ -7,6 +7,7 @@
 // Num:
 //
 //	playing    the picture moves, or the sound can be heard
+//	waiting    nothing has moved for four seconds. "playing" follows when it goes on
 //	paused     it stands still
 //	time       it got further, about four times a second
 //	seeked     it is at another place, because someone or the page moved it
@@ -29,8 +30,9 @@ import "github.com/gav4you/go-web/platform/web"
 // preload="none".
 func Load(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.load", ID: id}) }
 
-// Play starts the video or sound with this id. If it has to wait for its data and
-// nothing new arrives for 15 seconds, it counts as broken.
+// Play starts the video or sound with this id. If it has to wait for its data, the
+// page hears "waiting", and when nothing new arrives for 15 seconds, it counts as
+// broken.
 func Play(b *web.Browser, id string) { b.Do(web.Effect{Op: "media.play", ID: id}) }
 
 // Pause pauses it.

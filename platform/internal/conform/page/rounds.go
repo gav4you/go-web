@@ -103,3 +103,69 @@ func rounds(s *conform.State, b *web.Browser, e web.Event) {
 	}
 	s.Int(total)
 }
+
+// counters has loops whose variables can change behind their back, or start at
+// a number that has no exact neighbour in JavaScript.
+func counters(s *conform.State, b *web.Browser, e web.Event) {
+	for first = 0; first < 3; first++ {
+		s.Int(first)
+	}
+	for first = 3; first > 0; first-- {
+		skip()
+		s.Int(first)
+	}
+	for first = 1<<53 - 2; first < 1<<53+3; first++ {
+		s.Int(first)
+	}
+	s.Int(first)
+
+	i := 0
+	jump := func() { i += 1<<53 - 3 }
+	for i = 0; i < 1<<53+2; i++ {
+		s.Int(i)
+		if i == 1 {
+			jump()
+		}
+	}
+	s.Int(i)
+	i = 1<<53 - 1
+	for n := 0; i < 1<<53+2; i++ {
+		n++
+		s.Int(i, n)
+	}
+	i = 1<<53 - 2
+	for i += 1; i <= 1<<53+1; i++ {
+		s.Int(i)
+	}
+	i = -1<<53 + 1
+	for n := 5; i > -1<<53-3; i-- {
+		n--
+		s.Int(i, n)
+	}
+	for i, n := 0, 1<<53-1; n < 1<<53+2; n++ {
+		i++
+		s.Int(i, n)
+	}
+	for i := 0; i < 1<<53+1; i++ {
+		s.Int(i)
+		if i == 2 {
+			i = 1<<53 - 2
+		}
+	}
+	for i := 0; func() int { i *= 2; return i }() < 9; i++ {
+		s.Int(i)
+	}
+	var u uint
+	for u = 1<<53 - 1; u < 1<<53+2; u++ {
+		s.Int(int(u))
+	}
+	for u = 2; u > 0; u-- {
+		s.Int(int(u))
+	}
+}
+
+func skip() {
+	if first == 2 {
+		first--
+	}
+}

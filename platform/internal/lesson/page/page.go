@@ -23,12 +23,14 @@ var Page = web.Page[lesson.State]{
 		{Name: "leave", On: "pagehide", Do: Leave},
 		{Name: "elsewhere", On: "storage", Do: Elsewhere},
 		{Name: "saved", Do: NotSaved},
+		{Name: "slow", Do: Slow},
 
 		{Name: "play", On: "click", ID: "play", Do: player.Play},
 		{Name: "lesson", Do: player.Arrived},
 		{Name: "move", Do: player.Move},
 		{Name: "refused", Do: player.Refused},
 		{Name: "playing", Do: player.Playing},
+		{Name: "waiting", Do: player.Waiting},
 		{Name: "paused", Do: player.Paused},
 		{Name: "time", Do: player.Time},
 		{Name: "seeked", Do: player.Seeked},
@@ -129,18 +131,34 @@ func Leave(s *lesson.State, b *web.Browser, e web.Event) {
 // Loading runs while code for a feature is on its way, and when it failed.
 func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 	w := s.Setup.Words
+	failed := w.Failed + " " + load.Reason
+	if load.Gone {
+		failed = w.Newer
+	}
 	switch load.Feature {
 	case "sync":
+		if !s.Unsent {
+			return // it was only fetched early
+		}
 		if load.Failed {
 			s.Held = true
-			b.SetText("server", w.Unsent+" "+load.Reason)
+			if load.Gone {
+				b.SetText("server", w.Unsent+" "+w.Newer)
+			} else {
+				b.SetText("server", w.Unsent+" "+load.Reason)
+			}
 			b.Show("send", true)
+		} else if load.Slow {
+			b.SetText("server", w.Unsent)
 		}
 		return
 	case "scene":
-		if load.Failed {
-			b.SetText("scene-status", w.Failed+" "+load.Reason)
-		} else {
+		switch {
+		case load.Failed:
+			b.SetText("scene-status", failed)
+		case load.Slow:
+			b.SetText("scene-status", w.Loading+". "+w.Slow)
+		default:
 			b.SetText("scene-status", w.Loading)
 		}
 		return
@@ -149,17 +167,20 @@ func Loading(s *lesson.State, b *web.Browser, load web.Load) {
 		b.Cancel("lesson")
 		s.Asked = false
 		s.Phase = lesson.Failed
-		lesson.Say(b, w.Failed+" "+load.Reason)
+		lesson.Say(b, failed)
 		b.Show("cancel", false)
 		b.Enable("play", true)
 		lesson.Offer(s, b)
 		return
 	}
-	s.Phase = lesson.Loading
-	lesson.Say(b, w.Loading)
-	b.Enable("play", false)
-	b.Show("cancel", true)
-	lesson.Ask(s, b)
+	lesson.Load(s, b)
+}
+
+// Slow runs some seconds after someone pressed Play.
+func Slow(s *lesson.State, b *web.Browser, e web.Event) {
+	if s.Phase == lesson.Loading {
+		lesson.Say(b, s.Setup.Words.Loading+". "+s.Setup.Words.Slow)
+	}
 }
 
 // Cancel gives up on a Play that has not started. Whatever still arrives for it

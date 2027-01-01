@@ -53,7 +53,7 @@ func Stored(s *lesson.State, b *web.Browser, e web.Event) {
 		// The server has an earlier change of this page. The page moved on while
 		// that one was on its way, or its answer got lost.
 		s.Base = now.Version
-		Send(s, b, e)
+		Send(s, b, web.Event{})
 	case known && e.Status == 409:
 		s.Held = true
 		s.Theirs = now

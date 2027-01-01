@@ -8,3 +8,6 @@ func count(n int) int { return n }
 
 // List is generic.
 type List[T any] struct{ Items []T }
+
+// First returns the first item.
+func (l *List[T]) First() T { return l.Items[0] }

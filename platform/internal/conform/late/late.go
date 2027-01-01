@@ -45,6 +45,11 @@ func Both(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(calls)
 }
 
+// Fail stops the page with a mistake in code that came later.
+func Fail(s *conform.State, b *web.Browser, e web.Event) {
+	s.Text(names[len(names)])
+}
+
 // Again sees what Late left.
 func Again(s *conform.State, b *web.Browser, e web.Event) {
 	conform.Shared -= 2

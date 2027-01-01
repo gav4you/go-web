@@ -1,0 +1,2114 @@
+{
+	"browser": "firefox",
+	"version": "79.0",
+	"system": "Linux 7.0.0-1024-azure x64",
+	"processor": "4 x AMD EPYC 7763 64-Core Processor",
+	"machine": "GitHub Actions, ubuntu26",
+	"commit": "d62ddafe55d24727bb40748ed3dcebccb94e8584",
+	"changed": false,
+	"go": "go1.27.5",
+	"release": "b734aff341989d6d",
+	"date": "2026-12-27T08:03:39.201Z",
+	"repeat": 1,
+	"passed": 104,
+	"failed": 0,
+	"untested": 9,
+	"checks": [
+		{
+			"id": "static-root",
+			"area": "Native and static",
+			"name": "Plain files under /: open a nested address, play, load it again and go on, with no other server and no WebAssembly",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "static-repo",
+			"area": "Native and static",
+			"name": "Plain files under /repo/: open a nested address, play, load it again and go on, with no other server and no WebAssembly",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "static-links",
+			"area": "Native and static",
+			"name": "Links between pages, an address without its last slash, and one that doesn't exist",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "static-leave",
+			"area": "Experience",
+			"name": "Leaving a lesson while it plays keeps the exact place: with a link, by loading the page again, and by going back",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "wasm-off",
+			"area": "Native and static",
+			"name": "Everything works in a browser whose WebAssembly is switched off, and a page that needs it does not (control)",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"how": "switched off in the browser"
+			}
+		},
+		{
+			"id": "look",
+			"area": "Experience",
+			"name": "Each page has its colours, its columns and its pictures in the right shape, and nothing lies on top of a link",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "wasm-control",
+			"area": "Native and static",
+			"name": "Control: the count of WebAssembly uses notices a page that uses it",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "keyboard",
+			"area": "Experience",
+			"name": "Everything with the keyboard: reach Play, see the focus, skip in the video, open, turn and close the 3D model",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "without a driver, nobody can press Tab"
+		},
+		{
+			"id": "captions",
+			"area": "Experience",
+			"name": "Captions: choose a language, change it and switch them off, also with the browser's own controls. Only the chosen language is downloaded",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {}
+		},
+		{
+			"id": "transcript",
+			"area": "Experience",
+			"name": "A line of the transcript starts the video there, and the current line is marked",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "rtl",
+			"area": "Experience",
+			"name": "The Hebrew course runs from right to left, plays, and goes on after the page is loaded again",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "scene",
+			"area": "Experience",
+			"name": "The 3D model draws the right phase of the Moon, and frees the graphics card when it is closed",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"renderer": "llvmpipe (LLVM 22.1.2, 256 bits)",
+				"pixels": "586 x 330",
+				"days": [
+					{
+						"day": 0,
+						"left": 0,
+						"right": 0,
+						"want": 0
+					},
+					{
+						"day": 4,
+						"left": 0,
+						"right": 24,
+						"want": 17
+					},
+					{
+						"day": 7,
+						"left": 0,
+						"right": 80,
+						"want": 46
+					},
+					{
+						"day": 11,
+						"left": 60,
+						"right": 99,
+						"want": 85
+					},
+					{
+						"day": 15,
+						"left": 98,
+						"right": 98,
+						"want": 100
+					},
+					{
+						"day": 19,
+						"left": 99,
+						"right": 52,
+						"want": 81
+					},
+					{
+						"day": 22,
+						"left": 88,
+						"right": 2,
+						"want": 52
+					},
+					{
+						"day": 26,
+						"left": 16,
+						"right": 0,
+						"want": 13
+					}
+				]
+			}
+		},
+		{
+			"id": "scene-picture",
+			"area": "Experience",
+			"name": "Without WebGL 2 a picture takes the place of the 3D model, and the text still follows the day",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"how": "the browser has no WebGL here"
+			}
+		},
+		{
+			"id": "scene-lost",
+			"area": "Experience",
+			"name": "The graphics card stops while the 3D model is open: the picture takes over, and the model can be opened again",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "mobile",
+			"area": "Portability",
+			"name": "Simulated phones and a tablet, or a phone: nothing is wider than the screen, buttons are large enough, and a tap plays inside the page",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"untested": [
+					"a tap that plays the video"
+				]
+			}
+		},
+		{
+			"id": "delivery-auto-1",
+			"area": "Delivery",
+			"name": "Automatic loading, 1 course: opening, 30 s idle, first and second Play, second visit",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"log": [
+					{
+						"at": 142362,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 200,
+						"bytes": 7262,
+						"type": "text/html"
+					},
+					{
+						"at": 142430,
+						"method": "GET",
+						"path": "/repo/assets/style-878b3797ce4dd523.css",
+						"status": 200,
+						"bytes": 1601,
+						"type": "text/css"
+					},
+					{
+						"at": 142431,
+						"method": "GET",
+						"path": "/repo/assets/lesson-4d1f7962cc986c6d.js",
+						"status": 200,
+						"bytes": 12726,
+						"type": "application/javascript"
+					},
+					{
+						"at": 142436,
+						"method": "GET",
+						"path": "/repo/media/moon-e3a5e05d9f281f45.webp",
+						"status": 200,
+						"bytes": 6664,
+						"type": "image/webp"
+					},
+					{
+						"at": 142582,
+						"method": "GET",
+						"path": "/repo/assets/icon-12afcc7e8156d847.svg",
+						"status": 200,
+						"bytes": 152,
+						"type": "image/svg+xml"
+					},
+					{
+						"at": 173125,
+						"method": "GET",
+						"path": "/repo/data/course-1-be1d2070583a3886.json",
+						"status": 200,
+						"bytes": 217,
+						"type": "application/json"
+					},
+					{
+						"at": 173127,
+						"method": "GET",
+						"path": "/repo/assets/lesson-player-1275389b82a39e0a.js",
+						"status": 200,
+						"bytes": 4332,
+						"type": "application/javascript"
+					},
+					{
+						"at": 173161,
+						"method": "GET",
+						"path": "/repo/media/moon-cd6619d582c0aae6.webm",
+						"status": 206,
+						"bytes": 472767,
+						"range": "bytes=0-",
+						"type": "video/webm"
+					},
+					{
+						"at": 176018,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 304,
+						"bytes": 0,
+						"type": "text/html"
+					}
+				],
+				"opening": {
+					"requests": 4,
+					"bytes": 28253,
+					"script": 12726
+				},
+				"firstPlay": {
+					"requests": 2,
+					"bytes": 4549,
+					"script": 4549
+				},
+				"video": {
+					"requests": 1,
+					"bytes": 472767,
+					"ranges": [
+						"bytes=0-"
+					],
+					"files": [
+						"media/moon.webm"
+					]
+				},
+				"videoAgain": {
+					"requests": 0,
+					"bytes": 0,
+					"ranges": [],
+					"files": []
+				},
+				"secondVisit": {
+					"requests": 1,
+					"bytes": 0
+				}
+			}
+		},
+		{
+			"id": "delivery-auto-100",
+			"area": "Delivery",
+			"name": "Automatic loading, 100 courses: opening, 30 s idle, first and second Play, second visit",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"log": [
+					{
+						"at": 147369,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 200,
+						"bytes": 7262,
+						"type": "text/html"
+					},
+					{
+						"at": 147419,
+						"method": "GET",
+						"path": "/repo/assets/style-878b3797ce4dd523.css",
+						"status": 200,
+						"bytes": 1601,
+						"type": "text/css"
+					},
+					{
+						"at": 147420,
+						"method": "GET",
+						"path": "/repo/assets/lesson-4d1f7962cc986c6d.js",
+						"status": 200,
+						"bytes": 12726,
+						"type": "application/javascript"
+					},
+					{
+						"at": 147421,
+						"method": "GET",
+						"path": "/repo/media/moon-e3a5e05d9f281f45.webp",
+						"status": 200,
+						"bytes": 6664,
+						"type": "image/webp"
+					},
+					{
+						"at": 147487,
+						"method": "GET",
+						"path": "/repo/assets/icon-12afcc7e8156d847.svg",
+						"status": 200,
+						"bytes": 152,
+						"type": "image/svg+xml"
+					},
+					{
+						"at": 178039,
+						"method": "GET",
+						"path": "/repo/data/course-1-be1d2070583a3886.json",
+						"status": 200,
+						"bytes": 217,
+						"type": "application/json"
+					},
+					{
+						"at": 178039,
+						"method": "GET",
+						"path": "/repo/assets/lesson-player-1275389b82a39e0a.js",
+						"status": 200,
+						"bytes": 4332,
+						"type": "application/javascript"
+					},
+					{
+						"at": 178080,
+						"method": "GET",
+						"path": "/repo/media/moon-cd6619d582c0aae6.webm",
+						"status": 206,
+						"bytes": 472767,
+						"range": "bytes=0-",
+						"type": "video/webm"
+					},
+					{
+						"at": 180933,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 304,
+						"bytes": 0,
+						"type": "text/html"
+					}
+				],
+				"opening": {
+					"requests": 4,
+					"bytes": 28253,
+					"script": 12726
+				},
+				"firstPlay": {
+					"requests": 2,
+					"bytes": 4549,
+					"script": 4549
+				},
+				"video": {
+					"requests": 1,
+					"bytes": 472767,
+					"ranges": [
+						"bytes=0-"
+					],
+					"files": [
+						"media/moon.webm"
+					]
+				},
+				"videoAgain": {
+					"requests": 0,
+					"bytes": 0,
+					"ranges": [],
+					"files": []
+				},
+				"secondVisit": {
+					"requests": 1,
+					"bytes": 0
+				}
+			}
+		},
+		{
+			"id": "delivery-auto-10000",
+			"area": "Delivery",
+			"name": "Automatic loading, 10,000 courses: opening, 30 s idle, first and second Play, second visit",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"log": [
+					{
+						"at": 151667,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 200,
+						"bytes": 7262,
+						"type": "text/html"
+					},
+					{
+						"at": 151698,
+						"method": "GET",
+						"path": "/repo/assets/style-878b3797ce4dd523.css",
+						"status": 200,
+						"bytes": 1601,
+						"type": "text/css"
+					},
+					{
+						"at": 151699,
+						"method": "GET",
+						"path": "/repo/assets/lesson-4d1f7962cc986c6d.js",
+						"status": 200,
+						"bytes": 12726,
+						"type": "application/javascript"
+					},
+					{
+						"at": 151701,
+						"method": "GET",
+						"path": "/repo/media/moon-e3a5e05d9f281f45.webp",
+						"status": 200,
+						"bytes": 6664,
+						"type": "image/webp"
+					},
+					{
+						"at": 151783,
+						"method": "GET",
+						"path": "/repo/assets/icon-12afcc7e8156d847.svg",
+						"status": 200,
+						"bytes": 152,
+						"type": "image/svg+xml"
+					},
+					{
+						"at": 182327,
+						"method": "GET",
+						"path": "/repo/data/course-1-be1d2070583a3886.json",
+						"status": 200,
+						"bytes": 217,
+						"type": "application/json"
+					},
+					{
+						"at": 182330,
+						"method": "GET",
+						"path": "/repo/assets/lesson-player-1275389b82a39e0a.js",
+						"status": 200,
+						"bytes": 4332,
+						"type": "application/javascript"
+					},
+					{
+						"at": 182368,
+						"method": "GET",
+						"path": "/repo/media/moon-cd6619d582c0aae6.webm",
+						"status": 206,
+						"bytes": 472767,
+						"range": "bytes=0-",
+						"type": "video/webm"
+					},
+					{
+						"at": 185220,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 304,
+						"bytes": 0,
+						"type": "text/html"
+					}
+				],
+				"opening": {
+					"requests": 4,
+					"bytes": 28253,
+					"script": 12726
+				},
+				"firstPlay": {
+					"requests": 2,
+					"bytes": 4549,
+					"script": 4549
+				},
+				"video": {
+					"requests": 1,
+					"bytes": 472767,
+					"ranges": [
+						"bytes=0-"
+					],
+					"files": [
+						"media/moon.webm"
+					]
+				},
+				"videoAgain": {
+					"requests": 0,
+					"bytes": 0,
+					"ranges": [],
+					"files": []
+				},
+				"secondVisit": {
+					"requests": 1,
+					"bytes": 0
+				}
+			}
+		},
+		{
+			"id": "delivery-bundle-1",
+			"area": "Delivery",
+			"name": "One bundle, 1 course: opening, 30 s idle, first and second Play, second visit",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"log": [
+					{
+						"at": 177601,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 200,
+						"bytes": 7074,
+						"type": "text/html"
+					},
+					{
+						"at": 177641,
+						"method": "GET",
+						"path": "/repo/assets/style-878b3797ce4dd523.css",
+						"status": 200,
+						"bytes": 1601,
+						"type": "text/css"
+					},
+					{
+						"at": 177642,
+						"method": "GET",
+						"path": "/repo/assets/lesson-a74efb80a7f0db8f.js",
+						"status": 200,
+						"bytes": 18299,
+						"type": "application/javascript"
+					},
+					{
+						"at": 177646,
+						"method": "GET",
+						"path": "/repo/media/moon-e3a5e05d9f281f45.webp",
+						"status": 200,
+						"bytes": 6664,
+						"type": "image/webp"
+					},
+					{
+						"at": 177701,
+						"method": "GET",
+						"path": "/repo/assets/icon-12afcc7e8156d847.svg",
+						"status": 200,
+						"bytes": 152,
+						"type": "image/svg+xml"
+					},
+					{
+						"at": 208259,
+						"method": "GET",
+						"path": "/repo/data/course-1-be1d2070583a3886.json",
+						"status": 200,
+						"bytes": 217,
+						"type": "application/json"
+					},
+					{
+						"at": 208294,
+						"method": "GET",
+						"path": "/repo/media/moon-cd6619d582c0aae6.webm",
+						"status": 206,
+						"bytes": 472767,
+						"range": "bytes=0-",
+						"type": "video/webm"
+					},
+					{
+						"at": 211134,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 304,
+						"bytes": 0,
+						"type": "text/html"
+					}
+				],
+				"opening": {
+					"requests": 4,
+					"bytes": 33638,
+					"script": 18299
+				},
+				"firstPlay": {
+					"requests": 1,
+					"bytes": 217,
+					"script": 217
+				},
+				"video": {
+					"requests": 1,
+					"bytes": 472767,
+					"ranges": [
+						"bytes=0-"
+					],
+					"files": [
+						"media/moon.webm"
+					]
+				},
+				"videoAgain": {
+					"requests": 0,
+					"bytes": 0,
+					"ranges": [],
+					"files": []
+				},
+				"secondVisit": {
+					"requests": 1,
+					"bytes": 0
+				}
+			}
+		},
+		{
+			"id": "delivery-bundle-100",
+			"area": "Delivery",
+			"name": "One bundle, 100 courses: opening, 30 s idle, first and second Play, second visit",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"log": [
+					{
+						"at": 182527,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 200,
+						"bytes": 7074,
+						"type": "text/html"
+					},
+					{
+						"at": 182569,
+						"method": "GET",
+						"path": "/repo/assets/style-878b3797ce4dd523.css",
+						"status": 200,
+						"bytes": 1601,
+						"type": "text/css"
+					},
+					{
+						"at": 182572,
+						"method": "GET",
+						"path": "/repo/assets/lesson-a74efb80a7f0db8f.js",
+						"status": 200,
+						"bytes": 18299,
+						"type": "application/javascript"
+					},
+					{
+						"at": 182576,
+						"method": "GET",
+						"path": "/repo/media/moon-e3a5e05d9f281f45.webp",
+						"status": 200,
+						"bytes": 6664,
+						"type": "image/webp"
+					},
+					{
+						"at": 182662,
+						"method": "GET",
+						"path": "/repo/assets/icon-12afcc7e8156d847.svg",
+						"status": 200,
+						"bytes": 152,
+						"type": "image/svg+xml"
+					},
+					{
+						"at": 213204,
+						"method": "GET",
+						"path": "/repo/data/course-1-be1d2070583a3886.json",
+						"status": 200,
+						"bytes": 217,
+						"type": "application/json"
+					},
+					{
+						"at": 213246,
+						"method": "GET",
+						"path": "/repo/media/moon-cd6619d582c0aae6.webm",
+						"status": 206,
+						"bytes": 472767,
+						"range": "bytes=0-",
+						"type": "video/webm"
+					},
+					{
+						"at": 216309,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 304,
+						"bytes": 0,
+						"type": "text/html"
+					}
+				],
+				"opening": {
+					"requests": 4,
+					"bytes": 33638,
+					"script": 18299
+				},
+				"firstPlay": {
+					"requests": 1,
+					"bytes": 217,
+					"script": 217
+				},
+				"video": {
+					"requests": 1,
+					"bytes": 472767,
+					"ranges": [
+						"bytes=0-"
+					],
+					"files": [
+						"media/moon.webm"
+					]
+				},
+				"videoAgain": {
+					"requests": 0,
+					"bytes": 0,
+					"ranges": [],
+					"files": []
+				},
+				"secondVisit": {
+					"requests": 1,
+					"bytes": 0
+				}
+			}
+		},
+		{
+			"id": "delivery-bundle-10000",
+			"area": "Delivery",
+			"name": "One bundle, 10,000 courses: opening, 30 s idle, first and second Play, second visit",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"log": [
+					{
+						"at": 186760,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 200,
+						"bytes": 7074,
+						"type": "text/html"
+					},
+					{
+						"at": 186793,
+						"method": "GET",
+						"path": "/repo/assets/style-878b3797ce4dd523.css",
+						"status": 200,
+						"bytes": 1601,
+						"type": "text/css"
+					},
+					{
+						"at": 186794,
+						"method": "GET",
+						"path": "/repo/assets/lesson-a74efb80a7f0db8f.js",
+						"status": 200,
+						"bytes": 18299,
+						"type": "application/javascript"
+					},
+					{
+						"at": 186797,
+						"method": "GET",
+						"path": "/repo/media/moon-e3a5e05d9f281f45.webp",
+						"status": 200,
+						"bytes": 6664,
+						"type": "image/webp"
+					},
+					{
+						"at": 186881,
+						"method": "GET",
+						"path": "/repo/assets/icon-12afcc7e8156d847.svg",
+						"status": 200,
+						"bytes": 152,
+						"type": "image/svg+xml"
+					},
+					{
+						"at": 217416,
+						"method": "GET",
+						"path": "/repo/data/course-1-be1d2070583a3886.json",
+						"status": 200,
+						"bytes": 217,
+						"type": "application/json"
+					},
+					{
+						"at": 217469,
+						"method": "GET",
+						"path": "/repo/media/moon-cd6619d582c0aae6.webm",
+						"status": 206,
+						"bytes": 472767,
+						"range": "bytes=0-",
+						"type": "video/webm"
+					},
+					{
+						"at": 220517,
+						"method": "GET",
+						"path": "/repo/course/1/",
+						"status": 304,
+						"bytes": 0,
+						"type": "text/html"
+					}
+				],
+				"opening": {
+					"requests": 4,
+					"bytes": 33638,
+					"script": 18299
+				},
+				"firstPlay": {
+					"requests": 1,
+					"bytes": 217,
+					"script": 217
+				},
+				"video": {
+					"requests": 1,
+					"bytes": 472767,
+					"ranges": [
+						"bytes=0-"
+					],
+					"files": [
+						"media/moon.webm"
+					]
+				},
+				"videoAgain": {
+					"requests": 0,
+					"bytes": 0,
+					"ranges": [],
+					"files": []
+				},
+				"secondVisit": {
+					"requests": 1,
+					"bytes": 0
+				}
+			}
+		},
+		{
+			"id": "delivery-search",
+			"area": "Delivery",
+			"name": "The home page of 10,000 courses fetches their list on the first search, and once",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"opening": 45005,
+				"script": 7788,
+				"search": 63585
+			}
+		},
+		{
+			"id": "delivery-change",
+			"area": "Delivery",
+			"name": "A new release that adds a course: someone who visits another course downloads nothing again",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"before": 32802,
+				"after": 0,
+				"asked": [
+					"assets/lesson-player.js (not changed)",
+					"assets/lesson.js (not changed)",
+					"assets/style.css (not changed)",
+					"course/1/ (not changed)",
+					"data/course-1.json (not changed)",
+					"media/moon.webp (not changed)"
+				]
+			}
+		},
+		{
+			"id": "fail-module-500",
+			"area": "Delivery",
+			"name": "The player's code gets an error 500: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "The lesson did not load: the download failed",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358217324",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-module-404",
+			"area": "Delivery",
+			"name": "The player's code is gone, because there is a new version of the website: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "There is a newer version of this page. Please load it again.",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358218130",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-module-page",
+			"area": "Delivery",
+			"name": "The player's code is gone, and the server sends its first page instead: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "There is a newer version of this page. Please load it again.",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358221780",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-module-lost",
+			"area": "Delivery",
+			"name": "The connection breaks before the player's code arrives: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "The lesson did not load: the download failed",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358222467",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-module-cut",
+			"area": "Delivery",
+			"name": "The connection breaks in the middle of the player's code: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0,
+				"says": "The lesson did not load: the download failed",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358223279",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-module-changed",
+			"area": "Delivery",
+			"name": "The player's code was changed on the way, twice: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "The lesson did not load: the download failed",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358224795",
+					"assets/lesson-player.js?retry=1798358226474",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-data-500",
+			"area": "Delivery",
+			"name": "The lesson's data gets an error 500: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0,
+				"says": "The lesson did not load: HTTP 500",
+				"requests": [
+					"assets/lesson-player.js",
+					"data/course-1.json",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-data-lost",
+			"area": "Delivery",
+			"name": "The connection breaks before the lesson's data arrives: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "The lesson did not load: NetworkError when attempting to fetch resource.",
+				"requests": [
+					"assets/lesson-player.js",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-data-changed",
+			"area": "Delivery",
+			"name": "The lesson's data is not what it should be: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 0.1,
+				"says": "The lesson did not load: invalid JSON",
+				"requests": [
+					"assets/lesson-player.js",
+					"data/course-1.json",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-data-slow",
+			"area": "Delivery",
+			"name": "The lesson's data doesn't arrive in 8 seconds: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 8,
+				"says": "The lesson did not load: no reply in time",
+				"requests": [
+					"assets/lesson-player.js",
+					"data/course-1.json",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-module-slow",
+			"area": "Delivery",
+			"name": "The player's code doesn't arrive in 20 seconds: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": 20,
+				"says": "The lesson did not load: no reply in time",
+				"requests": [
+					"assets/lesson-player.js",
+					"assets/lesson-player.js",
+					"assets/lesson-player.js?retry=1798358253300",
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "cancel-module",
+			"area": "Delivery",
+			"name": "Cancel while the player's code is on its way: nothing happens when it arrives, and the next Play uses it",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"requests": []
+			}
+		},
+		{
+			"id": "cancel-data",
+			"area": "Delivery",
+			"name": "Cancel while the lesson's data is on its way, then Play twice in a row",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"requests": [
+					"data/course-1.json"
+				]
+			}
+		},
+		{
+			"id": "fail-video",
+			"area": "Experience",
+			"name": "The video's files are missing: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "fail-video-later",
+			"area": "Experience",
+			"name": "The connection breaks for good in the middle of the video: the place is kept, and a new visit goes on",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"says": "The video stopped loading. Your place is kept.",
+				"stoppedAt": 2.537
+			}
+		},
+		{
+			"id": "fail-video-late",
+			"area": "Experience",
+			"name": "The rest of the video comes 5 seconds late: the video waits for it and leaves nothing out",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"toldAfter": 4,
+				"waitedAt": 3.8
+			}
+		},
+		{
+			"id": "fail-video-late-moved",
+			"area": "Experience",
+			"name": "The rest of the video comes 5 seconds late, after someone skipped in it: the video waits for it and leaves nothing out",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"toldAfter": 3.9,
+				"waitedAt": 3.8
+			}
+		},
+		{
+			"id": "fail-video-ahead",
+			"area": "Experience",
+			"name": "Skipping to a part of the video that hasn't arrived yet: the video goes on there when it comes",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "fail-video-stalled",
+			"area": "Correctness",
+			"name": "The server stops sending in the middle of the video, but keeps the connection: the page says so, and the next Play goes on from there",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"stoppedAt": 3.785
+			}
+		},
+		{
+			"id": "fail-video-silent",
+			"area": "Correctness",
+			"name": "The server never answers for the video: the page says so, and pressing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "fail-video-damaged",
+			"area": "Experience",
+			"name": "The video is damaged from some place on: the page says that it stopped, and the next Play goes on with the other format",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "this browser can't play the other format",
+			"notes": {
+				"errors": [],
+				"stoppedAt": 3.982
+			}
+		},
+		{
+			"id": "fail-video-skip",
+			"area": "Experience",
+			"name": "Skipping to where the video is damaged: the lesson isn't called finished, and the next Play starts there with the other format",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "this browser can't play the other format",
+			"notes": {
+				"errors": [],
+				"stoppedAt": 20.5
+			}
+		},
+		{
+			"id": "fail-video-again",
+			"area": "Experience",
+			"name": "The lesson plays again after its end: with the page's button, with the browser's controls, from a line of the transcript, and when the browser says wrong things about the end, or nothing",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": {
+					"button": 0.6,
+					"controls": 0.6,
+					"line": 0.7,
+					"over": 0.7,
+					"late": 0.6,
+					"stops": 0.7
+				}
+			}
+		},
+		{
+			"id": "fail-offline",
+			"area": "Correctness",
+			"name": "Play without a connection: the page says so, and pressing again works once it is back",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "nobody can take the network away from a browser without a driver"
+		},
+		{
+			"id": "fail-opening",
+			"area": "Delivery",
+			"name": "The page's own code doesn't load: the page asks for it again by itself, and says that something is missing if that doesn't help. Without JavaScript the text can be read, and there is a link to the video",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "without JavaScript, nobody can tell this browser what to do",
+			"notes": {
+				"toldAfter": 4.2
+			}
+		},
+		{
+			"id": "fail-hanging",
+			"area": "Delivery",
+			"name": "The server takes the request for the page's code and never answers: it hears of that after 20 seconds, once, also for a page that another script puts into the document. The page still opens when the code comes",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "fail-old",
+			"area": "Experience",
+			"name": "A browser that is too old for the page's code: the page says so within five seconds, the server still gets the form that it understands, and what only page code understands isn't sent",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"toldAfter": 4.2
+			}
+		},
+		{
+			"id": "fail-disk",
+			"area": "Experience",
+			"name": "A page that is opened from the disk, where most browsers don't run its code: it says so within five seconds, and the console says what it needs",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "only a person can open a file of the disk in this browser"
+		},
+		{
+			"id": "trusted",
+			"area": "Delivery",
+			"name": "A page that only takes the addresses of scripts from policies with a name (Trusted Types) opens at the second attempt, and gets the code that comes later",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "such a page also refuses the scripts that lead a browser without a driver"
+		},
+		{
+			"id": "nonce",
+			"area": "Delivery",
+			"name": "A page whose server only trusts scripts with a nonce opens at the second attempt, and gets the code that comes later",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "told",
+			"area": "Experience",
+			"name": "Whatever is late, the page says so within five seconds, and works when it comes: its own code, the code of the player, the search and the 3D model, the lesson's data, the list of courses, and the video",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": {
+					"the player's code": 4,
+					"the lesson's data": 4,
+					"the video": 4,
+					"the 3D model": 4,
+					"the search": 4,
+					"the list of courses": 4,
+					"the player's code and then the video": 4,
+					"the search and then the list of courses": 4,
+					"the second attempt": 4,
+					"the page's code": 4.3
+				}
+			}
+		},
+		{
+			"id": "fail-search",
+			"area": "Delivery",
+			"name": "The search or the list of courses doesn't load: the page says so, and typing again works",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "fail-scene",
+			"area": "Experience",
+			"name": "The 3D model doesn't load: the lesson still plays, and the model can be opened again",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "storage-damaged",
+			"area": "Correctness",
+			"name": "What the browser stored is damaged, old or changed by hand: the lesson starts from the beginning",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"cases": 25
+			}
+		},
+		{
+			"id": "storage-blocked",
+			"area": "Correctness",
+			"name": "The browser stores nothing, or its storage is full: the page says so, and the lesson plays",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "tabs",
+			"area": "Correctness",
+			"name": "The same lesson in two tabs: a tab that waits follows, and a tab that plays keeps its own place",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "native-resume",
+			"area": "Native and static",
+			"name": "With the Go server another browser goes on from the same place, and the place is kept when the page is left while the video plays",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"saves": 3
+			}
+		},
+		{
+			"id": "native-same",
+			"area": "Native and static",
+			"name": "The Go server and the plain files give the same page code and the same lesson",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "native-request",
+			"area": "Correctness",
+			"name": "Saving the place gets lost on the way to the server: the page says so and doesn't try again by itself, and \"Send again\" saves it once",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"says": "Your place is saved in this browser, but not on the server yet. no reply",
+				"sent": [
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 2",
+						1,
+						200
+					]
+				]
+			}
+		},
+		{
+			"id": "native-answer",
+			"area": "Correctness",
+			"name": "The server saves the place, but its answer gets lost: the page says so and doesn't try again by itself, and \"Send again\" saves it once",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"says": "Your place is saved in this browser, but not on the server yet. no reply",
+				"sent": [
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 2",
+						1,
+						409
+					],
+					[
+						"change 2",
+						2,
+						200
+					]
+				]
+			}
+		},
+		{
+			"id": "native-error",
+			"area": "Correctness",
+			"name": "Saving the place gets an error 500: the page says so and doesn't try again by itself, and \"Send again\" saves it once",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"says": "Your place is saved in this browser, but not on the server yet. HTTP 500",
+				"sent": [
+					[
+						"change 1",
+						1,
+						500
+					],
+					[
+						"change 2",
+						1,
+						409
+					],
+					[
+						"change 2",
+						2,
+						200
+					]
+				]
+			}
+		},
+		{
+			"id": "native-slow",
+			"area": "Correctness",
+			"name": "The server doesn't answer in 8 seconds: the page says so and doesn't try again by itself, and \"Send again\" saves it once",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"says": "Your place is saved in this browser, but not on the server yet. no reply in time",
+				"sent": [
+					[
+						"change 1",
+						1,
+						0
+					],
+					[
+						"change 2",
+						1,
+						200
+					]
+				]
+			}
+		},
+		{
+			"id": "native-twice",
+			"area": "Correctness",
+			"name": "Pressing \"Send again\" several times before the answer comes sends one change",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "native-conflict-mine",
+			"area": "Correctness",
+			"name": "Two browsers save different places: the second is asked, and chooses its own",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "native-conflict-theirs",
+			"area": "Correctness",
+			"name": "Two browsers save different places: the second is asked, and chooses the other one",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "native-module",
+			"area": "Delivery",
+			"name": "The code that saves the place on the server doesn't load: the page says so, and \"Send again\" gets it",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"requests": [
+					"assets/lesson-sync.js",
+					"assets/lesson-sync.js",
+					"assets/lesson-sync.js",
+					"assets/lesson-sync.js?retry=1798358350847",
+					"assets/lesson-sync.js?retry=1798358351209"
+				]
+			}
+		},
+		{
+			"id": "landing",
+			"area": "Another project",
+			"name": "A landing page of another Go project: three examples to switch, and a form of seven questions that the browser and the server check with the same Go code",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"bytes": {
+					"opening": 31689,
+					"script": 8742,
+					"form": 4059
+				}
+			}
+		},
+		{
+			"id": "landing-mistake",
+			"area": "Another project",
+			"name": "Page code that goes wrong tells its server, and the visitor can still send the form",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "landing-plain",
+			"area": "Another project",
+			"name": "The same page without JavaScript: the server switches the examples, and gives the form back with its mistakes",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "without JavaScript, nobody can tell this browser what to do"
+		},
+		{
+			"id": "landing-lost",
+			"area": "Another project",
+			"name": "The answer to an order gets lost, and so does the code of the form: the page says so, the answers stay, and pressing Send again gives one order",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"toldAfter": 4,
+				"sent": 5
+			}
+		},
+		{
+			"id": "landing-newer",
+			"area": "Another project",
+			"name": "A new version of the website comes while someone fills in the form: the page says so, and the browser sends the form itself. Without a connection nothing is sent, and the page says that, too",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "landing-early",
+			"area": "Another project",
+			"name": "Someone fills in the form and sends it before the page's code is there: the browser sends it itself",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "landing-same",
+			"area": "Another project",
+			"name": "300 forms with odd answers: the page shows exactly the mistakes that the server finds, with the same price",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"accepted": 9
+			}
+		},
+		{
+			"id": "release",
+			"area": "Release",
+			"name": "A page of the old release that is still open works after the new release, and after going back, a page of the new one works, too",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"code": [
+					"1275389b82a39e0a",
+					"0f71f333000eba9f",
+					"1275389b82a39e0a"
+				]
+			}
+		},
+		{
+			"id": "release-gone",
+			"area": "Release",
+			"name": "A page that stayed open longer than its files are kept says that there is a newer version, and loading it again helps",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "same-auto",
+			"area": "Correctness",
+			"name": "Translated code gives the same results as native Go, divided into modules",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"steps": 52,
+				"values": 32741
+			}
+		},
+		{
+			"id": "same-bundle",
+			"area": "Correctness",
+			"name": "Translated code gives the same results as native Go, in one module",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"steps": 51,
+				"values": 32741
+			}
+		},
+		{
+			"id": "same-readable",
+			"area": "Correctness",
+			"name": "Translated code gives the same results as native Go, with readable names",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"steps": 52,
+				"values": 32741
+			}
+		},
+		{
+			"id": "same-library",
+			"area": "Correctness",
+			"name": "Translated code gives the same results as native Go, beside an old library that changes the browser's own functions",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"steps": 52,
+				"values": 32741
+			}
+		},
+		{
+			"id": "same-grid",
+			"area": "Correctness",
+			"name": "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"functions": 1407,
+				"cases": 478473,
+				"stops": 22944,
+				"limits": {
+					"slicing past the length": 90,
+					"not valid UTF-8": 977,
+					"doesn't fit the integer type": 459
+				}
+			}
+		},
+		{
+			"id": "stops-auto",
+			"area": "Correctness",
+			"name": "44 cases that can't be exact stop the page instead of giving a wrong answer, and the server hears of it, with the same lines as Go's own message, divided into modules",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"cases": 44
+			}
+		},
+		{
+			"id": "stops-bundle",
+			"area": "Correctness",
+			"name": "44 cases that can't be exact stop the page instead of giving a wrong answer, and the server hears of it, with the same lines as Go's own message, in one module",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"cases": 44
+			}
+		},
+		{
+			"id": "same-long",
+			"area": "Correctness",
+			"name": "Going through texts with 400,000 bytes takes seconds and not minutes, in every way: byte by byte, from both ends, cutting words off, and with two texts in turn",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"seconds": [
+					2.266
+				]
+			}
+		},
+		{
+			"id": "same-month",
+			"area": "Correctness",
+			"name": "A timer of 30 days runs after 30 days: browsers count up to 24.8 days, and run a longer timer at once",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "trace-static",
+			"area": "Correctness",
+			"name": "Every step of a lesson from plain files gives the same state and requests in native Go",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"steps": 75
+			}
+		},
+		{
+			"id": "trace-native",
+			"area": "Correctness",
+			"name": "Every step of a lesson with the Go server gives the same state and requests in native Go",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"steps": 94
+			}
+		},
+		{
+			"id": "trace-control",
+			"area": "Correctness",
+			"name": "Control: the comparison fails when one value in a recording is changed",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "parts",
+			"area": "Correctness",
+			"name": "27 small pages that each contain one part of the browser adapter do the same as native Go",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "order",
+			"area": "Correctness",
+			"name": "Actions run one after the other in the order in which they were asked for, also when an event comes in the middle of one, and Cancel drops one that waits for its turn or for its code",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "keys",
+			"area": "Experience",
+			"name": "Page code that waits for keys takes none away from a field, button, link or choice inside, and none that are pressed together with Shift or Ctrl",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "fields",
+			"area": "Correctness",
+			"name": "Page code can write into a field while someone types there, change what people typed, ticked or chose, and knows which button sent a form, also in older browsers",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"untested": [
+					"the page Number: a script can't write \"1e\" into a field for a number"
+				]
+			}
+		},
+		{
+			"id": "early",
+			"area": "Correctness",
+			"name": "What people type, tick, choose, click and send before the page's code has arrived counts, and typing goes on",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "hints",
+			"area": "Correctness",
+			"name": "On the computer of whoever makes a page, the console names usual mistakes of which browsers tell nobody",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "libraries",
+			"area": "Correctness",
+			"name": "Forms, and fields that the browser fills in, work beside an old library that changes the browser's own functions",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "others",
+			"area": "Correctness",
+			"name": "Page code goes on when another script replaces its elements or adds them later, hears fields that stand outside of their form, and starts only when somebody opens a page that the browser has prepared",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "back",
+			"area": "Correctness",
+			"name": "When the browser fills in a form again, after Back or after loading the page again, the page knows what is in it",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"filled": {
+					"back": "all",
+					"reload": "all"
+				}
+			}
+		},
+		{
+			"id": "elements",
+			"area": "Correctness",
+			"name": "Page code adds parts to a picture, a picture and a formula to a text, moves the focus to a heading, and hears at which place a video is",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "saving",
+			"area": "Correctness",
+			"name": "Three requests of 30 KB at a time arrive, one that is sent when someone leaves the page arrives, and page code hears when the browser has no room to save something",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "mistakes",
+			"area": "Correctness",
+			"name": "15 mistakes in page code stop the page with a message to the person, one to the server and an error that others can collect, also when the page can't even open. What is being saved goes on",
+			"runs": 1,
+			"failures": [],
+			"result": "passed"
+		},
+		{
+			"id": "swap-turbo",
+			"area": "Correctness",
+			"name": "With Turbo, each page starts anew: the same code again, other code, after Back, and while an old copy shows",
+			"runs": 1,
+			"failures": [],
+			"result": "not tested",
+			"why": "this browser is too old for Turbo"
+		},
+		{
+			"id": "swap-htmx-head",
+			"area": "Correctness",
+			"name": "With HTMX, with its extension for the head, each page starts anew: the same code again, other code, and after Back",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"pages": 10
+			}
+		},
+		{
+			"id": "swap-htmx-body",
+			"area": "Correctness",
+			"name": "With HTMX, with all elements of the page's code in the body, each page starts anew: the same code again, other code, and after Back",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"pages": 10
+			}
+		},
+		{
+			"id": "swap-part",
+			"area": "Correctness",
+			"name": "HTMX puts a page with code into a part of another one, again and again",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"pages": 4
+			}
+		},
+		{
+			"id": "swap-own",
+			"area": "Correctness",
+			"name": "A page goes on when a script writes its elements anew, and saves when the next one takes its place. Two at once, and an old copy, stop it with a message",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"pages": 2
+			}
+		},
+		{
+			"id": "time-none-auto",
+			"area": "Experience",
+			"name": "Time with no network in between, automatic loading",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"milliseconds": {
+					"asked": 11,
+					"style": 48,
+					"usable": 80,
+					"click": 19,
+					"picture": 138,
+					"code": 4,
+					"data": 2
+				},
+				"runs": 5,
+				"busy": 1
+			}
+		},
+		{
+			"id": "time-none-bundle",
+			"area": "Experience",
+			"name": "Time with no network in between, one bundle",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"milliseconds": {
+					"asked": 12,
+					"style": 54,
+					"usable": 100,
+					"click": 32,
+					"picture": 122,
+					"data": 3
+				},
+				"runs": 5,
+				"busy": 1
+			}
+		},
+		{
+			"id": "time-fast-auto",
+			"area": "Experience",
+			"name": "Time with 165 ms and 9 Mbit/s, automatic loading",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"milliseconds": {
+					"asked": 12,
+					"style": 372,
+					"usable": 428,
+					"click": 12,
+					"picture": 479,
+					"code": 170,
+					"data": 168
+				},
+				"runs": 5,
+				"busy": 0
+			}
+		},
+		{
+			"id": "time-fast-bundle",
+			"area": "Experience",
+			"name": "Time with 165 ms and 9 Mbit/s, one bundle",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"milliseconds": {
+					"asked": 10,
+					"style": 375,
+					"usable": 437,
+					"click": 12,
+					"picture": 476,
+					"data": 168
+				},
+				"runs": 5,
+				"busy": 2
+			}
+		},
+		{
+			"id": "time-slow-auto",
+			"area": "Experience",
+			"name": "Time with 560 ms and 1.6 Mbit/s, automatic loading",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"milliseconds": {
+					"asked": 13,
+					"style": 1196,
+					"usable": 1270,
+					"click": 10,
+					"picture": 1555,
+					"code": 583,
+					"data": 562
+				},
+				"runs": 5,
+				"busy": 0
+			}
+		},
+		{
+			"id": "time-slow-bundle",
+			"area": "Experience",
+			"name": "Time with 560 ms and 1.6 Mbit/s, one bundle",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"milliseconds": {
+					"asked": 11,
+					"style": 1193,
+					"usable": 1295,
+					"click": 10,
+					"picture": 1531,
+					"data": 562
+				},
+				"runs": 5,
+				"busy": 2
+			}
+		}
+	]
+}

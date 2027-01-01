@@ -1,4 +1,4 @@
-# All tests: Go on three systems, and the pages in eight browsers.
+# All tests: Go on three systems, and the pages in eight browsers and two old ones.
 #
 # In a private repository, GitHub's computers cost money or free minutes, and Macs
 # ten times as much as Linux. So the tests on Macs only run in a public one.
@@ -6,6 +6,7 @@ name: Go Web Platform
 
 on:
   pull_request:
+    paths-ignore: [.claude/**, lab/**] # experiments and notes, which no test looks at
   push:
     branches: [main]
   workflow_dispatch:
@@ -55,6 +56,35 @@ jobs:
           cache: false # there is nothing to download
       - run: go vet ./...
       - run: go test -timeout 5m ./...
+      - run: go vet ./... && go test -timeout 5m ./...
+        working-directory: examples/landing
+
+  # The example as a project somewhere else, which takes the platform from GitHub
+  # at this version.
+  import:
+    name: Import into another project
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          cp -r examples/landing "$RUNNER_TEMP/project"
+          cd "$RUNNER_TEMP/project"
+          go mod edit -dropreplace "$PLATFORM" -droprequire "$PLATFORM"
+          go get -tool "$PLATFORM/cmd/goweb@$COMMIT"
+          cat go.mod
+          go tool goweb build --check --out static ./landing
+          go vet ./...
+          go test -timeout 5m ./...
+        env:
+          PLATFORM: github.com/gav4you/go-web/platform
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          GOPRIVATE: github.com/gav4you # straight from GitHub
 
   browser:
     name: ${{ matrix.browser }}, ${{ matrix.os }}
@@ -121,8 +151,76 @@ jobs:
     defaults: *defaults
     steps: *steps
 
-  # The Chrome that these versions of Android came with: 124 and 149. The older
-  # one doesn't know the digests in an import map.
+  # The oldest versions that page code runs in, and one that is too old and has to
+  # say so. Nobody drives them, see qa/alone.mjs. The files have to be these ones.
+  older:
+    name: ${{ matrix.browser }} ${{ matrix.version }}, from 2020
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: chromium
+            version: 86
+            url: https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/800217/chrome-linux.zip
+            sha256: 7eb95d9b78f75ad3000e92007fbc544fc1dd6273a324de22c5c6d3bcd794e659
+            program: chrome-linux/chrome
+          - browser: chromium
+            version: 83
+            url: https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/756066/chrome-linux.zip
+            sha256: 2cfd74ee58c79d8b7aada05c899a930967e2fd8bb0186582cde02c7340863f64
+            program: chrome-linux/chrome
+            only: fail-old
+          - browser: firefox
+            version: 79
+            url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
+            sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
+            program: firefox/firefox
+    defaults:
+      run:
+        working-directory: qa
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Get the browser
+        run: |
+          mkdir "$RUNNER_TEMP/browser" && cd "$RUNNER_TEMP/browser"
+          curl --fail --silent --show-error --retry 3 --output file "$URL"
+          echo "$SHA256  file" | sha256sum --check
+          if [ "$BROWSER" = firefox ]; then
+            tar --extract --bzip2 --file file
+            mkdir firefox/distribution
+            echo '{"policies": {"DisableAppUpdate": true}}' > firefox/distribution/policies.json
+          else
+            unzip -q file
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libdbus-glib-1-2 libgtk-3-0t64 libxt6t64
+        env:
+          URL: ${{ matrix.url }}
+          SHA256: ${{ matrix.sha256 }}
+          BROWSER: ${{ matrix.browser }}
+      - run: node run.mjs --browser ${{ matrix.browser }} --program "$RUNNER_TEMP/browser/${{ matrix.program }}" --only "${{ matrix.only }}" --repeat "$REPEAT" --out "$RUNNER_TEMP/qa"
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.browser }}-${{ matrix.version }}
+          path: |
+            ${{ runner.temp }}/qa/*.json
+            ${{ runner.temp }}/qa/traces
+            !${{ runner.temp }}/qa/sites
+
+  # The Chrome that these versions of Android came with: 124 and 149.
   android:
     name: android, emulated Android ${{ matrix.api }}, part ${{ matrix.part }}
     runs-on: ubuntu-latest
@@ -153,7 +251,9 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          for try in 1 2 3; do # the download breaks off sometimes
+            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
+          done
           echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
           nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
           timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
@@ -217,7 +317,7 @@ jobs:
   publish:
     name: Publish the demo
     if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
-    needs: [go, browser, mac, android, pages]
+    needs: [go, import, browser, mac, older, android, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

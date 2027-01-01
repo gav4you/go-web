@@ -1,0 +1,29 @@
+{
+	"browser": "chromium",
+	"version": "83.0.4103.0",
+	"system": "Linux 7.0.0-1021-aws x64",
+	"processor": "4 x Intel(R) Xeon(R) 6975P-C",
+	"machine": "GitHub Actions, ubuntu26",
+	"commit": "d62ddafe55d24727bb40748ed3dcebccb94e8584",
+	"changed": false,
+	"go": "go1.27.5",
+	"release": "b734aff341989d6d",
+	"date": "2026-12-27T07:54:47.668Z",
+	"repeat": 1,
+	"passed": 1,
+	"failed": 0,
+	"untested": 0,
+	"checks": [
+		{
+			"id": "fail-old",
+			"area": "Experience",
+			"name": "A browser that is too old for the page's code: the page says so within five seconds, the server still gets the form that it understands, and what only page code understands isn't sent",
+			"runs": 1,
+			"failures": [],
+			"result": "passed",
+			"notes": {
+				"toldAfter": 3.7
+			}
+		}
+	]
+}

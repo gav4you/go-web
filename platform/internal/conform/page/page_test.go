@@ -1,6 +1,8 @@
 package page
 
 import (
+	"go/build"
+	list "slices"
 	"testing"
 
 	"github.com/gav4you/go-web/platform/emit"
@@ -16,7 +18,7 @@ const path = "github.com/gav4you/go-web/platform/internal/conform/page"
 func TestChecksRun(t *testing.T) {
 	s := webtest.Open(Page, web.Start{Data: "data"})
 	for _, a := range Page.Actions {
-		if a.Name != "stop" && a.Name != "count" {
+		if a.Name != "stop" && a.Name != "fail" && a.Name != "count" {
 			s.Fire(a.Name, web.Event{OK: true})
 		}
 	}
@@ -28,7 +30,11 @@ func TestChecksRun(t *testing.T) {
 // Go itself must fail in the cases that are listed as failing in Go, and only
 // in those.
 func TestStops(t *testing.T) {
+	newest := list.Contains(build.Default.ReleaseTags, "go1.27")
 	for n := 1; n <= stops.Cases; n++ {
+		if !newest && n > stops.Panics-2 && n <= stops.Panics {
+			continue
+		}
 		s := webtest.Open(Page, web.Start{})
 		for s.State.Count < n {
 			s.Fire("count", web.Event{OK: true})

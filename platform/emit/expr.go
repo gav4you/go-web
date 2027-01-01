@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -48,7 +49,7 @@ func (e js) at(prec int) string {
 
 func binary(x js, op string, prec int, y js) js {
 	l, r := x.at(prec), y.at(prec+1)
-	if (op == "+" || op == "-") && strings.HasPrefix(r, op) {
+	if (op == "+" || op == "-") && strings.HasPrefix(bare(r), op) {
 		r = " " + r
 	}
 	return js{l + op + r, prec}
@@ -70,6 +71,7 @@ type fn struct {
 	lent     map[*types.Var]bool // variables whose struct still belongs to a list or map
 	kept     map[ast.Expr]string // expressions that were evaluated before their turn
 	looks    map[string]string   // numbers for the texts that are looked into, see look
+	at       token.Pos           // the code that is being translated, see from
 }
 
 func newFn(b *builder, p *pkg, d *decl) *fn {
@@ -78,6 +80,15 @@ func newFn(b *builder, p *pkg, d *decl) *fn {
 
 func (f *fn) unsupported(n ast.Node, format string, args ...any) js {
 	f.b.fail(n.Pos(), "page code can't use "+format, args...)
+	return js{"null", precCall}
+}
+
+// refuse reports what page code can't use in e, or n if there is nothing.
+func (f *fn) refuse(e ast.Expr, n ast.Node, format string, args ...any) js {
+	said := len(f.b.errs)
+	if f.expr(e); len(f.b.errs) == said {
+		return f.unsupported(n, format, args...)
+	}
 	return js{"null", precCall}
 }
 
@@ -97,7 +108,7 @@ func init() {
 		interface null package private protected public return static super switch
 		this throw true typeof void while with yield arguments eval undefined NaN
 		Infinity Array BigInt Error JSON Map Math Number Object RegExp String Symbol
-		TextDecoder TextEncoder Uint8Array`) {
+		TextDecoder TextEncoder Uint8Array console`) {
 		reserved[n] = true
 	}
 }
@@ -213,11 +224,10 @@ func (f *fn) valueJS(e ast.Expr, t types.Type) js {
 	if classOf(t) == noClass {
 		return f.unsupported(e, "%s", f.b.prog.badType(t))
 	}
-	x := f.expr(e)
 	if owned(t) && !f.fresh(e) {
-		return call(f.b.copying(f.d, t, x.at(precCall)))
+		return f.from(spot(e), func() js { return call(f.b.copying(f.d, t, f.expr(e).at(precCall))) })
 	}
-	return x
+	return f.expr(e)
 }
 
 // fresh reports whether the struct or array that e gives belongs to nobody yet.
@@ -248,6 +258,13 @@ func (f *fn) expr(e ast.Expr) js {
 		return f.expr(x.X)
 	case *ast.Ident:
 		return f.ident(x, f.p.info.Uses[x])
+	}
+	return f.from(spot(e), func() js { return f.operation(e) })
+}
+
+// operation translates an expression that does something.
+func (f *fn) operation(e ast.Expr) js {
+	switch x := e.(type) {
 	case *ast.CompositeLit:
 		return f.composite(x, f.typeOf(x))
 	case *ast.FuncLit:
@@ -455,9 +472,10 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 		}
 		at++
 	}
-	// Go runs the calls in the order of the source, whatever the indexes say.
+	// Go runs the calls in the order of the source, whatever the indexes say. One is
+	// enough, because it can change what the others read.
 	var names, values []string
-	if calls > 1 && !slices.IsSorted(places) {
+	if calls > 0 && !slices.IsSorted(places) {
 		for _, at := range places {
 			names = append(names, f.temp())
 			values = append(values, list[at])
@@ -477,7 +495,7 @@ func (f *fn) elements(x *ast.CompositeLit, elem types.Type, size int) string {
 	}
 	code := "[" + strings.Join(list, ",") + "]"
 	if names != nil {
-		code = "((" + strings.Join(names, ",") + ")=>" + code + ")(" + strings.Join(values, ",") + ")"
+		code = f.own("(("+strings.Join(names, ",")+")=>") + code + f.own(")(") + strings.Join(values, ",") + ")"
 	}
 	return code
 }
@@ -493,7 +511,7 @@ func (f *fn) literal(x *ast.FuncLit) js {
 	body := f.out.String()
 	f.out.Reset()
 	f.out.WriteString(outer)
-	return js{"(" + params + ")=>{" + body + f.margin() + "}", precAssign}
+	return js{"(" + params + ")=>{" + body + f.margin() + "}" + f.here(), precAssign}
 }
 
 func (f *fn) selector(x *ast.SelectorExpr) js {
@@ -505,18 +523,40 @@ func (f *fn) selector(x *ast.SelectorExpr) js {
 	case types.FieldVal:
 		return f.field(x, s)
 	case types.MethodVal:
-		// The receiver is evaluated once, when the method value is made.
+		// The receiver is evaluated once, when the method value is made. Each call gets
+		// a copy of its own.
 		m := s.Obj().(*types.Func)
 		if f.b.prog.standard(m.Pkg()) || types.IsInterface(s.Recv()) {
 			return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 		}
-		return call("(r=>(...a)=>" + f.ref(f.b.function(m)) + "(r,...a))(" + f.receiver(x, s) + ")")
+		if m.Origin() != m {
+			return f.unsupported(x, "%s, a method of a generic type", m.Name())
+		}
+		f.asks(m, nil)
+		r := f.b.copying(f.d, m.Signature().Recv().Type(), "r")
+		return call("(r=>(...a)=>" + f.own(f.ref(f.b.function(m))+"("+r+",...a)") + ")(" + f.receiver(x, s) + ")")
 	}
 	m := s.Obj().(*types.Func)
 	if f.b.prog.standard(m.Pkg()) {
 		return f.unsupported(x, "the method %s as a value", x.Sel.Name)
 	}
-	return call(f.ref(f.b.function(m)))
+	if m.Origin() != m {
+		return f.unsupported(x, "%s, a method of a generic type", m.Name())
+	}
+	f.asks(m, nil)
+	// T.m gets the receiver as its first argument. The method may belong to a struct
+	// that is embedded in it, and one with a value receiver needs a copy of what a
+	// pointer points to.
+	want := m.Signature().Recv().Type()
+	if len(s.Index()) == 1 && (classOf(s.Recv()) != pointer || classOf(want) == pointer) {
+		return call(f.ref(f.b.function(m)))
+	}
+	r, _ := promoted(call("r"), s)
+	recv := r.s
+	if classOf(want) != pointer && owned(want) {
+		recv = f.b.copying(f.d, want, r.at(precCall))
+	}
+	return js{"(r,...a)=>" + f.own(f.ref(f.b.function(m))+"("+recv+",...a)"), precAssign}
 }
 
 // field translates x.f, also when f belongs to a struct inside x.
@@ -543,20 +583,11 @@ func (f *fn) field(x *ast.SelectorExpr, s *types.Selection) js {
 // receiver translates x in the method call x.m().
 func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 	want := s.Obj().(*types.Func).Signature().Recv().Type()
-	t := s.Recv()
 	index := s.Index()
 	if classOf(want) == pointer && len(index) == 1 {
 		return f.address(x.X).at(precAssign)
 	}
-	code := f.expr(x.X)
-	for _, i := range index[:len(index)-1] {
-		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
-			t = p.Elem()
-		}
-		field := types.Unalias(t).Underlying().(*types.Struct).Field(i)
-		code = call(code.at(precCall) + "." + field.Name())
-		t = field.Type()
-	}
+	code, t := promoted(f.expr(x.X), s)
 	if classOf(want) == pointer || !owned(want) {
 		return code.at(precAssign)
 	}
@@ -564,6 +595,20 @@ func (f *fn) receiver(x *ast.SelectorExpr, s *types.Selection) string {
 		return code.at(precAssign)
 	}
 	return f.b.copying(f.d, want, code.at(precCall))
+}
+
+// promoted goes from a value to the embedded one that has the method of s.
+func promoted(code js, s *types.Selection) (js, types.Type) {
+	t := s.Recv()
+	for _, i := range s.Index()[:len(s.Index())-1] {
+		if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		field := types.Unalias(t).Underlying().(*types.Struct).Field(i)
+		code = call(code.at(precCall) + "." + field.Name())
+		t = field.Type()
+	}
+	return code, t
 }
 
 func (f *fn) index(x *ast.IndexExpr) js {
@@ -627,7 +672,7 @@ func (f *fn) slicing(x *ast.SliceExpr) js {
 // the struct in &*p, so that fails if p is nil.
 func (f *fn) address(e ast.Expr) js {
 	if _, ok := ast.Unparen(e).(*ast.StarExpr); ok {
-		return call("(p=>(p.$,p))(" + f.expr(e).at(precAssign) + ")")
+		return call("(p=>" + f.own("(p.$,p)") + ")(" + f.expr(e).at(precAssign) + ")")
 	}
 	return f.expr(e)
 }
@@ -653,7 +698,7 @@ func (f *fn) unary(x *ast.UnaryExpr) js {
 	case token.SUB:
 		if classOf(t) == floating {
 			v := f.expr(x.X).at(precUnary)
-			if strings.HasPrefix(v, "-") {
+			if strings.HasPrefix(bare(v), "-") {
 				v = " " + v
 			}
 			return js{"-" + v, precUnary}
@@ -850,15 +895,11 @@ func (f *fn) compare(x *ast.BinaryExpr) js {
 	}
 	switch c := classOf(t); {
 	case c == text && x.Op != token.EQL && x.Op != token.NEQ:
-		a, b := l.at(precAssign), r.at(precAssign)
+		less := "$less"
 		if x.Op == token.GTR || x.Op == token.LEQ {
-			// a > b is b < a. The operands have no effects that could notice.
-			if f.hasCall(x.X) && f.hasCall(x.Y) {
-				return f.unsupported(x, "%s between two calls: put one result in a variable first", x.Op)
-			}
-			a, b = b, a
+			less = "$more" // a > b is b < a, but a comes first
 		}
-		v := call(f.use("$less") + "(" + a + "," + b + ")")
+		v := call(f.use(less) + "(" + l.at(precAssign) + "," + r.at(precAssign) + ")")
 		if x.Op == token.LEQ || x.Op == token.GEQ {
 			return js{"!" + v.s, precUnary}
 		}
@@ -950,10 +991,17 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 		}
 		return call(f.use("$items") + "(" + f.expr(e).s + ").map(" + f.use("$rune") + `).join("")`)
 	case to == slice && src == text:
+		list, size := "[..."+f.operand(e, from).at(precAssign)+"].map(x=>x.codePointAt(0))", ",4)"
 		if isByte(elemOf(t)) {
-			return call(f.use("$wide") + "(" + f.use("$bytes") + "(" + f.operand(e, from).s + "),1)")
+			list, size = f.use("$bytes")+"("+f.operand(e, from).s+")", ",1)"
 		}
-		return call(f.use("$wide") + "([..." + f.operand(e, from).at(precAssign) + "].map(x=>x.codePointAt(0)),4)")
+		if f.p.info.Types[e].Value != nil {
+			return call(f.use("$list") + "(" + list + ")") // Go leaves no room after a constant
+		}
+		return call(f.use("$wide") + "(" + list + size)
+	case to == pointer && src == pointer && !types.Identical(pointee(from), pointee(t)):
+		// The check of the order could not tell any more what changes what.
+		return f.unsupported(x, "a conversion from %s to %s: one struct would have two types. Without a pointer, it is a copy", typeName(from), typeName(t))
 	case to == src && types.ConvertibleTo(from, t):
 		return f.expr(e)
 	}
@@ -961,6 +1009,8 @@ func (f *fn) convert(x *ast.CallExpr, t types.Type) js {
 }
 
 func elemOf(t types.Type) types.Type { return types.Unalias(t).Underlying().(*types.Slice).Elem() }
+
+func pointee(t types.Type) types.Type { return types.Unalias(t).Underlying().(*types.Pointer).Elem() }
 
 func isByte(t types.Type) bool {
 	b, ok := types.Unalias(t).Underlying().(*types.Basic)
@@ -989,7 +1039,10 @@ func (f *fn) call(x *ast.CallExpr) js {
 				return f.unsupported(x, "a method of the interface %s", typeName(s.Recv()))
 			}
 			if f.b.prog.standard(callee.Pkg()) {
-				return f.unsupported(x, "%s", callee.FullName())
+				return f.refuse(y.X, x, "%s", callee.FullName()) // as in time.Now().String()
+			}
+			if callee.Origin() != callee {
+				return f.unsupported(x, "%s, a method of a generic type", callee.Name())
 			}
 			recv = f.receiver(y, s)
 		} else if s != nil && s.Kind() == types.MethodExpr {
@@ -1008,6 +1061,7 @@ func (f *fn) call(x *ast.CallExpr) js {
 		if callee.Signature().TypeParams().Len() > 0 {
 			return f.unsupported(x, "the generic function %s", callee.Name())
 		}
+		f.asks(callee, x.Args)
 		args := f.args(x, sig)
 		if recv != "" && args != "" {
 			args = recv + "," + args
@@ -1027,6 +1081,69 @@ func indexed(e ast.Expr) ast.Expr {
 		return x.X
 	}
 	return e
+}
+
+// asks notes the operation of a call of Browser.Do. For the other functions of
+// a Browser, it refuses what can't be meant, as far as the source shows it: an
+// action that the page doesn't have, a time limit in seconds, or an attribute with
+// another name.
+func (f *fn) asks(callee *types.Func, args []ast.Expr) {
+	switch ask := strings.TrimPrefix(callee.FullName(), "(*"+WebPath+".Browser)."); ask {
+	case "Fetch", "Refetch", "Put", "Post", "PostForm", "Cancel", "Fire", "After":
+		name := f.p.info.Types[args[0]].Value
+		if name != nil && !f.b.actions[constant.StringVal(name)] {
+			f.b.fail(args[0].Pos(), "the page has no action %s", name)
+		}
+		if name != nil && (ask == "Fire" || ask == "After") {
+			f.d.fires = append(f.d.fires, constant.StringVal(name))
+		}
+		sends := ask == "Put" || strings.HasPrefix(ask, "Post")
+		if sends {
+			f.d.sends = true
+		}
+		if ask == "Put" || ask == "Post" {
+			if body := f.p.info.Types[args[2]].Value; body != nil && constant.StringVal(body) != "" && !json.Valid([]byte(constant.StringVal(body))) {
+				f.b.fail(args[2].Pos(), "%s sends JSON, and this isn't JSON. PostForm sends the fields of a form", ask)
+			}
+		}
+		if last := args[len(args)-1]; sends || strings.HasSuffix(strings.ToLower(ask), "fetch") {
+			if ms := f.p.info.Types[last].Value; ms != nil && constant.Compare(ms, token.LSS, constant.MakeInt64(100)) {
+				f.b.fail(last.Pos(), "the time limit is in milliseconds, and no answer comes from a server within %s. 5 seconds are 5000", ms)
+			}
+		}
+		return
+	case "SetAttr", "RemoveAttr":
+		name := f.p.info.Types[args[1]].Value
+		if name == nil {
+			return
+		}
+		attr := strings.ToLower(constant.StringVal(name))
+		if right := attributes[attr]; right != "" {
+			f.b.fail(args[1].Pos(), "the attribute is called %q, and not %s", right, name)
+		}
+		if len(args) > 2 && slices.Contains(switches, attr) {
+			if v := f.p.info.Types[args[2]].Value; v != nil && constant.StringVal(v) == "false" {
+				f.b.fail(args[2].Pos(), "%s is on as soon as it is there, whatever it says. RemoveAttr switches it off", name)
+			}
+		}
+		return
+	case "Do":
+	default:
+		return
+	}
+	op := ""
+	if len(args) == 1 {
+		if lit, ok := ast.Unparen(args[0]).(*ast.CompositeLit); ok {
+			for _, el := range lit.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok && kv.Key.(*ast.Ident).Name == "Op" {
+					if v := f.p.info.Types[kv.Value].Value; v != nil {
+						op = constant.StringVal(v)
+					}
+				}
+			}
+		}
+	}
+	f.b.ops[op] = true
 }
 
 // args translates the arguments of a call to a function with signature sig.
@@ -1177,7 +1294,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 				c = arg(2).at(precAssign)
 			} else if f.p.info.Types[x.Args[1]].Value == nil {
 				v := f.temp()
-				return call("(" + v + "=>" + f.use("$make") + "(" + v + "," + v + ",()=>" + f.b.zero(f.d, elemOf(t)) + "))(" + n + ")")
+				return call("(" + v + "=>" + f.own(f.use("$make")+"("+v+","+v+",()=>"+f.b.zero(f.d, elemOf(t))+")") + ")(" + n + ")")
 			}
 			return call(f.use("$make") + "(" + n + "," + c + ",()=>" + f.b.zero(f.d, elemOf(t)) + ")")
 		}
@@ -1213,6 +1330,26 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 			}
 			return call(f.use("$"+name) + "([" + strings.Join(list, ",") + "])")
 		}
+	case "println":
+		// Of several texts, a browser would replace %s and the like in the first one.
+		line := call(`""`)
+		for i, a := range x.Args {
+			t := f.typeOf(a)
+			part := f.operand(a, t)
+			switch c := classOf(t); {
+			case c == floating && !isFloat32(t):
+				part = call(f.use("$float") + "(" + part.at(precAssign) + ")")
+			case c != text && c != integer && c != boolean:
+				return f.unsupported(a, "println for %s: it shows strings, integers, float64 and bool", typeName(t))
+			}
+			if i > 0 {
+				line = binary(line, "+", precAdd, call(`" "`))
+			}
+			line = binary(line, "+", precAdd, part)
+		}
+		return call("console.log(" + line.at(precAssign) + ")")
+	case "print":
+		return f.unsupported(x, "print here: println writes a line to the browser's console")
 	case "panic":
 		t := f.typeOf(x.Args[0])
 		switch classOf(t) {
@@ -1228,7 +1365,7 @@ func (f *fn) builtin(x *ast.CallExpr) js {
 // standard translates a call to a function of the standard library.
 func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 	sig := callee.Signature()
-	if len(x.Args) != sig.Params().Len() {
+	if len(x.Args) == 1 && isTuple(f.typeOf(x.Args[0])) {
 		return f.unsupported(x, "several results as the arguments of %s", callee.FullName())
 	}
 	switch callee.FullName() {
@@ -1236,8 +1373,32 @@ func (f *fn) standard(x *ast.CallExpr, callee *types.Func) js {
 		return f.unmarshal(x)
 	case "encoding/json.Marshal":
 		return f.marshal(x)
+	case "sync.OnceFunc", "sync.OnceValue", "sync.OnceValues":
+		return f.once(x)
 	}
 	return f.library(x, callee, func(i int) js { return f.valueJS(x.Args[i], sig.Params().At(i).Type()) })
+}
+
+// once translates a call to sync.OnceValue and its relatives. Nothing runs at the
+// same time as page code, so what they return only has to remember the results.
+func (f *fn) once(x *ast.CallExpr) js {
+	sig := f.typeOf(x.Fun).(*types.Signature).Params().At(0).Type()
+	results := sig.(*types.Signature).Results()
+	args := f.value(x.Args[0], sig)
+	var names, copies []string
+	for i := range results.Len() {
+		name := "ab"[i : i+1]
+		names = append(names, name)
+		copies = append(copies, f.b.copying(f.d, results.At(i).Type(), name))
+	}
+	switch {
+	case slices.Equal(names, copies):
+	case len(names) == 1:
+		args += ",a=>" + copies[0]
+	default:
+		args += ",([a,b])=>[" + strings.Join(copies, ",") + "]"
+	}
+	return call(f.use("$once") + "(" + args + ")")
 }
 
 // standardValue translates a function of the standard library that is not
@@ -1249,7 +1410,7 @@ func (f *fn) standardValue(x ast.Node, callee *types.Func) js {
 		return f.unsupported(x, "%s as a value", callee.FullName())
 	}
 	code := f.library(x, callee, func(i int) js { return call(names[i : i+1]) })
-	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + code.at(precAssign), precAssign}
+	return js{"(" + strings.Join(strings.Split(names[:n], ""), ",") + ")=>" + f.own(code.at(precAssign)), precAssign}
 }
 
 // library translates the use of a library function. arg gives its arguments.
@@ -1302,15 +1463,35 @@ func (f *fn) library(x ast.Node, callee *types.Func, arg func(i int) js) js {
 		return plain("Math." + strings.ToLower(callee.Name()))
 	case "math.IsNaN":
 		return plain("Number.isNaN")
+	case "math.NaN":
+		return js{"NaN", precCall}
+	case "math.Mod":
+		return binary(arg(0), "%", precMul, arg(1))
+	case "math.Copysign", "math.Dim", "math.Inf", "math.IsInf", "math.Max", "math.Min", "math.Modf", "math.Round", "math.RoundToEven", "math.Signbit",
+		"math.Float32bits", "math.Float32frombits", "math.Float64bits", "math.Float64frombits":
+		return plain(f.use("$f" + strings.ToLower(callee.Name())))
 	}
 	hint := ""
 	switch callee.Pkg().Path() {
 	case "fmt":
 		hint = ": join strings with +, and use strconv.Itoa for numbers"
+		if strings.HasPrefix(callee.Name(), "Print") || strings.HasPrefix(callee.Name(), "Fprint") {
+			hint = ": println writes to the browser's console"
+		}
+	case "log", "log/slog":
+		hint = ": println writes to the browser's console"
 	case "math":
-		hint = ": its result can differ in the last digit between Go and browsers"
+		switch callee.Name() {
+		case "FMA", "Frexp", "Ilogb", "Ldexp", "Logb", "Nextafter", "Nextafter32", "Remainder": // they are exact
+		default:
+			hint = ": its result can differ in the last digit between Go and browsers"
+		}
 	case "time":
 		hint = ": use Browser.After, or the position in an Event"
+		switch callee.Name() {
+		case "Now", "Since", "Until":
+			hint = ": the time is in Event.Time and Start.Time"
+		}
 	case "net/http":
 		hint = ": use Browser.Fetch or Browser.Put"
 	}

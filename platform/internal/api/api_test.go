@@ -209,7 +209,7 @@ func TestCaching(t *testing.T) {
 	s, _ := site()
 	var name string
 	for _, n := range s.Names() {
-		if strings.HasPrefix(n, "assets/lesson-") && strings.Count(n, "-") == 1 {
+		if strings.HasPrefix(n, "assets/lesson-") && strings.HasSuffix(n, ".js") && strings.Count(n, "-") == 1 {
 			name = n
 		}
 	}

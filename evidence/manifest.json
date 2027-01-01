@@ -1,0 +1,308 @@
+{
+	"release": "837a097996b2aadb",
+	"base": "/go-web/",
+	"courses": 3,
+	"files": [
+		{
+			"url": "/go-web/",
+			"trigger": "the site opens",
+			"sha256": "fc9fe97d60ab98611ad0e55945c7f349f6f36a93624e1e301b97ec10abedb8fe",
+			"bytes": 5240,
+			"compressed": 2602,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/404.html",
+			"trigger": "an address does not exist",
+			"sha256": "2bea7577668c5ca7b557f505a584b67f680b6ac189857ece5629d703f336d43b",
+			"bytes": 803,
+			"compressed": 507,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/assets/catalog-bb2e7e3442b95ac0.json",
+			"trigger": "first search",
+			"sha256": "bb2e7e3442b95ac094ac807538ac3b982809ca42edbeb8e3e7f93d1d305513bc",
+			"bytes": 546,
+			"compressed": 360,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/home-72aae06921f4f84c.js",
+			"trigger": "the home page opens",
+			"sha256": "2c53ce450580695c45e54118345736c0d1bb6fc59a2a7fe5460d26d8a96a2988",
+			"bytes": 18902,
+			"compressed": 7764,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/home-72aae06921f4f84c.js.map",
+			"trigger": "someone opens the browser's tools for developers",
+			"sha256": "12f5054a817af5b9664fe85062bb401dba692e1efd8d0f154f02ab93bf51fa4a",
+			"bytes": 2918,
+			"compressed": 560,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/assets/home-search-74effba6e2b3a13a.js",
+			"trigger": "first input on query or change on lang",
+			"sha256": "52077b1c81d1b59429e8ebe8d6a1562dcc4dc4bd538d9653794f2b5c59b8e56a",
+			"bytes": 5344,
+			"compressed": 2667,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/home-search-74effba6e2b3a13a.js.map",
+			"trigger": "someone opens the browser's tools for developers",
+			"sha256": "199722b7d641b28f8b8857b53faf0ca8ab35348620d34888cc90daa396b4d3b7",
+			"bytes": 1002,
+			"compressed": 441,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/assets/icon-12afcc7e8156d847.svg",
+			"trigger": "any page opens",
+			"sha256": "12afcc7e8156d8472df038561ff5aafc10a61477c6578d43b9d66b646825ea92",
+			"bytes": 160,
+			"compressed": 154,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/lesson-4d1f7962cc986c6d.js",
+			"trigger": "a course page opens",
+			"sha256": "5fa3c7a11aca71d0c864b296ef3ceed9e96ba20a8fc57a1879102406d2bac6e2",
+			"bytes": 32802,
+			"compressed": 12668,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/lesson-4d1f7962cc986c6d.js.map",
+			"trigger": "someone opens the browser's tools for developers",
+			"sha256": "291d2cb6066954f06e51cffd7a6f7faa96d9282f1ea46175ef418ddcd79477fe",
+			"bytes": 4888,
+			"compressed": 1050,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/assets/lesson-player-1275389b82a39e0a.js",
+			"trigger": "first click on play or keydown on screen or change on captions or click on transcript",
+			"sha256": "2a6469b30566e7020c286385e2dc2aabc57b330273e31d397ec99b922d1babb1",
+			"bytes": 13075,
+			"compressed": 4317,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/lesson-player-1275389b82a39e0a.js.map",
+			"trigger": "someone opens the browser's tools for developers",
+			"sha256": "b12be66bfba07253c4ebf504e64ac18a2412ffa99b2f2d4341c86ae4b781bf06",
+			"bytes": 3004,
+			"compressed": 738,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/assets/lesson-scene-09a601f67567f366.js",
+			"trigger": "first click on open-scene or click on earlier or click on later or input on day or keydown on scene or click on close-scene",
+			"sha256": "b9c5962a362cc69b97dfd79900544d979d707212cd12bc824392aa555faa7f2e",
+			"bytes": 7715,
+			"compressed": 3419,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/assets/lesson-scene-09a601f67567f366.js.map",
+			"trigger": "someone opens the browser's tools for developers",
+			"sha256": "b02433584bec605a8d100db3a9282d08c3efaaf52f5652a71d93ab072785d47f",
+			"bytes": 1241,
+			"compressed": 434,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/assets/style-878b3797ce4dd523.css",
+			"trigger": "any page opens",
+			"sha256": "878b3797ce4dd523fb606d0ccd5750fcc36e4e62e39c141c9c30019a97253822",
+			"bytes": 3813,
+			"compressed": 1603,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/course/1/",
+			"trigger": "the course opens",
+			"sha256": "99edf4c13166e4a1468f1043eb067bfa938c88e4e47dc2aeee5e3c080e99703e",
+			"bytes": 8507,
+			"compressed": 3671,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/course/2/",
+			"trigger": "the course opens",
+			"sha256": "f3009dabf0f05e8fa5283c2adede04c12cad83110182be7654a88d956030a3d0",
+			"bytes": 8984,
+			"compressed": 3899,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/course/3/",
+			"trigger": "the course opens",
+			"sha256": "ce73c2ee3191380284673b2390be82ca9416f7842f93dd9c775f023a24306115",
+			"bytes": 8266,
+			"compressed": 3645,
+			"fixed": false
+		},
+		{
+			"url": "/go-web/data/course-1-782db62fe2f0582b.json",
+			"trigger": "Play",
+			"sha256": "782db62fe2f0582b988d87c0d63a8e0af787c59b3c5f3c95d8f7e813b88c0d8e",
+			"bytes": 346,
+			"compressed": 220,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/data/course-2-596c03c6ea1add50.json",
+			"trigger": "Play",
+			"sha256": "596c03c6ea1add50378bd65d5bd888e6f9d4c1511f27095a2828777051748ec6",
+			"bytes": 354,
+			"compressed": 221,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/data/course-3-8b81916decdc0bfb.json",
+			"trigger": "Play",
+			"sha256": "8b81916decdc0bfb08c5b186e487608d1850d19c930ff72211281ea99ab9e0f3",
+			"bytes": 350,
+			"compressed": 223,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/bridge-28bd6ba711d68cdc.mp4",
+			"trigger": "Play",
+			"sha256": "28bd6ba711d68cdc737905f20f88715a8d5b2086d93419aceec7dc9e7e1635c9",
+			"bytes": 413490,
+			"compressed": 413490,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/bridge-560cd681a95f3c4b.webp",
+			"trigger": "a page that shows it opens",
+			"sha256": "560cd681a95f3c4b48a4d2c4fad0a63ac793e938180c0410938fce81dc6497fe",
+			"bytes": 7108,
+			"compressed": 7108,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/bridge-95feab857fa0b7cf.webm",
+			"trigger": "Play",
+			"sha256": "95feab857fa0b7cf51f0b7f2adb28aea4a2027cd7e93b7df82b25db5f1bc083d",
+			"bytes": 300010,
+			"compressed": 300010,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/bridge-en-c6fcec5399b108b7.vtt",
+			"trigger": "Play",
+			"sha256": "c6fcec5399b108b71b11062f9c5e13c06de17c5459c6d700c3e480ca7a2be1ec",
+			"bytes": 426,
+			"compressed": 253,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/bridge-he-32fd3a4e124fd403.vtt",
+			"trigger": "Play",
+			"sha256": "32fd3a4e124fd403617795d76dee7bc3d8560cd04c02c3c298894bff77035ab5",
+			"bytes": 473,
+			"compressed": 255,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/moon-24c79357a6271c00.mp4",
+			"trigger": "Play",
+			"sha256": "24c79357a6271c00dec9567646629b25764b6a01b3a5fc909c7793e888b6cedb",
+			"bytes": 638351,
+			"compressed": 638351,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/moon-cd6619d582c0aae6.webm",
+			"trigger": "Play",
+			"sha256": "cd6619d582c0aae69ecf677d12443265990c3a1a1747c82f883bd00cdab5f0c4",
+			"bytes": 472767,
+			"compressed": 472767,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/moon-e3a5e05d9f281f45.webp",
+			"trigger": "a page that shows it opens",
+			"sha256": "e3a5e05d9f281f459afc9387cb7d104d428967e88b863d561d14ef5e260470b5",
+			"bytes": 6664,
+			"compressed": 6664,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/moon-en-60adeb5412edbc3d.vtt",
+			"trigger": "Play",
+			"sha256": "60adeb5412edbc3d072eb3bde6c4e09f728931db1ffbd60d127d384a9f687c2e",
+			"bytes": 587,
+			"compressed": 314,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/moon-he-abba3e8e569664e3.vtt",
+			"trigger": "Play",
+			"sha256": "abba3e8e569664e35d771424f6e98f4684ff2e74a97ece46d4637b4742dd6ea5",
+			"bytes": 734,
+			"compressed": 332,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/moon-phases-77f8a118ccfda441.webp",
+			"trigger": "the 3D model opens and the browser can't draw it",
+			"sha256": "77f8a118ccfda4412dcc02202bec9ec827dea99c813ff15d67c52fc1614a7579",
+			"bytes": 2994,
+			"compressed": 2994,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/sound-1b3ae785c56e22dd.webp",
+			"trigger": "a page that shows it opens",
+			"sha256": "1b3ae785c56e22ddd54f0d9191b335d8177ba32076b5f7c3139fa559e82b6156",
+			"bytes": 15350,
+			"compressed": 15350,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/sound-5639d36970bcb459.mp4",
+			"trigger": "Play",
+			"sha256": "5639d36970bcb459e81dc1cbb31c2e7f434ea6bee49ad5d0a7d02c65826b26b4",
+			"bytes": 1483043,
+			"compressed": 1483043,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/sound-en-a63c6de886bc102d.vtt",
+			"trigger": "Play",
+			"sha256": "a63c6de886bc102dfe57150d14831989d26c34f1565d58f9ba8e61867688c0d8",
+			"bytes": 456,
+			"compressed": 270,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/sound-faa32b0273f0c582.webm",
+			"trigger": "Play",
+			"sha256": "faa32b0273f0c58202434328c4c7cd7e07d49aab490d9848738291686b4f1a4e",
+			"bytes": 1167504,
+			"compressed": 1167504,
+			"fixed": true
+		},
+		{
+			"url": "/go-web/media/sound-he-853798a1e21e5cda.vtt",
+			"trigger": "Play",
+			"sha256": "853798a1e21e5cda1ca330cbd9133ef20f0abeefe22c4be62348ad406f445cb5",
+			"bytes": 541,
+			"compressed": 277,
+			"fixed": true
+		}
+	],
+	"adapters": [
+		"github.com/gav4you/go-web/platform/web",
+		"github.com/gav4you/go-web/platform/web/gl",
+		"github.com/gav4you/go-web/platform/web/media"
+	]
+}

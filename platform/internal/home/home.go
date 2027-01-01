@@ -4,7 +4,10 @@
 // someone starts to search.
 package home
 
-import "github.com/gav4you/go-web/platform/internal/course"
+import (
+	"github.com/gav4you/go-web/platform/internal/course"
+	"github.com/gav4you/go-web/platform/web"
+)
 
 // Setup is the page's own data.
 type Setup struct {
@@ -22,4 +25,26 @@ type State struct {
 	Wrong bool   // the last answer was wrong, and so may be what the browser kept
 	List  []course.Entry
 	Texts []string // what each entry is searched by
+}
+
+const (
+	patience = 15000 // milliseconds to wait for the list
+	slow     = 4000  // milliseconds after which people hear that it takes longer
+)
+
+// Load fetches the list of courses, unless it is on its way, and says so. The page
+// calls it as soon as someone starts to type, so that the list and the search's
+// code come at the same time.
+func Load(s *State, b *web.Browser) {
+	if s.Asked {
+		return
+	}
+	s.Asked = true
+	b.SetText("count", "Loading the search")
+	b.After("slow", slow)
+	if s.Wrong {
+		b.Refetch("catalog", s.Setup.Catalog, patience)
+	} else {
+		b.Fetch("catalog", s.Setup.Catalog, patience)
+	}
 }

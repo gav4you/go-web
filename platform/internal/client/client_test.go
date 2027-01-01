@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gav4you/go-web/platform/emit"
+	"github.com/gav4you/go-web/platform/internal/asset"
 	"github.com/gav4you/go-web/platform/internal/content"
 	"github.com/gav4you/go-web/platform/internal/course"
 	home "github.com/gav4you/go-web/platform/internal/home/page"
@@ -32,10 +33,10 @@ func site(t *testing.T, opts Options, courses []course.Course) *Site {
 }
 
 // everything returns all files of a static site by address.
-func everything(t *testing.T, s *Site) map[string]*File {
+func everything(t *testing.T, s *Site) map[string]*asset.File {
 	t.Helper()
-	all := map[string]*File{}
-	add := func(f *File, err error) {
+	all := map[string]*asset.File{}
+	add := func(f *asset.File, err error) {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +57,7 @@ func everything(t *testing.T, s *Site) map[string]*File {
 // Every element that an action listens to is on the page, in every language.
 func TestElements(t *testing.T) {
 	s := site(t, Options{}, content.Courses(3))
-	ids := func(f *File) map[string]bool {
+	ids := func(f *asset.File) map[string]bool {
 		found := map[string]bool{}
 		for _, m := range regexp.MustCompile(` id="([^"]+)"`).FindAllSubmatch(f.Data, -1) {
 			if found[string(m[1])] {
@@ -245,7 +246,8 @@ func TestNothingElse(t *testing.T) {
 				}
 			}
 			for _, m := range regexp.MustCompile(`https?://[^"' )<]+`).FindAll(f.Data, -1) {
-				if string(m) != "http://www.w3.org/2000/svg" {
+				// These name the languages of a document. Nobody asks that host for anything.
+				if string(m) != "http://www.w3.org/2000/svg" && string(m) != "http://www.w3.org/" {
 					t.Errorf("%s names another host: %s", path, m)
 				}
 			}
@@ -268,7 +270,7 @@ func TestEscaping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []*File{page, first} {
+	for _, f := range []*asset.File{page, first} {
 		if bytes.Contains(f.Data, []byte("<script>alert")) || bytes.Contains(f.Data, []byte("<img src=x")) {
 			t.Errorf("%s holds the text as code", f.Path)
 		}

@@ -1,6 +1,7 @@
 package page
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
@@ -202,6 +203,36 @@ func choices(s *conform.State, b *web.Browser, e web.Event) {
 	switch (conform.Point{X: 1, Y: 2}).X {
 	case 1:
 		s.Text("point")
+	}
+
+	// Two pointers are the same if they lead to the same place, whatever is there.
+	a, b1, c := &conform.Point{X: 1}, &conform.Point{X: 1}, &conform.Point{X: 2}
+	for _, p := range []*conform.Point{a, b1, c, nil, {X: 1}} {
+		switch p {
+		case a:
+			s.Text("a")
+		case nil:
+			s.Text("nil")
+			fallthrough
+		case c, a:
+			s.Text("c")
+		default:
+			s.Text("another")
+		}
+	}
+	for n := range 4 {
+		switch _, err := half(n); err {
+		case nil:
+			s.Text("half")
+		case errOdd:
+			s.Text(err.Error())
+		}
+	}
+	switch _, err := strconv.Atoi("x"); err {
+	case nil, errOdd, errors.New("odd"):
+		s.Text("known")
+	default:
+		s.Text("unknown")
 	}
 }
 

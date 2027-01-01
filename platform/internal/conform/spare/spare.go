@@ -1,0 +1,45 @@
+// Package spare has start-up code like that of many packages. Page code can't
+// translate a part of it, but no page uses that part, and nobody misses it. The rest
+// changes something that a page uses, so it has to happen.
+package spare
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Nobody uses these.
+var (
+	Pattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*$`)
+	Quotes  = strings.NewReplacer(`"`, "&quot;", "<", "&lt;")
+	Begin   = time.Date(2026, time.December, 29, 19, 0, 0, 0, time.UTC)
+	Home    = os.Getenv("HOME") + "/files"
+	Wrong   = fmt.Errorf("%d files are missing", half/2)
+	Known   = map[string]*regexp.Regexp{"number": regexp.MustCompile("[0-9]+"), "word": Pattern}
+	Text    = sync.OnceValue(func() string { return Pattern.String() + Home })
+	_       = Known["word"]
+
+	unused, half = errors.New("nobody sees this"), len(os.Args)*0 + 7
+)
+
+// Total is what the start left.
+var Total = 1
+
+var (
+	first  = add(2)
+	_      = add(3)
+	second = add(4) + first
+)
+
+// Second needs a value that nothing else needs.
+func Second() int { return second }
+
+func add(n int) int {
+	Total = Total*10 + n
+	return Total
+}

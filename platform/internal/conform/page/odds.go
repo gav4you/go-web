@@ -32,6 +32,16 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(list...)
 	array := [...]int{3: say("c", 3), say("d", 4), 1: say("e", 5)}
 	s.Int(array[1], array[3], array[4], len(array))
+	// One call is enough, because it can change what the others read.
+	at := 0
+	count := func() int { at++; return at }
+	s.Int([]int{2: count(), 0: at, 1: at + 1}...)
+	array = [...]int{4: count(), 1: at, 2: 7}
+	s.Int(array[1], array[2], array[4])
+	points := []conform.Point{1: {X: count()}, 0: {Y: at}}
+	s.Int(points[0].Y, points[1].X)
+	inner := [][]int{1: {1: count(), 0: at}, 0: {at}}
+	s.Int(inner[0][0], inner[1][0], inner[1][1])
 	texts := [2]string{1: "x"}
 	s.Text(texts[0], texts[1])
 	p := conform.Point{Y: say("f", 6), X: say("g", 7)}
@@ -141,6 +151,7 @@ outer:
 			s.Int(i*10 + j)
 		}
 	}
+_: // a label that nothing can jump to
 	for i, _ := 0, 1; i < 2; i++ {
 		s.Int(i)
 	}

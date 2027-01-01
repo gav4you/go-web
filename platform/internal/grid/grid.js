@@ -3,7 +3,7 @@
 export default async (page) => {
 	// Where page code may stop earlier than Go, or stop at all. The guide in package
 	// emit says why.
-	const limits = ["doesn't fit the integer type", "not valid UTF-8", "slicing past the length"];
+	const limits = ["doesn't fit the integer type", "not valid UTF-8", "slicing past the length", "the bits of NaN"];
 	const found = { functions: 0, cases: 0, stops: 0, limits: {}, differences: [], different: 0 };
 	const bits = new DataView(new ArrayBuffer(8));
 	// The same values as in package native. Anything of another type gets its name.
@@ -21,6 +21,7 @@ export default async (page) => {
 	try {
 		const { cases } = await (await fetch("go.json")).json();
 		const { state, browser, actions, event } = page;
+		page.start();
 		const none = state.Notes;
 		let rest = performance.now();
 		for (const [name, run] of actions) {

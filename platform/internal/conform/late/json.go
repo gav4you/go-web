@@ -1,4 +1,4 @@
-package page
+package late
 
 import (
 	"encoding/json"
@@ -171,7 +171,8 @@ func circles(s *conform.State) {
 	}
 }
 
-func reading(s *conform.State, b *web.Browser, e web.Event) {
+// Reading reads JSON of every kind.
+func Reading(s *conform.State, b *web.Browser, e web.Event) {
 	for _, text := range []string{
 		`{}`, `null`, ` {"id" : 5 } `, `{"id":-7,"name":"é\u05d0\ud83d\ude00\n","ratio":1.5e3,"on":true}`,
 		`{"ID":1,"Name":"case","RATIO":2}`, `{"id":1,"ID":2}`, `{"ID":2,"id":1}`,
@@ -279,7 +280,8 @@ func keep(s *conform.State, r record) {
 	}
 }
 
-func writing(s *conform.State, b *web.Browser, e web.Event) {
+// Writing writes it.
+func Writing(s *conform.State, b *web.Browser, e web.Event) {
 	write := func(r record) {
 		data, err := json.Marshal(r)
 		s.Bool(err == nil)
