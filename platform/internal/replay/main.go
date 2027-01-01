@@ -78,6 +78,7 @@ var small = map[string]web.Page[parts.State]{
 	"Address": parts.Address, "Moves": parts.Moves, "Search": parts.Search, "Anchors": parts.Anchors, "Closes": parts.Closes, "Menu": parts.Menu, "Visits": parts.Visits, "Shelf": parts.Shelf, "Chat": parts.Chat,
 	"Filled": parts.Filled, "Removed": parts.Removed, "Ordered": parts.Ordered, "Seen": parts.Seen, "Either": parts.Either, "Both": parts.Both, "Endless": parts.Endless, "Copied": parts.Copied,
 	"Streamed": parts.Streamed, "Patient": parts.Patient, "News": parts.News, "Always": parts.Always, "Zoned": parts.Zoned,
+	"Editor": parts.Editor, "Dialogs": parts.Dialogs, "Device": parts.Device, "Socket": parts.Socket,
 	"Drawn": parts.Drawn, "Fitted": parts.Fitted, "Board": parts.Board, "Filed": parts.Filed, "Moving": parts.Moving, "Misdrawn": parts.Misdrawn, "Strange": parts.Strange,
 }
 
@@ -93,6 +94,9 @@ var waiting = map[string]web.Page[kit.State]{
 
 // moving lists those of the small pages that need things to pull, scroll and open.
 var moving = []string{"Pulled", "Touched", "Held", "Link", "Wheel", "Dropped", "Opened", "Rich", "Scrolled", "Sized", "Measured"}
+
+// acting lists those that have an editor, a dialog and buttons for what the computer can do.
+var acting = []string{"Editor", "Dialogs", "Device"}
 
 // drawing lists those that need canvases. Fitted has others.
 var drawing = []string{"Drawn", "Board", "Filed", "Misdrawn", "Strange"}
@@ -286,6 +290,8 @@ func write(dir string) error {
 			content = astray
 		} else if name == "Unheard" {
 			content = unheard
+		} else if slices.Contains(acting, name) {
+			content = acts + fields
 		} else if slices.Contains(drawing, name) {
 			content = boards + fields
 			if name == "Drawn" {
@@ -526,6 +532,18 @@ const things = `
 <dialog id="dialog"><form method="dialog"><button id="yes" value="yes">Yes</button></form></dialog>
 <div id="popover" popover="manual">Popover</div>
 <div id="rich" contenteditable>text</div>
+`
+
+// acts is for the pages of parts/editor.go.
+const acts = `
+<div id="editor" aria-label="Note" style="min-height: 2em"></div>
+<p id="looks"><button id="bold" value="strong">strong</button> <button value="em">em</button> <button value="u">u</button> <button value="s">s</button> <button value="h2">h2</button> <button value="h3">h3</button> <button value="ul">ul</button> <button value="ol">ol</button> <button value="plain">plain</button> <button value="undo">undo</button> <button value="redo">redo</button> <button value="set">set</button></p>
+<form id="leads"><input id="address" name="address"> <button id="lead">Link</button></form>
+<pre id="text"></pre><p id="on"></p><pre id="plain"></pre><div id="shown"></div>
+<p><button id="emoji">emoji</button> <button id="all">all</button> <button id="check">check</button></p>
+<dialog id="dialog"><form method="dialog"><button id="yes" value="yes">Yes</button></form><button id="shut">Shut</button></dialog>
+<div id="area">area</div>
+<p id="does"><button value="locate">locate</button> <button value="follow">follow</button> <button value="unfollow">unfollow</button> <button value="ask">ask</button> <button value="notify">notify</button> <button value="share">share</button> <button value="paste">paste</button> <button value="print">print</button> <button value="full">full</button> <button value="small">small</button> <button value="awake">awake</button> <button value="asleep">asleep</button> <button value="save">save</button> <button value="tell">tell</button> <button value="deaf">deaf</button></p>
 `
 
 // links has those that page code can answer, and those that belong to the browser.

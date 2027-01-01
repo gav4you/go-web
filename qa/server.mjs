@@ -208,6 +208,13 @@ export async function serve({ dir, base = "/", to }) {
 			response.destroy();
 		}
 	});
+	// A check can take over connections for a WebSocket. See sockets.
+	const open = new Set();
+	server.on("upgrade", (request, socket) => {
+		open.add(socket.on("close", () => open.delete(socket)).on("error", () => {}));
+		if (site.socket) site.socket(request, socket);
+		else socket.destroy();
+	});
 	await new Promise((done) => server.listen(0, "127.0.0.1", done));
 	site.origin = "http://127.0.0.1:" + server.address().port;
 	site.url = site.origin + base;
@@ -216,6 +223,7 @@ export async function serve({ dir, base = "/", to }) {
 		sites.delete(site.origin);
 		server.close();
 		server.closeAllConnections();
+		for (const socket of open) socket.destroy();
 	};
 	return site;
 }

@@ -537,6 +537,29 @@ func (b *Browser) Enable(id string, on bool) { b.Do(Effect{Op: "enable", ID: id,
 // too.
 func (b *Browser) Focus(id string) { b.Do(Effect{Op: "focus", ID: id}) }
 
+// ShowDialog opens an element <dialog> in front of the page. Until it's closed again, nobody
+// can use the rest of the page, and the keyboard focus stays in the dialog. Escape closes it,
+// and so does a button in a <form method="dialog"> inside of it. An action with On "close"
+// hears of that, with the value of this button in Value. The focus goes back by itself.
+func (b *Browser) ShowDialog(id string) { b.Do(Effect{Op: "dialog", ID: id, On: true}) }
+
+// CloseDialog closes an element <dialog>.
+func (b *Browser) CloseDialog(id string) { b.Do(Effect{Op: "dialog", ID: id}) }
+
+// Select moves the focus to a field and selects all of its text, so that the next letter
+// takes its place. With another element, it selects the words in it.
+func (b *Browser) Select(id string) { b.Do(Effect{Op: "select", ID: id}) }
+
+// Insert puts a text into a field where its cursor is, in place of what is selected there,
+// such as an emoji or a name after @. The cursor stands behind it then. No action hears of
+// that as of an input.
+func (b *Browser) Insert(id, text string) { b.Do(Effect{Op: "insert", ID: id, Text: text}) }
+
+// SetProblem says what is wrong in a field, as the browser does with one that is required:
+// it shows the text at the field, and the form can't be sent any more. With "", all is
+// well again, so call it with that when the field changes.
+func (b *Browser) SetProblem(id, text string) { b.Do(Effect{Op: "problem", ID: id, Text: text}) }
+
 // Add puts a new, empty element at the end of another one. Its id must be new, or
 // "". Inside of an svg element, it is a part of the picture.
 func (b *Browser) Add(parent, tag, id string) {

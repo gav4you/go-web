@@ -67,7 +67,7 @@ export default (p) => {
 		// This browser doesn't know that, or the page forbids this name.
 	}
 	//goweb:end
-	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure
+	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 	const pending = new Map();
 	//goweb:end
 	// On the maker's own computer, another file looks at each step. See package build.
@@ -199,7 +199,7 @@ export default (p) => {
 		//goweb:end
 	};
 
-	//goweb:if fetch put post postform send stream listen read after frame cancel fire match measure visible copy work canvas.file canvas.measure
+	//goweb:if fetch put post postform send stream listen read after frame cancel fire match measure visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 	// known stops the page when page code names an action that doesn't exist.
 	const known = (name) => {
 		if (!actions.has(name)) throw Error("the page has no action " + name);
@@ -326,7 +326,7 @@ export default (p) => {
 	};
 	//goweb:end
 
-	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure
+	//goweb:if fetch put post postform send stream listen read after frame cancel match visible copy work canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 	// hold remembers how to stop something that will fire an action later. The
 	// function it returns says whether that is still wanted, once.
 	const hold = (name, stop) => {
@@ -762,6 +762,41 @@ export default (p) => {
 			to.append(x);
 		},
 		empty: (e) => (find(e.ID).textContent = ""),
+		//goweb:end
+		//goweb:if dialog
+		dialog: (e) => {
+			const x = find(e.ID);
+			if (x.localName != "dialog") throw Error(`the element ${e.ID} is no <dialog>`);
+			if (!e.On) return x.open && (x.close ? x.close() : x.removeAttribute("open"));
+			// One that stands in the page already, or that this browser can't put in front.
+			if (!x.showModal) x.setAttribute("open", "");
+			else if (!x.open) x.showModal();
+		},
+		//goweb:end
+		//goweb:if select
+		select: (e) => {
+			const x = find(e.ID);
+			x.focus();
+			if (x.select) x.select();
+			else getSelection().selectAllChildren(x);
+		},
+		//goweb:end
+		//goweb:if insert
+		insert: (e) => {
+			const x = find(e.ID);
+			if (!("value" in x)) throw Error(`the element ${e.ID} has no value`);
+			// A field for a mail address doesn't say where the cursor is.
+			if (x.selectionStart == null) x.value += e.Text;
+			else x.setRangeText(e.Text, x.selectionStart, x.selectionEnd, "end");
+		},
+		//goweb:end
+		//goweb:if problem
+		problem: (e) => {
+			const x = find(e.ID);
+			if (!x.setCustomValidity) throw Error(`the element ${e.ID} is no field`);
+			x.setCustomValidity(e.Text);
+			if (e.Text) x.reportValidity();
+		},
 		//goweb:end
 		//goweb:if remove
 		remove: (e) => find(e.ID).remove(),
@@ -1245,11 +1280,15 @@ export default (p) => {
 		for (const make of list)
 			Object.assign(effects, make({
 				find, fire, text, leaving,
-				//goweb:if canvas.draw canvas.add canvas.file canvas.measure
+				//goweb:if canvas.draw canvas.add canvas.file canvas.measure rich.edit device.awake
 				attach,
 				//goweb:end
-				//goweb:if canvas.file canvas.measure
+				//goweb:if canvas.file canvas.measure device.locate device.follow device.allowed device.notify device.share device.pasted device.hear socket.open
 				hold,
+				//goweb:end
+				//goweb:if device.follow device.awake device.hear socket.open
+				// Another page can take the place of this one, and its libraries stay. Then this runs.
+				over: (f) => end.signal.addEventListener("abort", f),
 				//goweb:end
 				//goweb:if canvas.file
 				//goweb:if event:Files
@@ -1418,9 +1457,10 @@ export default (p) => {
 			//goweb:if links
 			if (is & 16) {
 				const link = t.closest?.("a[href],area[href]");
+				if (!link?.click) return;
 				const page = (address) => address.split("#")[0];
 				// The browser has followed an early click. A link to a place in the page scrolls
-				// there, and links in pictures (SVG) have no origin.
+				// there, and links in pictures (SVG) have no address as others have.
 				if (e.at || e.defaultPrevented || !link || !answers(e, link) || link.origin != location.origin || link.protocol != location.protocol) return;
 				if (link.hasAttribute("download") || link.isContentEditable || (link.href.includes("#") && page(link.href) == page(location.href))) return;
 				x.Address = path(link);

@@ -124,11 +124,13 @@ var Opened = page{Open: quiet, Actions: []action{
 
 // Rich reads a text that somebody writes into the page itself.
 var Rich = page{Open: quiet, Actions: []action{
-	{Name: "typed", On: "input", ID: "rich", Do: rich},
-	{Name: "left", On: "focusout", ID: "rich", Do: rich},
+	{Name: "typed", On: "input", ID: "rich", Do: inPlace},
+	{Name: "left", On: "focusout", ID: "rich", Do: inPlace},
 }}
 
-func rich(s *State, b *web.Browser, e web.Event) { say(s, b, e.Name, e.Target, strconv.Quote(e.Value)) }
+func inPlace(s *State, b *web.Browser, e web.Event) {
+	say(s, b, e.Name, e.Target, strconv.Quote(e.Value))
+}
 
 // Scrolled says how far something is scrolled.
 var Scrolled = page{Open: quiet, Actions: []action{
