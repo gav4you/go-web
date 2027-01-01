@@ -2,7 +2,7 @@
 	"version": 1,
 	"pages": {
 		"landing": {
-			"opening": "landing-405bd44722a74af3.js",
+			"opening": "landing-49901cdbdce9669d.js",
 			"later": {
 				"form": "landing-form-57b60b1c6de11697.js"
 			}
@@ -18,5 +18,8 @@
 	},
 	"others": {
 		"github.com/gav4you/go-web/platform": {}
+	},
+	"earlier": {
+		"landing-405bd44722a74af3.js": "2027-01-01"
 	}
 }
