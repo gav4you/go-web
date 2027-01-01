@@ -14,11 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: firefox, only: "editor,device,live" }
-          - { os: ubuntu-latest, browser: chromium, only: "editor,device,live" }
-          - { os: ubuntu-latest, browser: webkit, only: "editor,device,live" }
-          - { os: ubuntu-latest, browser: webkit, only: "stream,early,swap-back-turbo,offline" }
-          - { os: windows-latest, browser: firefox, only: "address,offline-rules,editor,device,live" }
+          - { os: ubuntu-latest, browser: firefox, only: "editor,events,news,unheard,swap-back-turbo" }
+          - { os: ubuntu-latest, browser: chromium, only: "editor,jobs" }
+          - { os: windows-latest, browser: chrome, only: "jobs,offline-off,same-logged,zones,same-library" }
     defaults:
       run:
         working-directory: qa
