@@ -1,0 +1,30 @@
+# What happens to a text s, to two texts s and u, or to three.
+note.Int(len(s)); note.Bool(len(s) == 0); note.Bool(len(s) > 0); note.Bool(s == ""); note.Bool(s != ""); note.Bool(s < "b"); note.Bool(s >= "é")
+note.Text(strings.ToLower(s)); note.Text(strings.ToUpper(s)); note.Text(strings.ToLower(strings.ToUpper(s)))
+note.Text(strings.TrimSpace(s)); note.Int(len(strings.TrimSpace(s)))
+l := strings.Fields(s); note.Int(len(l)); for _, w := range l { note.Text(w) }
+n, err := strconv.Atoi(s); note.Int(n); note.Bool(err == nil); if err != nil { note.Text(err.Error()) }
+note.Int(utf8.RuneCountInString(s))
+for i, r := range s { note.Int(i); note.Int(int(r)); note.Text(string(r)) }
+for i := range s { note.Text(s[i:]); note.Text(s[:i]); note.Int(int(s[i])) }
+for i := range s { for k := range s[i:] { note.Text(s[i : i+k]) } }
+for i := 0; i < len(s); i++ { note.Int(int(s[i])) }
+for i := range len(s) { note.Int(int(s[len(s)-1-i])) }
+l := []byte(s); note.Int(len(l)); for _, x := range l { note.Int(int(x)) }; note.Text(string(l))
+l := []rune(s); note.Int(len(l)); for _, x := range l { note.Int(int(x)) }; note.Text(string(l))
+l := []rune(s); for i := range l { note.Text(string(l[i:])); note.Text(string(l[:i])) }
+note.Text(strings.Repeat(s, 0)); note.Text(strings.Repeat(s, 1)); note.Text(strings.Repeat(s, 3))
+note.Text(strconv.Itoa(len(s)) + s + "é" + s)
+switch s { case "a", "é": note.Int(1); case "": note.Int(2); case "😀": note.Int(3); default: note.Int(4) }
+l := []byte("x"); l = append(l, s...); l = append(l, "y"...); note.Int(len(l)); note.Text(string(l)); n := copy(l, s); note.Int(n); if n == len(s) { note.Text(string(l[:n])) }
+note.Bool(strings.Contains(s, u)); note.Bool(strings.HasPrefix(s, u)); note.Bool(strings.HasSuffix(s, u)); note.Int(strings.Index(s, u))
+note.Bool(s == u); note.Bool(s != u); note.Bool(s < u); note.Bool(s <= u); note.Bool(s > u); note.Bool(s >= u)
+note.Text(min(s, u)); note.Text(max(s, u)); note.Text(min(s, u, "b")); note.Text(max("b", s, u))
+note.Text(s + u); w := s; w += u; note.Text(w); note.Int(len(w)); note.Int(len(s + u)); note.Bool(s+u == u+s); note.Bool(s+"a" < u)
+l := strings.Split(s, u); note.Int(len(l)); for _, w := range l { note.Text(w) }; note.Text(strings.Join(l, u))
+m := map[string]int{s: 1}; m[u] += 2; note.Int(len(m)); note.Int(m[s]); note.Int(m[u]); _, ok := m[s+u]; note.Bool(ok); delete(m, u); note.Int(m[s])
+type p struct { v, w string }; a, b := p{s, u}, p{u, s}; note.Bool(a == b); note.Bool([2]string{s, u} == [2]string{u, s})
+if i := strings.Index(s, u); i >= 0 { note.Text(s[:i]); note.Text(s[i+len(u):]); note.Int(len(s) - i - len(u)) }
+note.Text(strings.ReplaceAll(s, u, w))
+note.Text(strings.Join(strings.Split(s, u), w)); note.Text(strings.Join([]string{s, u, w}, u))
+note.Bool(s+u == w); note.Bool(s+u < w+u); note.Bool(strings.Contains(s+u, w)); note.Int(strings.Index(s+u, w))

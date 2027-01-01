@@ -1,0 +1,19 @@
+# The values of two floating numbers a and b, then those of a whole number n, and then what the functions of package
+# math do with them.
+-1/zero -1.7976931348623157e308 -9007199254740992 -4503599627370497.5 -4503599627370495.5 -2.5 -1.5 -1 -0.5 -0.49999999999999994 -0.1 -5e-324 -1/inf 0 5e-324 2.2250738585072014e-308 0.1 0.3 0.49999999999999994 0.5 0.5000000000000001 0.7 1 1.5 2 2.5 3 3.5 7.1 255.5 16777217 4503599627370495.5 4503599627370497.5 9007199254740991 9007199254740992 1e21 1.7976931348623157e308 inf zero/zero
+0 1 255 2147483647 2147483648 4286578688 4294967295 4607182418800017408 9218868437227405311 9218868437227405312 9218868437227405313 9221120237041090560 9223372036854775807 9223372036854775808 9223372036854775809 13830554455654793216 18442240474082181120 18446744073709551615
+note.Float(math.Abs(a)); note.Float(math.Ceil(a)); note.Float(math.Floor(a)); note.Float(math.Sqrt(a)); note.Float(math.Trunc(a))
+note.Float(math.Round(a)); note.Float(math.RoundToEven(a)); note.Float(math.Round(a*10) / 10); note.Float(-math.Round(-a)); note.Float(math.Round(a - 0.5))
+note.Bool(math.IsNaN(a)); note.Bool(math.IsInf(a, 0)); note.Bool(math.IsInf(a, 1)); note.Bool(math.IsInf(a, -1)); note.Bool(math.IsInf(-a, 7))
+i, f := math.Modf(a); note.Float(i); note.Float(f); note.Bool(i+f == a); note.Bool(f == 0)
+if a == a { note.Bool(math.Signbit(a)); note.Bool(math.Signbit(-a)); note.Int(int(math.Float64bits(a))); note.Bool(math.Float64frombits(math.Float64bits(a)) == a) }
+if x := float32(a); x == x { note.Int(int(math.Float32bits(x))); note.Bool(math.Float32frombits(math.Float32bits(x)) == x); note.Float(math.Round(float64(x))) }
+note.Float(math.Inf(1)); note.Float(math.Inf(0)); note.Float(math.Inf(-1)); note.Float(math.NaN()); note.Bool(math.NaN() == math.NaN())
+note.Float(math.Max(a, b)); note.Float(math.Min(a, b)); note.Float(math.Dim(a, b)); note.Float(math.Mod(a, b))
+note.Float(math.Max(a, math.Min(b, 0.5))); note.Float(math.Mod(a, b) + math.Dim(b, a)); note.Float(math.Mod(-a, b)); note.Float(-math.Mod(a, -b))
+if b == b { note.Float(math.Copysign(a, b)); note.Float(math.Copysign(1, b)); note.Float(math.Copysign(-a, -b)) }
+i, f := math.Modf(a * b); note.Float(i); note.Float(f); note.Float(math.Round(a * b)); note.Float(math.RoundToEven(a / b)); note.Float(math.Floor(a + b))
+f := math.Max; note.Float(f(a, b)); f = math.Mod; note.Float(f(a, b)); f = math.Dim; note.Float(f(b, a)); g := math.Round; note.Float(g(a - b))
+note.Bool(math.Max(a, b) == max(a, b)); note.Bool(math.Min(a, b) == min(a, b)); note.Bool(math.Round(a) < math.Round(b)); note.Bool(math.IsInf(a-b, 0))
+note.Float(math.Float64frombits(n)); note.Float(float64(math.Float32frombits(uint32(n)))); note.Bool(math.IsNaN(math.Float64frombits(n)))
+if x := math.Float64frombits(n); x == x { note.Bool(math.Float64bits(x) == n); note.Bool(math.Signbit(x)); note.Float(math.Round(x)) }

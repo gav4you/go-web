@@ -44,7 +44,10 @@ type field struct {
 }
 
 // hidden says whether JSON leaves the field out.
-func (f field) hidden() bool { return f.name[0] >= 'a' || f.key == "-" }
+func (f field) hidden() bool { return f.blank() || f.name[0] >= 'a' || f.key == "-" }
+
+// blank says whether the field has no name, so that nobody can read it.
+func (f field) blank() bool { return f.name == "_" }
 
 func (f field) tag() string {
 	if f.key == f.name {
@@ -70,7 +73,7 @@ func (t *typ) under() *typ {
 func (t *typ) empty() bool {
 	switch t.kind {
 	case array:
-		return t.elem.empty()
+		return t.size == 0 || t.elem.empty()
 	case structure:
 		return !slices.ContainsFunc(t.fields, func(f field) bool { return !f.t.empty() })
 	}
@@ -156,7 +159,12 @@ func (g *gen) pointerTo(t *typ) *typ { return g.typ("*"+t.name, typ{kind: pointe
 func (g *gen) mapOf(k, t *typ) *typ {
 	return g.typ("map["+k.name+"]"+t.name, typ{kind: table, key: k, elem: t})
 }
+
+// arrayOf returns the type of an array, now and then with none, one or many elements instead of n.
 func (g *gen) arrayOf(n int, t *typ) *typ {
+	if g.chance(12) {
+		n = []int{0, 1, 1, 17}[g.n(4)]
+	}
 	return g.typ(fmt.Sprintf("[%d]%s", n, t.name), typ{kind: array, size: n, elem: t})
 }
 func (g *gen) funcOf(in, out []*typ) *typ {
@@ -231,6 +239,10 @@ func (g *gen) makeTypes() {
 			for j == 0 && f.t.empty() {
 				f.t = g.anyType()
 			}
+			if j > 0 && g.chance(8) {
+				t.fields = append(t.fields, field{name: "_", key: "_", t: g.typ(basics[g.n(len(basics))].name, typ{})})
+				continue
+			}
 			if name := g.one("hidden", "name", "constructor", "length", "toString", "valueOf", "then"); g.chance(8) && !t.has(name) {
 				f.name = name
 			}
@@ -249,7 +261,7 @@ func (g *gen) makeTypes() {
 			}
 			f.key = f.name
 			if !f.embedded && g.chance(25) {
-				f.key = g.one("key"+fmt.Sprint(j), "Key"+fmt.Sprint(j), "x_"+fmt.Sprint(j), "-")
+				f.key = g.one("key"+fmt.Sprint(j), "Key"+fmt.Sprint(j), "x_"+fmt.Sprint(j), "a-z"+fmt.Sprint(j), fmt.Sprint(j)+"Z", "-")
 			}
 			t.fields = append(t.fields, f)
 		}
@@ -307,6 +319,11 @@ func (g *gen) rename(name string) {
 	}
 	g.named = append(g.named, n)
 	g.types = append(g.types, n, n)
+}
+
+// visible returns the fields of a struct that have a name.
+func (t *typ) visible() []field {
+	return slices.DeleteFunc(slices.Clone(t.fields), field.blank)
 }
 
 func (t *typ) has(name string) bool {

@@ -1,0 +1,84 @@
+# A value V that can change, and the expression E that copies it, by type. Statements that come first are in the last
+# column.
+P          p                             p
+P          (p)                           p
+P          P(p)                          p
+P          p.self()                      p
+P          giveP()                       p
+P          []P{p}[0]                     p
+P          [1]P{p}[0]                    p
+P          map[string]P{"a": p}["a"]     p
+P          struct{ v P }{p}.v            p
+P          (&struct{ v P }{p}).v         p
+P          func() P { return p }()       p
+P          idP(p)                        p
+P          x                             x            x := P{1, 2}
+P          func() P { return x }()       x            x := P{1, 2}
+P          x                             x            x, k9 := P{1, 2}, 0; _ = k9
+P          x                             x            var x P; x = P{1, 2}
+P          x                             x            x := p
+P          *q                            (*q)
+P          *same(q)                      (*q)
+P          *x                            (*x)         x := &P{1, 2}
+P          *x                            (*x)         x := new(P); *x = P{1, 2}
+P          *x                            (*x)         x9 := p; x := &x9
+P          *x                            p            x := &p
+P          p                             (*x)         x := &p
+P          *x                            lp[0]        x := &lp[0]
+P          *x                            t.p          x := &t.p
+P          *x                            ap[1]        x := &ap[1]
+P          *x                            ev.P         x := &ev.P
+P          t.p                           t.p
+P          u.p                           u.p
+P          *t.q                          (*t.q)
+P          *u.q                          (*u.q)
+P          lp[0]                         lp[0]
+P          lp[1:][0]                     lp[1]
+P          *lq[0]                        (*lq[0])
+P          ap[1]                         ap[1]
+P          mp["a"]                       mp["a"]
+P          ev.P                          ev.P
+P          pv.P                          pv.P
+P          *ep.P                         (*ep.P)
+P          *pp.P                         (*pp.P)
+P          x[0]                          x[0]         x := []P{{1, 2}, {3, 4}}
+P          x[0]                          x[0]         x := make([]P, 2)
+P          x[1]                          x[1]         x := [2]P{{3, 4}, {1, 2}}
+P          x.v                           x.v          x := struct{ v P; k int }{v: P{1, 2}}
+P          x["a"]                        x["a"]       x := map[string]P{"a": {1, 2}}
+[3]int     a                             a
+[3]int     (a)                           a
+[3]int     giveA()                       a
+[3]int     idA(a)                        a
+[3]int     [][3]int{a}[0]                a
+[3]int     struct{ v [3]int }{a}.v       a
+[3]int     x                             x            x := [3]int{1, 2, 3}
+[3]int     func() [3]int { return x }()  x            x := [3]int{1, 2, 3}
+[3]int     t.a                           t.a
+[3]int     u.a                           u.a
+[3]int     x[0]                          x[0]         x := [][3]int{{1, 2}, {3, 4}}
+[3]int     x[1]                          x[1]         x := [2][3]int{{1, 2}, {3, 4}}
+[3]int     x["a"]                        x["a"]       x := map[string][3]int{"a": {1, 2}}
+[3]int     x.v                           x.v          x := &struct{ v [3]int }{[3]int{1, 2}}
+[2][2]int  aa                            aa
+[2][2]int  x                             x            x := aa
+[2][2]int  x.v                           x.v          x := struct{ v [2][2]int }{aa}
+[3]P       ap                            ap
+[3]P       x                             x            x := [3]P{{1, 2}, {3, 4}}
+[3]P       x[0]                          x[0]         x := [][3]P{{{1, 2}, {3, 4}}}
+N          t                             t
+N          *u                            (*u)
+N          giveN()                       t
+N          x                             x            x := t
+N          x[0]                          x[0]         x := []N{t, *u}
+N          x["a"]                        x["a"]       x := map[string]N{"a": t}
+EV         ev                            ev
+EV         *pv                           (*pv)
+EV         x                             x            x := EV{P{1, 2}}
+EV         x[0]                          x[0]         x := []EV{{P{1, 2}}, {P{3, 4}}}
+EV         x.v                           x.v          x := struct{ v EV }{EV{P{1, 2}}}
+EP         ep                            ep
+EP         *pp                           (*pp)
+J          *j                            (*j)
+J          x                             x            x := J{1, 2}
+J          x[0]                          x[0]         x := []J{{1, 2}, {3, 4}}

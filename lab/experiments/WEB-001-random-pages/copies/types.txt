@@ -1,0 +1,4 @@
+# How to show a value v of each type that isn't in forms/types.txt.
+[3]P   for _, k := range v { note.Int(k.x); note.Int(k.y) }
+EV     note.Int(v.x); note.Int(v.P.y)
+EP     note.Bool(v.P == nil); if v.P != nil { note.Int(v.x); note.Int(v.P.y) }

@@ -1,0 +1,234 @@
+# What is read, its type, and what the call changes. t2 and u2 are other values for t and u.
+n                             int             n = 2
+n + 1                         int             n = 2
+-n                            int             n = 2
+(n)                           int             n = 2
+n * n                         int             n = 2
+n << 2                        int             n = 2
+^n                            int             n = 2
+min(n, 3)                     int             n = 2
+max(0, n)                     int             n = 2
+float64(n)                    float64         n = 2
+int64(n) + 1                  int64           n = 2
+uint8(n + 255)                uint8           n = 2
+string(rune(n + 64))          string          n = 2
+n == 1                        bool            n = 2
+n > 1                         bool            n = 2
+!(n == 1)                     bool            n = 2
+n == 1 && b                   bool            n = 2                                   b = false
+n == 2 || b                   bool            n = 2                                   b = false
+f                             float64         f = 7
+f * 2                         float64         f = 7
+int(f)                        int             f = 7
+-f                            float64         f = 7
+b                             bool            b = false
+!b                            bool            b = false
+r                             rune            r = 'x'
+string(r)                     string          r = 'x'
+c                             uint8           c = 7
+c + 100                       uint8           c = 7
+int(c)                        int             c = 7
+d                             time.Duration   d = 7
+int(d)                        int             d = 7
+s                             string          s = "xyzw"
+s + "-"                       string          s = "xyzw"
+"-" + s                       string          s = "xyzw"
+s[1:]                         string          s = "xyzw"
+s[:2]                         string          s = "xyzw"
+s[0]                          uint8           s = "xyzw"
+s[n]                          uint8           s = "xyzw"                              n = 2
+s[n:]                         string          s = "xyzw"                              n = 2
+s[:n]                         string          s = "xyzw"                              n = 2
+len(s)                        int             s = "xyzw"
+s == "abc"                    bool            s = "xyzw"
+s < "b"                       bool            s = "xyzw"
+[]byte(s)                     []byte          s = "xyzw"
+[]rune(s)                     []rune          s = "xyzw"
+string(by)                    string          by = []byte("xyzw")                     by[0] = 'x'
+string(by[:2])                string          by = []byte("xyzw")                     by[0] = 'x'
+string(by) + "-"              string          by = []byte("xyzw")                     by[0] = 'x'
+string(by) == "abc"           bool            by = []byte("xyzw")                     by[0] = 'x'
+len(string(by))               int             by = []byte("xyzw")
+[]byte(string(by))            []byte          by = []byte("xyzw")                     by[0] = 'x'
+by[0]                         uint8           by = []byte("xyzw")                     by[0] = 'x'
+by                            []byte          by = []byte("xyzw")
+string(by[0])                 string          by = []byte("xyzw")                     by[0] = 'x'
+string(by[n:])                string          by[1] = 'x'                             n = 2
+string(ru)                    string          ru = []rune("xyzw")                     ru[0] = 'x'
+ru[0]                         rune            ru = []rune("xyzw")                     ru[0] = 'x'
+string(ru[1:])                string          ru = []rune("xyzw")                     ru[1] = 'x'
+string(lby[0])                string          lby = [][]byte{[]byte("xyzw")}          lby[0] = []byte("xyzw")        lby[0][0] = 'x'
+ls[0]                         string          ls = []string{"xyz", "u"}               ls[0] = "xyz"
+ls[n]                         string          n = 2                                   ls[1] = "xyz"
+ls[0] + ls[1]                 string          ls = []string{"xyz", "u"}               ls[0] = "xyz"                  ls[1] = "xyz"
+l                             []int           l = []int{7, 8, 9, 10}
+l[0]                          int             l = []int{7, 8, 9, 10}                  l[0] = 7
+l[n]                          int             l = []int{7, 8, 9, 10}                  l[1] = 7                       n = 2
+l[1:]                         []int           l = []int{7, 8, 9, 10}
+l[n:]                         []int           l = []int{7, 8, 9, 10}                  n = 2
+l[:n]                         []int           l = []int{7, 8, 9, 10}                  n = 2
+len(l)                        int             l = []int{7, 8, 9, 10}
+len(l[n:])                    int             l = []int{7, 8, 9, 10}                  n = 2
+l == nil                      bool            l = nil
+l[0] + l[1]                   int             l = []int{7, 8, 9, 10}                  l[0] = 7                       l[1] = 7
+l[l[0]]                       int             l = []int{0, 8, 9, 10}                  l[0] = 2                       l[1] = 7
+l[len(l)-1]                   int             l = []int{7, 8, 9, 10}                  l[2] = 7
+a                             [3]int          a = [3]int{7, 8, 9}                     a[0] = 7
+a[0]                          int             a = [3]int{7, 8, 9}                     a[0] = 7
+a[n]                          int             a = [3]int{7, 8, 9}                     a[1] = 7                       n = 2
+a == [3]int{1, 2, 3}          bool            a = [3]int{7, 8, 9}                     a[0] = 7
+len(a)                        int             a = [3]int{7, 8, 9}
+aa                            [2][2]int       aa = [2][2]int{{7}}                     aa[1] = [2]int{7}              aa[1][1] = 7
+aa[1]                         [2]int          aa = [2][2]int{{7}}                     aa[1] = [2]int{7}              aa[1][1] = 7
+aa[n][n]                      int             aa = [2][2]int{{7}}                     aa[1] = [2]int{7}              aa[1][1] = 7           n = 0
+p                             P               p = P{7, 8}                             p.x = 7                        p.y = 7
+p.x                           int             p = P{7, 8}                             p.x = 7
+p == P{1, 2}                  bool            p = P{7, 8}                             p.x = 7
+p.x + p.y                     int             p = P{7, 8}                             p.x = 7                        p.y = 7
+P{p.x, 2}                     P               p = P{7, 8}                             p.x = 7
+P{n, 2}                       P               n = 2
+P{x: n}.x                     int             n = 2
+q                             *P              q = &P{7, 8}
+q.x                           int             q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
+*q                            P               q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
+(*q).y                        int             q = &P{7, 8}                            *q = P{7, 8}                   q.y = 7
+q == nil                      bool            q = nil
+*q == P{1, 2}                 bool            q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
+&P{n, 2}                      *P              n = 2
+&P{q.x, 2}                    *P              q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
+m                             map[string]int  m = map[string]int{"b": 7}
+m["a"]                        int             m = map[string]int{"b": 7}              m["a"] = 7                     delete(m, "a")         clear(m)
+len(m)                        int             m = map[string]int{"b": 7}              m["b"] = 7                     delete(m, "a")         clear(m)
+m[s]                          int             m = map[string]int{"b": 7}              m["abc"] = 7                   s = "xyzw"
+m == nil                      bool            m = nil
+mp["a"]                       P               mp = nil                                mp["a"] = P{7, 8}              delete(mp, "a")
+mp["a"].x                     int             mp = nil                                mp["a"] = P{7, 8}
+ml["a"]                       []int           ml = nil                                ml["a"] = []int{7}
+ml["a"][0]                    int             ml = map[string][]int{"a": {7}}         ml["a"] = []int{7}             ml["a"][0] = 7
+len(ml["a"])                  int             ml = nil                                ml["a"] = []int{7}
+t.p                           P               t = t2                                  t.p = P{7, 8}                  t.p.x = 7
+t.p.x                         int             t = t2                                  t.p = P{7, 8}                  t.p.x = 7
+t.l[0]                        int             t = t2                                  t.l = []int{7}                 t.l[0] = 7
+t.l                           []int           t = t2                                  t.l = []int{7}
+t.a[n]                        int             t = t2                                  t.a = [3]int{7, 7, 7}          t.a[1] = 7             n = 2
+t.a                           [3]int          t = t2                                  t.a = [3]int{7, 7, 7}          t.a[1] = 7
+t.q.x                         int             t = t2                                  t.q = &P{7, 8}                 t.q.x = 7              *t.q = P{7, 8}
+*t.q                          P               t = t2                                  t.q = &P{7, 8}                 t.q.x = 7              *t.q = P{7, 8}
+t.m["a"]                      int             t = t2                                  t.m = nil                      t.m["a"] = 7
+t.s                           string          t = t2                                  t.s = "xyz"
+t.s[1:]                       string          t = t2                                  t.s = "xyz"
+len(t.m)                      int             t = t2                                  t.m = nil                      t.m["b"] = 7
+t                             N               t = t2                                  t.p = P{7, 8}                  t.p.x = 7              t.a[1] = 7        t.l = nil                  t.s = "xyz"
+u.p                           P               u = u2                                  *u = t2                        u.p = P{7, 8}          u.p.x = 7
+u.p.x                         int             u = u2                                  *u = t2                        u.p = P{7, 8}          u.p.x = 7
+u.l[0]                        int             u = u2                                  *u = t2                        u.l = []int{7}         u.l[0] = 7
+u.a[n]                        int             u = u2                                  *u = t2                        u.a = [3]int{7, 7, 7}  u.a[1] = 7        n = 2
+u.q.x                         int             u = u2                                  *u = t2                        u.q = &P{7, 8}         u.q.x = 7         *u.q = P{7, 8}
+*u                            N               u = u2                                  *u = t2                        u.p = P{7, 8}          u.p.x = 7         u.a[1] = 7
+u.s                           string          u = u2                                  *u = t2                        u.s = "xyz"
+len(u.l)                      int             u = u2                                  *u = t2                        u.l = nil
+string(u.s[0])                string          u = u2                                  *u = t2                        u.s = "xyz"
+ll[0]                         []int           ll = [][]int{{7}, {7}}                  ll[0] = []int{7}
+ll[1][0]                      int             ll = [][]int{{7}, {7}}                  ll[1] = []int{7}               ll[1][0] = 7
+ll[n][n]                      int             n = 0                                   ll[1][1] = 7
+len(ll[0])                    int             ll = [][]int{{7}, {7}}                  ll[0] = []int{7}
+lp[0]                         P               lp = []P{{7, 8}}                        lp[0] = P{7, 8}                lp[0].x = 7
+lp[0].x                       int             lp = []P{{7, 8}}                        lp[0] = P{7, 8}                lp[0].x = 7
+lp[n].y                       int             n = 2                                   lp[1].y = 7
+lq[0].x                       int             lq = []*P{{7, 8}}                       lq[0] = &P{7, 8}               lq[0].x = 7            *lq[0] = P{7, 8}
+*lq[0]                        P               lq = []*P{{7, 8}}                       lq[0] = &P{7, 8}               lq[0].x = 7            *lq[0] = P{7, 8}
+lq[0]                         *P              lq = []*P{{7, 8}}                       lq[0] = &P{7, 8}
+ap[n]                         P               n = 2                                   ap = [3]P{}                    ap[1] = P{7, 8}        ap[1].x = 7
+ap[1].y                       int             ap = [3]P{}                             ap[1] = P{7, 8}                ap[1].y = 7
+e == nil                      bool            e = nil
+e != nil                      bool            e = nil
+fn == nil                     bool            fn = nil
+fs[0] == nil                  bool            fs[0] = nil                             fs = make([]func(int) int, 1)
+[]int{n, 5}                   []int           n = 2
+[3]int{n, 5}                  [3]int          n = 2
+map[string]int{"a": n}        map[string]int  n = 2
+map[string]int{s: 1}          map[string]int  s = "xyzw"
+[]P{p}                        []P             p = P{7, 8}                             p.x = 7
+[]P{{n, 5}}                   []P             n = 2
+[2][2]int{{n}}                [2][2]int       n = 2
+map[string]P{"a": p}          map[string]P    p = P{7, 8}                             p.x = 7
+append([]int(nil), l...)      []int           l = []int{7, 8, 9, 10}                  l[0] = 7
+append([]int(nil), n, 5)      []int           n = 2
+append([]byte(nil), s...)     []byte          s = "xyzw"
+append([]P(nil), p)           []P             p = P{7, 8}                             p.x = 7
+append([]byte("x"), by...)    []byte          by = []byte("xyzw")                     by[0] = 'x'
+append([]int(nil), l[n:]...)  []int           l = []int{7, 8, 9, 10}                  l[1] = 7                       n = 2
+strconv.Itoa(n)               string          n = 2
+strings.ToUpper(s)            string          s = "xyzw"
+p.sum()                       int             p = P{7, 8}                             p.x = 7
+q.sum()                       int             q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
+q.first()                     int             q = &P{7, 8}                            q.x = 7
+P.sum(p)                      int             p = P{7, 8}                           p.x = 7
+(*P).sum(q)                   int             q = &P{7, 8}                          q.x = 7                        *q = P{7, 8}
+(*P).first(&p)                int             p = P{7, 8}                           p.x = 7
+EV.sum(ev)                    int             ev = EV{P{7, 8}}                      ev.P = P{7, 8}                 ev.x = 7
+(*EV).first(&ev)              int             ev = EV{P{7, 8}}                      ev.P = P{7, 8}                 ev.x = 7
+EP.sum(ep)                    int             ep = EP{&P{7, 8}}                     ep.P = &P{7, 8}                ep.x = 7               *ep.P = P{7, 8}
+func() int { return n }()     int             n = 2
+errors.New(s)                 error           s = "xyzw"
+len(strings.Repeat(s, n))     int             s = "xyzw"                              n = 2
+func() int { return n }       func() int      n = 2
+p.sum                         func() int      p = P{7, 8}                             p.x = 7
+q.sum                         func() int      q = &P{7, 8}                            q.x = 7                        *q = P{7, 8}
+q.first                       func() int      q = &P{7, 8}                            q.x = 7
+t.p.sum                       func() int      t = t2                                  t.p.x = 7
+lp[0].sum                     func() int      lp = []P{{7, 8}}                        lp[0].x = 7
+u.p.sum                       func() int      u = u2                                  *u = t2                        u.p.x = 7
+ep.x                          int             ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+ep.P.x                        int             ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+ep.sum                        func() int      ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+ep.first                      func() int      ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+ep.sum()                      int             ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+ep.P                          *P              ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+*ep.P                         P               ep = EP{&P{7, 8}}                       ep.P = &P{7, 8}                ep.x = 7               ep.P.x = 7        *ep.P = P{7, 8}
+ev.x                          int             ev = EV{P{7, 8}}                        ev.P = P{7, 8}                 ev.x = 7               ev.P.x = 7
+ev.P.x                        int             ev = EV{P{7, 8}}                        ev.P = P{7, 8}                 ev.x = 7               ev.P.x = 7
+ev.sum                        func() int      ev = EV{P{7, 8}}                        ev.P = P{7, 8}                 ev.x = 7               ev.P.x = 7
+ev.first                      func() int      ev = EV{P{7, 8}}                        ev.P = P{7, 8}                 ev.x = 7               ev.P.x = 7
+ev.sum()                      int             ev = EV{P{7, 8}}                        ev.P = P{7, 8}                 ev.x = 7               ev.P.x = 7
+ev.P                          P               ev = EV{P{7, 8}}                        ev.P = P{7, 8}                 ev.x = 7               ev.P.x = 7
+pp.x                          int             pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+pp.P.x                        int             pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+pp.sum                        func() int      pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+pp.first                      func() int      pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+pp.sum()                      int             pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+pp.P                          *P              pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+*pp.P                         P               pp = &EP{&P{7, 8}}                      pp.P = &P{7, 8}                pp.x = 7               pp.P.x = 7        *pp = EP{&P{7, 8}}         *pp.P = P{7, 8}
+pv.x                          int             pv = &EV{P{7, 8}}                       pv.P = P{7, 8}                 pv.x = 7               pv.P.x = 7        *pv = EV{P{7, 8}}
+pv.P.x                        int             pv = &EV{P{7, 8}}                       pv.P = P{7, 8}                 pv.x = 7               pv.P.x = 7        *pv = EV{P{7, 8}}
+pv.sum                        func() int      pv = &EV{P{7, 8}}                       pv.P = P{7, 8}                 pv.x = 7               pv.P.x = 7        *pv = EV{P{7, 8}}
+pv.first                      func() int      pv = &EV{P{7, 8}}                       pv.P = P{7, 8}                 pv.x = 7               pv.P.x = 7        *pv = EV{P{7, 8}}
+pv.sum()                      int             pv = &EV{P{7, 8}}                       pv.P = P{7, 8}                 pv.x = 7               pv.P.x = 7        *pv = EV{P{7, 8}}
+pv.P                          P               pv = &EV{P{7, 8}}                       pv.P = P{7, 8}                 pv.x = 7               pv.P.x = 7        *pv = EV{P{7, 8}}
+ee.x                          int             ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+ee.P.x                        int             ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+ee.sum                        func() int      ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+ee.first                      func() int      ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+ee.sum()                      int             ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+ee.P                          *P              ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+*ee.P                         P               ee = EE{EP{&P{7, 8}}, 7}                ee.P = &P{7, 8}                ee.x = 7               ee.P.x = 7        *ee.P = P{7, 8}            ee.EP = EP{&P{7, 8}}
+pe.x                          int             pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+pe.P.x                        int             pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+pe.sum                        func() int      pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+pe.first                      func() int      pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+pe.sum()                      int             pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+pe.P                          *P              pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+*pe.P                         P               pe = &EE{EP{&P{7, 8}}, 7}               pe.P = &P{7, 8}                pe.x = 7               pe.P.x = 7        *pe = EE{EP{&P{7, 8}}, 7}  *pe.P = P{7, 8}       pe.EP = EP{&P{7, 8}}
+lq[0].sum                     func() int      lq = []*P{{7, 8}}                       lq[0] = &P{7, 8}               lq[0].x = 7            *lq[0] = P{7, 8}
+u.q.sum                       func() int      u = u2                                  *u = t2                        u.q = &P{7, 8}         u.q.x = 7
+t.q.sum                       func() int      t = t2                                  t.q = &P{7, 8}                 t.q.x = 7
+mp["a"].sum                   func() int      mp["a"] = P{7, 8}                       delete(mp, "a")                clear(mp)
+mp["a"].y                     int             delete(mp, "a")                         clear(mp)                      mp["a"] = P{7, 8}
+mp["a"] == P{1, 2}            bool            delete(mp, "a")                         clear(mp)
+ml["a"][n]                    int             delete(ml, "a"); ml["a"] = []int{7, 8}  n = 0
+len(mp)                       int             delete(mp, "a")                         clear(mp)                      mp["b"] = P{}
+mp                            map[string]P    mp = nil                                delete(mp, "a")
+make([]int, n)                []int           n = 2
+make([]int, n, 5)             []int           n = 2
+make([]int, len(s))           []int           s = "xyzw"
+copy(make([]int, 9), l)       int             l = []int{7, 8, 9, 10}

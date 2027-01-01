@@ -1,0 +1,116 @@
+# What happens to a map V, in two halves: the first one, then something else, then the second one. NEW is one more
+# element, KA and KB are two of its keys, and KC is one that it doesn't have. Something else can have made V nil, and
+# then nothing can go into it. Nothing here may depend on the order of a map.
+-                                                     if V != nil { V[KA] = NEW }
+-                                                     if V != nil { V[KC] = NEW }
+-                                                     if V != nil { V[KB] = V[KA] }
+-                                                     if V != nil { V[KC] = V[KC] }
+-                                                     if V != nil { V[KA], V[KB] = V[KB], V[KA] }
+-                                                     if V != nil { V[KA], V[KC] = V[KC], NEW }
+-                                                     delete(V, KA)
+-                                                     delete(V, KC)
+-                                                     delete(V, KB); if V != nil { V[KB] = NEW }
+-                                                     clear(V)
+-                                                     V = nil
+-                                                     V = T{}
+-                                                     V = T{KA: NEW, KC: NEW}
+-                                                     V = TWO
+-                                                     V = V
+-                                                     V = make(T, 7)
+-                                                     if V == nil { V = TWO }; V[KC] = NEW
+-                                                     note.Bool(V == nil); note.Bool(V != nil); note.Int(len(V))
+-                                                     note.Int(len(TWO) + len(T{KA: NEW}))
+-                                                     e9, r9 := V[KA]; note.Bool(r9); show(T{KB: e9})
+-                                                     e9, r9 := V[KC]; note.Bool(r9); show(T{KB: e9})
+-                                                     var e9 ELEMENT; var r9 bool; e9, r9 = V[KB]; note.Bool(r9); show(T{KA: e9})
+-                                                     _, r9 := V[KA]; note.Bool(r9)
+-                                                     if _, r9 := V[KA]; r9 { delete(V, KA) } else if V != nil { V[KA] = NEW }
+-                                                     if e9, r9 := V[KB]; r9 && V != nil { V[KC] = e9 }
+-                                                     show(T{KA: V[KA], KB: V[KC]})
+-                                                     note.Bool(KA == KB); note.Bool(KA != KC)
+-                                                     for k := range V { delete(V, k) }
+-                                                     for k, e := range V { V[k] = e }
+-                                                     for k := range V { V[k] = NEW }
+-                                                     for k := range V { if k != KA { delete(V, k) } }
+-                                                     for k := range (TWO) { delete(V, k) }
+-                                                     for k, e := range (TWO) { if V != nil { V[k] = e } }
+-                                                     w9 := T{}; for k, e := range V { w9[k] = e }; V = w9
+-                                                     w9 := T{}; for k, e := range V { w9[k] = e }; w9[KA] = NEW; show(w9)
+-                                                     w9 := 0; for k := range V { if k == KA { continue }; w9++ }; note.Int(w9)
+-                                                     w9 := 0; for range V { w9++ }; note.Int(w9)
+-                                                     w9 := 0; for range V { clear(V); w9++ }; note.Int(w9)
+-                                                     w9 := 0; for range V { V = nil; w9++ }; note.Int(w9)
+-                                                     w9 := 0; for k := range V { w9++; if k == KA { V = TWO } }; note.Int(w9)
+-                                                     w9 := KA; for k := range V { if k == KA { w9 = k; break } }; show(T{w9: NEW})
+-                                                     var f9 []func(); for k := range V { f9 = append(f9, func() { delete(V, k) }) }; for _, w9 := range f9 { w9() }
+-                                                     func(v T) { if v != nil { v[KA] = NEW } }(V)
+-                                                     func(v T) { delete(v, KB) }(V)
+-                                                     func(v T) { v = T{KC: NEW}; show(v) }(V)
+-                                                     V = func(v T) T { delete(v, KA); return v }(V)
+-                                                     func(v ...T) { delete(v[0], KA); v[0] = TWO }(V, TWO)
+-                                                     if V != nil { V[KA] += V[KB]; V[KC] += NEW }
+-                                                     if V != nil { V[KA]++; V[KC]--; V[KB] *= 2 }
+-                                                     if V != nil { V[KA] = !V[KA]; V[KC] = V[KA] && !V[KB] }
+-                                                     var e9, r9 P = V[KA], V[KC]; e9.x += 5; note.Int(e9.x + V[KA].x + r9.y + V[KC].y)
+-                                                     for _, e := range []P{V[KA], V[KC]} { note.Int(e.sum()) }
+-                                                     var e9 P = V[KA]; e9.x = 55; if V != nil { V[KA] = e9 }
+-                                                     for k, e := range V { var w9 P = e; w9.x = 55; V[k] = w9; w9.y = 56 }
+-                                                     if V[KA] != nil { V[KA].x = 55; note.Int(V[KA].add(5)) }
+-                                                     if V[KA] != nil { *V[KA] = P{55, 56} }
+-                                                     if V[KA] != nil && V[KB] != nil { *V[KB] = *V[KA]; note.Bool(V[KA] == V[KB]) }
+-                                                     if V != nil { V[KA] = append(V[KA], 55); V[KC] = append(V[KC], 56) }
+-                                                     if len(V[KA]) > 0 { V[KA][0] = 55; V[KA][0]++ }
+-                                                     if len(V[KA]) > 1 { V[KB] = V[KA][1:]; V[KB][0] = 55 }
+-                                                     var e9 P; var r9 bool; e9, r9 = V[KA]; e9.x = 55; note.Bool(r9); note.Int(e9.sum())
+-                                                     if e9, r9 := V[KA]; r9 { var w9 P = e9; e9.x, w9.y = 55, 56; show(T{KA: e9, KB: w9}) }
+-                                                     var w9 struct{ v P }; w9.v, _ = V[KA]; w9.v.x = 55; note.Int(w9.v.sum())
+-                                                     var e9 [2]int; var r9 bool; e9, r9 = V[KA]; e9[0] = 55; note.Bool(r9); note.Int(e9[0] + e9[1])
+-                                                     if e9, r9 := V[KA]; r9 { var w9 [2]int = e9; e9[0], w9[1] = 55, 56; show(T{KA: e9, KB: w9}) }
+-                                                     var e9 [2]int = V[KA]; e9[0]++; note.Int(e9[0] + V[KA][0] + V[KC][1])
+-                                                     var e9 [2]int = V[KA]; e9[0] = 55; if V != nil { V[KA] = e9 }
+-                                                     if V[KA] != nil { V[KA]["b"] = 55; V[KA]["c"]++ }
+-                                                     note.Int(V[KA]["b"] + V[KC]["a"]); _, r9 := V[KC]["a"]; note.Bool(r9)
+-                                                     if V != nil && V[KC] == nil { V[KC] = map[string]int{}; V[KC]["a"] += 5 }
+-                                                     delete(V[KA], "a"); delete(V[KC], "a"); clear(V[KB])
+-                                                     if V != nil { V[KB] = V[KA] }; if V[KA] != nil { V[KA]["a"] = 55 }
+-                                                     V.put(KC, 55); note.Int(V.total())
+-                                                     w9 := V.total; V.put(KA, 55); note.Int(w9())
+w9 := V                                               show(w9)
+w9 := V                                               delete(w9, KA); show(w9)
+w9 := V                                               if w9 != nil { w9[KC] = NEW }; show(w9)
+w9 := V                                               clear(w9); show(w9)
+w9 := V                                               w9 = T{KA: NEW}; show(w9)
+w9 := V                                               V = T{KB: NEW}; show(w9)
+w9 := V                                               V, w9 = w9, V; show(w9)
+w9 := V                                               for k := range w9 { if k != KB { delete(V, k) } }; show(w9)
+w9 := T{}; for k, e := range V { w9[k] = e }          w9[KA] = NEW; show(w9)
+w9, r9 := V[KA]                                       note.Bool(r9); show(T{KB: w9})
+w9, r9 := V[KA]                                       var _ P = w9; w9.x = 55; note.Bool(r9); show(T{KB: w9})
+w9, r9 := V[KA]                                       var _ [2]int = w9; w9[0] = 55; note.Bool(r9); show(T{KB: w9})
+w9 := V[KB]                                           if V != nil { V[KA] = w9 }
+w9 := len(V)                                          note.Int(w9 + len(V))
+_, w9 := V[KC]                                        _, r9 := V[KC]; note.Bool(w9 == r9)
+w9 := KA                                              if V != nil { V[w9] = NEW }
+w9 := []T{V, V}                                       if w9[0] != nil { w9[0][KA] = NEW }; show(w9[1])
+w9 := [2]T{V}                                         r9 := w9; if r9[0] != nil { r9[0][KA] = NEW }; r9[1] = TWO; show(w9[0]); show(w9[1])
+w9 := map[string]T{"a": V}                            delete(w9["a"], KB); show(w9["a"])
+w9 := map[string]T{"a": V}                            delete(w9, "a"); show(w9["a"])
+w9 := map[string]T{"a": V}                            w9["b"] = w9["a"]; if w9["b"] != nil { w9["b"][KC] = NEW }; show(w9["a"])
+w9 := struct{ v T }{V}                                r9 := w9; if r9.v != nil { r9.v[KC] = NEW }; show(w9.v)
+w9 := &struct{ v T }{V}                               r9 := w9; r9.v = T{KC: NEW}; show(w9.v)
+f9 := func() T { return V }                           show(f9())
+f9 := func() { delete(V, KA) }                        f9(); f9()
+f9 := func() { if V != nil { V[KC] = NEW } }          f9()
+f9 := func(v T) T { V = v; return v }                 w9 := f9(TWO); w9[KA] = NEW; show(w9)
+f9 := func(v T) int { return len(v) + len(V) }        note.Int(f9(TWO))
+f9 := V.total                                         note.Int(f9())
+f9 := V.put                                           f9(KC, 55)
+var w9 P = V[KA]                                      w9.x = 55; note.Int(w9.sum())
+w9 := V[KA]                                           if w9 != nil { w9.x = 55; note.Int(w9.sum()) }
+w9 := V[KA]                                           if w9 != nil { note.Bool(w9 == V[KA]); *w9 = P{55, 56} }
+w9 := V[KA]                                           if len(w9) > 0 { w9[0] = 55 }; w9 = append(w9, 56); note.Int(len(w9))
+var w9 [2]int = V[KA]                                 w9[0] = 55; note.Int(w9[0] + w9[1])
+w9 := V[KA]                                           if w9 != nil { w9["c"] = 55 }; note.Int(len(w9))
+r9 := true; for k := range V { if k == KA && r9 { r9 = false; note.Int(1)    } }
+r9 := true; for k, w9 := range V { if k == KB && r9 { r9 = false; note.Int(2)    show(T{KA: w9}) } }
+r9 := 0; for range V { r9++; if r9 == 1 { note.Int(3)    } }
