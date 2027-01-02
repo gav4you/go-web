@@ -179,7 +179,8 @@ const pages = {
 				["to another window", () => page.evaluate(() => void ((more.target = "_blank"), more.click()))],
 			]) {
 				const [other] = await Promise.all([page.context().waitForEvent("page"), act()]);
-				await other.waitForURL(/\/parts\/Elements\/$/);
+				// On a busy computer, Chrome can keep back for long that a page which nobody sees has loaded.
+				await until(other, "the page that opens " + what, () => /\/parts\/Elements\/$/.test(location.pathname));
 				await other.close();
 				is(await page.evaluate(() => out.textContent.split("|").length), 3, "events after a click " + what);
 			}
