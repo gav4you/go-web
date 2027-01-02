@@ -14,7 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: firefox, only: "fail-opening,events,early,live,cancel,device --repeat 6" }
+          - { os: macos-15-intel, browser: safari, only: "jobs --repeat 4" }
+          - { os: ubuntu-latest, browser: chromium, only: "jobs" }
+          - { os: ubuntu-latest, browser: firefox, only: "jobs" }
+          - { os: ubuntu-latest, browser: webkit, only: "jobs" }
     defaults:
       run:
         working-directory: qa
