@@ -673,6 +673,8 @@ other websites are missing.
   somebody used Safari, but not the website.
 * On a Mac, the copy can have a style sheet or a picture from before for up to a day when its address
   has stayed the same. With a connection, everybody sees the new one at once.
+* In a copy, a style sheet, picture or font waits two seconds for your server, and then comes from the
+  copy, too.
 * To stop, take the line of the mux away. As soon as your server says that nothing is at the address,
   a browser removes all that it has kept, at the next visit of any page in the folder. To stop for one
   page, leave out its `Offline`.
