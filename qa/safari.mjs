@@ -51,6 +51,8 @@ async function start() {
 				}
 			});
 			request.on("error", fail);
+			// Its own limits don't hold for every command, and a check would only say that it took too long.
+			request.setTimeout(150000, () => request.destroy(Error(`Safari's driver gives no answer to ${method} ${path}`)));
 			request.end(body && JSON.stringify(body));
 		});
 	let session;
@@ -62,7 +64,7 @@ async function start() {
 	}
 	const id = "/" + session.sessionId;
 	const browser = new Browser((method, path, body) => call(method, id + path, body), session.capabilities.browserVersion);
-	await browser.call("POST", "/timeouts", { script: 120000 });
+	await browser.call("POST", "/timeouts", { script: 120000, pageLoad: 120000 });
 	browser.first = browser.current = await browser.call("GET", "/window"); // stays open, so that the session does
 	browser.stop = async () => {
 		running = undefined;
