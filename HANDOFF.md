@@ -23,7 +23,7 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
 - **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
-  [the one of 0fe94e0](https://github.com/gav4you/go-web/actions/runs/53283453982). What failed there has a repair here, and
+  [the one of a7fe0ee](https://github.com/gav4you/go-web/actions/runs/53294323018). What failed there has a repair here, and
   [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
   full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
@@ -61,16 +61,26 @@ All of this is in pull request 6. `main` has none of it.
 
 ### In which browsers the checks passed
 
-Checked in the logs of GitHub. "Full run" is [the run of 0fe94e0](https://github.com/gav4you/go-web/actions/runs/53283453982).
+Checked in the logs of GitHub. "Full run" is [the run of a7fe0ee](https://github.com/gav4you/go-web/actions/runs/53294323018), and the
+single tries came later, on `claude/go-web-quick`.
 
-| Where | Full run |
-|---|---|
-| Go on Linux, Windows and macOS, and the import into another project | Passed |
-| Chromium 83, 86 and the newest one, Firefox 79 and the newest one, WebKit, all on Linux | Passed |
-| Chrome, Edge and Firefox on Windows | Passed |
-| WebKit and Safari on macOS | Passed |
-| Android 17, emulated | Passed |
-| Android 15, emulated | All but one. In `misdrawn`, Go Web said rightly that the phone took 330 ms to open the page. No check counts that as a mistake on a phone now, except `jobs-hints`, which wants it |
+| Where | Full run | What failed, and whether its repair was tried |
+|---|---|---|
+| Go on Linux, Windows and macOS, and the import into another project | Passed | |
+| Chromium 83 and 86, Firefox and WebKit on Linux | Passed | |
+| Chrome, Edge and Firefox on Windows | Passed | |
+| WebKit and Safari on macOS | Passed | |
+| Android 15 and 17, emulated | Passed | |
+| Chromium, Linux | All but one | `events`, where the check opened a window with a click of a script, which a browser only allows for a moment after a real one. It really clicks now, and passed 20 times |
+| Firefox 79 | All but one | `offline-rules`. This Firefox doesn't always say what has become of a service worker, so `offline.js` asks anew. `offline-rules` and `offline-tabs` passed 90 times each |
+
+To look for what fails seldom, I also ran everything four times in Chromium, Firefox and WebKit, and repeated single checks. That found two
+mistakes in Go Web, and both are repaired:
+
+- An element told an action for `resize` the same size twice, and a page that draws anew then lost what somebody had drawn in between. About one
+  in 50 tries of `canvas` failed, and none of 300 since then.
+- Among several tabs, Firefox gives a page a service worker that has left because of another tab. That page wasn't kept. About one in 30 tries
+  of `offline-tabs` failed, and none of 240 since then. `ready` in `offline.js` says what else browsers don't tell.
 
 ### Checks that ask for less than before
 
