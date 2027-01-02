@@ -309,6 +309,7 @@ const pages = {
 			});
 			await tall(3000);
 			await returns();
+			await until(page, "hearing of that", () => places.length > 0); // a slow phone says it later
 			await sleep(50);
 			is(await page.evaluate(() => [...new Set(places)]), [2500], "the places on the way back");
 			await page.evaluate(() => void (document.documentElement.style.scrollBehavior = ""));
