@@ -456,7 +456,11 @@ export default [
 			const hints = async (name, want) => {
 				await until(page, "the hints", (n) => qa.problems.length >= n, want.length);
 				await sleep(200);
-				is(await page.evaluate(() => qa.problems.splice(0)), want.map((x) => "goweb: " + x), "hints about " + name);
+				const got = await page.evaluate(() => qa.problems.splice(0));
+				const all = want.map((x) => "goweb: " + x);
+				// The whole list is too long for a report.
+				is([got.filter((x) => !all.includes(x)), all.filter((x) => !got.includes(x))], [[], []], "hints that shouldn't come and that are missing, about " + name);
+				is(got, all, "hints about " + name);
 			};
 			const asked = (name, list) => list.map((x) => `${x}. The action ${name} asked for this`);
 			await hints("how the page starts", [
