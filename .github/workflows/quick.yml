@@ -6,66 +6,31 @@ on:
 permissions:
   contents: read
 jobs:
-  browser:
-    name: ${{ matrix.browser }}, ${{ matrix.os }}, ${{ matrix.only }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+  stack:
+    name: stack ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, browser: firefox, only: "address --repeat 16" }
-          - { os: ubuntu-latest, browser: webkit, only: "address --repeat 4" }
-          - { os: ubuntu-latest, browser: chromium, only: "address --repeat 4" }
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
-        working-directory: qa
+        working-directory: platform
+        shell: bash
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 50 }
       - uses: actions/setup-go@v7
         with: { go-version: stable, cache: false }
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - run: npm ci --ignore-scripts
-      - if: ${{ !contains(fromJSON('["chrome","msedge","safari"]'), matrix.browser) }}
-        run: npx playwright install --with-deps ${{ matrix.browser }}
-      - if: ${{ matrix.browser == 'safari' }}
-        run: sudo safaridriver --enable
-      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
-
-  android:
-    name: android ${{ matrix.api }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        api: ["35", "37.2"]
-    defaults:
-      run:
-        working-directory: qa
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts
-      - name: Start the phone
-        run: |
-          sudo chmod 666 /dev/kvm
-          export ANDROID_AVD_HOME="$HOME/.android/avd" # avdmanager and emulator don't agree without it
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          for try in 1 2 3; do # the download breaks off sometimes
-            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
+      - run: |
+          powershell -c "(Get-CimInstance Win32_Processor).Name"
+          go test -c -o new.exe ./internal/conform/page
+          git checkout 0eecebf767ed08577fb76daa34741cd53b8744f2 -- web/webtest internal/grid
+          go test -c -o old.exe ./internal/conform/page
+          cd internal/conform/page
+          for v in old new old new; do
+            bad=0
+            for i in 1 2 3 4 5 6 7 8 9 10; do ../../../$v.exe -test.run 'ChecksRun|Stops' > out.txt 2>&1 || { bad=$((bad+1)); grep -m1 'fatal\|FAIL' out.txt; }; done
+            echo "RESULT $v: $bad of 10 failed"
           done
-          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
-          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-      - run: node run.mjs --browser android --only address --repeat 8 --out "$RUNNER_TEMP/qa"
