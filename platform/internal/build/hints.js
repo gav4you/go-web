@@ -297,7 +297,10 @@ export default (page, steps) => {
 		const before = runs.get(name);
 		soon(ms, () => before == runs.get(name) && f());
 	};
+	// listening has the address that each name listens to. A part can still come after Cancel.
+	const listening = new Map();
 	const news = (e) => {
+		if (listening.get(e.ID) != e.Name) return;
 		const it = state(e);
 		const { asked } = it;
 		const now = performance.now();
@@ -493,11 +496,15 @@ export default (page, steps) => {
 			const asked = `Listen${e.On ? "Always" : ""}(${quote(e.ID)}, ${quote(e.Name)})`;
 			mixed(e, name, asked);
 			const it = Object.assign(state(e), { asked });
+			listening.set(e.ID, e.Name);
 			const { times } = it;
 			silent(e.ID, 5000, () => times == it.times && say(`${asked}: nothing has come from the server for 5 seconds. Its handler has to call ${flush} after what it writes, as pages.Tell does. If it does, something in front of the server keeps answers back. If there was nothing to write yet, all is well`));
 		},
 		"listen part": news,
-		cancel: (e) => ran(e.ID),
+		cancel: (e) => {
+			ran(e.ID);
+			listening.delete(e.ID);
+		},
 		stream: (e, name) => {
 			states.delete(["stream", e.ID, e.Name].join(" "));
 			state(e).at = performance.now();
