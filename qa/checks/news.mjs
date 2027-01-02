@@ -1048,12 +1048,12 @@ const hints = async (t) => {
 	]) {
 		await page.evaluate((what) => {
 			// On a slow computer, an answer can take longer than a page with a fast clock waits for it.
-			hurry(what == "news right" ? 1 : /^news [^sq]/.test(what) ? 2 : 10);
+			hurry(what == "news right" ? 1 : /^end/.test(what) ? 10 : 2);
 			for (words.value of ["stop", ...what.split(", ")]) words.dispatchEvent(new Event("change", { bubbles: true }));
 		}, what);
 		if (want.length) await until(page, "a hint after " + what, () => qa.problems.length > 0);
 		// Then there is time for one that shouldn't come.
-		await sleep(want.length ? 300 : /^whole/.test(what) ? 1600 : what == "news right" ? 6000 : /^news [^q]/.test(what) ? 2800 : 800);
+		await sleep(want.length ? 300 : /^whole/.test(what) ? 1600 : what == "news right" ? 6000 : /^news/.test(what) ? 2800 : 800);
 		is(await page.evaluate(() => qa.problems.splice(0).map((x) => x.replace(/at once after \d+ /, "at once after N "))), want.map((x) => "goweb: " + x), "hints after " + what);
 	}
 	await t.replay(t.save("unheard", { page: "Unheard", steps: await page.evaluate(() => gowebSteps) }));
