@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     defaults:
       run:
         working-directory: platform
@@ -25,12 +25,8 @@ jobs:
         with: { go-version: stable, cache: false }
       - run: |
           powershell -c "(Get-CimInstance Win32_Processor).Name"
-          go test -c -o new.exe ./internal/conform/page
-          git checkout 0eecebf767ed08577fb76daa34741cd53b8744f2 -- web/webtest internal/grid
-          go test -c -o old.exe ./internal/conform/page
-          cd internal/conform/page
-          for v in old new old new; do
-            bad=0
-            for i in $(seq 25); do ../../../$v.exe -test.run 'ChecksRun|Stops' > out.txt 2>&1 || { bad=$((bad+1)); grep -m1 'fatal\|FAIL' out.txt; }; done
-            echo "RESULT $v: $bad of 25 failed"
+          for v in new old new old; do
+            if [ $v = new ]; then git checkout $GITHUB_SHA -- web/webtest internal/grid; else git checkout 0eecebf767ed08577fb76daa34741cd53b8744f2 -- web/webtest internal/grid; fi
+            go run ./internal/grid $RUNNER_TEMP/$v interfaces pointers ends generic > out.txt 2>&1 && echo "RESULT $v: right" || { echo "RESULT $v: failed"; grep -m2 'fatal\|^grid' out.txt; }
+            go test -count=5 -run 'ChecksRun|Stops' ./internal/conform/page > out.txt 2>&1 && echo "RESULT test $v: right" || { echo "RESULT test $v: failed"; grep -m2 'fatal\|FAIL' out.txt; }
           done
