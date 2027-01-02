@@ -236,14 +236,14 @@ const pages = {
 	"Moves, up and down": {
 		act: async (page) => {
 			const y = () => page.evaluate(() => scrollY);
-			// In Firefox on Windows, a page sometimes stands one pixel further a moment after scrolling.
+			// A browser can round to whole pixels.
 			const near = (got, want, what) => ok(Math.abs(got - want) < 2, `${what}: got ${got}, want ${want}`);
 			await moves(page, "focus=field to=form", moving);
 			ok(Math.abs(await top(page, "form")) < 2, "page code has scrolled to another place"); // a part of a pixel can be missing
 			is(await page.evaluate(() => document.activeElement.id), "field", "the focus after that");
 			const far = await y();
 			await moves(page, "push=?a", moving + "?a");
-			near(await y(), far, "the place after a new address of the same page");
+			near(await top(page, "form"), 0, `the form after a new address of the same page, which stood at ${far} and now at ${await y()}`);
 			await page.evaluate(() => void (document.documentElement.style.scrollBehavior = "smooth"));
 			is(await does(page, "push=/shoes"), { address: "/shoes", y: 0 }, "the place right after an address with another path");
 			await page.evaluate(() => void (document.documentElement.style.scrollBehavior = ""));
