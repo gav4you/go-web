@@ -222,9 +222,9 @@ it there.
 - **SVG links have no `click()`**, and their `href` is an object.
 - **A program of `internal/grid` didn't end once** before Firefox 79 began, and some 850 more runs of these programs did. Now it's stopped
   after ten minutes, and says where it stood.
-- **On Windows, Go 1.27.5 itself can crash while the checks are built**, with `exception dispatched below goroutine stack bottom`.
-  Then no check has run, and the job has to run again. Go's [issue 84173](https://github.com/golang/go/issues/84173) has the same
-  message and was open on 2 January.
+- **On Windows, a Go program can crash when it recovers from using nil**, with `exception dispatched below goroutine stack bottom`. It
+  depends on the processor that GitHub gives, and is an open [issue of Go](https://github.com/golang/go/issues/81238). `room` in `webtest` and
+  `internal/grid/native` gives such goroutines a larger stack. If it still happens, the job has to run again.
 - **A difference from native Go can come from the Go side.** Two have: `webtest` gave up on a goroutine that printed into a full pipe, and
   it didn't expect a browser to do in one step what Go does in two. Both are repaired, and have a test in `webtest`.
 - **A check with a fast clock can be too fast for a slow computer.** See `hurry` in `qa/checks/news.mjs`.

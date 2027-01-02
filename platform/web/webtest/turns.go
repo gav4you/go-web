@@ -65,6 +65,7 @@ func (t *turns) turn(d time.Duration, f func()) {
 			more = runtime.NumGoroutine() > before+1
 			ended.Store(true)
 		}()
+		room()
 		f()
 		returned = true
 	}()
@@ -81,6 +82,21 @@ func (t *turns) turn(d time.Duration, f func()) {
 	case !returned:
 		runtime.Goexit() // f has called a function such as FailNow of a test
 	}
+}
+
+// room gives the stack of a goroutine some room. On some newer processors, Windows writes more below
+// the stack than Go expects when a page uses nil or divides by 0, and a small stack has no place for
+// that: https://go.dev/issue/81238. The whole test would end then, also if the page recovers.
+func room() {
+	if runtime.GOOS == "windows" {
+		large(0)
+	}
+}
+
+//go:noinline
+func large(i int) byte {
+	var a [32 << 10]byte
+	return a[i]
 }
 
 // rest lets all other goroutines go on until each of them has ended or waits, or until somebody

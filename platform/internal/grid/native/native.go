@@ -26,6 +26,7 @@ import (
 // whether the case stopped, or with what Go said then if page code has to say the
 // same, and goes on with its notes.
 func Run(page web.Page[values.State], cases map[string]int, to io.Writer) error {
+	room()
 	if n, err := strconv.Atoi(os.Getenv("GRID_PANIC")); err == nil {
 		for _, a := range page.Actions {
 			if a.Name == "panic" {
@@ -108,8 +109,22 @@ func stops(f func()) (stopped any) {
 			stopped = x.String()
 		}
 	}()
+	room()
 	f()
 	return false
+}
+
+// room is the one of package webtest.
+func room() {
+	if runtime.GOOS == "windows" {
+		large(0)
+	}
+}
+
+//go:noinline
+func large(i int) byte {
+	var a [32 << 10]byte
+	return a[i]
 }
 
 // turns says that the page has goroutines. Then each case is one, and there is one processor.

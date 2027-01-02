@@ -53,6 +53,7 @@ func says(j web.Job, e web.Effect) (next func() web.Event) {
 		<-more
 	}
 	work := func() {
+		room()
 		result, err := j.Do(whole(e.Text), tell)
 		r.mu.Lock()
 		defer r.mu.Unlock()
