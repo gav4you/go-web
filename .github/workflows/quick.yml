@@ -6,27 +6,40 @@ on:
 permissions:
   contents: read
 jobs:
-  stack:
-    name: stack ${{ matrix.n }}
-    runs-on: windows-latest
-    timeout-minutes: 40
+  android:
+    name: android ${{ matrix.api }} ${{ matrix.n }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        api: ["35"]
+        n: [1, 2]
     defaults:
       run:
-        working-directory: platform
-        shell: bash
+        working-directory: qa
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 50 }
       - uses: actions/setup-go@v7
-        with: { go-version: stable, cache: false }
-      - run: |
-          powershell -c "(Get-CimInstance Win32_Processor).Name"
-          for v in new old new old; do
-            if [ $v = new ]; then git checkout $GITHUB_SHA -- web/webtest internal/grid; else git checkout 0eecebf767ed08577fb76daa34741cd53b8744f2 -- web/webtest internal/grid; fi
-            go run ./internal/grid $RUNNER_TEMP/$v interfaces pointers ends generic > out.txt 2>&1 && echo "RESULT $v: right" || { echo "RESULT $v: failed"; grep -m2 'fatal\|^grid' out.txt; }
-            go test -count=5 -run 'ChecksRun|Stops' ./internal/conform/page > out.txt 2>&1 && echo "RESULT test $v: right" || { echo "RESULT test $v: failed"; grep -m2 'fatal\|FAIL' out.txt; }
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Start the phone
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd" # avdmanager and emulator don't agree without it
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          for try in 1 2 3; do # the download breaks off sometimes
+            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
           done
+          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
+          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+      - run: node run.mjs --browser android --only seen --times 8 --out "$RUNNER_TEMP/qa"
