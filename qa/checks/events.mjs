@@ -171,17 +171,18 @@ const pages = {
 			await page.evaluate(() => removeEventListener("click", stays));
 		},
 		shows: "more more |jump jump |drawn drawn ",
-		check: async (page) => {
+		check: async (page, open, site) => {
 			is(await page.evaluate(() => [location.pathname, location.hash]), ["/parts/Link/", ""], "where the page is after clicks on its links");
 			if (!page.context().waitForEvent || page.phone) return;
 			for (const [what, act] of [
 				["with Ctrl", () => page.click("#more", { modifiers: ["ControlOrMeta"] })],
 				["to another window", () => page.evaluate(() => void ((more.target = "_blank"), more.click()))],
 			]) {
-				const [other] = await Promise.all([page.context().waitForEvent("page"), act()]);
-				// On a busy computer, Chrome can keep back for long that a page which nobody sees has loaded.
-				await until(other, "the page that opens " + what, () => /\/parts\/Elements\/$/.test(location.pathname));
-				await other.close();
+				// The server knows it. On a busy computer, Playwright can miss the other window.
+				const opened = () => site.log.filter((e) => e.path == "/parts/Elements/").length;
+				const before = opened();
+				await act();
+				await eventually("the page that opens " + what, () => opened() > before);
 				is(await page.evaluate(() => out.textContent.split("|").length), 3, "events after a click " + what);
 			}
 			// The page has stopped, and its links still work.

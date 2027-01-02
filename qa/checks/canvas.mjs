@@ -1,6 +1,6 @@
 // Page code draws into canvases. The same is drawn here with the browser's own
 // functions, and both pictures have to be the same.
-import { is, ok, sleep, until } from "../lib.mjs";
+import { eventually, is, ok, sleep, until } from "../lib.mjs";
 import { compare } from "./parts.mjs";
 
 /** A picture of 24 by 16 pixels in four colors, one of which lets light through. */
@@ -392,6 +392,9 @@ const board = {
 		await zoom(3);
 		await zoom(ratio);
 		is(await line(), kept, "the line after the next change");
+		// The page would wipe out the line if it heard of the same size once more.
+		const sizes = await page.evaluate(() => gowebSteps.filter(([name]) => name == "room").map(([, e]) => `${e.Width}x${e.Height}`));
+		is(sizes.filter((x, i) => x == sizes[i - 1]), [], "sizes that the page has heard of twice");
 		if (ratio == 1) {
 			// The first of very many lines become one picture.
 			await page.evaluate(() => {
@@ -455,8 +458,9 @@ const board = {
 
 		await page.evaluate(() => document.getElementById("third").click());
 		is(await colors(page, "plain", [6, 4], [75, 10], [25, 150]), [nothing, nothing, nothing], "the drawing before the picture and the font have come");
+		// A browser knows the width of a picture a moment before it says that it has come.
 		await until(page, "the picture coming", () => document.getElementById("late").naturalWidth > 0);
-		is(await colors(page, "plain", [6, 4]), [blue], "the late picture");
+		await eventually("the late picture in the drawing", async () => (await colors(page, "plain", [6, 4])) == blue);
 		await until(page, "the font coming", () => document.fonts.check("20px Block"));
 		await sleep(100);
 		is(await colors(page, "plain", [45, 10], [75, 10], [85, 10], [6, 4]), [black, black, nothing, blue], "two letters of the late font");

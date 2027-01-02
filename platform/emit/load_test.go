@@ -656,7 +656,7 @@ func Open(s *S, b *web.Browser, start web.Start) { `
 		{"lost", ``, action(`, On: "blur", ID: "x"`, `, On: "scroll"`), `written`},
 		{"left in a form", ``, action(`, On: "focusout", Form: "x"`), `form`},
 		{"pull", ``, action(`, On: "pointermove", ID: "x"`), `pulling`},
-		{"resize", ``, action(`, On: "resize", ID: "x"`), `sizes`},
+		{"resize", ``, action(`, On: "resize", ID: "x"`), `places sizes`},
 		{"change", ``, action(`, On: "change", Form: "x"`), `form filled`},
 		{"click", ``, action(`, On: "click", ID: "x"`), `clicks`},
 		{"keydown", ``, action(`, On: "keydown", ID: "x", Keys: "Enter"`), `keys`},
