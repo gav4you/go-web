@@ -97,8 +97,8 @@ await Promise.all([
 console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 
 world.browser = await launch(world.name, world);
-// How long a check can take. GitHub's Macs for Safari are slow, and so are emulated phones.
-world.minutes = world.browser.phone ? 15 : world.name == "safari" ? 10 : 5;
+// How long a check can take. GitHub's Macs are slow, and so are emulated phones.
+world.minutes = world.browser.phone ? 15 : process.platform == "darwin" ? 10 : 5;
 const results = new Map();
 const one = async (check, alone) => {
 	const t = new Test(world);
