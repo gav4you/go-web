@@ -40,15 +40,17 @@ if (self.document) {
 		if (!worker) return no("the browser doesn't start the service worker that looks after it");
 		let timer;
 		await new Promise((done, fail) => {
-			const look = () => {
+			const look = (gone) => {
 				if (/^activat/.test(worker.state)) done();
-				if (worker.state == "redundant") fail(`its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`);
+				if (gone === true || worker.state == "redundant") fail(`its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`);
 			};
 			worker.addEventListener("statechange", look);
 			look();
+			// Firefox doesn't always tell that a worker has failed.
 			timer = setInterval(() => {
 				const it = keeper();
 				if (it) done((worker = it));
+				else look(!all(mine)[0]);
 			}, 5000);
 		}).finally(() => clearInterval(timer));
 		const page = document.getElementById("goweb");
