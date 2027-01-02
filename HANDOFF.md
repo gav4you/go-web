@@ -73,7 +73,7 @@ Checked in the logs of GitHub. "Full run" is the run of e2c14db, and the single 
 | Firefox 79 | 167 of 170 | `offline-off`, `editor` and `device`. Passed since then |
 | WebKit, macOS | 180 of 182 | `offline-cached`, which passed since then, and `offline-login`, which no longer runs there |
 | Android 15 and 17, emulated | 152 of 156, and 78 of 79 in one half of Android 17. The other half passed | `events`, and on Android 15 `turns-stop`, `address` and `offline-off` |
-| Safari, macOS | SAFARI | SAFARI2 |
+| Safari, macOS | Not finished after three hours | Tried in parts since then. `events`, `device`, `fail-opening`, `early` and `jobs-lost` failed, each because of the check itself. Passed since then |
 
 ### Checks that ask for less than before
 
@@ -215,6 +215,9 @@ it there.
 - **All pages of Playwright's Firefox share one mouse.** It shows most on Windows, and sometimes on Linux. When several checks press at the same time, one page can hear
   where the mouse of another one is. `takesTurns` in `qa/lib.mjs` gives the mouse to one page at a time.
 - **In Firefox, a page can get an answer from a service worker before it knows that there is one.** `offline.js` waits for that.
+- **Safari's driver can stop to answer.** `qa/safari.mjs` gives up after 150 seconds and names the command. Before, a whole run
+  could hang on it.
+- **Without an answer, Safari asks for a WebSocket once more by itself**, and the page never hears of the first try.
 - **An emulated phone is slow.** One press takes two seconds, so short waits in a check run out before it.
 - **SVG links have no `click()`**, and their `href` is an object.
 - **On Windows, paths have `\`** and the time zones come from Go, not from the system. Macs with Intel need more than twice as long
