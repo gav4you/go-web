@@ -255,16 +255,6 @@ const shown = (page) => until(page, "the picture coming", () => document.getElem
 const conditions = () => {
 	const real = matchMedia;
 	globalThis.asked = {};
-	globalThis.sizesSeen = [];
-	const RO = ResizeObserver;
-	globalThis.ResizeObserver = class extends RO {
-		constructor(f) {
-			super((list, o) => {
-				sizesSeen.push([Math.round(performance.now()), ...list.map((x) => [x.target.id, x.contentRect.width, x.contentRect.height])]);
-				f(list, o);
-			});
-		}
-	};
 	globalThis.mistakes = [];
 	addEventListener("error", (e) => mistakes.push(e.message));
 	globalThis.matchMedia = (condition) => (asked[condition] = real.call(globalThis, condition));
@@ -371,9 +361,7 @@ const board = {
 		await pen("pointermove", 230, 170);
 		const line = () => colors(page, "board", [60, 40], [100, 60], [140, 40], [60, 30], [5, 5], [230, 155]);
 		const kept = [black, orange, orange, blue, orange, "0,0,0,153"];
-		const diag = () => page.evaluate(() => JSON.stringify([globalThis.sizesSeen, gowebSteps.map(([name, list], i) => name + (name == "room" ? JSON.stringify(list).slice(0, 300) : ""))]));
-		const first = await line();
-		if (first + "" != kept + "") throw Error("DIAG1 " + first + " " + (await diag()));
+		is(await line(), kept, "the line that somebody has drawn");
 
 		// The browser's zoom changes how many pixels one of CSS has.
 		const zoom = (k) =>
@@ -383,8 +371,7 @@ const board = {
 			}, k);
 		await zoom(3);
 		is(await page.evaluate(() => document.getElementById("board").width), 1050, "pixels in a row with three for each");
-		const second = await line();
-		if (second + "" != kept + "") throw Error("DIAG2 " + second + " " + (await diag()));
+		is(await line(), kept, "the line with three pixels for each");
 		await zoom(ratio);
 		// When somebody moves the window to another screen, no size changes.
 		for (const k of [ratio + 2, ratio, ratio + 2, ratio]) {
