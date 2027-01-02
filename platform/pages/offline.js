@@ -38,13 +38,16 @@ if (self.document) {
 		const ready = async () => {
 			let [mine, worker, why] = [];
 			let lost = 0;
+			const seen = [];
+			const note = (x) => seen.at(-1)?.endsWith(x) || seen.push(Math.round(performance.now()) + " " + x);
 			// When one with another name has just left, Chrome takes it back and puts this one beside it.
-			const ask = () => workers.register(address).then((it) => (mine = it), (e) => (why = e));
+			const ask = () => workers.register(address).then((it) => (note("registered " + (it == mine)), (mine = it)), (e) => (note("refused " + e), (why = e)));
 			await soon(ask());
 			if (why) throw why;
 			for (let i = 1; i < 400 && !why; i++) {
 				worker = worker || all(mine)[0];
 				const { state } = worker || {};
+				note([state, mine?.installing?.state, mine?.waiting?.state, mine?.active?.state, workers.controller?.state].join());
 				if (/^activat/.test(state)) return worker;
 				await wait(100);
 				if (state == "redundant") {
@@ -61,7 +64,7 @@ if (self.document) {
 				worker = undefined;
 				ask();
 			}
-			throw `its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`;
+			throw "DIAG " + seen.join("; ") + `its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`;
 		};
 		const worker = await ready();
 		const page = document.getElementById("goweb");
