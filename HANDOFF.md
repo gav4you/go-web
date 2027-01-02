@@ -212,14 +212,18 @@ it there.
 - **Firefox gives a script's `ClipboardEvent` no data**, so the checks put their own into it.
 - **Chrome drops the space behind a word** when a paste takes its place. See `behind` in `rich.js`.
 - **Places on a page can have parts of a pixel.** Round them before you compare, above all on phones.
-- **All pages of Playwright's Firefox share one mouse.** It shows most on Windows, and sometimes on Linux. When several checks press at the same time, one page can hear
-  where the mouse of another one is. `takesTurns` in `qa/lib.mjs` gives the mouse to one page at a time.
+- **All pages of Playwright's Firefox share one mouse.** When several checks press at the same time, one page can hear where
+  the mouse of another one is, mostly on Windows. `takesTurns` in `qa/lib.mjs` gives the mouse to one page at a time.
 - **In Firefox, a page can get an answer from a service worker before it knows that there is one.** `offline.js` waits for that.
 - **Safari's driver can stop to answer.** `qa/safari.mjs` gives up after 150 seconds and names the command. Before, a whole run
   could hang on it.
 - **Without an answer, Safari asks for a WebSocket once more by itself**, and the page never hears of the first try.
 - **An emulated phone is slow.** One press takes two seconds, so short waits in a check run out before it.
 - **SVG links have no `click()`**, and their `href` is an object.
+- **On Windows, Go 1.27.5 itself can crash while the checks are built**, with `exception dispatched below goroutine stack bottom`.
+  Then no check has run, and the job has to run again. Go's [issue 84173](https://github.com/golang/go/issues/84173) has the same
+  message and was open on 2 January.
+- **A check with a fast clock can be too fast for a slow computer.** See `hurry` in `qa/checks/news.mjs`.
 - **On Windows, paths have `\`** and the time zones come from Go, not from the system. Macs with Intel need more than twice as long
   as Linux for the Go tests, hence the limit of 12 minutes.
 - **JavaScript files have no comments behind code.** `TestComments` refuses them.
