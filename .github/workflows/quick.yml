@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium]
-        n: [1]
+        n: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: qa
@@ -28,41 +28,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --only misdrawn,jobs-hints,hints,unheard --repeat 3 --out "$RUNNER_TEMP/qa"
-  android:
-    name: android ${{ matrix.api }} ${{ matrix.n }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        api: ["35"]
-        n: [1, 2, 3]
-    defaults:
-      run:
-        working-directory: qa
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts
-      - name: Start the phone
-        run: |
-          sudo chmod 666 /dev/kvm
-          export ANDROID_AVD_HOME="$HOME/.android/avd" # avdmanager and emulator don't agree without it
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          for try in 1 2 3; do # the download breaks off sometimes
-            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
-          done
-          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
-          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-      - run: node run.mjs --browser android --only misdrawn,jobs-hints,hints,unheard --repeat 4 --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --only events,canvas,editor --repeat 24 --out "$RUNNER_TEMP/qa"
