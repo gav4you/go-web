@@ -109,9 +109,9 @@ export default [
 			const site = await t.site("grid", { base: "/" });
 			const page = await (await t.profile()).newPage();
 			await page.goto(site.url + folder);
-			// The run of a check ends after 5 minutes, or 15 on a phone. The largest table takes
-			// 2 of them in a Firefox from 2020 and 1 in new browsers.
-			await until(page, "running all cases", () => globalThis.grid, undefined, t.world.browser.phone ? 840000 : 270000);
+			// The run of a check ends after that many minutes, see run.mjs. The largest table takes
+			// 2 of them in a Firefox from 2020, 4 or 5 in Safari on GitHub, and 1 in new browsers.
+			await until(page, "running all cases", () => globalThis.grid, undefined, t.world.minutes * 60000 - 30000);
 			const { differences, different, ...counts } = await page.evaluate(() => globalThis.grid);
 			Object.assign(t.notes, counts);
 			ok(!different && !differences.length, `${different} cases differ: ${differences.slice(0, 5).join("; ")}`);
