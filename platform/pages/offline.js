@@ -37,6 +37,7 @@ if (self.document) {
 		// seconds it takes the worker that looks after the page already, or asks anew.
 		const ready = async () => {
 			let [mine, worker, why] = [];
+			let lost = 0;
 			// When one with another name has just left, Chrome takes it back and puts this one beside it.
 			const ask = () => workers.register(address).then((it) => (mine = it), (e) => (why = e));
 			await soon(ask());
@@ -45,8 +46,15 @@ if (self.document) {
 				worker = worker || all(mine)[0];
 				const { state } = worker || {};
 				if (/^activat/.test(state)) return worker;
-				if (state == "redundant") break;
 				await wait(100);
+				if (state == "redundant") {
+					// It can also have left, because a page in another tab is none to keep.
+					if (++lost > 2) break;
+					worker = undefined;
+					await wait(400);
+					await soon(ask());
+					continue;
+				}
 				if (i % 50) continue;
 				const { controller } = workers;
 				if (controller && own(controller) && controller.state != "redundant") return controller;
