@@ -20,7 +20,8 @@ const failed = "<!doctype html><title>made to fail</title>";
 const without = (page) => page.replace(/<script async id="goweb-offline".*<\/script>/, "");
 
 /** A website with a page in the folder shop. While site.gone is true, nobody can reach
- * it. site.answers can answer something else, as fault in server.mjs. */
+ * it, and a question for site.still gets no answer at all. site.answers can answer something
+ * else, as fault in server.mjs. */
 const shop = async (t, title = "one") => {
 	const site = await t.site("conform", { base: "/" });
 	const other = await t.site("conform", { base: "/" });
@@ -35,7 +36,7 @@ const shop = async (t, title = "one") => {
 		entry.for = headers["sec-fetch-dest"];
 		// Only the worker asks this way.
 		entry.copies = headers.accept == "text/html";
-		if (site.gone) return { lose: "request" };
+		if (site.gone) return entry.path == site.still ? { wait: new Promise(() => {}) } : { lose: "request" };
 		// A browser without a driver needs its script in the copy, too.
 		if (entry.copies) headers.accept += ",application/xml";
 		return site.answers?.(entry, headers);
@@ -199,6 +200,11 @@ export default [
 			site.gone = true;
 			await visit(page, site);
 			is(await looks(page), like("two", true), "the page without a connection, after the second visit");
+			// In Safari, a question to a server that's gone sometimes has no answer for more than a minute.
+			site.still = "/block.ttf";
+			await visit(page, site);
+			is(await looks(page), like("two", true), "the page without a connection, when nobody says so for its font");
+			site.still = undefined;
 
 			// A page that isn't kept gets its code as before, and at the first try.
 			site.gone = false;

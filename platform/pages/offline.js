@@ -221,6 +221,9 @@ if (self.document) {
 	// The pages for which the browser has to ask for a name and a password. Firefox 162 and
 	// Chrome 85 never do that behind a worker, so it sends them back, and steps aside then.
 	const secret = new Set();
+	// Whether the server couldn't be reached for the last page. Then the page's files don't wait
+	// for it long: now and then, Safari only gives up after more than a minute.
+	let gone = false;
 	addEventListener("fetch", (e) => {
 		const { request } = e;
 		const { url, method, mode, destination } = request;
@@ -231,18 +234,23 @@ if (self.document) {
 			let then = () => {};
 			const answer = fetch(request).then(
 				async (answer) => {
+					gone = false;
 					const seen = (await copy) && answer.clone();
 					then = () => next(() => look(url, seen));
 					if (!answer.headers.has("WWW-Authenticate")) return answer;
 					secret.add(url);
 					return Response.redirect(url);
 				},
-				async (error) => (await copy) || Promise.reject(error),
+				async (error) => ((gone = true), (await copy) || Promise.reject(error)),
 			);
 			e.respondWith(answer);
 			e.waitUntil(answer.then(() => then(), () => {}));
 		} else if (fixed.test(url)) e.respondWith(find(1, url).then((copy) => copy || fetch(request)));
 		// Firefox 79 doesn't say that a picture in the element use is one.
-		else if (/^(style|script|image|font)$/.test(destination) || mode == "same-origin") e.respondWith(fetch(request).catch(async (error) => (await find(1, url)) || Promise.reject(error)));
+		else if (/^(style|script|image|font)$/.test(destination) || mode == "same-origin") {
+			const answer = fetch(request);
+			const late = gone ? [new Promise((_, no) => setTimeout(no, 2000))] : [];
+			e.respondWith(Promise.race([answer, ...late]).catch(async () => (await find(1, url)) || answer));
+		}
 	});
 }
