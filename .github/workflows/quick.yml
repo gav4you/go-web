@@ -28,4 +28,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --only canvas --repeat 60 --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.n < 6 && 'canvas' || 'events,device' }} --repeat ${{ matrix.n < 6 && 60 || 40 }} --out "$RUNNER_TEMP/qa"
