@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, browser: firefox, only: "address --repeat 12" }
-          - { os: ubuntu-latest, browser: firefox, only: "address --repeat 4" }
-          - { os: ubuntu-latest, browser: chromium, only: "address --repeat 4" }
-          - { os: ubuntu-latest, browser: webkit, only: "address --repeat 4" }
+          - { os: ubuntu-latest, browser: firefox, only: "same-library,same-auto,same-bundle --repeat 25" }
+          - { os: ubuntu-latest, browser: firefox, only: "same-library --repeat 40" }
     defaults:
       run:
         working-directory: qa
