@@ -514,13 +514,7 @@ export default [
 			t.notes.toldAfter = await missing(page);
 			is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [0, true, 5], "changed code, Play is off, lines of the transcript");
 			// The message comes after four seconds, on a slow computer before the last attempt.
-<<<<<<< HEAD
-			await eventually("the last attempt", () => site.log.filter((e) => code.test(e.path) && e.status).length > 2).catch(async (e) => {
-				throw Error(e.message + JSON.stringify(site.log.map((e) => [e.at, e.path, e.status, e.left, e.cut])) + (await page.evaluate(() => JSON.stringify([performance.now(), globalThis.errs, document.getElementById("goweb-code")?.outerHTML, document.getElementById("goweb-code")?.tries, document.readyState, performance.getEntriesByType("resource").map((x) => [x.name.slice(-40), Math.round(x.startTime), Math.round(x.responseEnd)])]))));
-			});
-=======
 			await eventually("the last attempt", () => site.log.some((e) => /\?retry=\d+&retry=/.test(e.path) && e.status));
->>>>>>> fix
 			site.fault = undefined;
 			await page.click("#goweb-waiting a");
 			await until(page, "opening the page again", () => document.getElementById("play")?.disabled == false);
