@@ -181,7 +181,7 @@ type Load struct {
 // element that the action listens on, or of the window, and Width and Height how
 // large that is. For "scroll", X and Y are how far it is scrolled, and Width and
 // Height how far that can go. For "resize", Width and Height are the new size: an
-// element also tells the one that it has at the start. All four are pixels as in
+// element also tells the one that it has at the start, and none twice in a row. All four are pixels as in
 // CSS.
 //
 // An element with actions for "pointerdown" and "pointermove" hears of each move

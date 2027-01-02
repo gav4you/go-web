@@ -1382,7 +1382,7 @@ export default (p) => {
 	let restored = false;
 	//goweb:end
 
-	//goweb:if event:X event:Y event:Width event:Height
+	//goweb:if event:X event:Y event:Width event:Height on:resize
 	// where says how far something is from the upper left corner of an element or of the
 	// window, and how large that is, or how far it is scrolled and can go.
 	const where = (on, here, e) => {
@@ -1671,7 +1671,17 @@ export default (p) => {
 		//goweb:if on:resize
 		// Only a window tells its size itself. Without the frame, a browser complains when
 		// the action changes the size once more.
-		const sizes = on == "resize" && id && new ResizeObserver(() => requestAnimationFrame(() => hear({ target: here })));
+		// The browser also tells of a part of a pixel, as when a canvas gets other pixels. An
+		// action that draws anew for the same size would wipe out what somebody has just drawn.
+		let told;
+		const tell = () => {
+			if (!here) return;
+			const { Width, Height } = where(on, here, {});
+			const size = Width + "x" + Height;
+			if (size != told) hear({ target: here });
+			told = size;
+		};
+		const sizes = on == "resize" && id && new ResizeObserver(() => requestAnimationFrame(tell));
 		//goweb:end
 		const place = () => {
 			const x = document.getElementById(id);
@@ -1680,6 +1690,7 @@ export default (p) => {
 			here = x;
 			if (!far && here) attach(here, on, hear);
 			//goweb:if on:resize
+			told = "";
 			if (sizes) sizes.disconnect(), here && sizes.observe(here);
 			//goweb:end
 		};

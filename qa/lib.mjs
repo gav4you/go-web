@@ -282,7 +282,8 @@ export class Test {
 		const status = await new Promise((done, fail) => spawn(this.world.replay, ["check", ...files], { cwd: platform, stdio: ["ignore", "ignore", to] }).on("error", fail).on("close", done)).finally(() => closeSync(to));
 		const stderr = readFileSync(file, "utf8");
 		rmSync(file);
-		if (status) throw Error(stderr.slice(stderr.lastIndexOf("replay: ")).trim() || "replay ended with " + status);
+		// Of several files, the first one that differs says how. The last line says how many do.
+		if (status) throw Error(/^replay: [^]*/m.exec(stderr)?.[0].slice(0, 3000).trim() || "replay ended with " + status);
 		return stderr.split(/^replay begins\r?\n/m).at(-1).split("\n").slice(0, -1);
 	}
 
