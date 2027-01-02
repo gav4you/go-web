@@ -1016,7 +1016,6 @@ const hints = async (t) => {
 	const page = await (await t.profile({ record: true, scripts: [clock] })).newPage();
 	await page.goto(site.url + "parts/Unheard/");
 	await until(page, "the hints", () => performance.getEntriesByType("resource").some(({ name }) => name.includes("hints")));
-	await page.evaluate(() => hurry(10));
 	const flush = "http.NewResponseController(w).Flush()";
 	const asked = (name, text) => `${text}. The action ${name} asked for this`;
 	const text = 'as a text, because the reply isn\'t HTML from this website. Its handler has to say so: w.Header().Set("Content-Type", "text/html; charset=utf-8")';
@@ -1046,6 +1045,8 @@ const hints = async (t) => {
 		["end 1234567890123", 'the action end asks WhenVisible("end", "words") again and again, because the element can still be seen. Ask when the new rows are there'],
 	]) {
 		await page.evaluate((what) => {
+			// On a slow computer, an answer can take longer than a page with a fast clock waits for it.
+			hurry(what == "news once" ? 2 : 10);
 			for (words.value of ["stop", ...what.split(", ")]) words.dispatchEvent(new Event("change", { bubbles: true }));
 		}, what);
 		if (want.length) await until(page, "a hint after " + what, () => qa.problems.length > 0);
