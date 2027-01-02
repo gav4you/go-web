@@ -30,6 +30,7 @@ if (self.document) {
 			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
 		} catch (e) {}
 		// When one with another name has just left, Chrome takes it back and puts this one beside it.
+<<<<<<< HEAD
 		const reg = await workers.register(address);
 		const [worker] = all(reg);
 		const say = () => self.traced?.push("reg " + all(reg).map((w) => w.state + (w == worker)).join("+") + " mine " + worker.state);
@@ -37,6 +38,12 @@ if (self.document) {
 		setTimeout(say, 1000);
 		setTimeout(say, 5000);
 		setTimeout(say, 20000);
+=======
+		const mine = await workers.register(address);
+		// In Firefox, a page can hear of it a moment before it knows the worker.
+		for (let i = 0; i < 50 && !all(mine)[0]; i++) await new Promise((done) => setTimeout(done, 100));
+		const [worker] = all(mine);
+>>>>>>> fix
 		await new Promise((done, fail) => {
 			const look = () => {
 				// Among several tabs, Safari doesn't tell each of them that it's activated.

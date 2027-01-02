@@ -726,6 +726,8 @@ export default [
 				await until(page, "all answers", () => heard.length + qa.problems.length > 15);
 				is(await page.evaluate(() => [heard.join(""), qa.problems]), ["", []], "what the worker says while it takes the place of another one, for " + name);
 				is(await visited(page, site), "", "what speaks against keeping the page in " + name);
+				// In Firefox, the page can hear the worker a moment before it knows that there is one.
+				await until(page, "the new worker", () => navigator.serviceWorker.getRegistration().then((it) => it?.active));
 				is(await page.evaluate(() => navigator.serviceWorker.getRegistration().then(({ installing, waiting, active }) => [installing, waiting, active].map((x) => x?.scriptURL.split("/").pop()))), [null, null, name], "the new worker");
 				const { pages, files } = await state(page);
 				// Safari's driver forgets the stores when no page uses them. Without it, they stay.

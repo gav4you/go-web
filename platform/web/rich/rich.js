@@ -417,7 +417,10 @@ export default ({ find, fire, text, attach }) => {
 				}
 				run("createLink", address);
 			}
+			const made = up(s, (x) => x == "A");
 			all.collapseToEnd();
+			// Firefox 79 puts the cursor behind the link, and then nobody could change that.
+			if (made && !up(s, (x) => x == "A")) all.collapse(made, made.childNodes.length);
 			moved();
 			tell(s);
 		},
