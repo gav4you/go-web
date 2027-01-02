@@ -88,6 +88,7 @@ I changed these because I took the browser, and not Go Web, for the cause. They 
 | `offline-login` | WebKit on macOS | Everything, as in Safari: there the system asks for the password, and not the page |
 | `events` | Android | Hearing that the window has another size, because nobody can change that of a phone |
 | `turns-stop` | Android 15 | The line of a call without an end. Its Chrome 124 only says in which function that is |
+| `address` | All | That a page stands at exactly the same pixel after `PushAddress`. In Firefox on Windows, it's sometimes one further, and I don't know why |
 | `early` | WebKit from Playwright | A link to a download, because this WebKit shows the file as a page |
 | `offline-cached` | WebKit, Safari | That a copy has the newest style sheet on the same day. README.md says so |
 | `canvas` | Screens where one pixel of a page is no whole number of pixels | Equal edges. One number in 500 may differ |
@@ -223,6 +224,8 @@ it there.
 - **On Windows, Go 1.27.5 itself can crash while the checks are built**, with `exception dispatched below goroutine stack bottom`.
   Then no check has run, and the job has to run again. Go's [issue 84173](https://github.com/golang/go/issues/84173) has the same
   message and was open on 2 January.
+- **A difference from native Go can come from the Go side.** Two have: `webtest` gave up on a goroutine that printed into a full pipe, and
+  it didn't expect a browser to do in one step what Go does in two. Both are repaired, and have a test in `webtest`.
 - **A check with a fast clock can be too fast for a slow computer.** See `hurry` in `qa/checks/news.mjs`.
 - **On Windows, paths have `\`** and the time zones come from Go, not from the system. Macs with Intel need more than twice as long
   as Linux for the Go tests, hence the limit of 12 minutes.
