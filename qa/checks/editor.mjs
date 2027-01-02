@@ -234,7 +234,8 @@ const pages = {
 			});
 			await page.click("#emoji");
 			await until(page, "the emoji", () => field.value == "o😀éd");
-			is(await page.evaluate(() => [field.selectionStart, field.selectionEnd]), [4, 4], "the cursor behind it");
+			// On a phone, the keyboard goes when somebody taps a button, and takes the cursor along.
+			if (!page.phone) is(await page.evaluate(() => [field.selectionStart, field.selectionEnd]), [4, 4], "the cursor behind it");
 			await page.click("#all");
 			await until(page, "the selected field", () => document.activeElement == field && field.selectionStart == 0 && field.selectionEnd == 5);
 			await page.click("#check");
@@ -374,7 +375,7 @@ const live = {
 				return (globalThis.kept = document.getElementById("b-text")) == document.activeElement;
 			});
 			ok(same, "the focus on a note");
-			if (other.mouse) await other.click("#area", { position: { x: 120, y: 30 } });
+			if (other.mouse && !other.phone) await other.click("#area", { position: { x: 120, y: 30 } });
 			else await send(other, "area", "MouseEvent", "click", { clientX: 120, clientY: 30 });
 			await shows(other, "n2 a b");
 			await shows(page, "n2 a b");
@@ -400,7 +401,9 @@ const live = {
 				await other.mouse.move(from[0] + 60, from[1] + 30);
 				await other.mouse.up();
 			} else for (const [type, x, y] of [["pointerdown", 5, 5], ["pointermove", 205, 25], ["pointermove", 65, 35], ["pointerup", 65, 35]]) await other.evaluate(([type, x, y, [left, top]]) => void document.getElementById("a").dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: left - 5 + x, clientY: top - 5 + y })), [type, x, y, from]);
-			await until(page, "the note at its new place", () => document.getElementById("a").offsetLeft == 70 && document.getElementById("a").offsetTop == 40);
+			await until(page, "the note at its new place", () => document.getElementById("a").offsetLeft == 70 && document.getElementById("a").offsetTop == 40).catch(async (e) => {
+				throw Error(`${e.message}: the other page did ${await other.evaluate(() => JSON.stringify(gowebSteps.slice(-6).map(([name, e]) => [name, e?.X, e?.Y, e?.Target])))}`);
+			});
 			// The connection is lost, and comes back with what is new by then.
 			for (const r of site.people) r.destroy();
 			site.notes.push({ id: "c", text: "later", x: 0, y: 0 });

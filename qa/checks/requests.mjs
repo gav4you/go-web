@@ -120,11 +120,11 @@ const pages = (t) => ({
 			match(sentType, /^multipart\/form-data; ?boundary=./, "the type of a form with files");
 			is([method, headers["x-token"], sent.length > 5e6, sent.includes("Ann")], ["POST", "abc", true, true], "what the server got");
 			// Somebody thinks again.
-			site.fault = ({ path }) => path.endsWith("reply.json") && { wait: 700 };
+			site.fault = ({ path }) => path.endsWith("reply.json") && { wait: 4000 }; // a press on an emulated phone takes two seconds
 			await choose(page, "#chosen", plain);
 			await eventually("the next files", () => at(site, "Carried").length == 2);
 			await page.click("#press");
-			await sleep(1000);
+			await sleep(4500);
 			is(await page.evaluate(() => out.textContent.split("hello").length), 2, "replies after Cancel");
 		},
 	},

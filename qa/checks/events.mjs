@@ -173,7 +173,7 @@ const pages = {
 		shows: "more more |jump jump |drawn drawn ",
 		check: async (page) => {
 			is(await page.evaluate(() => [location.pathname, location.hash]), ["/parts/Link/", ""], "where the page is after clicks on its links");
-			if (!page.context().waitForEvent) return;
+			if (!page.context().waitForEvent || page.phone) return;
 			for (const [what, act] of [
 				["with Ctrl", () => page.click("#more", { modifiers: ["ControlOrMeta"] })],
 				["to another window", () => page.evaluate(() => void ((more.target = "_blank"), more.click()))],

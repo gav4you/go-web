@@ -246,7 +246,7 @@ const pages = {
 			is(await does(page, "push=/shoes"), { address: "/shoes", y: 0 }, "the place right after an address with another path");
 			await page.evaluate(() => void (document.documentElement.style.scrollBehavior = ""));
 			await moves(page, "reveal=end", "/shoes");
-			const { below, down } = await page.evaluate(() => ({ below: Math.round(innerHeight - end.getBoundingClientRect().bottom), down: scrollY }));
+			const { below, down } = await page.evaluate(() => ({ below: Math.round(innerHeight - end.getBoundingClientRect().bottom), down: Math.round(scrollY) }));
 			ok(down > 1000 && below >= -1 && below < 20, `the end of the page isn't at the lower edge of the window: ${below}`);
 			await moves(page, "reveal=end replace=/caps", "/caps");
 			is(await y(), down, "the place when all of it shows already, and after an address in the place of this one");

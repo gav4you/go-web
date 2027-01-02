@@ -361,14 +361,12 @@ export default [
 				["the same length and a time", "rgb(1, 2, 80)", { "Last-Modified": "Wed, 30 Dec 2026 10:00:00 GMT" }, 0, "rgb(1, 2, 80)"],
 				["the same length and a later time", "rgb(1, 2, 90)", { "Last-Modified": "Wed, 30 Dec 2026 11:00:00 GMT" }, 0, "rgb(1, 2, 90)"],
 			]) {
-				if (t.world.name == "safari" && !hours) continue;
+				// On a Mac, WebKit still gives the worker the file from before, for up to a day.
+				if (forgets(t) && !hours) continue;
 				changed.gone = false;
 				marks = more;
 				changed.extra["/shop.css"] = style.replace("rgb(1, 2, 3)", color);
 				await later(tab, hours);
-				// WebKit can write a new file down only after the worker has looked for it. Then the
-				// next visit brings it.
-				if (forgets(t)) await visited(tab, changed);
 				is(await visited(tab, changed), "", "what speaks against keeping a page with a style that has " + what);
 				is((await looks(tab))[1], color, "the page with a style that has " + what);
 				changed.gone = true;

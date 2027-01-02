@@ -44,6 +44,14 @@ func changed(s *wall, b *web.Browser, e web.Event) {
 	if !e.OK || json.Unmarshal([]byte(e.Body), &notes) != nil {
 		return
 	}
+	// What somebody holds is where they have it, and the server hears of that later.
+	for i := range notes {
+		for _, n := range s.Notes {
+			if n.ID == s.Held && n.ID == notes[i].ID {
+				notes[i].X, notes[i].Y = n.X, n.Y
+			}
+		}
+	}
 	s.Notes = notes
 	var ids []string
 	for _, n := range notes {

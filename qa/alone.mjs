@@ -120,7 +120,7 @@ const byHand = () => {
 			const at = document.elementFromPoint(left + width / 2, top + height / 2);
 			if (!e.contains(at)) return false;
 			let to = at;
-			while (to && !(to.tabIndex >= 0)) to = to.parentElement;
+			while (to && !(to.tabIndex >= 0 || to.contentEditable == "true")) to = to.parentElement;
 			go(to);
 			press(at);
 			return true;
