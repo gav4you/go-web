@@ -116,7 +116,7 @@ const one = async (check, alone) => {
 		if (e instanceof NotHere) Object.assign(result, { result: "not tested", why: e.message });
 		const [what, log] = e.message.split("\nCall log:"); // Playwright's, the end says what it waited for
 		const why = what + (log ? " " + log.replace(/\s+/g, " ").slice(-500) : "") + (e.cause ? ": " + e.cause.message : "");
-		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 7000) });
+		if (result.result == "passed") Object.assign(result, { result: "failed", why: why.slice(0, 1500) });
 	}
 	clearTimeout(timer);
 	pauses.disable();

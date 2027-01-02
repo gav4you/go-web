@@ -312,8 +312,6 @@ export default [
 			const file = { headers: { "content-disposition": "attachment" } };
 			// The third one comes when the page has looked for its code already.
 			const stays = [["more.click()", { status: 204 }], ["more.click()", { status: 204, wait: webkit ? 4000 : 1500 }], ["more.click()", { status: 204 }, 800], ["more.click()", file], ["stop()"]];
-			if (process.env.VARIANT == "b") stays.pop();
-			if (process.env.VARIANT == "c") stays.splice(0, 4);
 			if (!webkit) stays.push(["mail.click()"]);
 			// Without Safari around it, WebKit shows this download as a page.
 			if (t.world.name == "webkit") stays.splice(3, 1);
@@ -326,7 +324,7 @@ export default [
 				const serve = (site) => {
 					site.extra["/now.json"] = "0";
 					const now = () => site.log.some(({ path }) => path == "/now.json");
-					site.fault = ({ path }) => (/\/page-/.test(path) ? { wait: eventually("a click", now).then(() => sleep(300), () => {}) } : path == "/parts/Elements/" && answer);
+					site.fault = ({ path }) => (/Link\/page-/.test(path) ? { wait: eventually("a click", now).then(() => sleep(300), () => {}) } : path == "/parts/Elements/" && answer);
 				};
 				if (t.world.name != "safari") {
 					await compare(t, {
@@ -352,21 +350,13 @@ export default [
 				serve(site);
 				const context = await t.profile({ scripts: [`if (location.pathname == "/parts/Link/") ${does(act)}`] });
 				const outer = await context.newPage();
-				console.log(new Date().toISOString(), what, 'await outer.goto(site.url + "parts/Fetch');
 				await outer.goto(site.url + "parts/Fetch/");
-				console.log(new Date().toISOString(), what, 'await outer.evaluate(() => document.getE');
 				await outer.evaluate(() => document.getElementById("button").addEventListener("click", () => (globalThis.other = open("/parts/Link/"))));
-				console.log(new Date().toISOString(), what, 'await outer.click("#button");');
 				await outer.click("#button");
-				console.log(new Date().toISOString(), what, "await until(outer, `the page's code, aft");
 				await until(outer, `the page's code, after ${what} and ${JSON.stringify(answer)}`, () => globalThis.other?.document.getElementById("goweb")?.dataset.run);
-				console.log(new Date().toISOString(), what, 'await outer.evaluate(() => other.documen');
 				await outer.evaluate(() => other.document.getElementById("jump").click());
-				console.log(new Date().toISOString(), what, 'is(await outer.evaluate(() => other.docu');
 				is(await outer.evaluate(() => other.document.getElementById("out").textContent), "jump jump ", "the other page, after " + what);
-				console.log(new Date().toISOString(), what, 'await outer.evaluate(() => other.close()');
 				await outer.evaluate(() => other.close());
-				console.log(new Date().toISOString(), what, 'await context.close();');
 				await context.close();
 			}
 			const links = await t.site("conform", { base: "/" });
