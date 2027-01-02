@@ -411,7 +411,7 @@ const pages = {
 	},
 	Resized: {
 		act: (page) => {
-			if (!page.setViewportSize) throw new NotHere("nobody can make the window of this browser smaller");
+			if (!page.setViewportSize || page.phone) throw new NotHere("nobody can make the window of this browser smaller");
 		},
 		check: async (page) => {
 			await page.setViewportSize({ width: 500, height: 400 });
