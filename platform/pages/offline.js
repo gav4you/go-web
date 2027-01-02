@@ -29,25 +29,28 @@ if (self.document) {
 		try {
 			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
 		} catch (e) {}
+		// Among several tabs, WebKit doesn't tell each of them of the worker, or that it's activated.
+		// Such a tab still knows who looks after it.
+		const keeper = () => [workers.controller].find((x) => x && own(x) && x.state == "activated");
 		// When one with another name has just left, Chrome takes it back and puts this one beside it.
-		// In Firefox, a page can hear of it a moment before it knows the worker. Among several
-		// tabs, WebKit can give one of them a registration that never has any.
-		let worker;
-		for (let i = 0, mine; i < 50 && !worker; i++) {
-			if (i % 10 == 0) mine = await workers.register(address);
-			[worker] = all(mine);
-			if (!worker) await new Promise((done) => setTimeout(done, 100));
-		}
+		const mine = await workers.register(address);
+		// In Firefox, a page can hear of it a moment before it knows the worker.
+		for (let i = 0; i < 50 && !all(mine)[0]; i++) await new Promise((done) => setTimeout(done, 100));
+		let worker = all(mine)[0] || keeper();
 		if (!worker) return no("the browser doesn't start the service worker that looks after it");
+		let timer;
 		await new Promise((done, fail) => {
 			const look = () => {
-				// Among several tabs, Safari doesn't tell each of them that it's activated.
 				if (/^activat/.test(worker.state)) done();
 				if (worker.state == "redundant") fail(`its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`);
 			};
 			worker.addEventListener("statechange", look);
 			look();
-		});
+			timer = setInterval(() => {
+				const it = keeper();
+				if (it) done((worker = it));
+			}, 5000);
+		}).finally(() => clearInterval(timer));
 		const page = document.getElementById("goweb");
 		const code = page ? [[page.dataset.code], ...Object.values(JSON.parse(page.textContent).modules)].map(([address, digest]) => [new URL(address, document.baseURI).href, digest]) : [];
 		// The digest of the first file stands in its element.
