@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
-        n: [1, 2, 3, 4]
+        browser: [firefox, webkit, chromium]
+        n: [1, 2, 3, 4, 5]
     defaults:
       run:
         working-directory: qa
@@ -28,4 +28,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.browser == 'webkit' && 'offline-tabs' || 'unheard' }} --repeat 16 --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.browser == 'webkit' && matrix.n < 5 && 'offline-tabs' || matrix.browser == 'firefox' && 'unheard,hints' || 'offline,unheard' }} --repeat ${{ matrix.browser == 'chromium' && 3 || matrix.n == 5 && 4 || 16 }} --out "$RUNNER_TEMP/qa"
