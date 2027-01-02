@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     defaults:
       run:
         working-directory: platform
@@ -31,6 +31,6 @@ jobs:
           cd internal/conform/page
           for v in old new old new; do
             bad=0
-            for i in 1 2 3 4 5 6 7 8 9 10; do ../../../$v.exe -test.run 'ChecksRun|Stops' > out.txt 2>&1 || { bad=$((bad+1)); grep -m1 'fatal\|FAIL' out.txt; }; done
-            echo "RESULT $v: $bad of 10 failed"
+            for i in $(seq 25); do ../../../$v.exe -test.run 'ChecksRun|Stops' > out.txt 2>&1 || { bad=$((bad+1)); grep -m1 'fatal\|FAIL' out.txt; }; done
+            echo "RESULT $v: $bad of 25 failed"
           done
