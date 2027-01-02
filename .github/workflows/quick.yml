@@ -14,10 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: safari, only: "early,fail-opening,events" }
-          - { os: ubuntu-latest, browser: webkit, only: "early,fail-opening,events" }
-          - { os: ubuntu-latest, browser: chromium, only: "early,fail-opening,events" }
-          - { os: ubuntu-latest, browser: firefox, only: "early,fail-opening,events" }
+          - { os: macos-15-intel, browser: safari, only: "delivery,cancel,fail-,order,keys,fields,hints,libraries,others,back,elements,saving,mistakes,late,misdrawn,mobile" }
+          - { os: macos-15-intel, browser: safari, only: "trusted,nonce,told,storage,tabs,jobs,landing,native,seen,clipboard,parts,zones,release,turns,static,wasm" }
+          - { os: macos-15-intel, browser: safari, only: "same,stops,trace,time,look,keyboard,captions,transcript,rtl,scene,offline-,swap" }
     defaults:
       run:
         working-directory: qa
