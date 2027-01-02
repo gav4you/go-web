@@ -220,9 +220,14 @@ it there.
 - **SVG links have no `click()`**, and their `href` is an object.
 - **A program of `internal/grid` didn't end once** before Firefox 79 began, and some 850 more runs of these programs did. Now it's stopped
   after ten minutes, and says where it stood.
-- **On Windows, a Go program can crash when it recovers from using nil**, with `exception dispatched below goroutine stack bottom`. It
-  depends on the processor that GitHub gives, and is an open [issue of Go](https://github.com/golang/go/issues/81238). `room` in `webtest` and
-  `internal/grid/native` gives such goroutines a larger stack. If it still happens, the job has to run again.
+- **Go itself can crash or hang when it recovers.** Both faults depend on where the stack of a goroutine is and how large. So the
+  workflow and `internal/grid` set `GODEBUG=gcshrinkstackoff=1`, and `room` in `webtest` and `internal/grid/native` makes the stack large first.
+  - On some newer processors, Windows needs more room below the stack than Go leaves, and the program ends with `exception dispatched below
+    goroutine stack bottom`. It is an open [issue of Go](https://github.com/golang/go/issues/81238).
+  - When a function panics, then `defer f()` runs with an `f` that is nil, and the stack moves before somebody recovers, Go 1.27.5 recovers
+    for ever, or ends with `bad recovery` or a segmentation fault. This program of a few lines does that every time: a goroutine that calls
+    `func() { defer func() { large(); recover() }(); var f func(); defer f(); panic("first") }()` twice, where `large` needs 64 KB of
+    stack. I found no issue of Go about it, and haven't reported it.
 - **A difference from native Go can come from the Go side.** Two have: `webtest` gave up on a goroutine that printed into a full pipe, and
   it didn't expect a browser to do in one step what Go does in two. Both are repaired, and have a test in `webtest`.
 - **A check with a fast clock can be too fast for a slow computer.** See `hurry` in `qa/checks/news.mjs`.

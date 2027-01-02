@@ -86,7 +86,8 @@ func (t *turns) turn(d time.Duration, f func()) {
 
 // room gives the stack of a goroutine some room. On some newer processors, Windows writes more below
 // the stack than Go expects when a page uses nil or divides by 0, and a small stack has no place for
-// that: https://go.dev/issue/81238. The whole test would end then, also if the page recovers.
+// that: https://go.dev/issue/81238. The whole test would end then, also if the page recovers. Go's
+// garbage collector can take the room away again, unless GODEBUG has gcshrinkstackoff=1.
 func room() {
 	if runtime.GOOS == "windows" {
 		large(0)

@@ -114,12 +114,10 @@ func stops(f func()) (stopped any) {
 	return false
 }
 
-// room is the one of package webtest.
-func room() {
-	if runtime.GOOS == "windows" {
-		large(0)
-	}
-}
+// room gives the goroutine a stack that has room for every case. With gcshrinkstackoff=1 it then
+// never moves. Go goes wrong when it does that between two panics, and the second came from a
+// deferred function that is nil: it recovers again and again, or crashes.
+func room() { large(0) }
 
 //go:noinline
 func large(i int) byte {

@@ -34,6 +34,7 @@ concurrency:
 env:
   REPEAT: ${{ inputs.repeat || 1 }}
   PAGES: ${{ inputs.random || 'new:200' }} # every job gets random pages that no other had
+  GODEBUG: gcshrinkstackoff=1 # two faults of Go need a stack that gets small, see the traps in HANDOFF.md
 
 jobs:
   go:

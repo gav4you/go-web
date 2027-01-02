@@ -30,10 +30,15 @@ if (self.document) {
 			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
 		} catch (e) {}
 		// When one with another name has just left, Chrome takes it back and puts this one beside it.
-		const mine = await workers.register(address);
-		// In Firefox, a page can hear of it a moment before it knows the worker.
-		for (let i = 0; i < 50 && !all(mine)[0]; i++) await new Promise((done) => setTimeout(done, 100));
-		const [worker] = all(mine);
+		// In Firefox, a page can hear of it a moment before it knows the worker. Among several
+		// tabs, WebKit can give one of them a registration that never has any.
+		let worker;
+		for (let i = 0, mine; i < 50 && !worker; i++) {
+			if (i % 10 == 0) mine = await workers.register(address);
+			[worker] = all(mine);
+			if (!worker) await new Promise((done) => setTimeout(done, 100));
+		}
+		if (!worker) return no("the browser doesn't start the service worker that looks after it");
 		await new Promise((done, fail) => {
 			const look = () => {
 				// Among several tabs, Safari doesn't tell each of them that it's activated.
