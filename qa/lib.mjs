@@ -110,20 +110,6 @@ const takesTurns = (page) => {
 // first result and the first picture of the video. Browsers that are too old for
 // Go Web can run it, too.
 const watch = () => {
-	const traced = (globalThis.traced = []);
-	const say = (x) => traced.push(Math.round(performance.now()) + ":" + x + "@" + Math.round(scrollY) + "/" + location.search + location.hash);
-	for (const on of ["scroll", "popstate", "hashchange"]) addEventListener(on, () => say(on), true);
-	for (const on of ["turbo:visit", "turbo:render", "turbo:load", "turbo:before-render"]) document.addEventListener(on, () => say(on));
-	try {
-		new BroadcastChannel("trace").onmessage = ({ data }) => traced.push(data);
-	} catch (e) {}
-	const to = scrollTo;
-	globalThis.scrollTo = (...x) => (to(...x), say("to" + JSON.stringify(x)));
-	const into = Element.prototype.scrollIntoView;
-	Element.prototype.scrollIntoView = function (...x) {
-		into.apply(this, x);
-		say("into" + this.id);
-	};
 	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
@@ -310,7 +296,7 @@ export async function until(page, what, f, arg, timeout = 60000) {
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
 			const text = ["play", "status", "server", "count", "scene-status", "out"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").pop()} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), at: location.pathname.slice(-40) + location.search + location.hash, top: Math.round(scrollY), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").pop(), errors: globalThis.qa?.video, events: globalThis.qa?.events, problems: globalThis.qa?.problems.slice(-5), traced: globalThis.traced?.slice(-45).join(" ") });
+			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").pop()} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), at: location.pathname.slice(-40) + location.search + location.hash, top: Math.round(scrollY), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").pop(), errors: globalThis.qa?.video, events: globalThis.qa?.events, problems: globalThis.qa?.problems.slice(-5) });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
 		if (await Promise.race([page.evaluate(f, arg), sleep(5000)]).catch(() => false)) throw Error(`${what} took longer than ${timeout / 1000} s: ${now}`);

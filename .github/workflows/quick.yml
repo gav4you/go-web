@@ -15,7 +15,8 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, browser: firefox, only: "live,misdrawn,events --repeat 12" }
-          - { os: windows-latest, browser: firefox, only: "live,misdrawn,canvas,events,editor,device,offline,same,swap --repeat 3" }
+          - { os: ubuntu-latest, browser: firefox, only: "editor,device,offline-off,stream,unheard --repeat 4" }
+          - { os: ubuntu-latest, browser: webkit, only: "editor,device,offline --repeat 2" }
     defaults:
       run:
         working-directory: qa
@@ -79,6 +80,6 @@ jobs:
           URL: ${{ matrix.url }}
           SHA256: ${{ matrix.sha256 }}
           BROWSER: ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --program "$RUNNER_TEMP/browser/${{ matrix.program }}" --only device,editor,live --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --program "$RUNNER_TEMP/browser/${{ matrix.program }}" --only device,editor,live,offline --out "$RUNNER_TEMP/qa"
         env:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
