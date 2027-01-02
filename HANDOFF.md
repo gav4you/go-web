@@ -212,7 +212,7 @@ it there.
 - **Firefox gives a script's `ClipboardEvent` no data**, so the checks put their own into it.
 - **Chrome drops the space behind a word** when a paste takes its place. See `behind` in `rich.js`.
 - **Places on a page can have parts of a pixel.** Round them before you compare, above all on phones.
-- **On Windows, all pages of Playwright's Firefox share one mouse.** When several checks press at the same time, one page can hear
+- **All pages of Playwright's Firefox share one mouse.** It shows most on Windows, and sometimes on Linux. When several checks press at the same time, one page can hear
   where the mouse of another one is. `takesTurns` in `qa/lib.mjs` gives the mouse to one page at a time.
 - **In Firefox, a page can get an answer from a service worker before it knows that there is one.** `offline.js` waits for that.
 - **An emulated phone is slow.** One press takes two seconds, so short waits in a check run out before it.
