@@ -37,7 +37,24 @@ if (self.document) {
 		// In Firefox, a page can hear of it a moment before it knows the worker.
 		for (let i = 0; i < 50 && !all(mine)[0]; i++) await new Promise((done) => setTimeout(done, 100));
 		let worker = all(mine)[0] || keeper();
-		if (!worker) return no("the browser doesn't start the service worker that looks after it");
+		const say = (it) => it && [it.installing?.state, it.waiting?.state, it.active?.state, it.active?.scriptURL];
+		const t0 = performance.now();
+		const diag = async () => {
+			const ready = await Promise.race([workers.ready, new Promise((done) => setTimeout(() => done(), 300))]);
+			const g = await workers.getRegistration();
+			const names = await caches.keys();
+			tell("DIAG " + JSON.stringify([Math.round(performance.now() - t0), worker?.state, say(mine), g == mine, say(g), (await workers.getRegistrations()).length, say(ready), workers.controller?.scriptURL, workers.controller?.state, names, document.visibilityState]));
+		};
+		workers.addEventListener("controllerchange", () => tell("DIAG change " + Math.round(performance.now() - t0) + workers.controller?.state));
+		if (!worker) {
+			for (let i = 0; i < 6; i++) await diag(), await new Promise((done) => setTimeout(done, 2000));
+			await mine.update().then(() => tell("DIAG updated"), (e) => tell("DIAG update " + e));
+			await diag();
+			const more = await workers.register(address);
+			tell("DIAG more " + JSON.stringify(say(more)));
+			for (let i = 0; i < 3; i++) await diag(), await new Promise((done) => setTimeout(done, 2000));
+			return no("DIAG the browser doesn't start the service worker that looks after it");
+		}
 		let timer;
 		await new Promise((done, fail) => {
 			const look = () => {
@@ -48,6 +65,7 @@ if (self.document) {
 			look();
 			timer = setInterval(() => {
 				const it = keeper();
+				diag();
 				if (it) done((worker = it));
 			}, 5000);
 		}).finally(() => clearInterval(timer));
