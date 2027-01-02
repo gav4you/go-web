@@ -14,8 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, browser: chrome, only: "," }
-          - { os: windows-latest, browser: msedge, only: "," }
+          - { os: windows-latest, browser: firefox, only: "unheard,news,stream,html --repeat 8" }
+          - { os: ubuntu-latest, browser: firefox, only: "unheard --repeat 4" }
+          - { os: ubuntu-latest, browser: webkit, only: "unheard --repeat 4" }
+          - { os: ubuntu-latest, browser: chromium, only: "unheard --repeat 4" }
     defaults:
       run:
         working-directory: qa
