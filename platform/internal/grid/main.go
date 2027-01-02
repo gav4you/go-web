@@ -51,6 +51,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/gav4you/go-web/platform/emit"
 )
@@ -200,6 +202,17 @@ func ask(source, dir string) error {
 	}
 	defer out.Close()
 	cmd.Stdout, cmd.Stderr = out, os.Stderr
+	// Each of these programs ends within a minute or two, also on a busy computer. Go says where
+	// a program is when it gets this signal. Windows has none.
+	late := time.AfterFunc(10*time.Minute, func() {
+		fmt.Fprintf(os.Stderr, "grid: the program of %s doesn't end\n", source)
+		if runtime.GOOS == "windows" {
+			cmd.Process.Kill()
+		} else {
+			cmd.Process.Signal(syscall.SIGQUIT)
+		}
+	})
+	defer late.Stop()
 	return cmd.Run()
 }
 

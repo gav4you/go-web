@@ -23,7 +23,7 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
 - **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
-  [the one of e2c14db](https://github.com/gav4you/go-web/actions/runs/53217744177). What failed there has a repair here, and
+  [the one of 808f7cd](https://github.com/gav4you/go-web/actions/runs/53242661342). What failed there has a repair here, and
   [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
   full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
@@ -61,19 +61,19 @@ All of this is in pull request 6. `main` has none of it.
 
 ### In which browsers the checks passed
 
-Checked in the logs of GitHub. "Full run" is the run of e2c14db, and the single tries came later, on `claude/go-web-quick`.
+Checked in the logs of GitHub. "Full run" is [the run of 808f7cd](https://github.com/gav4you/go-web/actions/runs/53242661342), and the single tries
+came later, on `claude/go-web-quick`.
 
 | Where | Full run | What failed, and whether its repair was tried |
 |---|---|---|
 | Go on Linux, Windows and macOS, and the import into another project | Passed | |
-| Chromium, Chrome, Edge and WebKit on Linux and Windows, Chromium 83 | Passed | |
-| Firefox, Linux | 181 of 183 | `stream` and `offline-off`. Four times each since then, all passed |
-| Firefox, Windows | 183 of 185 | `live` and `misdrawn`. Twelve times each since then, all passed, and `events`, too |
-| Chromium 86 | 173 of 175 | `device` and `editor`. Passed since then |
-| Firefox 79 | 167 of 170 | `offline-off`, `editor` and `device`. Passed since then |
-| WebKit, macOS | 180 of 182 | `offline-cached`, which passed since then, and `offline-login`, which no longer runs there |
-| Android 15 and 17, emulated | 152 of 156, and 78 of 79 in one half of Android 17. The other half passed | `events`, and on Android 15 `turns-stop`, `address` and `offline-off` |
-| Safari, macOS | Not finished after three hours | Tried in parts since then. `events`, `device`, `fail-opening`, `early` and `jobs-lost` failed, each because of the check itself, and passed since then. `offline-tabs` failed in one of ten tries: Safari can wait more than a minute before it says that there is no connection. `offline.js` now gives out the copy after two seconds, and the check passed 16 times in a row |
+| Chromium 83, 86 and the newest one, Firefox and WebKit on Linux, WebKit on macOS | Passed | |
+| Chrome and Edge, Windows | No check ran, because Go crashed, see [Traps](#traps) | All 185 passed in a second run of each |
+| Firefox, Windows | 184 of 185 | `unheard`. Eight times since then, all passed |
+| Firefox 79 | No check ran, because a program of `internal/grid` didn't end | Everything passed when it ran again. I couldn't make a program hang again in some 850 runs. Now it's stopped after ten minutes, and says where it stood |
+| Android 17, emulated | Passed | |
+| Android 15, emulated | One half passed, and 76 of 78 in the other one | `offline-off`, ten times since then, all passed. `hints` passed five times since then, but I don't know why it failed: the report was cut off. It now names the difference |
+| Safari, macOS | 168 of 169 | `same-json` took longer than the 4.5 minutes that it had. It has 9.5 now. Not tried again |
 
 ### Checks that ask for less than before
 

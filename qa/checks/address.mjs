@@ -235,21 +235,23 @@ const pages = {
 	},
 	"Moves, up and down": {
 		act: async (page) => {
-			const y = () => page.evaluate(() => Math.round(scrollY));
+			const y = () => page.evaluate(() => scrollY);
+			// Firefox moves a page by a part of a pixel a moment after scrolling, so that it fits the screen.
+			const near = (got, want, what) => ok(Math.abs(got - want) < 1, `${what}: got ${got}, want ${want}`);
 			await moves(page, "focus=field to=form", moving);
 			ok(Math.abs(await top(page, "form")) < 2, "page code has scrolled to another place"); // a part of a pixel can be missing
 			is(await page.evaluate(() => document.activeElement.id), "field", "the focus after that");
 			const far = await y();
 			await moves(page, "push=?a", moving + "?a");
-			is(await y(), far, "the place after a new address of the same page");
+			near(await y(), far, "the place after a new address of the same page");
 			await page.evaluate(() => void (document.documentElement.style.scrollBehavior = "smooth"));
 			is(await does(page, "push=/shoes"), { address: "/shoes", y: 0 }, "the place right after an address with another path");
 			await page.evaluate(() => void (document.documentElement.style.scrollBehavior = ""));
 			await moves(page, "reveal=end", "/shoes");
-			const { below, down } = await page.evaluate(() => ({ below: Math.round(innerHeight - end.getBoundingClientRect().bottom), down: Math.round(scrollY) }));
+			const { below, down } = await page.evaluate(() => ({ below: Math.round(innerHeight - end.getBoundingClientRect().bottom), down: scrollY }));
 			ok(down > 1000 && below >= -1 && below < 20, `the end of the page isn't at the lower edge of the window: ${below}`);
 			await moves(page, "reveal=end replace=/caps", "/caps");
-			is(await y(), down, "the place when all of it shows already, and after an address in the place of this one");
+			near(await y(), down, "the place when all of it shows already, and after an address in the place of this one");
 			await moves(page, "to=", "/caps");
 			is(await y(), 0, "the beginning of the page");
 			await moves(page, "replace=/hats to=end", "/hats");

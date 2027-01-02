@@ -97,6 +97,8 @@ await Promise.all([
 console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 
 world.browser = await launch(world.name, world);
+// How long a check can take. GitHub's Macs for Safari are slow, and so are emulated phones.
+world.minutes = world.browser.phone ? 15 : world.name == "safari" ? 10 : 5;
 const results = new Map();
 const one = async (check, alone) => {
 	const t = new Test(world);
@@ -108,7 +110,7 @@ const one = async (check, alone) => {
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
 		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
-		const minutes = world.browser.phone ? 15 : 5;
+		const { minutes } = world;
 		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error(`took longer than ${minutes} minutes. The last step was ${t.step}`)), minutes * 60000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });
