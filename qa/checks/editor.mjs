@@ -221,9 +221,9 @@ const pages = {
 			for (const [button, n] of [["yes", 1], ["shut", 2]]) {
 				// In Safari on a Mac, a button doesn't get the focus from the mouse.
 				await page.evaluate(() => (button.focus(), button.click()));
+				if (!front && button == "yes") throw new NotHere("this browser knows no dialogs");
 				await until(page, "the dialog", () => dialog.open);
 				if (front) is(await page.evaluate(() => [dialog.matches(":modal") || "old", dialog.contains(document.activeElement)]).catch(() => [true, true]), [true, true], "the dialog in front of the page");
-				else if (button == "yes") throw new NotHere("this browser knows no dialogs");
 				await page.click("#" + button);
 				await until(page, "the dialog closing", (n) => !dialog.open && out.textContent.split("|").length == n && out.textContent, n);
 			}

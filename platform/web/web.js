@@ -817,7 +817,7 @@ export default (p) => {
 				const before = document.activeElement;
 				x.showModal();
 				// Chrome 86 doesn't give the focus back.
-				x.addEventListener("close", () => document.activeElement == document.body && before?.focus?.(), { once: true });
+				x.addEventListener("close", () => (x.contains(document.activeElement) || document.activeElement == document.body) && before?.focus?.(), { once: true });
 			}
 		},
 		//goweb:end
