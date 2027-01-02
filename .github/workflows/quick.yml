@@ -9,7 +9,7 @@ jobs:
   older:
     name: ${{ matrix.browser }} ${{ matrix.version }}, ${{ matrix.only }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -19,25 +19,25 @@ jobs:
             url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
             sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
             program: firefox/firefox
-            only: "offline-open"
+            only: "same-j,same-pa,same-t,same-pr"
           - browser: firefox
             version: 79
             url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
             sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
             program: firefox/firefox
-            only: "offline-"
+            only: "same-random,same-a,same-b,same-c,same-d,same-e,same-g,same-i,same-k,same-l,same-m,same-n,same-o,same-r,stops,trace"
           - browser: firefox
             version: 79
             url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
             sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
             program: firefox/firefox
-            only: "jobs,unheard,news,stream,editor,device,live"
+            only: "requests,address,html,seen,clipboard,canvas,misdrawn,late,zones,parts,release,told,trusted,nonce,storage,tabs"
           - browser: firefox
             version: 79
             url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
             sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
             program: firefox/firefox
-            only: "fail,cancel,delivery,early,events,turns,hints,swap"
+            only: "order,keys,fields,libraries,others,back,elements,saving,mistakes,landing,native,static,wasm,look,keyboard,captions,transcript,rtl,scene,mobile,time"
     defaults:
       run:
         working-directory: qa
