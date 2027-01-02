@@ -10,9 +10,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"path"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -85,10 +87,28 @@ func (f *File) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if f.Fixed {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
+	// The file is the same for everybody. Middleware for sessions has often named the
+	// header Cookie here by now, and browsers would load the file again whenever a cookie
+	// has changed. Only what lets other websites ask for it has to stay.
+	before := strings.ToLower(strings.Join(h.Values("Vary"), ","))
+	varies := strings.Contains(before, "accept-encoding")
+	var vary []string
+	if strings.Contains(before, "origin") {
+		vary = append(vary, "Origin")
+	}
+	if varies || f.Zipped != nil {
+		vary = append(vary, "Accept-Encoding")
+	}
+	h.Del("Vary")
+	if vary != nil {
+		h.Set("Vary", strings.Join(vary, ", "))
+	}
 	data, tag := f.Data, f.Digest[:32]
 	if f.Zipped != nil {
-		h.Set("Vary", "Accept-Encoding")
-		if acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		// Middleware that compresses every answer has said so by now, in one of these two
+		// lines. It gets the file as it is. That of Echo would compress it a second time, and
+		// that of Gin wouldn't tell the browser that it is compressed already.
+		if !varies && h.Get("Content-Encoding") == "" && acceptsGzip(r.Header.Get("Accept-Encoding")) {
 			h.Set("Content-Encoding", "gzip")
 			data, tag = f.Zipped, tag+"-gzip"
 		}
@@ -125,10 +145,15 @@ type List struct {
 	Version int              `json:"version"`
 	Pages   map[string]Names `json:"pages"` // the code of each page, by the page's name
 	Hints   string           `json:"hints"` // names usual mistakes on the maker's computer
+	// Go is the version of Go that made goweb, such as go1.27. Page code gives the
+	// same answers as this one, for example about new letters.
+	Go string `json:"go,omitempty"`
 	// Module is the module that the pages are in, and Sources has the digests of the
 	// files there that they were made from. See Source.
 	Module  string            `json:"module"`
 	Sources map[string]string `json:"sources"`
+	// Others has the other modules that the pages were made from, Go Web's own too.
+	Others map[string]Module `json:"others,omitempty"`
 	// Earlier has files that newer ones replaced, and since which day. A page that
 	// has been open since then may still ask for them.
 	Earlier map[string]string `json:"earlier,omitempty"`
@@ -139,6 +164,30 @@ type Names struct {
 	Opening string            `json:"opening"`
 	Later   map[string]string `json:"later,omitempty"` // by the names in web.Load.Feature
 	Forms   []string          `json:"forms,omitempty"` // the ids of the forms that only page code can send
+}
+
+// Module is another module that the pages were made from.
+type Module struct {
+	Version string            `json:"version,omitempty"` // what go.mod says, or nothing if that is a directory
+	Sources map[string]string `json:"sources,omitempty"` // as in List, but without those of Go Web
+}
+
+// Equal says whether both are the same.
+func (m Module) Equal(other Module) bool {
+	return m.Version == other.Version && maps.Equal(m.Sources, other.Sources)
+}
+
+// VersionOf returns the version of a module, and nothing if go takes it from a
+// directory.
+func VersionOf(m debug.Module) string {
+	from, version := "", m.Version
+	if m.Replace != nil {
+		from, version = m.Replace.Path+"@", m.Replace.Version
+	}
+	if version == "" || version == "(devel)" {
+		return ""
+	}
+	return from + version
 }
 
 // Source returns the digest of a source file. Git can change the ends of its lines.

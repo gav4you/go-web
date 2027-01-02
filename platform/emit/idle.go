@@ -29,10 +29,11 @@ func (p *pkg) idle(e ast.Expr) bool {
 		s := p.info.Selections[x]
 		return s == nil || s.Kind() == types.FieldVal && !s.Indirect() && p.idle(x.X)
 	case *ast.CompositeLit:
-		m, table := types.Unalias(p.info.TypeOf(x)).Underlying().(*types.Map)
+		_, table := p.literal(x).(*types.Map)
 		for _, el := range x.Elts {
 			if kv, ok := el.(*ast.KeyValueExpr); ok {
-				if table && (!canCompare(m.Key()) || !p.idle(kv.Key)) {
+				// The keys of the map can be interfaces, and the one that stands here a number.
+				if table && (!canCompare(p.info.TypeOf(kv.Key)) || !p.idle(kv.Key)) {
 					return false
 				}
 				el = kv.Value
@@ -74,9 +75,33 @@ func (p *pkg) idle(e ast.Expr) bool {
 		m, ok := types.Unalias(p.info.TypeOf(x.X)).Underlying().(*types.Map)
 		return ok && canCompare(m.Key()) && p.idle(x.X) && p.idle(x.Index)
 	case *ast.CallExpr:
-		return !x.Ellipsis.IsValid() && p.idleCall(x)
+		return (!x.Ellipsis.IsValid() || p.anew(x)) && p.idleCall(x)
 	}
 	return false
+}
+
+// anew reports whether e makes a list that nobody else has. What append writes behind
+// the end of another list can change one that has the same memory.
+func (p *pkg) anew(e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.CallExpr:
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && p.info.Types[x.Fun].IsBuiltin() {
+			return id.Name == "make" || id.Name == "append" && p.anew(x.Args[0])
+		}
+	}
+	return false
+}
+
+// literal returns the type that x stands for. In a list of pointers the & can be
+// left out, and then go/types gives x the type of the pointer.
+func (p *pkg) literal(x *ast.CompositeLit) types.Type {
+	t := types.Unalias(p.info.TypeOf(x)).Underlying()
+	if to, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(to.Elem()).Underlying()
+	}
+	return t
 }
 
 // canCompare reports whether comparing two values of type t can't panic, as it can
@@ -102,14 +127,19 @@ func canCompare(t types.Type) bool {
 // Those of quiet can call the methods of an argument.
 var (
 	harmless = map[string]bool{
+		"bufio.NewReader": true, "bufio.NewScanner": true, "bufio.NewWriter": true,
 		"bytes.NewBuffer": true, "bytes.NewBufferString": true, "bytes.NewReader": true, "context.Background": true, "context.TODO": true,
-		"errors.New": true, "math/big.NewInt": true, "os.Getenv": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
+		"crypto/md5.New": true, "crypto/sha1.New": true, "crypto/sha256.New": true, "crypto/sha512.New": true, "encoding/csv.NewReader": true, "encoding/csv.NewWriter": true, "encoding/hex.EncodeToString": true,
+		"errors.Join": true, "errors.New": true, "hash/crc32.MakeTable": true, "hash/crc32.New": true, "hash/crc32.NewIEEE": true, "hash/crc64.MakeTable": true, "hash/crc64.New": true, "hash/fnv.New32": true,
+		"hash/fnv.New32a": true, "hash/fnv.New64": true, "hash/fnv.New64a": true, "image.NewUniform": true, "image.Pt": true, "image.Rect": true, "log.Default": true, "log.New": true, "log/slog.NewJSONHandler": true,
+		"log/slog.NewTextHandler": true, "math/big.NewInt": true, "net.CIDRMask": true, "net.IPv4": true, "net.ParseIP": true, "os.Getenv": true, "os.Getpid": true, "os.Getwd": true,
+		"os.Hostname": true, "os.LookupEnv": true, "os.TempDir": true, "os.UserHomeDir": true, "path.Join": true, "path/filepath.Join": true, "reflect.TypeOf": true, "regexp.Compile": true, "regexp.QuoteMeta": true,
 		"strconv.Atoi": true, "strconv.Itoa": true, "strconv.Quote": true, "strings.Contains": true, "strings.Fields": true, "strings.HasPrefix": true, "strings.HasSuffix": true,
 		"strings.Index": true, "strings.Join": true, "strings.NewReader": true, "strings.Replace": true, "strings.ReplaceAll": true, "strings.Split": true, "strings.ToLower": true,
 		"strings.ToUpper": true, "strings.TrimPrefix": true, "strings.TrimSpace": true, "strings.TrimSuffix": true, "sync.OnceFunc": true, "sync.OnceValue": true, "sync.OnceValues": true,
-		"time.FixedZone": true, "time.Now": true, "time.Unix": true, "time.UnixMilli": true,
+		"time.FixedZone": true, "time.Now": true, "time.Unix": true, "time.UnixMilli": true, "uuid.New": true,
 	}
-	quiet = map[string]bool{"errors.Join": true, "fmt.Errorf": true, "fmt.Sprint": true, "fmt.Sprintf": true, "fmt.Sprintln": true}
+	quiet = map[string]bool{"fmt.Errorf": true, "fmt.Sprint": true, "fmt.Sprintf": true, "fmt.Sprintln": true}
 )
 
 // idleCall does the same for calls and conversions.
@@ -129,6 +159,8 @@ func (p *pkg) idleCall(x *ast.CallExpr) bool {
 		switch {
 		case id == nil:
 			return false
+		case id.Name == "append":
+			return p.anew(x)
 		case id.Name == "make":
 			for _, size := range x.Args[1:] {
 				if v := p.info.Types[size].Value; v == nil || constant.Compare(v, token.GTR, constant.MakeInt64(1<<20)) {
@@ -150,15 +182,32 @@ func (p *pkg) idleCall(x *ast.CallExpr) bool {
 		return "", false
 	}
 	switch name := fn.FullName(); name {
-	case "regexp.MustCompile":
+	case "log/slog.New": // it panics without a handler
+		h, ok := ast.Unparen(x.Args[0]).(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		makes := named(p, h.Fun)
+		return makes != nil && (makes.FullName() == "log/slog.NewJSONHandler" || makes.FullName() == "log/slog.NewTextHandler")
+	case "math/big.NewFloat", "math/big.NewRat": // and these with NaN or a zero
+		v := p.info.Types[x.Args[len(x.Args)-1]].Value
+		return v != nil && (name == "math/big.NewFloat" || constant.Sign(v) != 0)
+	case "regexp.MustCompile", "regexp.MustCompilePOSIX":
 		pattern, known := text(0)
 		if !known {
 			return false
 		}
-		_, err := regexp.Compile(pattern)
+		compile := regexp.Compile
+		if name == "regexp.MustCompilePOSIX" {
+			compile = regexp.CompilePOSIX
+		}
+		_, err := compile(pattern)
 		return err == nil
 	case "strings.NewReplacer":
 		return len(x.Args)%2 == 0
+	case "strings.Repeat":
+		v := p.info.Types[x.Args[1]].Value
+		return v != nil && constant.Sign(v) >= 0 && constant.Compare(v, token.LEQ, constant.MakeInt64(1<<20))
 	case "time.Date":
 		zone, ok := ast.Unparen(x.Args[len(x.Args)-1]).(*ast.SelectorExpr) // it panics without one
 		return ok && p.info.Uses[zone.Sel].Pkg().Path() == "time"

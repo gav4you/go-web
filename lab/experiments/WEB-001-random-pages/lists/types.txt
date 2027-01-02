@@ -1,0 +1,12 @@
+# The types T of a list, how to show a list v, two lists, one more element, and the type of the elements. The lists
+# take more than 32 bytes, because Go promises nothing about the room that a smaller one has for more elements.
+[]int      note.Int(len(v)); for _, k := range v { note.Int(k) }                             []int{1, 2, 3, 4, 5}                      []int{6, 7, 8, 9, 10, 11}         77           int
+[]string   note.Int(len(v)); for _, k := range v { note.Text(k) }                            []string{"a", "bc", "d"}                  []string{"e", "", "f", "g"}       "z"          string
+[]bool     note.Int(len(v)); for _, k := range v { note.Bool(k) }                            append(make([]bool, 40), true, false)     append(make([]bool, 38), true)    true         bool
+[]byte     note.Int(len(v)); for _, k := range v { note.Int(int(k)) }                        []byte("abcdefghijklmnopqrstuvwxyz0123456789")  []byte("the quick brown fox jumps over the lazy dog")  'z'  byte
+[]rune     note.Text(string(v))                                                              []rune("abcdefghijklmnopqrstuvwxyz0123456789")  []rune("the quick brown fox jumps over the lazy dog")  'z'  rune
+[]P        note.Int(len(v)); for _, k := range v { note.Int(k.x); note.Int(k.y) }            []P{{1, 2}, {3, 4}, {5, 6}}               []P{{7, 8}, {9, 10}, {11, 12}, {13, 14}}  P{70, 80}  P
+[]*P       note.Int(len(v)); for _, k := range v { if k != nil { note.Int(k.x) } }           []*P{{1, 2}, {3, 4}, nil, {5, 6}, {7, 8}}  []*P{{7, 8}, {9, 10}, {1, 2}, {3, 4}, nil, {5, 6}}  &P{70, 80}  *P
+[][]int    note.Int(len(v)); for _, k := range v { note.Int(len(k)); if len(k) > 0 { note.Int(k[0]) } }  [][]int{{1, 2, 3, 4, 5}, {6, 7, 8, 9, 10}, nil}  [][]int{{11, 12, 13, 14, 15}, {}, {16, 17, 18, 19, 20}}  []int{70, 80, 90, 100, 110}  []int
+[][2]int   note.Int(len(v)); for _, k := range v { note.Int(k[0]); note.Int(k[1]) }          [][2]int{{1, 2}, {3, 4}, {5, 6}}          [][2]int{{7, 8}, {9, 10}, {11, 12}, {13, 14}}  [2]int{70, 80}  [2]int
+Li         note.Int(len(v)); for _, k := range v { note.Int(k) }; note.Int(v.head())         Li{1, 2, 3, 4, 5}                         Li{6, 7, 8, 9, 10, 11}            77           int

@@ -14,6 +14,8 @@ const types = {
 	".json": "application/json; charset=utf-8",
 	".vtt": "text/vtt; charset=utf-8",
 	".svg": "image/svg+xml",
+	".png": "image/png",
+	".ttf": "font/ttf",
 	".webp": "image/webp",
 	".webm": "video/webm",
 	".mp4": "video/mp4",
@@ -27,12 +29,13 @@ export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 /**
  * Starts a server on a free port.
  *
- * fault(entry) may return {wait, status, lose, change, page, stop, cut, hold} for
+ * fault(entry) may return {wait, status, lose, change, headers, page, stop, cut, hold, live} for
  * a request: wait is a promise or a number of milliseconds, status replaces the
  * answer by an error, lose is "request" or "answer" and closes the connection
  * before or after the request is handled, change is a function that alters the
- * body, and page is the HTML of a page that comes instead. Bytes of the file from number stop on are sent when the promise hold
+ * body, headers go with the answer, and page is the HTML of a page that comes instead, also as an error with a status. Bytes of the file from number stop on are sent when the promise hold
  * is kept. At byte number cut the connection closes then.
+ * live is a function that gets the response, and answers when and how it likes.
  *
  * delay is the time before each answer in milliseconds, and rate the number of
  * bytes per second that all answers share. extra holds pages and other files by
@@ -82,6 +85,9 @@ export async function serve({ dir, base = "/", to }) {
 		return scripts?.length ? allow(page.toString()).replace(/<head>|^/, (at) => at + scripts.map((s) => `${tag}${s}</script>`).join("")) : page;
 	};
 
+	/** Puts the scripts of a browser without a driver into the HTML of a page. */
+	site.add = (page) => add(site.inject, page);
+
 	const forward = (request, body, scripts) =>
 		new Promise((done, fail) => {
 			const { host, connection, ...headers } = request.headers;
@@ -106,7 +112,7 @@ export async function serve({ dir, base = "/", to }) {
 			inner.end(body);
 		});
 
-	const send = async (request, response, entry, answer, { stop = Infinity, cut = Infinity, hold }) => {
+	const send = async (request, response, entry, answer, { headers: more, stop = Infinity, cut = Infinity, hold }) => {
 		const { status, headers, type, tag, encoding } = answer;
 		let { body } = answer;
 		let first = 0; // the place of the body in the file
@@ -137,6 +143,7 @@ export async function serve({ dir, base = "/", to }) {
 				}
 			}
 		}
+		Object.assign(head, more);
 		head["Content-Length"] = body.length;
 		if (answer.status == 304) delete head["Content-Length"];
 		entry.status = answer.status;
@@ -180,16 +187,17 @@ export async function serve({ dir, base = "/", to }) {
 			for await (const part of request) parts.push(part);
 			const body = Buffer.concat(parts);
 			if (body.length) Object.assign(entry, { sent: body.toString(), sentType: request.headers["content-type"] });
-			const fault = site.fault?.(entry) ?? {};
+			const fault = site.fault?.(entry, request.headers) ?? {};
 			if (site.delay) await sleep(site.delay);
 			if (typeof fault.wait == "number") await sleep(fault.wait);
 			else await fault.wait;
 			if (fault.lose == "request") return response.destroy();
+			if (fault.live) return await fault.live(response, request);
 			const scripts = /application\/xml/.test(request.headers.accept) && site.inject;
 			let answer = to ? await forward(request, body, scripts) : file(decodeURIComponent(url.pathname), !fault.change && /gzip/.test(request.headers["accept-encoding"]), scripts);
 			if (fault.lose == "answer") return response.destroy();
 			if (fault.status) answer = { status: fault.status, type: "text/plain", body: Buffer.from("made to fail") };
-			if (fault.page) answer = { status: 200, type: types[".html"], body: Buffer.from(fault.page) };
+			if (fault.page) answer = { status: fault.status ?? 200, type: types[".html"], body: Buffer.from(scripts ? add(scripts, fault.page) : fault.page) };
 			if (fault.change) {
 				const { "content-encoding": zipped, ...headers } = answer.headers ?? {};
 				answer = { ...answer, headers: answer.headers && headers, tag: undefined, body: fault.change(zipped ? gunzipSync(answer.body) : answer.body) };
@@ -200,6 +208,13 @@ export async function serve({ dir, base = "/", to }) {
 			response.destroy();
 		}
 	});
+	// A check can take over connections for a WebSocket. See sockets.
+	const open = new Set();
+	server.on("upgrade", (request, socket) => {
+		open.add(socket.on("close", () => open.delete(socket)).on("error", () => {}));
+		if (site.socket) site.socket(request, socket);
+		else socket.destroy();
+	});
 	await new Promise((done) => server.listen(0, "127.0.0.1", done));
 	site.origin = "http://127.0.0.1:" + server.address().port;
 	site.url = site.origin + base;
@@ -208,6 +223,7 @@ export async function serve({ dir, base = "/", to }) {
 		sites.delete(site.origin);
 		server.close();
 		server.closeAllConnections();
+		for (const socket of open) socket.destroy();
 	};
 	return site;
 }

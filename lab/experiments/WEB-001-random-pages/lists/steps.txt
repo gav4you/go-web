@@ -1,0 +1,102 @@
+# What happens to a list V with elements of the type ELEMENT, in two halves: the first one, then something else, then
+# the second one. NEW is one more element. Nothing here may stop the page, also when V is empty, or when an element is nil.
+# Conditions such as len([]P{NEW}) > 0 are always true. Without them, Go would take this step for other types, too.
+-                                                     if len(V) > 0 { V[0] = NEW }
+-                                                     if len(V) > 0 { V[len(V)-1] = NEW }
+-                                                     if len(V) > 1 { V[0], V[1] = V[1], V[0] }
+-                                                     if len(V) > 1 { V[1] = V[0] }
+-                                                     V = append(V, NEW)
+-                                                     V = append(V, NEW, NEW, NEW)
+-                                                     V = append(V, V...)
+-                                                     V = append(V, TWO...)
+-                                                     if len(V) > 2 { V = append(V[:1], V[2:]...) }
+-                                                     if len(V) > 2 { V = append(V[:1], append(append(T{}, TWO...), V[1:]...)...) }
+-                                                     if len(V) > 1 { V = V[1:] }
+-                                                     if len(V) > 1 { V = V[:len(V)-1] }
+-                                                     if len(V) > 2 { V = V[1:2] }
+-                                                     V = V[:0]
+-                                                     V = V[len(V):]
+-                                                     V = nil
+-                                                     V = TWO
+-                                                     V = V
+-                                                     V = append(V[:0], TWO...)
+-                                                     V = append(T(nil), append(V, TWO...)...)
+-                                                     V = append(make(T, 0, 50), V...)
+-                                                     V = make(T, 7)
+-                                                     if len(V) > 1 { note.Int(copy(V, V[1:])) }
+-                                                     if len(V) > 1 { note.Int(copy(V[1:], V)) }
+-                                                     note.Int(copy(V, TWO))
+-                                                     for k := range V { V[k] = NEW }
+-                                                     for k := range V { V = append(V, V[k]) }
+-                                                     for k, e := range V { if len(V) > 1 { V[1] = NEW }; if k < 3 { show(append(append(T{}, TWO...), e)) } }
+-                                                     for k, e := range V { if len(V) > 1 { V = V[1:] }; if k < 3 { show(append(append(T{}, TWO...), e)) } }
+-                                                     for i, j := 0, len(V)-1; i < j; i, j = i+1, j-1 { V[i], V[j] = V[j], V[i] }
+-                                                     for len(V) > 2 { V = V[1:] }
+-                                                     func(v T) { if len(v) > 0 { v[0] = NEW } }(V)
+-                                                     func(v ...ELEMENT) { if len(v) > 0 { v[0] = NEW } }(V...)
+-                                                     func(v ...ELEMENT) { v[0] = NEW }(append(V, NEW)...)
+-                                                     func(v T) { v = append(v, NEW); v[0] = NEW }(V)
+-                                                     V = func(v T) T { return append(v, NEW) }(V)
+-                                                     note.Bool(V == nil)
+-                                                     if len(V) > 0 && len([]P{NEW}) > 0 { V[0].x = 55 }
+-                                                     if len(V) > 0 && V[0] != nil { V[0].x = 55 }
+-                                                     if len(V) > 0 && len([]P{NEW}) > 0 { V[0].x++; note.Int(V[0].sum()) }
+-                                                     if len(V) > 0 && V[0] != nil { V[0].x++; note.Int(V[0].sum()) }
+-                                                     if len(V) > 0 && len([]P{NEW}) > 0 { note.Int(V[0].add(5)) }
+-                                                     if len(V) > 0 && V[0] != nil { note.Int(V[0].add(5)) }
+-                                                     if len(V) > 0 && V[0] != nil { *V[0] = P{55, 56} }
+-                                                     if len(V) > 0 && len([][2]int{NEW}) > 0 { V[0][0] = 55 }
+-                                                     if len(V) > 0 && V[0] != nil && len(V[0]) > 0 { V[0][0] = 55 }
+-                                                     if len(V) > 0 { V[0] = append(V[0], 55) }
+-                                                     if len(V) > 1 { V[1] = append(V[0], 56) }
+-                                                     if len(V) > 0 && len(V[0]) > 1 { V[0] = V[0][1:] }
+-                                                     if len([]P{NEW}) > 0 { for k, e := range V { e.x = 55; note.Int(e.x + k) } }
+-                                                     for k, e := range V { if e != nil { e.x = 55; note.Int(e.x + k) } }
+-                                                     if len([][2]int{NEW}) > 0 { for k, e := range V { e[0] = 55; note.Int(e[0] + k) } }
+-                                                     for k, e := range V { if e != nil && len(e) > 0 { e[0] = 55; note.Int(e[0] + k) } }
+-                                                     for k := range V { V[k] += V[0] }
+-                                                     if len(V) > 0 { V[0]++ }
+-                                                     note.Int(V.head())
+w9 := V                                               show(w9)
+w9 := V                                               if len(w9) > 0 { w9[0] = NEW }; show(w9)
+w9 := V                                               w9 = append(w9, NEW); show(w9)
+w9 := V                                               w9 = append(w9[:0], TWO...); show(w9)
+w9 := V                                               V = append(V, NEW); w9 = append(w9, w9...); show(w9)
+w9 := V[:0]                                           w9 = append(w9, NEW, NEW); show(w9)
+w9 := V[len(V):]                                      w9 = append(w9, NEW, NEW, NEW, NEW, NEW); show(w9)
+var w9 T; if len(V) > 1 { w9 = V[1:] }                show(w9)
+var w9 T; if len(V) > 1 { w9 = V[1:] }                if len(w9) > 0 { w9[0] = NEW }; show(w9)
+var w9 T; if len(V) > 1 { w9 = V[1:] }                w9 = append(w9, TWO...); show(w9)
+var w9 T; if len(V) > 1 { w9 = V[:1] }                w9 = append(w9, NEW, NEW, NEW, NEW, NEW); show(w9)
+var w9 T; if len(V) > 2 { w9 = V[1:2] }               w9 = append(w9, TWO...); show(w9)
+w9 := append(V, NEW)                                  w9[0] = NEW; show(w9)
+w9 := append(V, NEW)                                  w9 = append(w9, NEW); w9[0] = NEW; show(w9)
+w9 := append(V, NEW)                                  V = append(V, V...); show(w9)
+w9 := append(V, TWO...)                               V = append(V, NEW); show(w9)
+w9 := append(append(T{}, TWO...), V...)               w9[0] = NEW; show(w9)
+w9 := make(T, len(V)); copy(w9, V)                    if len(w9) > 0 { w9[0] = NEW }; show(w9)
+w9 := TWO; note.Int(copy(w9, V))                      w9[0] = NEW; show(w9)
+w9 := TWO; if len(V) > 0 { w9[0] = V[0] }             show(w9)
+w9 := []T{V, V}                                       if len(w9[0]) > 0 { w9[0][0] = NEW }; show(w9[1])
+w9 := []T{V}                                          w9[0] = append(w9[0], NEW); show(w9[0])
+w9 := [2]T{V}                                         r9 := w9; r9[0] = append(r9[0], NEW); show(w9[0]); show(r9[0])
+w9 := map[string]T{"a": V}                            if len(w9["a"]) > 0 { w9["a"][0] = NEW }; show(w9["a"])
+w9 := map[string]T{"a": V}                            w9["a"] = append(w9["a"], NEW); w9["b"] = append(w9["b"], w9["a"]...); show(w9["b"])
+w9 := struct{ v T }{V}                                r9 := w9; r9.v = append(r9.v, NEW); r9.v[0] = NEW; show(w9.v); show(r9.v)
+w9 := &struct{ v T }{V}                               r9 := w9; r9.v = append(r9.v, NEW); r9.v[0] = NEW; show(w9.v)
+f9 := func() T { return V }                           show(f9())
+f9 := func() T { return append(V, NEW) }              w9 := f9(); r9 := f9(); w9[len(w9)-1] = TWO[1]; show(w9); show(r9)
+f9 := func() { V = append(V, NEW) }                   f9(); f9()
+f9 := func() { if len(V) > 0 { V[0] = NEW } }         f9()
+f9 := func(v T) T { V = v; return append(v, NEW) }    show(f9(TWO))
+f9 := V.head                                          note.Int(f9())
+var r9 *P; if len(V) > 0 { r9 = &V[0] }               if r9 != nil { r9.x = 55 }
+var r9 *P; if len(V) > 0 { r9 = &V[0] }               if r9 != nil { note.Int(r9.x); note.Int(r9.add(5)) }
+var r9 *P; if len(V) > 0 { r9 = &V[0] }               if r9 != nil { *r9 = NEW }
+var r9 *P; if len(V) > 0 { r9 = V[0] }                if r9 != nil { r9.x = 55 }
+var r9 *P; if len(V) > 0 { r9 = V[0] }                if r9 != nil { note.Int(r9.x); *r9 = P{55, 56} }
+var w9 ELEMENT; if len(V) > 0 { w9 = V[0] }           show(append(append(T{}, TWO...), w9))
+var w9 P; if len(V) > 0 { w9 = V[0] }                 w9.x = 55; note.Int(w9.sum())
+var w9 [2]int; if len(V) > 0 { w9 = V[0] }            w9[0] = 55; note.Int(w9[0] + w9[1])
+var w9 []int; if len(V) > 0 { w9 = V[0] }             if len(w9) > 0 { w9[0] = 55 }; w9 = append(w9, 56); note.Int(len(w9))
+w9 := string(V)                                       note.Text(w9)

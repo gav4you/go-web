@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/begin"
 	"github.com/gav4you/go-web/platform/web"
 )
 
@@ -59,6 +60,7 @@ func started(s *conform.State, b *web.Browser, e web.Event) {
 	s.Int(first, second, len(words), plain["x"], plain["y"], x1, x2, pointer.X, conform.Shared)
 	s.Int(conform.Next())
 	s.Text(log...)
+	s.Text(begin.Order())
 	s.Text(words...)
 	s.Int(conform.Level, conform.Limits[1])
 	s.Text(conform.Label)

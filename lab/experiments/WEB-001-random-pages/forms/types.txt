@@ -1,0 +1,24 @@
+# How to show a value v of each type, and values for the call next to it. Places such as less use all of these.
+int             note.Int(v)                                                   1  2  5
+int64           note.Int(int(v))                                              1  5
+uint8           note.Int(int(v))                                              1  50  110  150
+rune            note.Int(int(v))                                              1  'd'
+time.Duration   note.Int(int(v))                                              1  5
+float64         note.Float(v)                                                 1  1.7  2.5  5
+string          note.Text(v)                                                  "abc"  "b"  "m"
+bool            note.Bool(v)                                                  true
+P               note.Int(v.x); note.Int(v.y)                                  P{}
+*P              note.Bool(v == nil); if v != nil { note.Int(v.x); note.Int(v.y) }  nil
+[]int           note.Int(len(v)); for _, k := range v { note.Int(k) }         nil
+[3]int          for _, k := range v { note.Int(k) }                           [3]int{}
+[2]int          for _, k := range v { note.Int(k) }                           [2]int{}
+[2][2]int       for _, k := range v { note.Int(k[0]); note.Int(k[1]) }        [2][2]int{}
+[]byte          note.Text(string(v))                                          []byte("abc")
+[]rune          note.Text(string(v))                                          []rune("abc")
+[]P             note.Int(len(v)); for _, k := range v { note.Int(k.x); note.Int(k.y) }  nil
+map[string]int  note.Int(len(v)); for _, k := range []string{"a", "b", "abc", "xyzw"} { note.Int(v[k]) }  nil
+map[string]P    note.Int(len(v)); note.Int(v["a"].x); note.Int(v["a"].y)      nil
+N               note.Int(v.p.x); note.Int(v.p.y); note.Int(len(v.l)); if len(v.l) > 0 { note.Int(v.l[0]) }; note.Int(v.m["a"]); note.Int(v.a[0]); note.Int(v.a[1]); if v.q != nil { note.Int(v.q.x) }; note.Int(v.in.v); note.Text(v.s)  N{}
+func() int      note.Int(v())                                                 func() int { return 1 }
+error           note.Text(v.Error())                                          errors.New("abc")
+J               note.Int(v.X); note.Int(v.Y)                                  J{}

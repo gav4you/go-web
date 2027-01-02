@@ -105,7 +105,7 @@ func With(prog *emit.Program, opts Options, courses []course.Course) (*Site, err
 		return nil, err
 	}
 	s.shared.Icon = s.url(s.fixed("assets/icon.svg", "image/svg+xml", icon, "any page opens"))
-	page := emit.Options{Mode: opts.Mode, Readable: opts.Readable}
+	page := emit.Options{Mode: opts.Mode, Readable: opts.Readable, Trace: opts.Trace}
 	if s.Lesson, err = prog.Page(lessonPage, "Page", page); err != nil {
 		return nil, err
 	}

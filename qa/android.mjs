@@ -7,7 +7,24 @@ import { NotHere } from "./page.mjs";
 import { sleep } from "./server.mjs";
 
 const chrome = "com.android.chrome";
-const adb = async (...args) => (await promisify(execFile)("adb", args)).stdout.trim();
+const ask = promisify(execFile);
+// A phone can give no answer at all, and neither adb nor Playwright ever stop waiting for
+// one. All of this can be asked for twice.
+const within = async (seconds, what, start) => {
+	for (let last = false; ; last = true) {
+		let timer;
+		const late = new Promise((_, no) => (timer = setTimeout(() => no(Object.assign(Error(`${what} got no answer from the phone within ${seconds} seconds`), { late: true })), seconds * 1000)));
+		try {
+			return await Promise.race([start(), late]);
+		} catch (e) {
+			if (last || !e.late) throw e;
+			console.log("once more: " + e.message);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+};
+const adb = (...args) => within(60, "adb " + args.join(" "), async () => (await ask("adb", args, { timeout: 61000 })).stdout.trim());
 let device;
 let current; // what holds the browser
 
@@ -40,7 +57,7 @@ export async function launchAndroid(android, args = []) {
 				await adb("shell", "pm", "clear", chrome); // forgets everything
 				// Otherwise, Chrome asks for this in a window that takes all taps.
 				await adb("shell", "pm", "grant", chrome, "android.permission.POST_NOTIFICATIONS").catch(() => {}); // new in Android 13
-				const context = await device.launchBrowser({ ...options, hasTouch: true, args });
+				const context = await within(120, "starting Chrome", () => device.launchBrowser({ ...options, hasTouch: true, args }));
 				context.on("close", free);
 				const open = context.newPage.bind(context);
 				context.newPage = async () => {
@@ -48,9 +65,10 @@ export async function launchAndroid(android, args = []) {
 					// There is no mouse. Chrome ignores taps for a moment after it has drawn the
 					// page. And while the keyboard is open, only a part of the page can be seen,
 					// and Playwright would tap beside the element. That also happens on a page that
-					// is wider than the screen. For quick taps, a page needs touch-action:
+					// is wider than the screen, so a script does it there. For quick taps, a page needs touch-action:
 					// manipulation. Without it, Chrome waits for a second tap that could mean
 					// zooming, and forgets the first one if the second lands elsewhere.
+					page.phone = true;
 					page.click = async (selector) => {
 						await page.evaluate((selector) => document.querySelector(selector)?.contains(document.activeElement) || document.activeElement?.blur(), selector);
 						const shown = () => {
@@ -59,7 +77,13 @@ export async function launchAndroid(android, args = []) {
 						};
 						for (const end = performance.now() + 20000; performance.now() < end && !(await page.evaluate(shown)); ) await sleep(50);
 						const [width, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, Math.round(visualViewport.width * visualViewport.scale)]);
-						if (width > screen) throw Error(`the page is ${width} pixels wide, and the screen only ${screen}`);
+						if (width > screen) {
+							return page.evaluate((selector) => {
+								const x = document.querySelector(selector);
+								x.focus();
+								x.click();
+							}, selector);
+						}
 						return page.tap(selector);
 					};
 					return page;

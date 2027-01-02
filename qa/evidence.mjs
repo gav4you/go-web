@@ -150,12 +150,36 @@ tables.times = table(
 
 const same = find(chromium, "same-auto").notes;
 const grid = find(chromium, "same-grid").notes;
+const all = (limits) => Object.values(limits).reduce((a, b) => a + b, 0);
+const random = full.map((r) => find(r, "same-random")?.notes).filter((n) => n?.pages); // new ones in every job
 const steps = (r) => ["trace-static", "trace-native"].map((id) => find(r, id)?.notes?.steps ?? 0).reduce((a, b) => a + b);
 tables.same = `* ${number(same.values)} values from page code in the style of ordinary programs, in three forms of the build.
 * ${number(grid.cases)} cases of ${number(grid.functions)} small functions, one for each operation, type and kind of place, with the
-  values that are most likely to go wrong. In ${number(grid.stops)} cases Go stops, and so does the page. In
-  ${number(Object.values(grid.limits).reduce((a, b) => a + b))} cases the page stops at one of the limits that
+  values that are most likely to go wrong. In ${number(grid.stops)} cases Go stops, and so does the page, with the same
+  words. In ${number(all(grid.limits))} cases the page stops at one of the limits that
   [the guide](../platform/emit/README.md#where-a-browser-differs-from-go) names, where Go goes on.
+${Object.entries({
+	interfaces: "that put values of every kind of type into interfaces, compare them, ask for their types and methods, and change them",
+	printing: "that print values of every kind with every verb, flag, width and precision, and write and read numbers",
+	generic: "and methods with type parameters, with every kind of type",
+	pointers: "with pointers to every kind of value in every place, and with slices of arrays",
+	packages: "that ask everything of Go's own packages that page code can use",
+	times: "that ask everything of package time, with times, layouts and time zones by chance",
+	numbers: "that ask everything of package math and of the packages for numbers by chance",
+	letters: "that ask others about texts once more, on a page where no text has a byte that is no letter",
+	loops: "with loops over functions, inside of each other and left in every way, also with goto",
+	ends: "with deferred calls, for every way to leave a function and to go on after a panic",
+	order: "with statements in which several parts can fail or change each other",
+	reads: "with a call next to a value that it changes, in every kind of statement",
+	keys: "that do steps by chance with maps, whose keys have thirty types",
+	json: "that read and write JSON with every kind of type, also broken texts and those that come in parts",
+})
+	.map(([id, what]) => {
+		const { cases, functions, stops, limits } = find(chromium, "same-" + id).notes;
+		const less = all(limits) ? `, and in ${number(all(limits))} only the page does, at a limit` : "";
+		return `* ${number(cases)} cases of ${number(functions)} functions ${what}. In ${number(stops)} cases both stop${less}.\n`;
+	})
+	.join("")}* ${number(random.reduce((sum, n) => sum + n.pages, 0))} random pages with ${number(random.reduce((sum, n) => sum + n.notes, 0))} values, in ${random.length} browsers with other pages in each.
 * The other case of every Unicode character.
 * The steps of real lessons, recorded in the browser and repeated by native Go: ${full.map((r) => `${steps(r)} from ${r.title}`).join("; ")}.`;
 

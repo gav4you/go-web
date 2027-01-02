@@ -15,6 +15,7 @@ type place struct {
 	guards []string // reading it can't stop the page if these are true
 	set    bool     // it can stand on the left of =
 	addr   bool     // & works, and so does setting what is inside
+	calls  bool     // reading it calls a function, which has to happen once
 }
 
 // places calls f with everything that can be reached from p.
@@ -25,48 +26,183 @@ func (g *gen) places(p place, depth int, f func(place)) {
 	}
 	inside := func(text string, t *typ, addr bool, guards ...string) place {
 		all := append(append([]string{}, p.guards...), guards...)
-		return place{text, t, all, addr, addr}
+		return place{text, t, all, addr, addr, p.calls}
+	}
+	// at returns the element at an index or a key. Now and then the page shows how often it looks there.
+	at := func(t *typ, i string, addr bool, guards ...string) place {
+		x := inside("", p.t.elem, addr, guards...)
+		if g.chance(4) && !g.risk {
+			calls := g.calls
+			i, x.calls = g.hearing(t, i), true
+			g.calls = calls
+		}
+		x.text = p.text + "[" + i + "]"
+		return x
 	}
 	switch p.t.kind {
 	case structure:
-		for _, x := range p.t.fields {
+		for _, x := range p.t.visible() {
 			g.places(inside(p.text+"."+x.name, x.t, p.addr), depth-1, f)
 			// What is inside an embedded struct can be reached without its name.
 			if x.embedded && x.t.kind == structure {
-				for _, y := range x.t.fields {
+				for _, y := range x.t.visible() {
 					g.places(inside(p.text+"."+y.name, y.t, p.addr), depth-1, f)
 				}
 			} else if x.embedded {
-				for _, y := range x.t.elem.fields {
-					g.places(inside(p.text+"."+y.name, y.t, true, p.text+"."+x.name+" != nil"), depth-1, f)
+				ok := p.text + "." + x.name + " != nil"
+				g.fixable(inside(p.text+"."+x.name, x.t, p.addr), ok)
+				for _, y := range x.t.elem.visible() {
+					g.places(inside(p.text+"."+y.name, y.t, true, ok), depth-1, f)
 				}
 			}
 		}
 	case pointer:
 		ok := p.text + " != nil"
+		g.fixable(p, ok)
 		f(inside("(*"+p.text+")", p.t.elem, true, ok))
-		for _, x := range p.t.elem.fields {
+		for _, x := range p.t.elem.visible() {
 			g.places(inside(p.text+"."+x.name, x.t, true, ok), depth-1, f)
 		}
 	case array:
-		g.places(inside(p.text+"["+g.index(p.t.size)+"]", p.t.elem, p.addr), depth-1, f)
+		if p.t.size == 0 {
+			return
+		}
+		if i := g.index(p.t.size); strings.Contains(i, "&") {
+			g.places(inside(p.text+"["+i+"]", p.t.elem, p.addr), depth-1, f)
+		} else {
+			g.places(at(g.int, i, p.addr), depth-1, f)
+		}
 		if i := g.counter(); i != "" {
-			g.places(inside(p.text+"["+i+"]", p.t.elem, p.addr, i+" >= 0", fmt.Sprintf("%s < %d", i, p.t.size)), depth-1, f)
+			g.places(at(g.int, i, p.addr, i+" >= 0", fmt.Sprintf("%s < %d", i, p.t.size)), depth-1, f)
 		}
 	case slice:
 		if i := g.counter(); i != "" {
-			g.places(inside(p.text+"["+i+"]", p.t.elem, true, i+" >= 0", i+" < len("+p.text+")"), depth-1, f)
+			g.places(at(g.int, i, true, i+" >= 0", i+" < len("+p.text+")"), depth-1, f)
 		}
-		i := g.n(3)
-		g.places(inside(fmt.Sprintf("%s[%d]", p.text, i), p.t.elem, true, fmt.Sprintf("len(%s) > %d", p.text, i)), depth-1, f)
+		i := []int{0, 0, 0, 1, 1, 2}[g.n(6)]
+		long := fmt.Sprintf("len(%s) > %d", p.text, i)
+		g.fixable(p, long)
+		g.places(at(g.int, fmt.Sprint(i), true, long), depth-1, f)
 		if i := g.index(2); strings.Contains(i, "&") {
-			g.places(inside(p.text+"["+i+"]", p.t.elem, true, "len("+p.text+") > 1"), depth-1, f)
+			long = "len(" + p.text + ") > 1"
+			g.fixable(p, long)
+			g.places(inside(p.text+"["+i+"]", p.t.elem, true, long), depth-1, f)
 		}
 	case table:
-		x := inside(p.text+"["+g.keyOf(p.t.key)+"]", p.t.elem, false)
+		x := at(p.t.key, g.keyOf(p.t.key), false)
 		x.set = true
 		g.places(x, depth-1, f)
 	}
+}
+
+// fixable notes that a statement can make a condition for p true.
+func (g *gen) fixable(p place, cond string) {
+	if p.set && !p.calls {
+		g.fixes[cond] = p
+	}
+}
+
+// fix returns statements that make the conditions true, one after the other. Most code would never run without
+// them, because so much is nil or empty.
+func (g *gen) fix(conds []string) string {
+	if g.safe || g.chance(20) {
+		return ""
+	}
+	s, before := "", ""
+	for i, cond := range conds {
+		p, ok := g.fixes[cond]
+		list, size, long := strings.Cut(cond, ") > ")
+		if long && slices.ContainsFunc(conds[:i], func(x string) bool { return strings.HasPrefix(x, list+") > ") }) {
+			ok = false // the first of them made it long enough for all
+		}
+		if ok {
+			value := g.rich(p.t, 1)
+			if long {
+				for _, x := range conds[i:] {
+					if rest, same := strings.CutPrefix(x, list+") > "); same {
+						size = max(size, rest)
+					}
+				}
+				value = g.filled(p, 1+int(size[0]-'0'))
+			}
+			exists := ""
+			if !p.addr {
+				exists = p.text[:strings.LastIndex(p.text, "[")] + " != nil && " // a map
+			}
+			s += "if " + before + exists + "!(" + cond + ") {\n" + p.text + " = " + value + "\n}\n"
+		}
+		before += cond + " && "
+	}
+	return s
+}
+
+// filled is a list or a text with at least n parts.
+func (g *gen) filled(p place, n int) string {
+	if p.t.kind == text {
+		return g.one(`"abc"`, `"漢b"`, `" x-"`)
+	}
+	var list []string
+	for range n + g.n(2) {
+		list = append(list, g.rich(p.t.elem, 0))
+	}
+	if g.chance(30) {
+		return "append(" + p.text + ", " + strings.Join(list, ", ") + ")"
+	}
+	return p.t.name + "{" + strings.Join(list, ", ") + "}"
+}
+
+// rich is a value of the type t with something in it.
+func (g *gen) rich(t *typ, depth int) string {
+	var list []string
+	if depth < -1 { // a type can be made of itself
+		return t.zero()
+	}
+	switch t.kind {
+	case pointer:
+		return "&" + g.rich(t.elem, depth)
+	case structure:
+		for _, f := range t.fields {
+			if !f.blank() && (depth > 0 || f.t.basic()) && g.chance(90) {
+				list = append(list, f.name+": "+g.rich(f.t, depth-1))
+			}
+		}
+	case array:
+		for range min(t.size, 3) {
+			list = append(list, g.rich(t.elem, depth-1))
+		}
+	case slice:
+		for range 1 + g.n(3) {
+			list = append(list, g.rich(t.elem, depth-1))
+		}
+	case table:
+		for _, k := range keysOf(t.key)[:2] {
+			list = append(list, k+": "+g.rich(t.elem, depth-1))
+		}
+	case function:
+		if g.nested > 1 || depth < 0 {
+			return g.plain(t, depth-1)
+		}
+		return "func" + g.body(t.in, t.out, false, 1+g.n(2))
+	default:
+		return g.sure(t, 1)
+	}
+	return t.name + "{" + strings.Join(list, ", ") + "}"
+}
+
+// plain is a function that only returns something, so that functions inside of functions come to an end.
+func (g *gen) plain(t *typ, depth int) string {
+	var params, values []string
+	for i, in := range t.in {
+		params = append(params, fmt.Sprintf("a%d %s", i, in.name))
+	}
+	for _, out := range t.out {
+		if i := slices.Index(t.in, out); i >= 0 {
+			values = append(values, fmt.Sprint("a", i))
+		} else {
+			values = append(values, g.rich(out, depth))
+		}
+	}
+	return "func(" + strings.Join(params, ", ") + ") " + outs(t.out) + " { return " + strings.Join(values, ", ") + " }"
 }
 
 // counter returns a variable of type int, such as that of a loop, or "".
@@ -79,7 +215,7 @@ func (g *gen) counter() string {
 
 // index is below n.
 func (g *gen) index(n int) string {
-	if g.chance(40) {
+	if n > 1 && g.chance(40) {
 		for range 5 {
 			if v := g.scope[g.n(len(g.scope))]; v.t.kind == integer {
 				return v.name + "&1"
@@ -118,7 +254,7 @@ func (g *gen) find(good func(place) bool) (place, bool) {
 		}
 		if !hidden {
 			g.places(place{text: v.name, t: v.t, set: !v.fixed, addr: !v.fixed}, 3, func(p place) {
-				if good(p) {
+				if good(p) && !(p.calls && g.risk) {
 					list = append(list, p)
 				}
 			})
@@ -129,6 +265,7 @@ func (g *gen) find(good func(place) bool) (place, bool) {
 	}
 	p := list[g.n(len(list))]
 	g.guards = append(g.guards, p.guards...)
+	g.calls = g.calls || p.calls
 	return p, true
 }
 
@@ -148,6 +285,11 @@ func (g *gen) expr(t *typ, depth int) string {
 			}
 		}
 	}
+	if depth > 0 && g.chance(6) {
+		if e := g.part(t, depth-1); e != "" {
+			return e
+		}
+	}
 	if g.chance(75) {
 		if e := g.read(t); e != "" {
 			return e
@@ -156,7 +298,51 @@ func (g *gen) expr(t *typ, depth int) string {
 	return g.literal(t, depth)
 }
 
-var texts = []string{`""`, `"a"`, `"b"`, `"ab"`, `"é"`, `"漢"`, `"👍"`, `"a,b"`, `" x "`, `"A\x00"`, `"<&>"`, `"\u2028"`, `"\r\n"`, `"7"`, `"-3"`, `"ﬁ"`, `"\U0010ffff"`}
+// part reads something out of a value that has no name, such as f().A[1].
+func (g *gen) part(t *typ, depth int) string {
+	if g.chance(20) {
+		var list []string
+		for range 1 + g.n(3) {
+			list = append(list, g.element(t, depth))
+		}
+		i := fmt.Sprint(g.n(len(list)))
+		if g.chance(50) && !g.risk {
+			i = g.hearing(g.int, i)
+		}
+		return "([]" + t.name + "{" + strings.Join(list, ", ") + "}[" + i + "])"
+	}
+	var whole *typ
+	for whole == nil || whole.kind != structure && whole.kind != array && whole.kind != table {
+		whole = g.anyType()
+	}
+	e := ""
+	if g.chance(60) {
+		e = g.callAny(func(out []*typ) bool { return len(out) == 1 && out[0] == whole }, depth)
+	}
+	if e == "" {
+		e = "(" + g.certain(whole, depth) + ")"
+	}
+	var list []place
+	g.places(place{text: e, t: whole}, 2, func(p place) {
+		if p.t == t && len(p.guards) == 0 {
+			list = append(list, p)
+		}
+	})
+	if len(list) == 0 {
+		return ""
+	}
+	p := list[g.n(len(list))]
+	g.calls = g.calls || p.calls
+	return p.text
+}
+
+// long is a piece of 10 bytes, for texts that are longer than 64.
+const long = "aé漢👍"
+
+// shifts are the numbers around which something changes.
+var shifts = []string{"1", "3", "7", "8", "15", "16", "20", "31", "32", "33", "40", "63", "64", "70"}
+
+var texts = []string{`""`, `"a"`, `"b"`, `"ab"`, `"é"`, `"漢"`, `"👍"`, `"a,b"`, `" x "`, `"A\x00"`, `"<&>"`, `"\u2028"`, `"\r\n"`, `"7"`, `"-3"`, `"ﬁ"`, `"\U0010ffff"`, `"ß"`, `"İ"`, `"ΑΣ"`, `"ǆ"`, `"\ufeffa\u00a0"`, `"\u0085x\u2003"`}
 
 // literal returns a value that is written down.
 func (g *gen) literal(t *typ, depth int) string {
@@ -164,8 +350,8 @@ func (g *gen) literal(t *typ, depth int) string {
 	case boolean:
 		return g.one("true", "false")
 	case integer:
-		if len(g.consts) > 0 && g.chance(10) {
-			return g.consts[g.n(len(g.consts))]
+		if c := g.constFor(t); c != "" && g.chance(10) {
+			return c
 		}
 		list := []string{"0", "1", "2", "3", "5", "7", "10", "100"}
 		if t.signed {
@@ -174,14 +360,14 @@ func (g *gen) literal(t *typ, depth int) string {
 			list = append(list, fmt.Sprint(1<<min(t.bits, 40)-1), fmt.Sprint(1<<(min(t.bits, 40)-1)))
 		}
 		if g.wide && t.bits == 64 && t.signed {
-			list = append(list, "(1<<53)", "(1<<53 + 1)", "(1<<62)", "(1<<63 - 1)", "(-1 << 63)")
+			list = append(list, "(1<<53)", "(1<<53 + 1)", "(1<<62)", "(1<<63 - 1)", "(-1 << 63)", "(-1 << 53)", "(1 - 1<<53)")
 		} else if g.wide && t.bits == 64 {
 			list = append(list, "(1<<53)", "(1<<53 + 1)", "(1<<63)", "(1<<64 - 1)")
 		}
 		return g.one(list...)
 	case float:
-		if len(g.consts) > 0 && g.chance(20) {
-			return g.consts[g.n(len(g.consts))]
+		if c := g.constFor(t); c != "" && g.chance(20) {
+			return c
 		}
 		if t.bits == 64 && g.chance(10) {
 			return g.one("math.Pi", "math.MaxFloat64", "math.SmallestNonzeroFloat64", "math.MaxInt64")
@@ -198,22 +384,32 @@ func (g *gen) literal(t *typ, depth int) string {
 		var list []string
 		all := g.chance(50)
 		for _, f := range t.fields {
-			if all {
+			if all && f.blank() {
+				list = append(list, g.literal(f.t, 0)) // Go Web refuses anything else
+			} else if all {
 				list = append(list, g.expr(f.t, depth-1))
-			} else if g.chance(60) {
+			} else if !f.blank() && g.chance(60) {
 				list = append(list, f.name+": "+g.expr(f.t, depth-1))
 			}
+		}
+		if !all && len(list) > 1 && g.chance(30) {
+			slices.Reverse(list)
 		}
 		return t.name + "{" + strings.Join(list, ", ") + "}"
 	case array, slice:
 		if t.kind == slice && g.chance(10) {
 			return "nil"
 		}
-		n := g.n(4)
+		n := []int{0, 1, 1, 2, 2, 2, 3, 3}[g.n(8)]
 		if t.kind == array {
-			n = g.n(t.size + 1)
+			n = g.n(min(t.size, 3) + 1)
 		}
-		if depth <= 0 {
+		switch {
+		case depth < -2:
+			n = 0 // a type can be made of itself
+		case depth <= 0 && t.elem.basic():
+			n = min(n, 2)
+		case depth <= 0:
 			n = min(n, 1)
 		}
 		var list []string
@@ -227,8 +423,17 @@ func (g *gen) literal(t *typ, depth int) string {
 				size = 5
 			}
 			for i, at := range g.shuffled(size)[:n] {
+				if g.chance(50) && !g.risk {
+					list[i] = g.hearing(t.elem, g.whole(t.elem, list[i])) // they are calculated in the order in which they stand
+				}
 				list[i] = fmt.Sprintf("%d: %s", at, list[i])
+				if i == 0 && t.kind == array && at == size-1 && t.base == nil && t.name[0] == '[' {
+					// The compiler can count.
+					return "[...]" + t.elem.name + "{" + list[0] + "}"
+				}
 			}
+		} else if t.kind == array && n == t.size && t.base == nil && g.chance(20) {
+			return "[...]" + t.elem.name + "{" + strings.Join(list, ", ") + "}"
 		}
 		return t.name + "{" + strings.Join(list, ", ") + "}"
 	case table:
@@ -241,15 +446,23 @@ func (g *gen) literal(t *typ, depth int) string {
 				list = append(list, k+": "+g.element(t.elem, depth-1))
 			}
 		}
+		if depth > 0 && g.chance(8) {
+			// A key that Go only knows when the page runs. It can be one that is there already.
+			k := map[kind]string{boolean: t.key.name + "(start > 0)", integer: t.key.name + "(start)", text: t.key.name + "(clip(" + g.one(texts...) + "))"}[t.key.kind]
+			list = slices.Insert(list, g.n(len(list)+1), k+": "+g.element(t.elem, depth-1))
+		}
 		return t.name + "{" + strings.Join(list, ", ") + "}"
 	case pointer:
-		if depth <= 0 || g.chance(15) {
+		if depth <= 0 && g.chance(50) || g.chance(10) {
 			return "nil"
 		}
 		return "&" + g.literal(t.elem, depth-1)
 	}
 	if depth <= 0 || g.chance(5) {
 		return "nil"
+	}
+	if g.nested > 2 {
+		return g.plain(t, 0)
 	}
 	return "func" + g.body(t.in, t.out, false, 1+g.n(3))
 }
@@ -281,6 +494,17 @@ func (g *gen) element(t *typ, depth int) string {
 	return e
 }
 
+// whole gives e, which stands inside a list, its type back.
+func (g *gen) whole(t *typ, e string) string {
+	if !strings.HasPrefix(e, "{") {
+		return e
+	}
+	if t.kind == pointer {
+		return "&" + t.elem.name + e
+	}
+	return t.name + e
+}
+
 // typed returns an expression whose type is t also where nothing else says so.
 func (g *gen) typed(t *typ, depth int) string {
 	e := g.expr(t, depth)
@@ -293,11 +517,24 @@ func (g *gen) typed(t *typ, depth int) string {
 	return e
 }
 
+// varied returns a number that isn't a constant, because Go doesn't accept constants that get too large.
+func (g *gen) varied(t *typ, depth int) string {
+	if g.chance(60) {
+		if p, ok := g.find(func(p place) bool { return p.t == t && (p.set || p.addr) }); ok {
+			return p.text
+		}
+	}
+	if g.chance(30) {
+		return t.name + "(start)"
+	}
+	return "(" + g.expr(t, depth) + " " + g.one("+", "-") + " " + t.name + "(start))"
+}
+
 // short returns a text that isn't long.
 func (g *gen) short(t *typ, depth int) string {
 	if g.chance(60) {
 		if p, ok := g.find(func(p place) bool { return p.t == t }); ok {
-			g.guards = append(g.guards, "len("+p.text+") < 50")
+			g.limits = append(g.limits, "len("+p.text+") < 50")
 			return p.text
 		}
 	}
@@ -336,6 +573,9 @@ func (g *gen) compound(t *typ, depth int) string {
 			return "(" + t.name + ")(" + p.text + ")"
 		}
 	}
+	if g.chance(5) && !g.risk {
+		return g.hear(t, depth)
+	}
 	x := func() string { return g.expr(t, depth) }
 	switch t.kind {
 	case boolean:
@@ -344,7 +584,7 @@ func (g *gen) compound(t *typ, depth int) string {
 		n := g.other(integer)
 		switch g.n(16) {
 		case 0, 1, 2:
-			return g.small(t, x()+" "+g.one("+", "-", "*")+" "+x())
+			return g.small(t, g.varied(t, depth)+" "+g.one("+", "-", "*")+" "+x())
 		case 3:
 			return "(" + x() + " " + g.one("/", "%") + " (" + x() + " | 1))"
 		case 4:
@@ -355,15 +595,25 @@ func (g *gen) compound(t *typ, depth int) string {
 		case 5:
 			return "(" + x() + " " + g.one("&", "|", "^", "&^") + " " + x() + ")"
 		case 6:
-			return g.small(t, x()+" << ("+g.typed(n, depth)+" & "+g.one("1", "7", "15")+")")
+			if g.chance(30) {
+				return g.small(t, g.varied(t, depth)+" << "+g.one(shifts...))
+			}
+			return g.small(t, g.varied(t, depth)+" << ("+g.typed(n, depth)+" & "+g.one("1", "7", "15", "63")+")")
 		case 7:
+			if g.chance(30) {
+				return "(" + g.varied(t, depth) + " >> " + g.one(shifts...) + ")"
+			}
+			if p, ok := g.find(func(p place) bool { return p.t.kind == integer && p.t.signed }); ok && g.chance(20) {
+				g.guards = append(g.guards, p.text+" >= 0") // it can be very large
+				return "(" + g.varied(t, depth) + g.one(" << ", " >> ") + p.text + ")"
+			}
 			return "(" + x() + " >> (" + g.typed(n, depth) + " & " + g.one("1", "7", "63") + "))"
 		case 8:
 			if t.signed || t.bits < 64 {
-				return "(" + g.one("-", "^", "+") + t.name + "(" + x() + "))"
+				return "(" + g.one("-", "^", "+") + t.name + "(" + g.varied(t, depth) + "))"
 			}
 		case 9, 10:
-			return t.name + "(" + g.typed(n, depth) + ")"
+			return t.name + "(" + g.varied(n, depth) + ")"
 		case 11:
 			return g.one("min", "max") + "(" + g.typed(t, depth) + ", " + x() + ")"
 		case 12:
@@ -371,13 +621,18 @@ func (g *gen) compound(t *typ, depth int) string {
 			if u := g.anyType(); long(u.kind) && g.chance(50) && (u.kind != table || g.chance(5)) {
 				return t.name + "(len(" + g.typed(u, depth) + "))"
 			}
+			guards := len(g.guards)
 			if p, ok := g.find(func(p place) bool { return long(p.t.kind) }); ok {
+				if p.t.kind == array && !p.calls && g.chance(50) {
+					g.guards = g.guards[:guards] // Go knows the length, and doesn't look at it
+				}
 				return t.name + "(len(" + p.text + "))"
 			}
 		case 13:
 			return t.name + "(" + g.one("strings.Index("+g.text(depth)+", "+g.text(depth)+")", "utf8.RuneCountInString("+g.text(depth)+")", "len("+g.text(depth)+")") + ")"
 		case 14:
 			if p, ok := g.find(func(p place) bool { return p.t.kind == text }); ok {
+				g.fixable(p, "len("+p.text+") > 1")
 				g.guards = append(g.guards, "len("+p.text+") > 1")
 				return t.name + "(" + p.text + "[" + g.index(2) + "])"
 			}
@@ -385,7 +640,7 @@ func (g *gen) compound(t *typ, depth int) string {
 			f := g.other(float)
 			e := g.read(f)
 			if e != "" {
-				g.guards = append(g.guards, e+" > -100", e+" < 100")
+				g.limits = append(g.limits, e+" > -100", e+" < 100")
 				if t.signed {
 					return t.name + "(" + e + ")"
 				}
@@ -394,7 +649,7 @@ func (g *gen) compound(t *typ, depth int) string {
 	case float:
 		switch g.n(7) {
 		case 0, 1, 2:
-			return "(" + g.typed(t, depth) + " " + g.one("+", "-", "*", "/") + " " + x() + ")"
+			return "(" + g.varied(t, depth) + " " + g.one("+", "-", "*", "/") + " " + x() + ")"
 		case 3:
 			return t.name + "(" + g.expr(g.other(g.kindOfNumber()), depth) + ")"
 		case 4:
@@ -410,7 +665,7 @@ func (g *gen) compound(t *typ, depth int) string {
 		case 0, 1:
 			return "(" + g.short(t, depth) + " + " + g.short(t, depth) + ")"
 		case 2:
-			return t.name + "(strconv.Itoa(int(" + g.expr(g.other(integer), depth) + ")))"
+			return t.name + "(strconv.Itoa(int(" + g.varied(g.other(integer), depth) + ")))"
 		case 3:
 			return t.name + "(" + g.one("strings.ToLower("+s()+")", "strings.ToUpper("+s()+")", "strings.TrimSpace("+s()+")", "strings.ReplaceAll("+s()+", "+s()+", "+s()+")") + ")"
 		case 4:
@@ -421,6 +676,7 @@ func (g *gen) compound(t *typ, depth int) string {
 			}
 		case 6:
 			if p, ok := g.find(func(p place) bool { return p.t.kind == text }); ok {
+				g.fixable(p, "len("+p.text+") > 1")
 				g.guards = append(g.guards, "len("+p.text+") > 1")
 				return t.name + "(" + p.text + "[" + g.one("1:", ":1", "1:2", ":", "0:2") + "])"
 			}
@@ -459,7 +715,7 @@ func (g *gen) compound(t *typ, depth int) string {
 				if !ok {
 					return ""
 				}
-				g.guards = append(g.guards, "len("+p.text+") < 12", "len("+q.text+") < 12")
+				g.limits = append(g.limits, "len("+p.text+") < 12", "len("+q.text+") < 12")
 				return "append(" + p.text + ", " + q.text + "...)"
 			}
 			if t.elem == g.byName["uint8"] && g.chance(30) {
@@ -468,6 +724,7 @@ func (g *gen) compound(t *typ, depth int) string {
 			return "append(" + g.typed(t, depth) + ", " + strings.Join(list, ", ") + ")"
 		case 2:
 			if p, ok := g.find(func(p place) bool { return p.t == t }); ok {
+				g.fixable(p, "len("+p.text+") > 1")
 				g.guards = append(g.guards, "len("+p.text+") > 1")
 				return p.text + "[" + g.one("1:", ":1", "1:2", ":", "0:2") + "]"
 			}
@@ -497,6 +754,25 @@ func (g *gen) compound(t *typ, depth int) string {
 		return g.functionValue(t)
 	}
 	return ""
+}
+
+// hear returns a value of type t that is also written down, so that the page shows when it's needed.
+func (g *gen) hear(t *typ, depth int) string {
+	e := g.expr(t, depth)
+	if g.risk {
+		return e
+	}
+	return g.hearing(t, e)
+}
+
+func (g *gen) hearing(t *typ, e string) string {
+	g.calls = true
+	if g.heard[t] == "" {
+		name := fmt.Sprint("hear", len(g.heard))
+		g.heard[t] = name
+		fmt.Fprintf(&g.top, "func %s(v %s) %s {\n%s\nreturn v\n}\n\n", name, t.name, t.name, g.show(t, "v", "0"))
+	}
+	return g.heard[t] + "(" + e + ")"
 }
 
 func (g *gen) kindOfNumber() kind {
@@ -602,10 +878,14 @@ func (g *gen) callee(good func(out []*typ) bool) (name string, in []*typ, variad
 			if f.recv == nil {
 				return f.name, f.in, f.variadic
 			}
+			if g.chance(10) {
+				return "(" + f.recv.name + ")." + f.name, append([]*typ{f.recv}, f.in...), f.variadic
+			}
 			if p, ok := g.receiver(f); ok {
 				return p + "." + f.name, f.in, f.variadic
 			}
 		} else if p, ok := g.find(func(p place) bool { return p.t.kind == function && good(p.t.out) }); ok {
+			g.fixable(p, p.text+" != nil")
 			g.guards = append(g.guards, p.text+" != nil")
 			return p.text, p.t.in, false
 		}

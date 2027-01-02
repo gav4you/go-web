@@ -9,6 +9,8 @@
 //	node run.mjs --only delivery,cancel   checks whose id starts like this
 //	node run.mjs --part 1/2               every second check, for slow machines
 //	node run.mjs --repeat 10              every check ten times
+//	node run.mjs --random 5000:200        200 random pages, from number 5000 on, or new:200
+//	                                      for pages that nobody has tried
 //	node run.mjs --out DIR                where to build the sites and write results
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -16,16 +18,25 @@ import { join, resolve } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { launch, NotHere, platform, run, Test } from "./lib.mjs";
+import address from "./checks/address.mjs";
+import canvas from "./checks/canvas.mjs";
+import editor from "./checks/editor.mjs";
 import delivery from "./checks/delivery.mjs";
 import edges from "./checks/edges.mjs";
+import events from "./checks/events.mjs";
 import failures from "./checks/failures.mjs";
+import jobs from "./checks/jobs.mjs";
 import landing from "./checks/landing.mjs";
 import native from "./checks/native.mjs";
+import news from "./checks/news.mjs";
+import offline from "./checks/offline.mjs";
 import parts from "./checks/parts.mjs";
 import release from "./checks/release.mjs";
+import requests from "./checks/requests.mjs";
 import same from "./checks/same.mjs";
 import swaps from "./checks/swaps.mjs";
 import timing from "./checks/timing.mjs";
+import turns from "./checks/turns.mjs";
 import use from "./checks/use.mjs";
 
 const { values: flags } = parseArgs({
@@ -35,6 +46,7 @@ const { values: flags } = parseArgs({
 		only: { type: "string", default: "" },
 		part: { type: "string", default: "1/1" },
 		repeat: { type: "string", default: "1" },
+		random: { type: "string", default: "1:100" },
 		out: { type: "string", default: join(platform, "out", "qa") },
 		workers: { type: "string" },
 	},
@@ -45,7 +57,7 @@ const world = { name: flags.browser, program: flags.program, out, goweb: join(ou
 
 const only = flags.only.split(",").filter(Boolean);
 const [part, of] = flags.part.split("/").map(Number);
-const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
+const checks = [...use, ...delivery, ...failures, ...native, ...landing, ...release, ...same, ...parts, ...requests, ...events, ...address, ...news, ...offline, ...canvas, ...editor, ...jobs, ...turns, ...edges, ...swaps, ...timing].filter((c) => !only.length || only.some((id) => c.id.startsWith(id))).filter((_, i) => i % of == part - 1);
 if (!checks.length) throw Error(`no check has an id like ${flags.only}, or part ${flags.part} is empty`);
 
 // Build the tools and every site that the chosen checks need.
@@ -64,10 +76,20 @@ const sites = {
 	"bundle-100": ["--courses", "100", "--delivery", "bundle"],
 	"bundle-10000": ["--courses", "10000", "--delivery", "bundle"],
 };
+// The lab's program writes random pages, and compares them with Go before a browser gets them. What it says is
+// for the check to tell, because nothing else needs these pages.
+const random = async () => {
+	const [from, pages] = flags.random.split(":");
+	const seed = from == "new" ? 1000 * Math.floor(Date.now() / 1000) : from;
+	const args = ["-goweb", "../../..", "-site", join(out, "sites", "random"), "-seed", seed, "-pages", pages];
+	const wrong = await run("go", "run", "-C", "../lab/experiments/WEB-001-random-pages", ".", ...args).then(() => "", (e) => e.stdout + e.stderr);
+	world.random = { numbers: `${seed}:${pages}`, wrong };
+};
 const wanted = new Set(checks.flatMap((c) => c.sites ?? []).concat("repo", "root", "trace"));
 await Promise.all([
 	run(world.replay, "build", join(out, "sites", "conform")),
 	wanted.has("grid") && run("go", "run", "./internal/grid", join(out, "sites", "grid")),
+	wanted.has("random") && random(),
 	...Object.entries(sites)
 		.filter(([name]) => wanted.has(name))
 		.map(([name, args]) => run(world.goweb, "export", "--base", "/repo/", ...args, "--out", join(out, "sites", name))),
@@ -75,6 +97,8 @@ await Promise.all([
 console.log(`built in ${((performance.now() - began) / 1000).toFixed(1)} s`);
 
 world.browser = await launch(world.name, world);
+// How long a check can take. GitHub's Macs are slow, and so are emulated phones.
+world.minutes = world.browser.phone ? 15 : process.platform == "darwin" ? 10 : 5;
 const results = new Map();
 const one = async (check, alone) => {
 	const t = new Test(world);
@@ -86,7 +110,7 @@ const one = async (check, alone) => {
 	try {
 		// "apart" checks need two browser profiles that know nothing of each other.
 		if (check.apart && world.name == "safari") throw new NotHere("Safari's driver has one profile for all windows");
-		const minutes = world.browser.phone ? 15 : 5;
+		const { minutes } = world;
 		const limit = new Promise((_, fail) => (timer = setTimeout(() => fail(Error(`took longer than ${minutes} minutes. The last step was ${t.step}`)), minutes * 60000)));
 		const skipped = await Promise.race([check.run(t), limit]);
 		if (typeof skipped == "string") Object.assign(result, { result: "not tested", why: skipped });

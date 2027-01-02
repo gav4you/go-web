@@ -21,6 +21,13 @@ func texts(s *conform.State, b *web.Browser, e web.Event) {
 		}
 		for i := range len(t) {
 			s.Int(int(t[i]))
+			// The parts can begin and end in the middle of a letter.
+			first, second := t[:i], t[i:]
+			s.Text(first, second, first+second, second+first)
+			s.Bool(first+second == t, second == string([]byte(t)[i:]))
+			for k, r := range second + first {
+				s.Int(k, int(r))
+			}
 		}
 		for range t {
 			s.Count++

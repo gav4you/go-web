@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"encoding/json"
 	"maps"
 	"net/http/httptest"
 	"os"
@@ -202,6 +203,78 @@ func TestWriteLines(t *testing.T) {
 	}
 }
 
+// Another version of Go can make other files from the same page code, because it
+// knows other letters. Then the directory fits as long as the sources are the same.
+func TestCheckOtherGo(t *testing.T) {
+	dir := t.TempDir()
+	one, two := translate(t, emit.Options{}, home), translate(t, emit.Options{Mode: emit.Bundle}, home)
+	list := write(t, dir, one, 30)
+	list.Go = "go1.20"
+	text, err := json.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	place(t, filepath.Join(dir, asset.ListName), string(text))
+	if err := Check(dir, one); err != nil {
+		t.Errorf("the same files from another version: %v", err)
+	}
+	if err := Check(dir, two); err != nil {
+		t.Errorf("other files from another version: %v", err)
+	}
+	name := list.Pages["page"].Opening
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	place(t, filepath.Join(dir, name), "changed")
+	if err := Check(dir, two); err == nil || !strings.Contains(err.Error(), "("+name+")") {
+		t.Errorf("a file from another version was changed: %v", err)
+	}
+	place(t, filepath.Join(dir, name), string(data))
+	for source, digest := range list.Sources {
+		place(t, filepath.Join(dir, asset.ListName), strings.Replace(string(text), digest, "0123456789abcdef", 1))
+		if err := Check(dir, two); err == nil || !strings.Contains(err.Error(), "Run goweb build") {
+			t.Errorf("%s has changed since another version made the files: %v", source, err)
+		}
+	}
+	list.Others = map[string]asset.Module{"example.org/words": {Version: "v1.0.0"}}
+	if other, err := json.Marshal(list); err != nil {
+		t.Fatal(err)
+	} else {
+		place(t, filepath.Join(dir, asset.ListName), string(other))
+	}
+	if err := Check(dir, two); err == nil || !strings.Contains(err.Error(), "Run goweb build") {
+		t.Errorf("another version made the files from other modules: %v", err)
+	}
+	place(t, filepath.Join(dir, asset.ListName), string(text))
+	if list := write(t, dir, one, 30); list.Go != "go1.20" {
+		t.Errorf("the files are the same, but the list has changed to %q", list.Go)
+	}
+	if list := write(t, dir, two, 30); list.Go == "go1.20" {
+		t.Error("the files are others, but not the version of Go")
+	}
+}
+
+// Git writes other line ends into an embedded text on Windows, and page code has
+// them, too. So a build here never fits one from there, and the message says why.
+func TestCheckLineEnds(t *testing.T) {
+	const page, text = "../conform/page", "internal/conform/page/files.txt"
+	dir := t.TempDir()
+	list := write(t, dir, translate(t, emit.Options{Mode: emit.Bundle}, page), 30)
+	if list.Sources[text] == "" {
+		t.Fatalf("%s isn't among the sources: %v", text, list.Sources)
+	}
+	here := translate(t, emit.Options{}, page)
+	const why = "writes other line ends into " + text + " on Windows"
+	if err := Check(dir, here); err == nil || !strings.Contains(err.Error(), why) {
+		t.Errorf("other files from the same sources: %v", err)
+	}
+	place(t, filepath.Join(dir, asset.ListName), `{"version": 0}`)
+	if err := Check(dir, here); err == nil || strings.Contains(err.Error(), why) {
+		t.Errorf("another list: %v", err)
+	}
+}
+
 // What git has as its last commit counts as released, and builds in between don't.
 func TestWriteInGit(t *testing.T) {
 	top := t.TempDir()
@@ -358,7 +431,7 @@ func TestFilesSameName(t *testing.T) {
 // Whatever the smallest page downloads, all pages do. This grows a little with
 // many repairs, so somebody has to look at it and raise the limit.
 func TestSmallestPage(t *testing.T) {
-	const most = 4910 // Go 1.26 compresses to 13 bytes more than Go 1.27
+	const most = 5970 // Go 1.26 compresses to 20 bytes more than Go 1.27
 	const parts = "github.com/gav4you/go-web/platform/internal/conform/parts"
 	prog, err := emit.Load(".", parts)
 	if err != nil {
@@ -377,11 +450,39 @@ func TestSmallestPage(t *testing.T) {
 	t.Logf("%d bytes after compression", size)
 }
 
+// Whoever builds a page hears which line brings a password to every visitor.
+func TestSecrets(t *testing.T) {
+	code := `const a="é",b=["My shop","postgres://shop:swordfish@localhost/shop"];
+const c=["http://localhost:8080/@a","https://a.example/x?at=b:c@d","a: b@c.example"];
+const d="-----BEGIN RSA PRIVATE KEY-----\n";
+`
+	lines := sourcemap.Encode([]sourcemap.Piece{
+		{Row: 0, Column: 0, File: "a.go", Line: 3},
+		{Row: 0, Column: strings.Index(code, "b=") - 1, File: "settings.go", Line: 5}, // é has two bytes, and is one letter
+		{Row: 1, Column: 0, File: "c.go", Line: 7},
+		{Row: 2, Column: 0, File: "key.go", Line: 9},
+	})
+	got := Secrets([]Page{{Code: &emit.Output{Modules: []*emit.Module{{Code: code, Map: lines}, {Code: code, Map: lines}}}}})
+	if want := []string{"key.go:9", "settings.go:5"}; !slices.Equal(got, want) {
+		t.Errorf("secrets in %q, want %q", got, want)
+	}
+	got = Secrets(translate(t, emit.Options{}, "./testdata/secrets"))
+	const dir = "github.com/gav4you/go-web/platform/internal/build/testdata/secrets/"
+	if want := []string{dir + "page.go:25", dir + "shop/shop.go:13", dir + "shop/shop.go:16"}; !slices.Equal(got, want) {
+		t.Errorf("secrets by their names in %q, want %q", got, want)
+	}
+	for _, page := range []string{home, lesson} {
+		if got := Secrets(translate(t, emit.Options{}, page)); got != nil {
+			t.Errorf("%s has secrets in %q", page, got)
+		}
+	}
+}
+
 // The translator only takes out comments that have a line of their own. Others
 // would go to every visitor.
 func TestComments(t *testing.T) {
 	behind := regexp.MustCompile(`(?m)^\s*[^\s/].*[;,(){}] // .*$`)
-	for _, file := range []string{"emit/start.js", "pages/first.js", "web/web.js", "web/gl/gl.js", "web/media/media.js"} {
+	for _, file := range []string{"emit/start.js", "emit/job.js", "pages/first.js", "pages/offline.js", "web/web.js", "web/canvas/canvas.js", "web/device/device.js", "web/gl/gl.js", "web/media/media.js", "web/rich/rich.js", "web/socket/socket.js"} {
 		js, err := os.ReadFile(filepath.Join("../..", file))
 		if err != nil {
 			t.Fatal(err)

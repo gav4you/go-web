@@ -1,0 +1,98 @@
+# What the values, lines and ways need. A page only gets the variables that it uses.
+type P struct{ x, y int }
+type EP struct{ *P }
+type EV struct{ P }
+type EE struct { EP; k int }
+type EK struct { k int; P; t string }
+type EH struct { P; x int }
+type EO struct{ P }
+type VV struct { EV; k int }
+type VP struct { EP; k int }
+type PV struct { *EV; k int }
+type PP struct { *EP; k int }
+type Re struct{ z int }
+type ET struct { P; Re }
+type Li []int
+type EL struct { Li; k int }
+type Ar [2]int
+type EA struct{ Ar }
+type Ma map[string]int
+type Ky string
+type EM struct{ Ma }
+type Ca int
+type EC struct{ Ca }
+type Fu func(int) int
+type EF struct{ Fu }
+type J struct{ X, Y int }
+type N struct { p P; l []int; m map[string]int; a [3]int; q *P; s string; g func(int) int; in struct{ v, w int } }
+func (p P) sum() int { return p.x + p.y }
+func (p P) plus(k int) int { return p.x + k }
+func (p *P) first() int { return p.x }
+func (p *P) add(k int) int { p.x += k; return p.x }
+func (p *P) replace() { *p = P{7, 8} }
+func (t *N) set() { t.p.x, t.l[0], t.a[0], t.m["a"], t.q.x, t.in.v = 7, 7, 7, 7, 7, 7 }
+func setList(l []int) { l[0] = 7 }
+func setAll(l ...int) { l[0] = 7 }
+func setBytes(l []byte) { l[0] = 'x' }
+func setP(p *P) { p.x = 7 }
+func setMap(m map[string]int) { m["a"] = 7 }
+func drop(m map[string]int) { delete(m, "a") }
+func (p P) self() P { return p }
+func (e EO) sum() int { return 100 + e.P.sum() }
+func (r Re) twice() int { return 2 * r.z }
+func (l Li) head() int { if len(l) == 0 { return 0 }; return l[0] }
+func (a Ar) last() int { return a[1] }
+func (m Ma) at(k string) int { return m[k] }
+func (m Ma) put(k string, n int) { if m != nil { m[k] = n } }
+func (m Ma) total() int { n := 0; for k, e := range m { n += (len(k) + 3) * e }; return n }
+func (c Ca) next() int { return int(c) + 1 }
+func (k Ky) longer() Ky { return k + "b" }
+func (f Fu) call(k int) int { return f(k) }
+func (p *P) self2() *P { return p }
+func same(p *P) *P { return p }
+func giveP() P { return p }
+func giveA() [3]int { return a }
+func giveN() N { return t }
+func idP(p P) P { return p }
+func idA(a [3]int) [3]int { return a }
+func sameList(l []int) []int { return l }
+var k0 = 0
+var n = 1
+var f = 1.5
+var b = true
+var s = "abc"
+var r = 'a'
+var c = uint8(200)
+var h0 int64 = 1 << 62
+var l = []int{1, 2, 3}
+var by = []byte("abc")
+var ru = []rune("abc")
+var a = [3]int{1, 2, 3}
+var p = P{1, 2}
+var q = &P{1, 2}
+var m = map[string]int{"a": 1, "abc": 3}
+var mp = map[string]P{"a": {1, 2}}
+var ml = map[string][]int{"a": {1, 2}}
+var t = N{p: P{1, 2}, l: []int{1, 2}, m: map[string]int{"a": 1}, a: [3]int{1, 2, 3}, q: &P{1, 2}, s: "abc"}
+var u = &N{p: P{1, 2}, l: []int{1, 2}, m: map[string]int{"a": 1}, a: [3]int{1, 2, 3}, q: &P{1, 2}, s: "abc"}
+var ll = [][]int{{1, 2}, {3, 4}, {5, 6}}
+var lp = []P{{1, 2}, {3, 4}, {5, 6}}
+var lq = []*P{{1, 2}, {3, 4}, {5, 6}}
+var aa = [2][2]int{{1, 2}, {3, 4}}
+var ap = [3]P{{1, 2}, {3, 4}, {5, 6}}
+var e = errors.New("abc")
+var ep = EP{&P{1, 2}}
+var ev = EV{P{1, 2}}
+var pp = &EP{&P{1, 2}}
+var pv = &EV{P{1, 2}}
+var ee = EE{EP{&P{1, 2}}, 1}
+var pe = &EE{EP{&P{1, 2}}, 1}
+var fn = func(k int) int { return k + 1 }
+var fs = []func(int) int{func(k int) int { return k + 1 }, func(k int) int { return k + 2 }}
+var mf = map[string]func(int) int{"a": func(k int) int { return k + 1 }}
+var d = time.Duration(3)
+var ls = []string{"abc", "def", "ghi"}
+var lby = [][]byte{[]byte("abc"), []byte("def")}
+var t2 = N{p: P{7, 8}, l: []int{7, 8, 9}, m: map[string]int{"a": 7}, a: [3]int{7, 8, 9}, q: &P{7, 8}, s: "xyz"}
+var u2 = &N{p: P{7, 8}, l: []int{7, 8, 9}, m: map[string]int{"a": 7}, a: [3]int{7, 8, 9}, q: &P{7, 8}, s: "xyz"}
+var j = &J{1, 2}

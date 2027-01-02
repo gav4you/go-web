@@ -7,10 +7,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
-// embed puts the text of a file into each variable that a go:embed comment stands
+// embed puts what is in a file into each variable that a go:embed comment stands
 // in front of, as if the source had it there. It does so for strings and []byte.
 // Other variables stay as they are, and page code can't use them, see unset.
 func (prog *Program) embed(l *listed, p *pkg, f *ast.File) error {
@@ -41,12 +40,15 @@ func (prog *Program) embed(l *listed, p *pkg, f *ast.File) error {
 			if v == nil || len(v.Names) != 1 {
 				continue
 			}
-			p.unset[v.Names[0].Name] = "go:embed only works for one file, named without * or ?, in a string or []byte"
+			p.unset[v.Names[0].Name] = "go:embed only works for one file, named without *, ?, [ or \\, in a string or []byte"
 			name := strings.TrimSpace(patterns)
 			if text, err := strconv.Unquote(name); err == nil {
 				name = text
 			} else if strings.ContainsAny(name, " \t") {
 				continue
+			}
+			if strings.ContainsAny(name, `*?[\`) {
+				continue // a pattern, also if there is a file with this name
 			}
 			name = strings.TrimPrefix(name, "all:")
 			kind := textKind(v.Type)
@@ -58,10 +60,6 @@ func (prog *Program) embed(l *listed, p *pkg, f *ast.File) error {
 				return prog.errorf(c.Pos(), "%v", err)
 			}
 			prog.source(l, name, text)
-			if !utf8.Valid(text) {
-				p.unset[v.Names[0].Name] = "go:embed only works for text, and " + name + " is not valid UTF-8. An address of the file, such as in an element img, works for pictures"
-				continue
-			}
 			var value ast.Expr = &ast.BasicLit{ValuePos: v.Pos(), Kind: token.STRING, Value: strconv.Quote(string(text))}
 			if kind == "[]byte" {
 				bytes := &ast.ArrayType{Lbrack: v.Pos(), Elt: &ast.Ident{NamePos: v.Pos(), Name: "byte"}}

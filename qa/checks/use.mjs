@@ -1,7 +1,7 @@
 // How the site works for the person who uses it.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beganAt, healthy, is, launch, lesson, match, ok, opening, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
+import { beganAt, clock, healthy, is, launch, lesson, match, ok, opening, pause, playwright, plays, ready, requests, says, shown, sleep, stored, text, time, until } from "../lib.mjs";
 
 /** Opens a lesson, plays it, loads the page again and goes on from there. */
 const journey = async (t, context, site) => {
@@ -12,7 +12,7 @@ const journey = async (t, context, site) => {
 	await pause(page);
 	const place = await time(page);
 	await page.reload();
-	await says(page, "play", /^Continue from 0:0[2-9]$/);
+	await says(page, "play", RegExp(`^Continue from ${clock(place)}$`));
 	is(Math.round(place * 1000), (await stored(page)).progress.position, "the stored place");
 	await page.click("#play");
 	await plays(page, place + 0.3);
@@ -87,7 +87,8 @@ export default [
 		name: "Leaving a lesson while it plays keeps the exact place: with a link, by loading the page again, and by going back",
 		run: async (t) => {
 			const site = await t.site("repo");
-			const context = await t.profile({ scripts: [() => addEventListener("pagehide", () => (sessionStorage.left = document.getElementById("video")?.currentTime), true)] });
+			const look = (name) => addEventListener("pagehide", () => (sessionStorage[name] = document.getElementById("video")?.currentTime), true);
+			const context = await t.profile({ scripts: [`(${look})("left")`] });
 			const page = await t.page(context, site.url);
 			let place = 0;
 			for (const leave of [() => page.click("header a"), () => page.reload(), () => page.goBack()]) {
@@ -97,10 +98,13 @@ export default [
 				await page.click("#play");
 				await plays(page, place + 0.6);
 				await page.evaluate(() => (sessionStorage.left = ""));
+				// The video goes on between the first listener for the event and the last one,
+				// and a slow phone takes a while for that.
+				await page.evaluate(look, "gone");
 				await leave();
 				await until(page, "the next page", () => sessionStorage.left);
-				const [left, kept] = await page.evaluate((key) => [+sessionStorage.left, JSON.parse(localStorage[key]).progress.position / 1000], key);
-				ok(left >= place + 0.6 && Math.abs(kept - left) < 0.05, `left at ${left} s, and ${kept} s are kept`);
+				const [left, gone, kept] = await page.evaluate((key) => [+sessionStorage.left, +sessionStorage.gone, JSON.parse(localStorage[key]).progress.position / 1000], key);
+				ok(left >= place + 0.6 && kept > left - 0.05 && kept < gone + 0.05, `left at ${left} s, gone at ${gone} s, and ${kept} s are kept`);
 				place = kept;
 			}
 		},

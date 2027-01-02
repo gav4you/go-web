@@ -1,7 +1,7 @@
 // What the checks share: browsers, a server for each check, and ways to look at
 // a page.
 import { spawn, execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,7 @@ export const playwright = createRequire(import.meta.url)("playwright");
 export const platform = join(dirname(fileURLToPath(import.meta.url)), "..", "platform");
 const recorder = readFileSync(join(platform, "web", "webtest", "record.js"), "utf8");
 const execute = promisify(execFile);
+let replays = 0;
 
 /** Runs a program and returns what it printed. */
 export async function run(program, ...args) {
@@ -63,12 +64,54 @@ export function match(got, pattern, what) {
 	if (!pattern.test(got)) throw Error(`${what}: got ${JSON.stringify(got)}, want ${pattern}`);
 }
 
+// All pages of a Firefox that Playwright drives share one mouse: a press in one
+// page can arrive where the mouse of another one is. So only one page has it at a time.
+let mouse = Promise.resolve();
+const takes = () => {
+	let back;
+	const before = mouse;
+	mouse = new Promise((done) => (back = done));
+	return before.then(() => back);
+};
+const takesTurns = (page) => {
+	for (const name of ["click", "dblclick", "hover", "dragAndDrop"]) {
+		const act = page[name].bind(page);
+		page[name] = async (...x) => {
+			const back = await takes();
+			try {
+				return await act(...x);
+			} finally {
+				back();
+			}
+		};
+	}
+	// Whoever moves it has it until the button is up, or until nothing comes for a while.
+	let back;
+	let timer;
+	const leave = () => {
+		clearTimeout(timer);
+		back?.();
+		back = undefined;
+	};
+	page.on("close", leave);
+	for (const name of ["move", "down", "wheel", "up"]) {
+		const act = page.mouse[name].bind(page.mouse);
+		page.mouse[name] = async (...x) => {
+			clearTimeout(timer);
+			back ??= await takes();
+			await act(...x);
+			if (name == "up") leave();
+			else timer = setTimeout(leave, 5000);
+		};
+	}
+};
+
 // watch runs before the page's own code. It counts every use of WebAssembly and
 // every worker, and notes what the page said when, and when a click showed its
 // first result and the first picture of the video. Browsers that are too old for
 // Go Web can run it, too.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [], slow: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => {
@@ -78,8 +121,10 @@ const watch = () => {
 	});
 	const { error, warn, log } = console;
 	console.error = (...args) => (seen.problems.push(args.join(" ")), error.apply(console, args));
-	// Hints about usual mistakes, see hints.js.
-	console.warn = (...args) => (/^goweb: /.test(args[0]) && seen.problems.push(args[0]), warn.apply(console, args));
+	// Hints about usual mistakes, see hints.js. Nobody waits for an emulated phone, which can
+	// take long to open any page.
+	const late = (x) => /Android/.test(navigator.userAgent) && /^goweb: opening this page took/.test(x);
+	console.warn = (...args) => (/^goweb: /.test(args[0]) && seen[late(args[0]) ? "slow" : "problems"].push(args[0]), warn.apply(console, args));
 	console.log = (...args) => (seen.lines.push(args), log.apply(console, args));
 	const count = (object, name, list) => {
 		const real = object?.[name];
@@ -172,6 +217,7 @@ export class Test {
 		const onDisk = keeps && this.world.name == "webkit";
 		const context = onDisk ? await playwright.webkit.launchPersistentContext("", options) : await browser.newContext(options);
 		this.open.push(context);
+		if (this.world.name == "firefox" && context.on) context.on("page", takesTurns);
 		context.setDefaultTimeout(60000);
 		// The first page of a browser that just started can take long on a busy
 		// computer. The notes say so then.
@@ -221,14 +267,24 @@ export class Test {
 	async record(page, name, what) {
 		return this.save(name, await page.evaluate((page) => {
 			delete Array.prototype.toJSON; // see library.mjs
-			return JSON.stringify({ page, steps: globalThis.gowebSteps });
+			return JSON.stringify({ page, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, steps: globalThis.gowebSteps });
 		}, what));
 	}
 
-	/** Runs recorded steps again in Go. Returns the lines that println wrote. */
+	/** Runs recorded steps again in Go. Returns the lines that the steps of the last file wrote,
+	 * without those of start-up code, since the program has all pages in it. */
 	async replay(...files) {
-		const { stderr } = await execute(this.world.replay, ["check", ...files], { cwd: platform, maxBuffer: 1 << 26 });
-		return stderr.split("\n").slice(0, -1);
+		if (!files.length) return []; // this browser could open none of the pages
+		// What it writes goes to a file, because it would have to wait for this program at a full
+		// pipe. When that takes long, package webtest takes the page for one that waits for good.
+		const file = `${files.at(-1)}-${++replays}.txt`;
+		const to = openSync(file, "w");
+		const status = await new Promise((done, fail) => spawn(this.world.replay, ["check", ...files], { cwd: platform, stdio: ["ignore", "ignore", to] }).on("error", fail).on("close", done)).finally(() => closeSync(to));
+		const stderr = readFileSync(file, "utf8");
+		rmSync(file);
+		// Of several files, the first one that differs says how. The last line says how many do.
+		if (status) throw Error(/^replay: [^]*/m.exec(stderr)?.[0].slice(0, 3000).trim() || "replay ended with " + status);
+		return stderr.split(/^replay begins\r?\n/m).at(-1).split("\n").slice(0, -1);
 	}
 
 	async end() {
@@ -251,7 +307,7 @@ export async function until(page, what, f, arg, timeout = 60000) {
 		const state = page.evaluate(() => {
 			const video = document.getElementById("video");
 			const text = ["play", "status", "server", "count", "scene-status", "out"].map((id) => document.getElementById(id)?.textContent).filter(Boolean);
-			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").pop()} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").pop(), errors: globalThis.qa?.video, events: globalThis.qa?.events });
+			return JSON.stringify({ page: document.readyState, scripts: performance.getEntriesByType("resource").filter((e) => /js$/.test(e.name)).map((e) => `${e.name.split("/").pop()} ${Math.round(e.startTime)}-${Math.round(e.responseEnd)}`), now: Math.round(performance.now()), at: location.pathname.slice(-40) + location.search + location.hash, top: Math.round(scrollY), steps: globalThis.gowebSteps?.length, text, time: video?.currentTime, paused: video?.paused, state: video?.readyState, file: video?.currentSrc.split("/").pop(), errors: globalThis.qa?.video, events: globalThis.qa?.events, problems: globalThis.qa?.problems.slice(-5) });
 		});
 		const now = await Promise.race([state, sleep(5000).then(() => "the page doesn't answer")]);
 		if (await Promise.race([page.evaluate(f, arg), sleep(5000)]).catch(() => false)) throw Error(`${what} took longer than ${timeout / 1000} s: ${now}`);

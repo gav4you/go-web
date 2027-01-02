@@ -513,6 +513,8 @@ export default [
 			await page.goto(site.url + "course/1/");
 			t.notes.toldAfter = await missing(page);
 			is(await page.evaluate(() => [globalThis.changed ?? 0, document.getElementById("play").disabled, document.querySelectorAll("#transcript li").length]), [0, true, 5], "changed code, Play is off, lines of the transcript");
+			// The message comes after four seconds, on a slow computer before the last attempt.
+			await eventually("the last attempt", () => site.log.some((e) => /\?retry=\d+&retry=/.test(e.path) && e.status));
 			site.fault = undefined;
 			await page.click("#goweb-waiting a");
 			await until(page, "opening the page again", () => document.getElementById("play")?.disabled == false);
@@ -522,8 +524,10 @@ export default [
 			fail(conform, /\/page-/, { status: 404 }, Infinity);
 			const other = await (await t.profile()).newPage();
 			await other.goto(conform.url + "auto/");
-			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes"));
-			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+\n$/, "what the server heard");
+			await eventually("the server hearing of the missing code", () => conform.log.some((e) => e.path == "/mistakes" && e.sent));
+			match(conform.log.find((e) => e.path == "/mistakes").sent, /^The code of the page didn't come: http\S+\/auto\/page-[0-9a-f]{16}\.js\?retry=\d+&retry=\d+\n$/, "what the server heard");
+			await sleep(2500);
+			is(conform.log.filter((e) => /\/page-/.test(e.path)).length, 3, "requests for the missing code");
 			const plain = await (await t.profile({ javaScriptEnabled: false })).newPage();
 			await plain.goto(site.url + "course/1/");
 			match(await plain.locator("noscript a").getAttribute("href"), /^\/repo\/media\/moon-[0-9a-f]{16}\.mp4$/, "the link to the video");
@@ -601,12 +605,12 @@ export default [
 			const old = version < { chromium: 85, firefox: 79 }[t.world.browser.browserType().name()];
 			// Newer browsers get a word that none of them knows, and pages without digests,
 			// because those would find first that the code is another one.
-			const spoil = (site) => {
+			const spoil = (site, more = "") => {
 				site.fault = ({ path }) => {
-					if (/\.js/.test(path)) return { change: (body) => Buffer.concat([Buffer.from("let a = #b;"), body]) };
-					if (/\/$/.test(path)) return { change: (body) => Buffer.from(body.toString().replace(/ integrity="[^"]*"/, "")) };
+					if (path == "/slow.png") return { wait: 2500 };
+					if (!old && /\.js/.test(path)) return { change: (body) => Buffer.concat([Buffer.from("let a = #b;"), body]) };
+					if (/\/$/.test(path)) return { change: (body) => Buffer.from(body.toString().replace(old ? "" : / integrity="[^"]*"/, "").replace("</html>", more + "</html>")) };
 				};
-				if (old) site.fault = undefined;
 			};
 			const context = await t.profile({ scripts: [message] });
 			const page = await context.newPage();
@@ -628,16 +632,25 @@ export default [
 			await page.waitForURL(/\/orders/);
 			match(await text(page, "wish-wrong"), /what kind of book it is/, "what the server says");
 
+			// A picture that takes its time holds up the end of this page, and nobody has to hear
+			// of the same mistake again until then.
 			const conform = await t.site("conform", { base: "/" });
-			spoil(conform);
-			await page.goto(conform.url + "parts/Pressed/");
-			await page.fill("#text", "typed");
-			await page.click("#second");
+			spoil(conform, '<img src="/slow.png">');
+			const count = () => {
+				globalThis.mistakes = 0;
+				addEventListener("error", (e) => (mistakes += e.message ? 1 : 0));
+			};
+			const last = await (await t.profile({ scripts: [count] })).newPage();
+			await last.goto(conform.url + "parts/Pressed/");
+			ok(conform.log.some((e) => e.path == "/slow.png"), "the picture is missing");
+			is(await last.evaluate(() => [document.readyState, mistakes]), ["complete", 1], "the page, and how often it heard of the mistake");
+			await last.fill("#text", "typed");
+			await last.click("#second");
 			const mistake = () => conform.log.find((e) => e.path == "/mistakes")?.sent;
 			await eventually("the server hearing of it", mistake);
 			match(mistake(), /SyntaxError/, "what the server heard");
 			await sleep(500);
-			is(await page.evaluate(() => [location.pathname, document.getElementById("text").value]), ["/parts/Pressed/", "typed"], "the address and the field");
+			is(await last.evaluate(() => [location.pathname, document.getElementById("text").value]), ["/parts/Pressed/", "typed"], "the address and the field");
 		},
 	},
 	{
@@ -648,7 +661,7 @@ export default [
 			const { program, out, browser } = t.world;
 			// Safari shows its driver "outside the sandbox" in place of the file.
 			if (program || browser.phone || browser.browserType().name() == "safari") return "only a person can open a file of the disk in this browser";
-			const note = `<script>globalThis.qa = {}; console.error = (x) => (qa.console = x); (${message})();</script>`;
+			const note = `<script>globalThis.qa = { said: [] }; console.error = (x) => qa.said.push(x); (${message})();</script>`;
 			const folder = mkdtempSync(join(out, "disk-"));
 			cpSync(join(out, "sites", "repo", "assets"), join(folder, "assets"), { recursive: true });
 			const context = await t.profile();
@@ -670,7 +683,7 @@ export default [
 				}
 				if (base == "./") t.notes.toldAfter = await missing(page);
 				else await until(page, "the message", () => qa.told < 5);
-				match(await page.evaluate(() => qa.console), /only when it comes from a web server/, "what the console says");
+				match((await page.evaluate(() => qa.said)).join(), /^[^,]* only when it comes from a web server\.$/, "what the console says");
 			}
 		},
 	},
@@ -783,8 +796,8 @@ export default [
 			}
 			// After a failure the five seconds begin again.
 			const other = await t.site("conform", { base: "/" });
-			const late = [{ status: 503 }, { wait: new Promise(() => {}) }];
-			other.fault = (entry) => (/\/page-late-/.test(entry.path) && entry.method != "HEAD" ? late.shift() : undefined);
+			const late = [{ status: 503 }, undefined, { wait: new Promise(() => {}) }]; // the second only asks whether the file is there
+			other.fault = (entry) => (/\/page-late-/.test(entry.path) ? late.shift() : undefined);
 			const again = await (await t.profile({ record: true })).newPage();
 			await again.goto(other.url + "auto/");
 			const news = (what) =>

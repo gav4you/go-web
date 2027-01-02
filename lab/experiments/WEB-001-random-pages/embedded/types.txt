@@ -1,0 +1,17 @@
+# The types T that embed something, how to show a value v, and two values. The types themselves are in
+# forms/declared.txt.
+EV   note.Int(v.x); note.Int(v.P.y); note.Int(v.sum())                                           EV{P{1, 2}}                   EV{P: P{7, 8}}
+EP   note.Int(v.x); note.Int(v.P.y); note.Int(v.sum())                                           EP{&P{1, 2}}                  EP{P: &P{7, 8}}
+EK   note.Int(v.x); note.Int(v.k); note.Int(v.sum())                                             EK{3, P{1, 2}, "a"}           EK{P: P{7, 8}, k: 9}
+EH   note.Int(v.x); note.Int(v.P.x); note.Int(v.sum())                                           EH{P{1, 2}, 3}                EH{x: 9, P: P{7, 8}}
+EO   note.Int(v.x); note.Int(v.sum()); note.Int(v.P.sum())                                       EO{P{1, 2}}                   EO{P{7, 8}}
+VV   note.Int(v.x); note.Int(v.EV.y); note.Int(v.EV.P.y); note.Int(v.sum())                      VV{EV{P{1, 2}}, 3}            VV{EV: EV{P{7, 8}}}
+VP   note.Int(v.x); note.Int(v.EP.y); note.Int(v.EP.P.y); note.Int(v.sum())                      VP{EP{&P{1, 2}}, 3}           VP{EP: EP{&P{7, 8}}}
+PV   note.Int(v.x); note.Int(v.EV.y); note.Int(v.EV.P.y); note.Int(v.sum())                      PV{&EV{P{1, 2}}, 3}           PV{EV: &EV{P{7, 8}}}
+PP   note.Int(v.x); note.Int(v.EP.y); note.Int(v.EP.P.y); note.Int(v.sum())                      PP{&EP{&P{1, 2}}, 3}          PP{EP: &EP{&P{7, 8}}}
+ET   note.Int(v.x); note.Int(v.z); note.Int(v.sum()); note.Int(v.twice())                        ET{P{1, 2}, Re{3}}            ET{Re: Re{9}, P: P{7, 8}}
+EL   note.Int(len(v.Li)); for _, k := range v.Li { note.Int(k) }; note.Int(v.head())              EL{Li{1, 2}, 3}               EL{Li: Li{7, 8, 9}}
+EA   note.Int(v.Ar[0]); note.Int(v.Ar[1]); note.Int(v.Ar.last())                                 EA{Ar{1, 2}}                  EA{Ar: Ar{7, 8}}
+EM   note.Int(len(v.Ma)); note.Int(v.Ma["a"]); note.Int(v.at("b"))                               EM{Ma{"a": 1, "b": 2}}        EM{Ma: Ma{"a": 7}}
+EC   note.Int(int(v.Ca)); note.Int(v.next())                                                     EC{1}                         EC{Ca: 7}
+EF   note.Int(v.Fu(1)); note.Int(v.call(2))                                                      EF{func(k int) int { return k + 1 }}  EF{Fu: func(k int) int { return k * 9 }}

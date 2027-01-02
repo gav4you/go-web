@@ -32,7 +32,7 @@ const (
 
 // Valid reports whether p can be a place in a lesson of this length.
 func (p Progress) Valid(length int) bool {
-	return p.Position >= 0 && p.Position <= length && p.Version > 0 && p.Version <= MaxVersion && p.Key != "" && len(p.Key) <= MaxKey
+	return p.Position >= 0 && p.Position <= length && p.Version > 0 && int64(p.Version) <= MaxVersion && p.Key != "" && len(p.Key) <= MaxKey
 }
 
 // Apply returns what a store holds after a change arrives. The browser and the

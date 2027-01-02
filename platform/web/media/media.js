@@ -11,8 +11,15 @@ export default ({ find, fire, leaving }) => {
 	// than the clock, unless someone skips. So page code only hears of an end that
 	// can be true, and otherwise where the file broke.
 	const places = new Map();
-	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, since: 0, ahead: false, held: false, over: false, said: false, again: 0, missed: false, next: null, lang: "" };
-	const broken = (v, Body, at = places.get(v).at) => tell(v, "broken", at, { OK: false, Body });
+	const start = { at: 0, from: 0, seen: -1, back: -1, asked: 0, until: 0, quiet: 0, since: 0, ahead: false, held: false, over: false, said: false, again: 0, missed: false, next: null, lang: "", wish: null, dead: false };
+	// Browsers can say the same in several ways, such as with an event and with what
+	// play returns. Page code hears the first one of each attempt.
+	const broken = (v, Body, at = places.get(v).at) => {
+		const place = places.get(v);
+		if (place.dead) return;
+		place.dead = true;
+		tell(v, "broken", at, { OK: false, Body });
+	};
 	const far = (v) => {
 		const { at, when } = places.get(v);
 		return v.ended && (v.currentTime - at) * 1000 > (performance.now() - when) * v.playbackRate + 1000;
@@ -61,7 +68,9 @@ export default ({ find, fire, leaving }) => {
 	const play = (v) =>
 		v.play().catch((x) => {
 			// AbortError only says that something else came first, such as Pause.
-			if (x.name != "AbortError") fire(x.name == "NotAllowedError" ? "refused" : "broken", { ID: v.id, OK: false, Body: x.message });
+			const at = places.get(v).wish ?? v.currentTime;
+			if (x.name == "NotAllowedError") tell(v, "refused", at, { OK: false, Body: x.message });
+			else if (x.name != "AbortError") broken(v, x.message, at);
 		});
 
 	// Two browsers don't wait for late data as they should. So the adapter pauses
@@ -153,6 +162,7 @@ export default ({ find, fire, leaving }) => {
 		if (type == "progress") return;
 		// Someone pressed Play.
 		if (type == "playing") place.held = false;
+		if (type == "playing" || type == "seeking") place.dead = false;
 		if (place.held && type == "pause") return;
 		const at = v.currentTime;
 		const now = performance.now();
@@ -197,6 +207,16 @@ export default ({ find, fire, leaving }) => {
 	// are busy. When someone leaves the page, page code hears the exact place first.
 	leaving.push(() => places.forEach((_, v) => v.paused || follow({ target: v, type: "timeupdate" })));
 
+	const seek = (v, at, near) => {
+		if (Math.abs(v.currentTime - at) <= near) return;
+		// Some servers can't send a part of a file. Then a video can't skip.
+		const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
+		const when = performance.now();
+		Object.assign(places.get(v), { at, when, since: when, asked: at, until: can ? when + 250 : 0 });
+		v.currentTime = at;
+	};
+	const showing = (v) => [...v.textTracks].find((t) => t.mode == "showing")?.language ?? "";
+
 	// player finds a video or sound, and follows it from the first time on.
 	const player = (id) => {
 		const v = find(id);
@@ -204,12 +224,28 @@ export default ({ find, fire, leaving }) => {
 			const now = performance.now();
 			places.set(v, { ...start, at: v.currentTime, when: now, since: now });
 			for (const type in names) v.addEventListener(type, follow);
-			// After an error, WebKit on Linux no longer knows where the video was.
-			v.addEventListener("error", () => broken(v, v.error?.message || "the file is damaged", v.currentTime || places.get(v).at));
+			// The browser tries one file after the other, and only the <source> hears that
+			// its file doesn't work. If a file breaks while it plays, Firefox does the
+			// same, and would start the next one from the beginning.
+			v.addEventListener("error", ({ target: s }) => {
+				const { at } = places.get(v);
+				// After an error, WebKit on Linux no longer knows where the video was.
+				if (s == v) broken(v, v.error?.message || "the file is damaged", v.currentTime || at);
+				else if (s.localName == "source" && at) broken(v, "the file is damaged");
+				else if (s == [...v.querySelectorAll("source")].pop()) broken(v, "no file can be played");
+			}, true);
+			// Before the length is known, not every browser remembers a position. The
+			// last one that was asked for counts. WebKit may play a little by then.
+			v.addEventListener("loadedmetadata", () => {
+				const place = places.get(v);
+				const at = place.wish;
+				place.wish = null;
+				if (at != null) seek(v, at, 0.3);
+			});
 			// The browser's own controls switch captions, too, and a phone does it
 			// because of its settings.
 			v.textTracks.addEventListener("change", () => {
-				const Value = [...v.textTracks].find((t) => t.mode == "showing")?.language ?? "";
+				const Value = showing(v);
 				const place = places.get(v);
 				if (v.textTracks.length && Value != place.lang) fire("captioned", { ID: v.id, Value: (place.lang = Value) });
 			});
@@ -223,23 +259,13 @@ export default ({ find, fire, leaving }) => {
 			clearTimeout(places.get(v).timer);
 			clearTimeout(places.get(v).stop);
 			const now = performance.now();
-			Object.assign(places.get(v), start, { when: now, since: now });
-			// The browser tries one file after the other, and only the <source> hears that
-			// its file doesn't work. If a file breaks while it plays, Firefox does the
-			// same, and would start the next one from the beginning.
-			const files = v.querySelectorAll("source");
-			files.forEach((s, i) =>
-				s.addEventListener("error", () => {
-					if (places.get(v).at) broken(v, "the file is damaged");
-					else if (i == files.length - 1) broken(v, "no file can be played");
-				}),
-			);
+			Object.assign(places.get(v), start, { when: now, since: now, lang: showing(v) });
 			v.load();
 		},
 		"media.play": (e) => {
 			const v = player(e.ID);
 			const place = places.get(v);
-			place.held = false;
+			place.held = place.dead = false;
 			// It is about to start.
 			if (place.next) return;
 			place.again = 0;
@@ -259,18 +285,9 @@ export default ({ find, fire, leaving }) => {
 		"media.seek": (e) => {
 			const v = player(e.ID);
 			const at = e.Num / 1000;
-			const seek = (near) => {
-				if (Math.abs(v.currentTime - at) <= near) return;
-				// Some servers can't send a part of a file. Then a video can't skip.
-				const can = [...Array(v.seekable.length).keys()].some((i) => v.seekable.start(i) <= at && at <= v.seekable.end(i));
-				const when = performance.now();
-				Object.assign(places.get(v), { at, when, since: when, asked: at, until: can ? when + 250 : 0 });
-				v.currentTime = at;
-			};
-			// Before the length is known, not every browser remembers a position. The
-			// last one that was asked for runs last. WebKit may play a little by then.
-			if (v.readyState) seek(0.001);
-			else v.addEventListener("loadedmetadata", () => seek(0.3), { once: true });
+			places.get(v).dead = false;
+			if (v.readyState) seek(v, at, 0.001);
+			else places.get(v).wish = at;
 		},
 		"media.captions": (e) => {
 			const v = player(e.ID);

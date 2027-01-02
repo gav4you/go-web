@@ -129,13 +129,16 @@ func run(args []string, out io.Writer) error {
 			for _, m := range p.Code.Modules {
 				name, when := p.Name, "when the page opens"
 				if m.Name != "" {
-					name, when = p.Name+"-"+m.Name, "with the first "+strings.Join(m.Events, " or ")
+					name, when = p.Name+"-"+strings.TrimPrefix(m.Name, emit.JobName), "with the first "+strings.Join(m.Events, " or ")
 				}
 				fmt.Fprintf(out, "%-20s %6d bytes, %5d compressed, %s\n", name, len(m.Code), emit.Compressed(m.Code), when)
 			}
 		}
 		if n := len(list.Earlier); n > 0 {
 			fmt.Fprintf(out, "kept for pages that are still open: %d of earlier versions\n", n)
+		}
+		for _, place := range build.Secrets(all) {
+			fmt.Fprintf(os.Stderr, "warning: every visitor can read the password or the private key in %s, because page code uses it\n", place)
 		}
 		return nil
 	case "where":

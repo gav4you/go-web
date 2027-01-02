@@ -3,6 +3,7 @@ package emit
 import (
 	"go/ast"
 	"go/token"
+	"go/types"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -29,9 +30,10 @@ type srcLine struct {
 }
 
 // line returns the line of pos, as Go names it when a program was built with
-// -trimpath: without the directories of the computer that built it.
+// -trimpath: without the directories of the computer that built it. What goes wrong
+// in the directory library belongs to the line that called it.
 func (prog *Program) line(p *pkg, pos token.Pos) srcLine {
-	if !pos.IsValid() || p == nil {
+	if !pos.IsValid() || p == nil || prog.lib[p.path] == p {
 		return srcLine{}
 	}
 	at := prog.fset.Position(pos)
@@ -101,17 +103,20 @@ func (b *builder) origin(d *decl) srcLine {
 	var name string
 	switch d.kind {
 	case funcDecl:
-		name = d.src.Name.Name
-		if d.src.Recv != nil {
-			// As Go writes it: form.Entry.Price or form.(*Entry).Add.
-			switch t := ast.Unparen(d.src.Recv.List[0].Type).(type) {
-			case *ast.Ident:
-				name = t.Name + "." + name
-			case *ast.StarExpr:
-				if id, ok := ast.Unparen(t.X).(*ast.Ident); ok {
-					name = "(*" + id.Name + ")." + name
-				}
-			}
+		// As Go writes it: form.Entry.Price or form.(*Entry).Add, and with [...] for the
+		// types in generic code.
+		fn := d.pkg.info.Defs[d.src.Name].(*types.Func)
+		some := ""
+		if made := b.prog.made[fn]; made != nil {
+			fn, some = made.of, "[...]"
+		}
+		name = fn.Name()
+		if n := receiver(fn); n == nil {
+			name += some
+		} else if _, ok := types.Unalias(fn.Signature().Recv().Type()).(*types.Pointer); ok {
+			name = "(*" + n.Obj().Name() + some + ")." + name
+		} else {
+			name = n.Obj().Name() + some + "." + name
 		}
 	case varDecl:
 		name = d.v.Name()
@@ -121,12 +126,17 @@ func (b *builder) origin(d *decl) srcLine {
 		return srcLine{}
 	}
 	at := b.prog.line(d.pkg, d.pos)
-	at.name = d.pkg.types.Name() + "." + name
+	if at.file != "" {
+		at.name = d.pkg.types.Name() + "." + name
+	}
 	return at
 }
 
 // finish takes the marks out of the code of a module, and says what they said.
 func (b *builder) finish(code string) (string, []sourcemap.Piece) {
+	if i := strings.Index(code, yields_); i >= 0 {
+		panic("emit: something waits in a function that isn't a generator: " + code[max(i-200, 0):min(i+200, len(code))])
+	}
 	var out strings.Builder
 	var pieces []sourcemap.Piece
 	var at, last srcLine

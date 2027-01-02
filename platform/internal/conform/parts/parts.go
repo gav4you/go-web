@@ -74,6 +74,21 @@ var Save = page{Open: save, Actions: []action{{Name: "saved", Do: event}}}
 
 func save(s *State, b *web.Browser, start web.Start) { b.Save("kept") }
 
+// Torn has texts that begin or end in the middle of a letter. Whatever leaves page code
+// has whole letters.
+var Torn = page{Open: torn, Actions: []action{{Name: "reply", Do: event}}}
+
+func torn(s *State, b *web.Browser, start web.Start) {
+	first, second := "é"[:1], "é"[1:]
+	b.SetAttr("out", "title", second+first)
+	b.Add("list", "li", "item"+first)
+	b.SetText("item"+first, first+second+first)
+	b.Save(first)
+	b.SetCookie("torn", first, 0)
+	b.Put("reply", "reply.json#"+second, `"`+first+`"`, 5000)
+	say(s, b, "a"+first+first+"b")
+}
+
 var Forget = page{Open: forget}
 
 func forget(s *State, b *web.Browser, start web.Start) { b.Forget() }
@@ -134,6 +149,25 @@ func cancel(s *State, b *web.Browser, start web.Start) {
 var Fire = page{Open: fire, Actions: []action{{Name: "next", Do: event}}}
 
 func fire(s *State, b *web.Browser, start web.Start) { b.Fire("next") }
+
+// Asked and Handed don't name the browser where they ask for something.
+var Asked = page{Open: asked, Actions: []action{{Name: "reply", Do: event}}}
+
+type asker interface {
+	Fetch(action, url string, timeout int)
+}
+
+func asked(s *State, b *web.Browser, start web.Start) {
+	var a asker = b
+	a.Fetch("reply", "reply.json", 5000)
+}
+
+var Handed = page{Open: handed, Actions: []action{{Name: "later", Do: event}}}
+
+func handed(s *State, b *web.Browser, start web.Start) {
+	wait := b.After
+	wait("later", 20)
+}
 
 // Unknown asks for something that only shows when it runs, so the page has to
 // have everything.

@@ -1,11 +1,16 @@
 // The page code does the same in the browser as in native Go.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { eventually, is, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
+import { eventually, is, match, ok, pause, platform, plays, run, says, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 
-const checks = "integers small bits floats texts library order slices arrays maps structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints echo both late again both started".split(" ");
-const stops = 46;
+const checks = "integers small bits floats texts library order slices arrays maps keyed structs pointers embedded closures loops choices several reading writing started names kinds nested variadic copies pairs targets rounds results room empties odds digits lists long older counters places renewed cycles methods once files prints shapes calculations values switches errors meanings leaves takes gives takes returns tables printing addresses wraps console orders writers changes turns fails changes turns generic stores kits rules typenames chosen another newer sequences exits links found windows sides holds moves moves sides counting queues streams words locks waves settings parsing cleaning failing halfway promoted tooearly hooks words counting kits rules echo both late again both started".split(" ");
+const stops = 85;
+
+/** The actions of the test page that this list leaves out on purpose. Other checks ask for them,
+ * and echo asks for echoed. */
+const others = ["echoed", "drop", "month", "count", "stop", "fail"];
+const actions = [...readFileSync(join(platform, "internal", "conform", "page", "page.go"), "utf8").matchAll(/\{Name: "(\w+)"/g)].map(([, name]) => name);
 
 const fire = (page, name, times = 1) =>
 	page.evaluate(([name, times]) => {
@@ -13,6 +18,14 @@ const fire = (page, name, times = 1) =>
 	}, [name, times]);
 const count = (page) => page.evaluate(() => globalThis.gowebSteps.length);
 const stopped = (page) => page.evaluate(() => !document.getElementById("goweb-stopped").hidden);
+
+/** Returns the lines in the console. Each call has to write one text only, because browsers
+ * put values in place of %s in the first one of several. */
+const lines = async (page) => {
+	const calls = await page.evaluate(() => globalThis.qa.lines);
+	is(calls.filter((texts) => texts.length != 1 || typeof texts[0] != "string"), [], "calls with something else than one text");
+	return calls.join("\n").split("\n");
+};
 
 /** Finds the lines of Go in what the server heard about mistakes, as someone does
  * who looks for one. Returns for each the calls in the test page's own packages. */
@@ -29,7 +42,7 @@ const conform = async (t, build, ...scripts) => {
 	page.problems = [];
 	page.on("pageerror", (e) => page.problems.push(e.message));
 	page.on("console", (m) => m.type() == "error" && page.problems.push(m.text()));
-	page.mistakes = () => site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
+	page.mistakes = () => site.log.filter((e) => e.path == "/mistakes" && e.sent).map((e) => e.sent); // without it, the rest is on its way
 	await page.goto(site.url + build + "/");
 	await until(page, "opening the page", () => globalThis.gowebSteps.length > 0);
 	return page;
@@ -46,6 +59,7 @@ export default [
 		area: "Correctness",
 		name: "Translated code gives the same results as native Go, " + how,
 		run: async (t) => {
+			is(actions.filter((name) => ![...checks, ...others].includes(name)), [], "actions of the test page that nobody asks for");
 			const page = await conform(t, build, ...scripts);
 			for (const name of checks) {
 				const before = await count(page);
@@ -57,26 +71,109 @@ export default [
 			is(page.problems, [], "problems in the console");
 			t.notes.steps = await count(page);
 			t.notes.values = await page.evaluate(() => JSON.stringify(globalThis.gowebSteps.slice(-1)[0][3]).split(",").length);
-			// Each line is one text, because browsers put values in place of %s in the first
-			// one of several.
-			const printed = await t.replay(await t.record(page, "conform-" + id, "conform"));
-			is(await page.evaluate(() => globalThis.qa.lines), printed.map((line) => [line]), "what println writes");
-			is(printed.length, 10, "lines that println wrote");
+			is(await lines(page), await t.replay(await t.record(page, "conform-" + id, "conform")), "what println and fmt write");
 		},
 	})),
-	{
-		id: "same-grid",
+	...[
+		["grid", "", "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names"],
+		["interfaces", "interfaces/", "Values of every kind of type do the same in interfaces as in native Go: they are kept, compared, asked for their type and methods, and changed, and what Go stops with stops the page with the same words"],
+		["printing", "printing/", "Package fmt prints the same as in native Go: every verb with every flag, width and precision, for values of every kind, also when a verb doesn't fit, and numbers and texts turned into each other in every way that package strconv has"],
+		["generic", "generic/", "Generic functions and types do the same as in native Go with every kind of type: every operation on a T, values of generic types, their methods, and their names"],
+		["pointers", "pointers/", "Pointers to values of every type do the same as in native Go, wherever these have their place, and so do slices of arrays and lists, up to the end of their room, and what Go stops with stops the page with the same words"],
+		["packages", "packages/", "Every function, method and variable of Go's own packages for texts, bytes, letters, lists, maps, sorting, queues, bits, readers and writers does the same as in native Go, with values of every kind, and so does what page code gives them to call"],
+		["ends", "ends/", "Deferred calls and recover do the same as in native Go, for results of every type, every kind of call that can be deferred and every way to leave a function, also with a panic, and a panic that nobody recovers stops the page with the same words"],
+		["order", "order/", "Statements do their parts in the same order as in native Go, which shows when one part fails or changes another: assignments, calls, operators, literals, loops, deferred calls and results with every kind of type, in functions, function literals and loops over functions"],
+		["reads", "reads/", "Every value is read at the same moment as in native Go when a function in the same line changes it, in every kind of statement and with every kind of type, also when methods are called through interfaces"],
+		["keys", "keys/", "Maps with keys of every kind of type do the same as in native Go in random steps, also with NaN, 0 and -0, and with keys in interfaces that can't be compared"],
+		["copies", "copies/", "A struct that comes to a second place does the same as in native Go when one of the two changes, with every way to get there and every way to change it, also through pointers and through what is embedded, and a nil pointer stops the page where Go copies what it leads to"],
+		["busy", "busy/", "Code that runs often does the same as in native Go with the form that it gets there: formulas next to every limit, elements of lists and arrays that are read and changed, also with a wrong index or a nil pointer, numbers with 32 bits, and functions that are called there"],
+		["loops", "loops/", "Loops inside of each other over functions, numbers, lists, texts and maps do the same as in native Go, with every way out of them, with new variables and with variables that are there already, and a function that goes on after its loop stops the page with the same words. So do functions whose statements jump to each other with goto, break and continue by chance"],
+		["turns", "turns/", "Goroutines do the same as in native Go with one processor, in the same order: everything that a statement can do with a channel or select, also when a part of it fails or waits for good, and programs that share work, locks, timers and contexts, some of them made by chance"],
+		["paused-ends", "ends/paused/", "Deferred calls and recover do the same as in native Go when other goroutines go on in the middle of a third of all functions"],
+		["paused-interfaces", "interfaces/paused/", "Methods called through interfaces do the same as in native Go when other goroutines go on in the middle of a third of all functions"],
+		["paused-loops", "loops/paused/", "Loops over functions do the same as in native Go when other goroutines go on in the middle of a third of all functions"],
+		["paused-order", "order/paused/", "Statements do their parts in the same order as in native Go when other goroutines go on in the middle of a third of all functions"],
+		["times", "times/", "Every function and method of package time does the same as in native Go, with times, layouts and durations by chance, in time zones that change their clocks in different ways"],
+		["numbers", "numbers/", "Every function of package math gives the same digits as in Go as WebAssembly, with the numbers at which it takes another way and with others, and so do the packages for numbers by chance after the same seed"],
+		["json", "json/", "Package encoding/json reads and writes the same as in native Go, with types of every kind, names and texts by chance, broken ones and those that come in parts, and its errors have the same words and places"],
+		["patterns", "patterns/", "Package regexp does the same as in native Go: every method for texts and bytes with patterns of every kind, also with those that the page only gets to know while it runs, and with wrong ones"],
+		["big", "big/", "Package math/big calculates and prints the same as native Go: whole numbers, fractions and floats next to every limit and by chance, also when a number is its own result"],
+		["library", "library/", "Packages that page code uses as Go has them do the same as in native Go: checksums, compressed data, pictures, tables of texts, addresses, letters, logs and file paths, also with broken data and in small parts"],
+		["letters", "letters/", "Texts without a byte that is no letter do the same as in native Go, in every function and operation for texts. A page that has no others gets shorter code for them"],
+	].map(([id, folder, name]) => ({
+		id: "same-" + id,
 		area: "Correctness",
-		name: "Every operation that page code can use, with every type and the values that are most likely to go wrong, gives the same as native Go, or stops at a limit that the guide names",
+		name,
 		sites: ["grid"],
 		run: async (t) => {
 			const site = await t.site("grid", { base: "/" });
 			const page = await (await t.profile()).newPage();
-			await page.goto(site.url);
-			await until(page, "running all cases", () => globalThis.grid, undefined, 150000);
+			await page.goto(site.url + folder);
+			// The run of a check ends after that many minutes, see run.mjs. The largest table takes
+			// 2 of them in a Firefox from 2020, 4 or 5 in Safari on GitHub, and 1 in new browsers.
+			await until(page, "running all cases", () => globalThis.grid, undefined, t.world.minutes * 60000 - 30000);
 			const { differences, different, ...counts } = await page.evaluate(() => globalThis.grid);
 			Object.assign(t.notes, counts);
 			ok(!different && !differences.length, `${different} cases differ: ${differences.slice(0, 5).join("; ")}`);
+		},
+	})),
+	{
+		id: "same-printed",
+		area: "Correctness",
+		name: "Code that comes later prints values that the page made before, although nothing else on the page prints any",
+		run: async (t) => {
+			const page = await conform(t, "printed");
+			for (const name of ["say", "more", "say", "more"]) {
+				const before = await count(page);
+				await fire(page, name);
+				await until(page, "the action " + name, ([n, name]) => globalThis.gowebSteps.slice(n).some((s) => s[0] == name) || !document.getElementById("goweb-stopped").hidden, [before, name]);
+				ok(!(await stopped(page)), `the page stopped at ${name}: ${page.problems}`);
+			}
+			is(page.problems, [], "problems in the console");
+			is(await lines(page), await t.replay(await t.record(page, "conform-printed", "Printed")), "what the code prints");
+		},
+	},
+	{
+		id: "same-logged",
+		area: "Correctness",
+		name: "Packages log and os write the same lines as in native Go, with one logger and with several, and os.Exit ends the code of the page",
+		run: async (t) => {
+			for (const [build, name, least] of [["logs", "Logs", 30], ["own", "Own", 18]]) {
+				const page = await conform(t, build);
+				for (let n = 1; n <= 2; n++) {
+					await fire(page, "say");
+					await until(page, "the lines of " + name, (n) => globalThis.gowebSteps.filter((s) => s[0] == "say").length == n || !document.getElementById("goweb-stopped").hidden, n);
+				}
+				is(page.problems, [], "problems in the page " + name);
+				const wrote = await lines(page);
+				is(wrote, await t.replay(await t.record(page, "conform-" + build, name)), "what the page writes");
+				ok(wrote.length >= least, `the page ${name} wrote only ${wrote.length} lines`);
+				if (name == "Own") {
+					await fire(page, "exit");
+					await until(page, "the end of the code", () => !document.getElementById("goweb-stopped").hidden);
+					await eventually("the server hearing of it", () => page.mistakes().length == 1);
+					match(page.mistakes()[0], /^Error: os\.Exit\(3\)\n/, "what the server hears");
+					is(await page.evaluate(() => document.getElementById("out").textContent), "", "the text that a page without its code shows");
+				}
+			}
+		},
+	},
+	{
+		id: "same-random",
+		area: "Correctness",
+		name: "Random pages do the same as in native Go, and so does the smallest page of every mistake that was ever found",
+		sites: ["random"],
+		run: async (t) => {
+			const { numbers, wrong } = t.world.random;
+			ok(!wrong, `the pages ${numbers} are wrong before a browser gets them: ${wrong}`);
+			const site = await t.site("random", { base: "/" });
+			const page = await (await t.profile()).newPage();
+			await page.goto(site.url);
+			await until(page, "running all pages", () => globalThis.random, undefined, 240000);
+			const { differences, ...counts } = await page.evaluate(() => globalThis.random);
+			Object.assign(t.notes, { numbers }, counts);
+			ok(!differences.length, `${differences.length} of ${counts.pages} pages differ: ${differences.slice(0, 5).join("; ")}`);
+			ok(counts.notes > 10 * counts.pages, `${counts.pages} pages wrote only ${counts.notes} values`);
 		},
 	},
 	...["auto", "bundle"].map((build) => ({
@@ -104,15 +201,33 @@ export default [
 			await eventually("the server hearing of a mistake in later code", () => page.mistakes().length > stops);
 			const found = await places(t, build, page.mistakes());
 			const { Stops, Late } = JSON.parse(await run(t.world.replay, "lines"));
-			is(found.pop(), Late[0], "the calls that lead to the mistake in later code");
+			is(found.pop(), Late[0], "the calls that lead to the mistake in later code, in " + JSON.stringify(page.mistakes().at(-1)));
 			const source = readFileSync(join(platform, "internal", "conform", "stops", "stops.go"), "utf8").split("\n");
+			const line = (text, from = 0) => source.findIndex((l, i) => i >= from && l.startsWith(text)) + 1;
 			for (const [i, calls] of found.entries()) {
 				// Go itself goes on in the last cases, so their lines are looked up.
 				const n = i + 1;
-				const line = source.indexOf(`\tcase ${n}:`) + 2;
-				if (Stops[i]) is(calls, Stops[i], `the calls that lead to the mistake in case ${n}`);
+				const at = line(`\tcase ${n}:`) + 1;
+				const go = Stops[i];
+				const other = (n) => go[0].replace(/\d+\)$/, n + ")");
+				if (source[at - 1].includes("repeats(")) {
+					// Go shows that strings.Repeat was called, but not where the defer statement is. Go's
+					// library has no lines in page code, so there it's the other way round.
+					go.unshift(other(line("\tdefer strings.Repeat(")));
+				}
+				if (source[at - 1].includes("replaces(")) {
+					// Go also shows where the two mistakes before were made. Page code shows that the
+					// function has come to its end.
+					go.splice(1, 2, other(line("}", line("func replaces("))));
+					const text = /^Error: integer divide by zero, after: failure number 3, after: index out of range \[3\] with length 3\n/;
+					match(page.mistakes()[i], text, "what the server hears when deferred calls fail after a mistake");
+				}
+				if (go) is(calls, go, `the calls that lead to the mistake in case ${n}`);
 				else if (n == stops) ok(/^stops\.depth /.test(calls[0]), `case ${n}, calls without an end, leads to ${calls[0]}`);
-				else ok(calls[0]?.endsWith(`/stops.go:${line})`), `case ${n} leads to ${calls[0]} instead of line ${line}`);
+				else {
+					const call = calls[source[at - 1].includes("saved(") ? 1 : 0]; // this one stops in a function
+					ok(call?.endsWith(`/stops.go:${at})`), `case ${n} leads to ${call} instead of line ${at}`);
+				}
 			}
 		},
 	})),

@@ -1,0 +1,12 @@
+# Kinds of elements of all sizes for lists that get long, and two values of each. What has a pointer in it gets other room than what has none.
+byte        1               2
+int16       1               2
+int32       1               2
+int64       1               2
+float64     1               2
+string      "a"             "b"
+*T          t               u
+[3]int16    [3]int16{1}     [3]int16{2}
+P           P{t, 1}         P{t, 2}
+N           N{1, 2, 3}      N{1, 2, 4}
+M           M{"a", t, 1}    M{"a", t, 2}

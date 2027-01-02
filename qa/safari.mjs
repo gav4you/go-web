@@ -11,7 +11,7 @@ import { createServer } from "node:net";
 import { NotHere, Page } from "./page.mjs";
 import { sites, sleep } from "./server.mjs";
 
-const keys = { Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015" };
+const keys = { Backspace: "\uE003", Tab: "\uE004", Enter: "\uE007", Shift: "\uE008", Control: "\uE009", Meta: "\uE03D", ControlOrMeta: process.platform == "darwin" ? "\uE03D" : "\uE009", Alt: "\uE00A", Escape: "\uE00C", End: "\uE010", Home: "\uE011", ArrowLeft: "\uE012", ArrowUp: "\uE013", ArrowRight: "\uE014", ArrowDown: "\uE015", F2: "\uE032" };
 const element = "element-6066-11e4-a52e-4f735466cecf";
 
 const freePort = () =>
@@ -51,6 +51,8 @@ async function start() {
 				}
 			});
 			request.on("error", fail);
+			// Its own limits don't hold for every command, and a check would only say that it took too long.
+			request.setTimeout(150000, () => request.destroy(Error(`Safari's driver gives no answer to ${method} ${path}`)));
 			request.end(body && JSON.stringify(body));
 		});
 	let session;
@@ -62,7 +64,7 @@ async function start() {
 	}
 	const id = "/" + session.sessionId;
 	const browser = new Browser((method, path, body) => call(method, id + path, body), session.capabilities.browserVersion);
-	await browser.call("POST", "/timeouts", { script: 120000 });
+	await browser.call("POST", "/timeouts", { script: 120000, pageLoad: 120000 });
 	browser.first = browser.current = await browser.call("GET", "/window"); // stays open, so that the session does
 	browser.stop = async () => {
 		running = undefined;
@@ -84,9 +86,10 @@ class Browser {
 		if (this.current != handle) await this.call("POST", "/window", { handle });
 		this.current = handle;
 	}
-	async newContext({ viewport = {}, isMobile, javaScriptEnabled = true } = {}) {
+	async newContext({ viewport = {}, isMobile, javaScriptEnabled = true, deviceScaleFactor } = {}) {
 		if (isMobile || viewport.width < 600) throw new NotHere("Safari on a Mac can't act as a phone");
 		if (!javaScriptEnabled) throw new NotHere("Safari's driver can't switch JavaScript off");
+		if (deviceScaleFactor) throw new NotHere("Safari's driver can't give the screen other pixels");
 		return new Context(this, viewport);
 	}
 	async close() {
@@ -125,6 +128,7 @@ class Context {
 class Window extends Page {
 	constructor(context, handle) {
 		super(context);
+		this.safari = true;
 		this.handle = handle;
 	}
 	/** Sends a command to this window. */
@@ -165,15 +169,16 @@ class Window extends Page {
 	async evaluate(f, arg) {
 		// JSON inside of JSON, because a driver doesn't have to accept half characters.
 		// And an old library can change how lists are written, see library.mjs.
-		const script = `const [arg, done] = arguments;
-			const write = (value) => {
+		// The names begin with $, because f can mean an element by its id.
+		const script = `const [$arg, $done] = arguments;
+			const $write = (value) => {
 				const { toJSON } = Array.prototype;
 				delete Array.prototype.toJSON;
 				const text = JSON.stringify(value);
 				if (toJSON) Array.prototype.toJSON = toJSON;
 				return text;
 			};
-			(async () => write(await (${f})(JSON.parse(arg))))().then((value) => done({ value }), (e) => done({ error: String(e?.message ?? e) }));`;
+			(async () => $write(await (${f})(JSON.parse($arg))))().then((value) => $done({ value }), (e) => $done({ error: String(e?.message ?? e) }));`;
 		const sent = JSON.stringify(arg ?? null);
 		const { value, error } = await this.call("POST", "/execute/async", { script, args: [sent] }).catch((e) => {
 			throw Error(`${e.message} (after sending ${sent.length} characters: ${sent.slice(0, 80)})`);

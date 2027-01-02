@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { eventually, is, match, ok, sleep, until } from "../lib.mjs";
 import { library } from "../library.mjs";
 import { compare, key, opens } from "./parts.mjs";
+import { cat, choose } from "./requests.mjs";
 
 const value = (page, id) => page.evaluate((id) => document.getElementById(id).value, id);
 const opened = (page) => until(page, "opening the page", () => globalThis.gowebSteps?.length > 0);
@@ -39,6 +40,8 @@ const mistakes = {
 	document: /can't set srcdoc/,
 	name: /attribute|name|character/i, // the browser's own words
 	action: /has no action nobody/,
+	measure: /has no action nobody/,
+	match: /has no action nobody/,
 	operation: /no adapter for nothing/,
 	code: /on purpose/,
 	wait: /all goroutines are asleep/,
@@ -243,7 +246,8 @@ export default [
 					field.dispatchEvent(new Event("input", { bubbles: true }));
 				});
 			await compare(t, { Input: { scripts: [typed], shows: "input field typed ok 0 " } });
-			const does = (what) => `document.addEventListener("readystatechange", () => document.readyState != "interactive" || top != self || ${what});`;
+			// Firefox tells of it again after stop().
+			const does = (what) => `document.addEventListener("readystatechange", () => document.readyState != "interactive" || top != self || globalThis.did || ((globalThis.did = true), ${what}));`;
 			const key = (key) => `field.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }))`;
 			await compare(t, {
 				Pressed: {
@@ -254,6 +258,118 @@ export default [
 				Once: { scripts: [does("[button.click(), button.click()]")], shows: "press button seven ok 0 " },
 				Keys: { scripts: [does(`[${key("a")}, ${key("Enter")}]`)], shows: "key field Enter ok 0 " },
 			});
+			// The browser follows a link in that time. One to a place on the page only waits, also
+			// when the page's code takes longer. The page asks for it again and again then, but
+			// the browser loads it once and runs it once.
+			const loads = (site) => site.log.filter((e) => /\/page-/.test(e.path)).length;
+			const looks = () => {
+				addEventListener("goweb", () => (globalThis.scriptThen = globalThis.scriptThen || document.getElementById("goweb-code")));
+				globalThis.intervals = new Set();
+				const { setInterval, clearInterval } = globalThis;
+				globalThis.setInterval = (...x) => {
+					const id = setInterval(...x);
+					intervals.add(id);
+					return id;
+				};
+				globalThis.clearInterval = (id) => (intervals.delete(id), clearInterval(id));
+			};
+			for (const wait of [0, 2200]) {
+				await compare(t, {
+					Link: {
+						serve: (site) => (site.fault = ({ path }) => /\/page-/.test(path) && { wait }),
+						scripts: [does("jump.click()"), looks],
+						shows: "jump jump ",
+						check: async (page, open, site) => {
+							is(loads(site), 1, "requests for the page's code, which took " + wait + " ms");
+							await sleep(700);
+							is(await page.evaluate(() => [scriptThen == document.getElementById("goweb-code"), intervals.size]), [true, 0], "the page doesn't look for its code any more once it's there");
+						},
+					},
+				});
+			}
+			// A page whose second half comes late starts when all of it is there.
+			const half = {
+				change: (page) => ((half.stop = page.indexOf('<p id="out"')), page),
+				get hold() {
+					return sleep(1500);
+				},
+			};
+			await compare(t, {
+				Link: {
+					serve: (site) => (site.fault = ({ path }) => path == "/parts/Link/" && half),
+					scripts: [does("jump.click()")],
+					shows: "jump jump ",
+					check: (page, open, site) => is(loads(site), 1, "requests for the code of a page that comes in halves"),
+				},
+			});
+			// A link to a mail or a download, and an empty answer, leave the page where it is, and
+			// so does the button Stop. Chrome would never run the code then, WebKit lets nothing
+			// come any more, and no event tells of that. Page code doesn't answer the link as well.
+			// In WebKit on Linux, a link to a mail leads to a page that says it can't be shown. And
+			// a second click ends there what the first one has begun, so it comes later. Until the
+			// answer is there, no script comes at all.
+			const webkit = /^(webkit|safari)$/.test(t.world.name);
+			const file = { headers: { "content-disposition": "attachment" } };
+			// The third one comes when the page has looked for its code already.
+			const stays = [["more.click()", { status: 204 }], ["more.click()", { status: 204, wait: webkit ? 4000 : 1500 }], ["more.click()", { status: 204 }, 800], ["more.click()", file], ["stop()"]];
+			if (!webkit) stays.push(["mail.click()"]);
+			// Without Safari around it, WebKit shows this download as a page.
+			if (t.world.name == "webkit") stays.splice(3, 1);
+			for (const [what, answer, after = 0] of stays) {
+				const later = () => document.getElementById("jump").click();
+				// A mistake in another script has nothing to do with this.
+				const other = `dispatchEvent(new ErrorEvent("error", { message: "not here", filename: location.origin + "/other.js" }))`;
+				const act = `setTimeout(() => fetch("/now.json").then(() => (${other}, ${what}${webkit ? "" : ", jump.click()"})), ${after})`;
+				// The page's code comes after the click, also when the computer is busy.
+				const serve = (site) => {
+					site.extra["/now.json"] = "0";
+					const now = () => site.log.some(({ path }) => path == "/now.json");
+					site.fault = ({ path }) => (/Link\/page-/.test(path) ? { wait: eventually("a click", now).then(() => sleep(300), () => {}) } : path == "/parts/Elements/" && answer);
+				};
+				if (t.world.name != "safari") {
+					await compare(t, {
+						Link: {
+							how: { waitUntil: "commit" },
+							serve,
+							scripts: [does(act)],
+							act: async (page) => {
+								if (!webkit) return;
+								await until(page, `the link, after ${what} and ${JSON.stringify(answer)}`, () => document.getElementById("jump"));
+								await page.evaluate(later);
+							},
+							shows: "jump jump ",
+							check: (page, open, site) => what.startsWith("mail") && is(loads(site), 1, "requests for the page's code"),
+						},
+					});
+					continue;
+				}
+				// Safari's driver waits until a page has loaded, and WebKit never says so here. That's
+				// why another page opens this one.
+				t.step = "another window, for " + what;
+				const site = await t.site("conform", { base: "/" });
+				serve(site);
+				const context = await t.profile({ scripts: [`if (location.pathname == "/parts/Link/") ${does(act)}`] });
+				const outer = await context.newPage();
+				await outer.goto(site.url + "parts/Fetch/");
+				await outer.evaluate(() => document.getElementById("button").addEventListener("click", () => (globalThis.other = open("/parts/Link/"))));
+				await outer.click("#button");
+				await until(outer, `the page's code, after ${what} and ${JSON.stringify(answer)}`, () => globalThis.other?.document.getElementById("goweb")?.dataset.run);
+				await outer.evaluate(() => other.document.getElementById("jump").click());
+				is(await outer.evaluate(() => other.document.getElementById("out").textContent), "jump jump ", "the other page, after " + what);
+				await outer.evaluate(() => other.close());
+				await context.close();
+			}
+			const links = await t.site("conform", { base: "/" });
+			const tells = () => addEventListener("goweb", ({ detail: [name] }) => navigator.sendBeacon("/did-" + name));
+			const away = await (await t.profile({ scripts: [tells, does("globalThis.more && more.click()")] })).newPage();
+			// Page code doesn't answer it as well, when it's there before the next page. Firefox
+			// lets no code come any more by then.
+			const did = (name) => links.log.some(({ path }) => path == "/did-" + name);
+			links.fault = ({ path }) => (path.endsWith("/Elements/") ? { wait: Promise.race([eventually("the page's code", () => did("open")).then(() => sleep(300)), sleep(3000)]) } : {});
+			t.step = "a link to another page";
+			await away.goto(links.url + "parts/Link/");
+			await until(away, "following the link", () => location.pathname == "/parts/Elements/" && out.textContent == '"fetch"');
+			ok(!did("more"), "page code answered a link that the browser had followed");
 			// The same when something on the way gives the page's code another address.
 			await compare(t, {
 				Pressed: {
@@ -335,18 +451,29 @@ export default [
 		run: async (t) => {
 			const site = await t.site("conform", { base: "/" });
 			site.extra["/parts/Usual/reply.json"] = "{}";
-			const page = await (await t.profile({ record: true })).newPage();
+			let page = await (await t.profile({ record: true })).newPage();
 			await page.goto(site.url + "parts/Usual/");
 			const hints = async (name, want) => {
 				await until(page, "the hints", (n) => qa.problems.length >= n, want.length);
 				await sleep(200);
-				is(await page.evaluate(() => qa.problems.splice(0)), want.map((x) => "goweb: " + x), "hints about " + name);
+				const got = await page.evaluate(() => qa.problems.splice(0));
+				const all = want.map((x) => "goweb: " + x);
+				// The whole list is too long for a report.
+				is([got.filter((x) => !all.includes(x)), all.filter((x) => !got.includes(x))], [[], []], "hints that shouldn't come and that are missing, about " + name);
+				is(got, all, "hints about " + name);
 			};
 			const asked = (name, list) => list.map((x) => `${x}. The action ${name} asked for this`);
 			await hints("how the page starts", [
 				...asked("open", [
 					'Fetch("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
 					'Post sends JSON, and this isn\'t JSON: "kind=milk". PostForm sends the fields of a form',
+					'Send("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					'Send sends JSON, and this isn\'t JSON: "kind=milk". For another text, say in its Header what it is, such as "Content-Type": "text/plain"',
+					'browsers don\'t let a page set the header "cookie", so this request goes without it',
+					'OpenPage("https://shop.example/") opens nothing, because this isn\'t an address of this website. OpenWebsite opens others',
+					'OpenWebsite("mailto:shop.example") opens nothing, because this isn\'t an address of a website',
+					'OpenWebsite("https://[") opens nothing, because this isn\'t an address of a website',
+					'the browser refused the cookie "large". Its name can have letters, digits and signs such as - and _, and all of it at most 4096 bytes. An action called "saved" hears of it',
 					'SetText("thing") shows nothing in an element <input>. SetValue writes into a field',
 					'SetText("bar") shows nothing in an element <progress>',
 					'Empty("thing") takes away what stands inside of an element, and leaves a field as it is. SetValue("thing", "") empties it',
@@ -365,25 +492,148 @@ export default [
 				'the button "help" also sends the form that it stands in. If it shouldn\'t, give it type="button"',
 				'a field in the form "other" has no name, so page code doesn\'t get its value: <input class="nameless">',
 			]);
+			// Another page on this computer has saved something under the same name.
+			const [key, code] = await page.evaluate(() => [JSON.parse(document.getElementById("goweb").textContent).key, document.getElementById("goweb").dataset.code]);
+			await page.evaluate((key) => (localStorage["goweb hints " + key] = "list"), key);
 			await page.click("#help");
 			await hints(
 				"a click",
 				asked("help", [
 					'PostForm("reply") has a time limit of 5 milliseconds. 5 seconds are 5000',
+					`the pages list and ${code.match(/([^/]+)-[0-9a-f]{16}\.js/)[1]} both save under the name "${key}", so each one finds what the other has saved last. If they shouldn't, give Body another name`,
 					'Empty("long") takes away what stands inside of an element, and leaves a field as it is. SetValue("long", "") empties it',
 				]).concat('the element "later" isn\'t a form, and the action write needs one'),
 			);
+			await page.click("#upload");
+			await choose(page, "#photo", cat);
+			await page.click("#upload");
+			await hints("a file", [
+				'someone chose a file in the form "photos", and it isn\'t sent, because page code never looks at Files in the web.Event. This sends it: b.Send(web.Request{Action: "...", Address: "...", Form: e.Form(), Files: e.Files}). The action photos sent the rest',
+			]);
+			await choose(page, "#picture", cat);
+			await hints("a field for files", ['"picture" is a field for files, and the action picture doesn\'t look at Files in the web.Event. Value only has a name that the browser made up']);
 			await t.replay(t.save("hints", { page: "Usual", steps: await page.evaluate(() => gowebSteps) }));
+			// The next page waits for events in the wrong places. It doesn't need HTMX for that.
+			page = await (await t.profile({ record: true, scripts: ["globalThis.htmx = {};"] })).newPage();
+			await page.goto(site.url + "parts/Missed/");
+			await hints("events that don't come, or not alone", [
+				"the browser also opens its own menu when the action menu runs. If it shouldn't, give the action Prevent: true",
+				...asked(
+					"open",
+					["(min-width: 600)", "print, (min-widht: 600px)", "screen and (hover: maybe)"].map((x) => `Match("is", "${x}") is never true, because the browser doesn't understand this condition. A length needs a unit, such as 600px`),
+				),
+				...asked("open", ['SetAttr("sheet", "style", "color: red; left: 7; top: 5px"): the browser doesn\'t know "left: 7", and leaves it out. A length needs a unit, such as 5px']),
+				'a click on the link "away" also opens its address, so the browser leaves this page. If it shouldn\'t, give the action away Prevent: true',
+				'a click on the link "word" also opens its address, so the browser leaves this page. If it shouldn\'t, give the action word Prevent: true',
+				'a click on the link "top" also takes people to the top of the page. If it shouldn\'t, give the action top Prevent: true',
+				'HTMX follows the link "boosted", too. Give it hx-boost="false"',
+				'with Prevent, the action both also switches off the boxes in the element "both". Give it the ID of the link or button that is meant',
+				...[
+					["keydown", 'it can\'t have the focus. Give it tabindex="0"'],
+					["dragstart", 'nobody can drag it. Give it draggable="true"'],
+					["input", "it has no field"],
+					["focus", "it can't have the focus itself. focusin and focusout also come from what stands in it"],
+					["toggle", "only <details>, <dialog> and elements with the attribute popover send it"],
+					["close", "only <dialog> sends it"],
+					["scroll", "the page is scrolled, and not this element. Without ID, the action hears of the page"],
+				].map(([on, why]) => `the event ${on} never comes from the element "sheet", because ${why}`),
+				'a finger on the element "sheet" scrolls the page, and then no more pointermove comes. The style touch-action: none keeps the page where it is',
+				"no mousemove comes from a finger that moves. pointerdown, pointermove and pointerup come from a mouse, a finger and a pen",
+			]);
+			await page.click("#fill");
+			await hints("something new in a list", ['the event dragstart never comes from the element "rows", because nobody can drag it. Give it draggable="true"']);
+			// The last one gives itself addresses which lead nobody back to it.
+			page = await (await t.profile({ record: true, scripts: ["globalThis.htmx = {};"] })).newPage();
+			await page.goto(site.url + "parts/Astray/");
+			await hints("links", ['HTMX also follows the links that the action go answers. Give them hx-boost="false"']);
+			const encode = "signs such as & and % have another meaning in an address. web.Form{\"q\": {text}}.Encode() writes a text so that it comes back as it was";
+			const begins = (address) => `after PushAddress("${address}"), whoever loads this page again, or opens a link to it, sees the page as it began, because Open doesn't look at Address in its web.Start`;
+			await page.click("#words");
+			await presses(page, "a", " ", "b");
+			await hints("an address with each letter", [
+				"with each letter that somebody writes, the action typed adds a step for Back. ReplaceAddress adds none",
+				begins("?q=a"),
+				...asked("typed", [`PushAddress("?q=a "): ${encode}`]),
+			]);
+			const html = readFileSync(join(site.dir, "parts/Astray/index.html"), "utf8");
+			site.extra["/parts/Astray/next"] = html;
+			site.extra["/parts/newer"] = html.replace(/-[0-9a-f]{16}\.js/g, "-0123456789abcdef.js");
+			site.fault = ({ path }, { accept }) => {
+				const to = { "/parts/moved": "/parts/Astray/", "/parts/Elements": "/parts/Elements/", "/parts/Astray": "/parts/Astray/" }[path];
+				if (to) return { status: 302, headers: { location: to } };
+				// Some servers only say to a browser that opens a page that there is none.
+				if (path.startsWith("/parts/nowhere/") && !(path.endsWith("?kind=tea") && accept == "text/html")) return { page: html };
+			};
+			const answers = (address, what) => `PushAddress("${address}"): the server answers this address with ${what}, and that's what everybody gets who loads this page again, or opens a link to it. It should answer with this page`;
+			const strays = (address, to) => `after PushAddress("${address}"), the address "${to}" in this page leads to /parts/${to}, and no more to /parts/Astray/${to}. With / at the beginning, it always leads to the same place`;
+			const nothing = 'PushAddress("https://shop.example/tea") changes nothing, because this isn\'t an address of this website';
+			for (const [address, ...want] of [
+				["?kind=tea#50% off"],
+				['?kind="tea"', `PushAddress("?kind=\\"tea\\""): ${encode}`],
+				["https://shop.example/tea", nothing],
+				["/parts/Elements", strays("/parts/Elements", "next"), answers("/parts/Elements", "another page")],
+				["/parts/nowhere/2?kind=tea", answers("/parts/nowhere/2?kind=tea", 404)],
+				["/parts/moved", answers("/parts/moved", 'a redirect to "/parts/Astray/"')],
+				// The server has a newer version of the page there.
+				["/parts/newer"],
+				["/parts/Astray"],
+			]) {
+				await page.selectOption("#kind", address);
+				await hints("the address " + address, asked("chosen", want));
+			}
+			await page.evaluate(() => void history.back());
+			await hints("Back", [
+				"the action now runs after Back, and PushAddress adds a step for Back then, so nobody gets any further back. ReplaceAddress adds none",
+				...asked("now", [`PushAddress("?q=<b>"): ${encode}`, 'ScrollTo("gone") did nothing, because the page doesn\'t show this element']),
+			]);
+			await page.evaluate(() => (next.setAttribute("href", "/parts/Astray/next"), next.click()));
+			await hints("a link", asked("go", [`Fetch("reply", "reply.json?q=50%"): ${encode}`]));
+			is(site.log.filter(({ path }) => path.startsWith("/parts/Astray/?")), [], "questions for the address at which the server has given the page");
+			// Two pages in which HTMX leaves the links alone that page code answers.
+			for (const [what, script, to] of [
+				["a page without HTMX", () => ((words.type = "search"), menu.prepend(Object.assign(new Image(), { src: "next.png" }))), "next.png"],
+				[
+					"links that HTMX leaves alone",
+					() => {
+						globalThis.htmx = {};
+						next.removeAttribute("hx-boost");
+						for (const [x, boosts] of [[document.body, "true"], [menu, "false"]]) x.setAttribute("hx-boost", boosts);
+						words.outerHTML = '<textarea id="words"></textarea>';
+						menu.prepend(Object.assign(document.createElement("form"), { action: "send" }));
+					},
+					"send",
+				],
+			]) {
+				const ready = `top == self && document.addEventListener("readystatechange", () => document.readyState == "interactive" && (${script})());`;
+				page = await (await t.profile({ record: true, scripts: [ready] })).newPage();
+				await page.goto(site.url + "parts/Astray/");
+				await until(page, "the page's code", () => gowebSteps.length > 0);
+				await page.selectOption("#kind", "/parts/newer");
+				await hints(what, [begins("/parts/newer"), ...asked("chosen", [strays("/parts/newer", to)])]);
+				await page.click("#words");
+				await presses(page, "a");
+				await hints("a letter in " + what, ["with each letter that somebody writes, the action typed adds a step for Back. ReplaceAddress adds none"]);
+			}
+			// This page is right.
+			page = await (await t.profile({ record: true })).newPage();
+			await page.goto(site.url + "parts/Search/?q=old");
+			await until(page, "the hints", () => performance.getEntriesByType("resource").some(({ name }) => name.includes("hints")));
+			await page.fill("#field", "a & b");
+			await until(page, "the new address", () => location.search == "?q=a+%26+b");
+			await hints("a page that looks at its address", []);
+			site.fault = undefined;
 			if (!page.route) return;
-			// Visitors come to another address, and download nothing of this.
-			const visitor = await (await t.profile()).newPage();
-			await visitor.route("http://shop.example/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace("http://shop.example", site.origin) }) }));
-			const before = site.log.length;
-			await visitor.goto("http://shop.example/parts/Usual/");
-			await until(visitor, "the page's code", () => document.getElementById("double").textContent == "A");
-			await sleep(500);
-			ok(!site.log.slice(before).some(({ path }) => path.includes("hints")), "a visitor downloads the hints");
-			is(await visitor.evaluate(() => qa.problems), [], "what a visitor's console says");
+			// The maker can have a certificate, too. Visitors come to other addresses, and download nothing of this.
+			for (const [origin, own] of [["https://localhost:8443", true], ["https://my-shop.test", true], ["http://shop.example", false], ["https://localhost.shop.example", false]]) {
+				const other = await (await t.profile()).newPage();
+				await other.route(origin + "/**", async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(origin, site.origin) }) }));
+				const before = site.log.length;
+				await other.goto(origin + "/parts/Usual/");
+				await until(other, "the page's code", () => document.getElementById("double").textContent == "A");
+				await sleep(500);
+				is(site.log.slice(before).some(({ path }) => path.includes("hints")), own, "whether the hints come at " + origin);
+				is((await other.evaluate(() => qa.problems)).length > 0, own, "whether the console names mistakes at " + origin);
+			}
 		},
 	},
 	{
@@ -505,7 +755,7 @@ export default [
 	{
 		id: "elements",
 		area: "Correctness",
-		name: "Page code adds parts to a picture, a picture and a formula to a text, moves the focus to a heading, and hears at which place a video is",
+		name: "Page code adds parts to a picture, a picture and a formula to a text, moves the focus to a heading and a link without an address, empties a list of pictures with a text, and hears at which place a video is",
 		run: (t) =>
 			compare(t, {
 				Draw: {
@@ -516,7 +766,7 @@ export default [
 					},
 				},
 				Heading: {
-					check: async (page) => is(await page.evaluate(() => [document.activeElement.id, title.tabIndex, button.hasAttribute("tabindex")]), ["title", -1, false], "the focus, and the order of the Tab key"),
+					check: async (page) => is(await page.evaluate(() => [document.activeElement.id, title.tabIndex, button.hasAttribute("tabindex"), document.getElementById("plain").getAttribute("tabindex"), document.getElementById("picture") == null]), ["title", -1, false, "-1", true], "the focus, the order of the Tab key, a link without an address, and a list that lost its picture"),
 				},
 				Video: {
 					act: (page) =>
@@ -585,7 +835,7 @@ export default [
 				await until(page, "the message", () => !document.getElementById("goweb-stopped").hidden);
 				await until(page, "the error", () => qa.problems.length > 0);
 				match((await page.evaluate(() => qa.problems)).join("; "), pattern, "the error");
-				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes"));
+				await eventually("the server hearing of it", () => site.log.some((e) => e.path == "/mistakes" && e.sent));
 				await sleep(150);
 				const told = site.log.filter((e) => e.path == "/mistakes").map((e) => e.sent);
 				is(told.length, 1, "how often the server heard of it");

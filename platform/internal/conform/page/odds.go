@@ -24,6 +24,7 @@ func handOnError(n int) (x int, _ error) { return named(n) }
 
 func odds(s *conform.State, b *web.Browser, e web.Event) {
 	atOnce(s)
+	sameLine(s)
 	order := ""
 	say := func(name string, n int) int { order += name; return n }
 
@@ -54,6 +55,18 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	s.Text(g.B)
 	h := gaps{B: "c"}
 	s.Bool(g == h, h == gaps{B: "c"}, gaps{1, 9, "b", [2]int{}} == g)
+	// A function in a comparison that changes a place which it also reads.
+	s.Bool(func() conform.Point {
+		points[0].X = 3*points[0].X + 5
+		points[0].Y = 2 * points[0].Y
+		return points[0]
+	}() == conform.Point{X: say("", 5), Y: 2 * at})
+	s.Int(points[0].X, points[0].Y)
+	s.Bool(len(func() string { // only whether there is a letter
+		points[0].X = 3*points[0].X + 5
+		return strings.Repeat("a", points[0].X%2)
+	}()) == 0)
+	s.Int(points[0].X)
 	_ = gaps{A: 1}
 	_ = [3]int{}
 	_, _ = 5, say("j", 1)
@@ -63,6 +76,7 @@ func odds(s *conform.State, b *web.Browser, e web.Event) {
 	const c = 'z'
 	var zero [20]int
 	s.Int(n, len([12]string{}), zero[19], [20]int{}[3])
+	s.Int(n<<(1+0i), n<<2.0, n>>(1+0i)) // a whole number in any form
 	for i, c := range [3]rune{'a', c} {
 		s.Int(i, int(c))
 	}
@@ -206,8 +220,32 @@ _: // a label that nothing can jump to
 	}
 }
 
+// constants has groups of constants inside of functions, where a line without a value
+// repeats the one before it.
+func constants(s *conform.State) {
+	const (
+		small = 1 << iota
+		middle
+		large
+	)
+	var later func(int) int
+	add := func(n int) int {
+		const (
+			a, b = iota + 5, "x"
+			_, _
+			c, d
+		)
+		return n + a + c + len(b+d)
+	}
+	s.Int(small, middle, large, add(small+middle+large))
+	s.Bool(later == nil)
+	later = add
+	s.Int(later(middle))
+}
+
 // atOnce uses values in the expression that makes them.
 func atOnce(s *conform.State) {
+	constants(s)
 	_, ok := map[string]bool{}["x"]
 	s.Bool(ok, map[string]int{} == nil, make(map[string]int) != nil, (*conform.Point)(nil) == nil, *&conform.Point{X: 1} == conform.Point{X: 1})
 	s.Int(len(map[string]int{}), len(make(map[string]int)), len(map[string]int(nil)), map[string]int{}["a"], map[string]int{"a": 1}["a"])

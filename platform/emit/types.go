@@ -7,24 +7,27 @@ import (
 	"go/types"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // class says how values of a type are kept in JavaScript.
 type class uint8
 
 const (
-	noClass  class = iota
-	boolean        // true or false
-	integer        // a number without a fraction, never -0
-	floating       // a number
-	text           // a string of whole Unicode characters
-	object         // a struct: an object that belongs to one variable
-	array          // [N]T: an Array that belongs to one variable
-	slice          // []T: a $Slice, which shares its elements like in Go
-	table          // map[K]V: a Map or null
-	pointer        // *struct: the object it points to, or null
-	function       // a function or null
-	failure        // error: null or an object whose property Error is the text
+	noClass   class = iota
+	boolean         // true or false
+	integer         // a number without a fraction, never -0
+	floating        // a number
+	imaginary       // a complex number, see complex.go
+	text            // a string, see loose.go for one with bytes that are no letter
+	object          // a struct: an object that belongs to one variable
+	array           // [N]T: an Array that belongs to one variable
+	slice           // []T: a $Slice, which shares its elements like in Go
+	table           // map[K]V: a Map or null, see keys.go for the keys that JavaScript can't find
+	pointer         // *T: null, a struct or an array itself, or an object that has another value in its property $, see pointers.go
+	function        // a function or null
+	channel         // chan T: null, or an object that everybody shares who has the channel, see channels.go
+	dynamic         // an interface: null, or an object that has a value with its type, see interfaces.go
 )
 
 func classOf(t types.Type) class {
@@ -33,10 +36,12 @@ func classOf(t types.Type) class {
 		switch info := u.Info(); {
 		case info&types.IsBoolean != 0:
 			return boolean
-		case info&types.IsInteger != 0 && u.Kind() != types.Uintptr:
+		case info&types.IsInteger != 0:
 			return integer
 		case info&types.IsFloat != 0:
 			return floating
+		case info&types.IsComplex != 0:
+			return imaginary
 		case info&types.IsString != 0:
 			return text
 		}
@@ -47,25 +52,20 @@ func classOf(t types.Type) class {
 	case *types.Slice:
 		return slice
 	case *types.Map:
-		switch classOf(u.Key()) {
-		case boolean, integer, text:
+		if classOf(u.Key()) != noClass {
 			return table
 		}
 	case *types.Pointer:
-		if _, ok := u.Elem().Underlying().(*types.Struct); ok {
-			return pointer
-		}
+		return pointer
 	case *types.Signature:
 		return function
+	case *types.Chan:
+		return channel
 	case *types.Interface:
-		if types.Identical(u, errorType.Underlying()) {
-			return failure
-		}
+		return dynamic
 	}
 	return noClass
 }
-
-var errorType = types.Universe.Lookup("error").Type()
 
 // owned reports whether a value of type t is copied when it is assigned.
 func owned(t types.Type) bool {
@@ -96,10 +96,24 @@ func kindOf(t types.Type) intKind {
 		return intKind{16, false}
 	case types.Uint32:
 		return intKind{32, false}
-	case types.Uint, types.Uint64:
+	case types.Uint, types.Uint64, types.Uintptr:
 		return intKind{64, false}
 	}
 	return intKind{64, true}
+}
+
+// intRange returns the smallest and the largest integer of a type.
+func intRange(k intKind) (string, string) {
+	low, high := int64(0), uint64(1)<<k.bits-1
+	if k.signed {
+		high >>= 1
+		low = -int64(high) - 1
+	}
+	n := ""
+	if k.wide() {
+		n = "n"
+	}
+	return strconv.FormatInt(low, 10) + n, strconv.FormatUint(high, 10) + n
 }
 
 func isFloat32(t types.Type) bool {
@@ -112,6 +126,14 @@ func typeName(t types.Type) string {
 	return types.TypeString(t, func(p *types.Package) string { return p.Name() })
 }
 
+// described returns the name of t, or what page code can't use in it.
+func (prog *Program) described(t types.Type) string {
+	if bad := prog.badType(t); bad != "" {
+		return bad
+	}
+	return typeName(t)
+}
+
 // badType names the part of t that page code can't use, or "" if all of it can
 // be used.
 func (prog *Program) badType(t types.Type) string {
@@ -119,23 +141,16 @@ func (prog *Program) badType(t types.Type) string {
 }
 
 func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
-	t = types.Unalias(t)
+	t = types.Unalias(prog.canon(t))
 	if seen[t] {
 		return ""
 	}
 	seen[t] = true
-	if n, ok := t.(*types.Named); ok && n.TypeArgs().Len() > 0 {
-		return "the generic type " + typeName(t)
-	}
 	switch classOf(t) {
 	case noClass:
 		switch u := t.Underlying().(type) {
-		case *types.Pointer:
-			return typeName(t) + " (only pointers to structs work)"
 		case *types.Map:
-			return typeName(t) + " (map keys have to be strings, integers or booleans)"
-		case *types.Interface:
-			return "the interface " + typeName(t) + " (only error works)"
+			return prog.badTypeIn(u.Key(), seen)
 		case *types.Basic:
 			if u.Kind() == types.UntypedNil {
 				return ""
@@ -144,7 +159,7 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 		return typeName(t)
 	case object:
 		if n, ok := t.(*types.Named); ok && prog.standard(n.Obj().Pkg()) {
-			return "the standard library type " + typeName(t)
+			return "the standard library type " + typeName(t) + advice(n.Obj())
 		}
 		s := t.Underlying().(*types.Struct)
 		for i := range s.NumFields() {
@@ -156,30 +171,42 @@ func (prog *Program) badTypeIn(t types.Type, seen map[types.Type]bool) string {
 			}
 		}
 	case array:
-		return prog.badTypeIn(t.Underlying().(*types.Array).Elem(), seen)
+		a := t.Underlying().(*types.Array)
+		if a.Len() > 1.1e8 { // see $make
+			return fmt.Sprintf("an array with %d elements, because a browser can't have such a long list", a.Len())
+		}
+		return prog.badTypeIn(a.Elem(), seen)
 	case slice:
 		return prog.badTypeIn(t.Underlying().(*types.Slice).Elem(), seen)
 	case table:
-		return prog.badTypeIn(t.Underlying().(*types.Map).Elem(), seen)
+		m := t.Underlying().(*types.Map)
+		if bad := prog.badTypeIn(m.Key(), seen); bad != "" {
+			return bad
+		}
+		return prog.badTypeIn(m.Elem(), seen)
 	case pointer:
 		return prog.badTypeIn(t.Underlying().(*types.Pointer).Elem(), seen)
+	case channel:
+		return prog.badTypeIn(t.Underlying().(*types.Chan).Elem(), seen)
 	}
 	return ""
 }
 
-// standard reports whether p is part of the standard library.
-func (prog *Program) standard(p *types.Package) bool {
-	return p == nil || prog.pkgs[p.Path()] == nil
-}
+// standard reports whether p is part of the standard library, which the translator
+// only knows by its types.
+func (prog *Program) standard(p *types.Package) bool { return prog.of[p] == nil }
 
 // findShared marks the struct types whose values can be changed through more
 // than one name: when the address of a variable, field or element is taken, or
 // when a field of an element is assigned, or when JSON is read into it. Values of
-// other struct types can be replaced instead of being changed in place.
+// other struct types can be replaced instead of being changed in place. It does the
+// same for array types that something points to, or a slice looks into. And it notes
+// the places with other values that something points to, see pointers.go.
 func (prog *Program) findShared(p *pkg) {
 	var fill func(t types.Type)
 	fill = func(t types.Type) {
 		if n, ok := types.Unalias(t).(*types.Named); ok {
+			n = prog.unique(n)
 			if prog.filled[n] {
 				return
 			}
@@ -201,21 +228,30 @@ func (prog *Program) findShared(p *pkg) {
 			for f := range u.Fields() {
 				fill(f.Type())
 			}
+		case *types.Interface: // JSON goes on in what a pointer leads to that is in it
+			prog.fillAll = true
 		}
 	}
 	// x.f can be in a struct that is embedded in x, and then that one counts, too.
 	embedded := func(s *types.Selection) {
 		for _, f := range between(s) {
 			if n, ok := types.Unalias(f.Type()).(*types.Named); ok && classOf(n) == object {
-				prog.shared[n] = true
+				prog.shared[prog.unique(n)] = true
 			}
 		}
 	}
-	mark := func(e ast.Expr) {
+	// mark does so for e and what it is a part of. If something points to e, arrays count.
+	mark := func(e ast.Expr, pointed bool) {
+		if pointed && !owned(p.info.TypeOf(e)) {
+			prog.aim(p, e)
+		}
 		for {
 			e = ast.Unparen(e)
 			if n, ok := types.Unalias(p.info.TypeOf(e)).(*types.Named); ok && classOf(n) == object {
-				prog.shared[n] = true
+				prog.shared[prog.unique(n)] = true
+			}
+			if t := p.info.TypeOf(e); pointed && classOf(t) == array {
+				prog.arrays[arrayKey(t)] = true
 			}
 			switch x := e.(type) {
 			case *ast.SelectorExpr:
@@ -248,7 +284,7 @@ func (prog *Program) findShared(p *pkg) {
 					return
 				}
 				if _, ok := ast.Unparen(x.X).(*ast.IndexExpr); ok {
-					mark(x.X)
+					mark(x.X, false)
 				}
 				e = x.X
 			case *ast.IndexExpr:
@@ -258,31 +294,61 @@ func (prog *Program) findShared(p *pkg) {
 			}
 		}
 	}
-	for _, f := range p.files {
-		ast.Inspect(f, func(n ast.Node) bool {
+	simple := map[ast.Expr]bool{} // see simpleAs
+	called := map[*ast.Ident]bool{}
+	for _, n := range p.code() {
+		ast.Inspect(n, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.UnaryExpr:
-				if x.Op == token.AND {
+				if x.Op == token.AND && !simple[x.X] {
 					if _, ok := ast.Unparen(x.X).(*ast.CompositeLit); !ok {
-						mark(x.X)
+						mark(x.X, true)
 					}
 				}
+			case *ast.SliceExpr:
+				if t := p.info.TypeOf(x.X); classOf(t) == array {
+					mark(x.X, true)
+					prog.sliced[shape(t.Underlying().(*types.Array).Elem())] = true
+				} else if classOf(t) == pointer {
+					prog.sliced[shape(pointee(t).Underlying().(*types.Array).Elem())] = true
+				}
 			case *ast.SelectorExpr:
-				// x.M() with a pointer receiver takes the address of x.
+				// x.M() with a pointer receiver takes the address of x, or of what is
+				// embedded in it.
 				if s := p.info.Selections[x]; s != nil && s.Kind() != types.FieldVal {
 					recv := s.Obj().(*types.Func).Signature().Recv().Type()
 					if classOf(recv) == pointer {
 						embedded(s)
-						if classOf(p.info.TypeOf(x.X)) == object {
-							mark(x.X)
+						if in := between(s); len(in) > 0 {
+							switch f := in[len(in)-1]; {
+							case classOf(f.Type()) == array:
+								prog.arrays[arrayKey(f.Type())] = true
+							case classOf(f.Type()) != object:
+								prog.aimed[prog.field(f)] = true
+							}
+						}
+						if t := p.info.TypeOf(x.X); classOf(t) != pointer {
+							mark(x.X, true)
 						}
 					}
 				}
 			case *ast.CallExpr:
-				if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok && len(x.Args) == 2 {
-					if fn, ok := p.info.Uses[s.Sel].(*types.Func); ok && fn.FullName() == "encoding/json.Unmarshal" {
-						fill(p.info.TypeOf(x.Args[1]))
+				if to := prog.simpleAs(p, x); to != nil {
+					simple[to] = true
+					changed(to)
+				}
+				if id := nameIn(x.Fun); id != nil && readsJSON(p.info.Uses[id]) {
+					called[id] = true
+					switch t := p.info.TypeOf(x.Args[len(x.Args)-1]).(type) {
+					case *types.Tuple: // of a function with several results
+						fill(t.At(t.Len() - 1).Type())
+					default:
+						fill(t)
 					}
+				}
+			case *ast.Ident:
+				if readsJSON(p.info.Uses[x]) && !called[x] {
+					prog.fillAll = true
 				}
 			case *ast.AssignStmt:
 				for _, l := range x.Lhs {
@@ -290,17 +356,95 @@ func (prog *Program) findShared(p *pkg) {
 				}
 			case *ast.IncDecStmt:
 				changed(x.X)
+			case *ast.RangeStmt:
+				if x.Tok == token.ASSIGN {
+					changed(x.Key)
+					if x.Value != nil {
+						changed(x.Value)
+					}
+				}
 			}
 			return true
 		})
 	}
 }
 
+// readsJSON reports whether o is a function that reads JSON into what its last argument, a
+// pointer, leads to. The method Decode of an interface can be the one of a json.Decoder.
+func readsJSON(o types.Object) bool {
+	fn, ok := o.(*types.Func)
+	if !ok || fn.FullName() == "encoding/json.Unmarshal" || fn.FullName() == "(*encoding/json.Decoder).Decode" {
+		return ok
+	}
+	sig := fn.Signature()
+	return fn.Name() == "Decode" && sig.Recv() != nil && types.IsInterface(sig.Recv().Type()) && sig.Params().Len() == 1 && !sig.Variadic() &&
+		types.Identical(sig.Params().At(0).Type(), types.Universe.Lookup("any").Type())
+}
+
+// fillPointed marks all types that a pointer in the code of p leads to, for JSON that can go on
+// in any of them.
+func (prog *Program) fillPointed(p *pkg) {
+	seen := map[types.Type]bool{}
+	var fill func(t types.Type)
+	fill = func(t types.Type) {
+		if t = types.Unalias(t); seen[t] {
+			return
+		}
+		seen[t] = true
+		if n, ok := t.(*types.Named); ok && classOf(n) == object {
+			prog.shared[prog.unique(n)] = true
+		}
+		switch u := t.Underlying().(type) {
+		case *types.Map:
+			fill(u.Elem())
+		case *types.Struct:
+			for f := range u.Fields() {
+				fill(f.Type())
+			}
+		case interface{ Elem() types.Type }:
+			fill(u.Elem())
+		}
+	}
+	for _, tv := range p.info.Types {
+		if tv.Type != nil && !open(tv.Type) && classOf(tv.Type) == pointer {
+			fill(tv.Type)
+		}
+	}
+}
+
+// lend notes that something may point to the field f if it is embedded and has methods that
+// need a pointer to it. Code that calls one through an interface has nothing else that says
+// so, see promoted.
+func (prog *Program) lend(f *types.Var) {
+	t := f.Type()
+	if !f.Embedded() || types.NewMethodSet(types.NewPointer(t)).Len() <= types.NewMethodSet(t).Len() {
+		return
+	}
+	switch classOf(t) {
+	case object:
+		if n, ok := types.Unalias(t).(*types.Named); ok {
+			prog.shared[prog.unique(n)] = true
+		}
+	case array:
+		prog.arrays[arrayKey(t)] = true
+	default:
+		prog.aimed[prog.field(f)] = true
+	}
+}
+
+// arrayKey stands for an array type and all others that a pointer to it can be converted
+// to.
+func arrayKey(t types.Type) string { return shape(types.Unalias(t).Underlying()) }
+
 // sharedStruct reports whether values of the struct type t have to be changed
 // in place.
 func (b *builder) sharedStruct(t types.Type) bool {
 	n, ok := types.Unalias(t).(*types.Named)
-	return !ok || b.prog.shared[n]
+	if !ok || b.prog.shared[b.prog.unique(n)] {
+		return true
+	}
+	p := b.prog.of[n.Obj().Pkg()]
+	return p == nil || b.prog.lib[p.path] == p // nobody looked at the code of the library
 }
 
 // pointed reports whether something may point into a value of type t, so that
@@ -310,7 +454,7 @@ func (b *builder) pointed(t types.Type) bool {
 	case object:
 		return b.sharedStruct(t)
 	case array:
-		return b.pointed(types.Unalias(t).Underlying().(*types.Array).Elem())
+		return b.prog.arrays[arrayKey(t)] || b.pointed(types.Unalias(t).Underlying().(*types.Array).Elem())
 	}
 	return false
 }
@@ -327,7 +471,11 @@ func (b *builder) setting(d *decl, t types.Type) string {
 		h = b.add(helperDecl, "array$set")
 		b.byKey[key] = h
 		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
-		h.code = "function " + b.ref(h, h) + "(a,b){a.forEach((x,i)=>" + b.setting(h, elem) + "(x,b[i]))}"
+		one := "a[i]=" + b.given(h, elem, "b[i]")
+		if b.pointed(elem) {
+			one = b.setting(h, elem) + "(a[i],b[i])"
+		}
+		h.code = "function " + b.ref(h, h) + "(a,b){for(let i=a.length&b.length;i--;)" + one + "}"
 	}
 	return b.ref(d, h)
 }
@@ -350,6 +498,8 @@ func (b *builder) zero(d *decl, t types.Type) string {
 		return "false"
 	case integer, floating:
 		return "0"
+	case imaginary:
+		return b.use(d, "$complex") + "(0,0)"
 	case text:
 		return `""`
 	case slice:
@@ -366,14 +516,18 @@ func (b *builder) zero(d *decl, t types.Type) string {
 	return "null"
 }
 
-// copying returns code that copies the value in the expression v.
+// copying returns code that copies the value in the expression v. If nobody can tell a copy
+// from v, it is v, but fails for a nil pointer.
 func (b *builder) copying(d *decl, t types.Type, v string) string {
 	switch classOf(t) {
 	case object:
+		if b.prog.still(t) {
+			return b.use(d, "$there") + "(" + v + ")"
+		}
 		return b.structHelper(d, t, "copy") + "(" + v + ")"
 	case array:
 		elem := types.Unalias(t).Underlying().(*types.Array).Elem()
-		if owned(elem) {
+		if owned(elem) && !b.prog.still(elem) {
 			return v + ".map(x=>" + b.copying(d, elem, "x") + ")"
 		}
 		return v + ".slice()"
@@ -385,8 +539,12 @@ func (b *builder) copying(d *decl, t types.Type, v string) string {
 // can't be compared in page code.
 func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 	switch classOf(t) {
-	case boolean, integer, floating, text, pointer, failure:
+	case boolean, integer, floating, text, pointer, channel:
 		return x + "===" + y
+	case imaginary:
+		return b.use(d, "$csame") + "(" + x + "," + y + ")"
+	case dynamic:
+		return b.use(d, "$same") + "(" + x + "," + y + ")"
 	case object:
 		return b.structHelper(d, t, "equal") + "(" + x + "," + y + ")"
 	case array:
@@ -397,6 +555,9 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 			h = b.add(helperDecl, "array$equal")
 			b.byKey[key] = h
 			h.code = "function " + b.ref(h, h) + "(a,b){return a.every((x,i)=>" + b.comparing(h, elem, "x", "b[i]") + ")}"
+			if types.Unalias(t).Underlying().(*types.Array).Len() == 0 {
+				h.code = "function " + b.ref(h, h) + "(a,b){return a.$,b.$,true}"
+			}
 		}
 		return b.ref(d, h) + "(" + x + "," + y + ")"
 	}
@@ -406,6 +567,7 @@ func (b *builder) comparing(d *decl, t types.Type, x, y string) string {
 // structHelper returns a reference to a function that works on values of the
 // struct type t: zero, copy, equal, or set, which copies into an existing one.
 func (b *builder) structHelper(user *decl, t types.Type, what string) string {
+	t = b.prog.canon(t)
 	s := types.Unalias(t).Underlying().(*types.Struct)
 	key := what + " " + b.typeKey(s)
 	if what == "set" || what == "zero" {
@@ -431,7 +593,7 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 			case "zero":
 				parts = append(parts, name+":"+b.zero(d, f.Type()))
 			case "copy":
-				if owned(f.Type()) {
+				if owned(f.Type()) && !b.prog.still(f.Type()) {
 					parts = append(parts, name+":"+b.copying(d, f.Type(), "o."+name))
 				}
 			case "equal":
@@ -440,7 +602,7 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 				if b.pointed(f.Type()) {
 					parts = append(parts, b.setting(d, f.Type())+"(a."+name+",b."+name+")")
 				} else {
-					parts = append(parts, "a."+name+"="+b.copying(d, f.Type(), "b."+name))
+					parts = append(parts, "a."+name+"="+b.given(d, f.Type(), "b."+name))
 				}
 			}
 		}
@@ -472,7 +634,7 @@ func (b *builder) structHelper(user *decl, t types.Type, what string) string {
 	return b.ref(user, d)
 }
 
-// quote writes s as a JavaScript string.
+// quote writes s as a JavaScript string. For bytes that are no letter, see loose.go.
 func quote(s string) string {
 	double, single := strings.Count(s, `"`), strings.Count(s, "'")
 	q := byte('"')
@@ -481,7 +643,11 @@ func quote(s string) string {
 	}
 	var b strings.Builder
 	b.WriteByte(q)
-	for _, r := range s {
+	for i, r := range s {
+		if r == utf8.RuneError && !strings.HasPrefix(s[i:], "\ufffd") {
+			fmt.Fprintf(&b, `\udc%02x`, s[i])
+			continue
+		}
 		switch {
 		case r == rune(q) || r == '\\':
 			b.WriteByte('\\')

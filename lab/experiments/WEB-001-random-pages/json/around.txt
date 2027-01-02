@@ -1,0 +1,16 @@
+# What stands around a value @. The marks are those of values.txt. The first part is for all values.
+{"A":@}
+{"A":[@]}
+{"A":{"x":@}}
+{"A":{"X":@}}
+{"A":[[@]]}
+{"A":[1,@]}
+{"A":[@,1]}
+{"A":{"1":@}}
+{"A":{"x":@,"a":1}}
+{"A":[{"X":@}]}
+{"A":{"x":[@]}}
+{"A":{"x":{"y":@}}}
+{"A":{"X":1,"Y":@}}
+{"A":@,"B":@}
+{"B":@,"A":1}

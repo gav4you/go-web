@@ -1,0 +1,36 @@
+# Ways to call something that does CHANGE, with the declarations and the statements before that they need. There is
+# always func change() int { CHANGE; return 1 }.
+change()
+outer()                                   func outer() int { return change() }
+outer()                                   func outer() int { return inner(2) }; func inner(k int) int { return k * change() }
+again(3)                                  func again(d int) int { if d > 0 { return again(d - 1) }; CHANGE; return 1 }
+even(4)                                   func even(d int) int { if d == 0 { return change() }; return odd(d - 1) }; func odd(d int) int { return even(d - 1) }
+M{1}.change()                             type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }
+w0.change()                               type M struct{ k int }; func (w *M) change() int { CHANGE; return 1 }; var w0 = &M{}
+w0.change()                               type M struct{ k int }; func (w *M) change() int { CHANGE; return 1 }; type O struct{ M }; var w0 = O{}
+f0()                                      var f0 = change
+f0()                                      var f0 = func() int { CHANGE; return 1 }
+f0[0]()                                   var f0 = []func() int{change}
+f0["a"]()                                 var f0 = map[string]func() int{"a": change}
+w0.f()                                    type M struct{ f func() int }; var w0 = M{change}
+call(change)                              func call(f func() int) int { return f() }
+twice(change)                             func call(f func() int) int { return f() }; func twice(f func() int) int { return call(f) }
+call(func() int { return call(change) })  func call(f func() int) int { return f() }
+call(w0.change)                           type M struct{ k int }; func (w *M) change() int { CHANGE; return 1 }; var w0 = &M{}; func call(f func() int) int { return f() }
+call(M.change)                            type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }; func call(f func(M) int) int { return f(M{}) }
+M.change(M{1})                            type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }
+(*M).change(w0)                           type M struct{ k int }; func (w *M) change() int { CHANGE; return 1 }; var w0 = &M{}
+O.change(w0)                              type M struct{ k int }; func (w M) change() int { CHANGE; return 1 }; type O struct{ M }; var w0 = O{}
+give()()                                  func give() func() int { return change }
+give()()                                  func give() func() int { return func() int { CHANGE; return 1 } }
+func() int { CHANGE; return 1 }()
+call(nil, change)                         func call(f ...func() int) int { return f[1]() }
+runs()                                    type M struct{ f func() int }; var w0 = &M{}; func keep(f func() int) { w0.f = f }; func runs() int { return w0.f() }  keep(change)
+id(id(change()))                          func id(k int) int { return k }
+(2*change() - 1)
+table[change()]                           var table = []int{5, 6, 7}
+pick()                                    func pick() int { if change() == 1 { return 1 }; return 2 }
+f0()                                      -  f0 := func() int { CHANGE; return 1 }
+call(f0)                                  func call(f func() int) int { return f() }  f0 := func() int { CHANGE; return 1 }
+quiet()                                   func quiet() int { helper(); return 1 }; func helper() { CHANGE }
+call(runs, change)                        func call(g func(func() int) int, f func() int) int { return g(f) }; func runs(f func() int) int { return f() }

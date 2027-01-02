@@ -120,7 +120,7 @@ const byHand = () => {
 			const at = document.elementFromPoint(left + width / 2, top + height / 2);
 			if (!e.contains(at)) return false;
 			let to = at;
-			while (to && !(to.tabIndex >= 0)) to = to.parentElement;
+			while (to && !(to.tabIndex >= 0 || to.contentEditable == "true")) to = to.parentElement;
 			go(to);
 			press(at);
 			return true;
@@ -204,6 +204,7 @@ const firefoxSettings = {
 	"media.autoplay.blocking_policy": 0,
 	"media.autoplay.default": 0,
 	"network.proxy.type": 0,
+	"network.http.phishy-userpass-length": 255, // old versions ask whether a name in the address is right
 	"toolkit.telemetry.reportingpolicy.firstRun": false,
 };
 
@@ -224,21 +225,22 @@ const screen = () =>
 
 /** Starts the program with a profile and a screen of its own, and returns how to
  * stop it. */
-const start = async (program, { args = [], firefoxUserPrefs }, { width, height }, url) => {
+const start = async (program, { args = [], firefoxUserPrefs }, { width, height, zone, scale }, url) => {
 	const profile = mkdtempSync(join(tmpdir(), "alone-"));
 	const own = await screen();
 	const hidden = own ? [] : ["--headless"];
 	if (firefoxUserPrefs) {
-		const settings = Object.entries({ ...firefoxSettings, ...firefoxUserPrefs });
+		const settings = Object.entries({ ...firefoxSettings, ...firefoxUserPrefs, "layout.css.devPixelsPerPx": `"${scale}"` });
 		writeFileSync(join(profile, "user.js"), settings.map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${value});\n`).join(""));
 		args = [...hidden, "--no-remote", "--profile", profile];
 	} else {
 		// Without the port, Chromium's old kind of "headless" ends with the first page.
-		args = [...hidden, "--remote-debugging-port=0", "--no-sandbox", "--no-first-run", "--no-proxy-server", "--disable-background-networking", "--disable-popup-blocking", "--autoplay-policy=no-user-gesture-required", "--mute-audio", `--window-size=${width},${height}`, "--user-data-dir=" + profile, ...args];
+		args = [...hidden, "--remote-debugging-port=0", "--no-sandbox", "--no-first-run", "--no-proxy-server", "--disable-background-networking", "--disable-popup-blocking", "--autoplay-policy=no-user-gesture-required", "--mute-audio", `--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`, "--user-data-dir=" + profile, ...args];
 	}
 	// In a group of its own, all processes of a browser can be stopped at once.
 	// The sandboxes of old versions of Firefox don't know today's Linux.
 	const env = { ...process.env, DISPLAY: own?.name, MOZ_DISABLE_CONTENT_SANDBOX: "1", MOZ_DISABLE_RDD_SANDBOX: "1", MOZ_DISABLE_GMP_SANDBOX: "1" };
+	if (zone) env.TZ = zone; // Windows doesn't look at it
 	const child = spawn(program, [...args, url], { stdio: "ignore", detached: true, env });
 	const gone = new Promise((done) => child.on("exit", done).on("error", done));
 	const kill = () => child.exitCode == null && child.pid && process.kill(-child.pid, "SIGKILL");
@@ -260,10 +262,10 @@ export async function launchAlone(program, name, options) {
 	const browser = {
 		version: () => browser.agent.match(/(?:Chrome|Firefox|Version)\/(\S+)/)?.[1] ?? browser.agent,
 		browserType: () => ({ name: () => name }),
-		async newContext({ viewport = {}, isMobile, hasTouch, javaScriptEnabled = true } = {}) {
+		async newContext({ viewport = {}, isMobile, hasTouch, javaScriptEnabled = true, timezoneId, deviceScaleFactor } = {}) {
 			if (isMobile || hasTouch) throw new NotHere("a browser without a driver can't act as a phone");
 			if (!javaScriptEnabled) throw new NotHere("without JavaScript, nobody can tell this browser what to do");
-			const context = new Context(viewport);
+			const context = new Context(viewport, timezoneId, deviceScaleFactor);
 			await context.start(program, options);
 			if (browser.agent && context.agent != browser.agent) {
 				await context.close();
@@ -286,8 +288,8 @@ class Context {
 	scripts = [];
 	windows = new Map();
 	commands = [];
-	constructor({ width = 1100, height = 900 }) {
-		this.size = { width, height };
+	constructor({ width = 1100, height = 900 }, zone, scale = 1) {
+		this.size = { width, height, zone, scale };
 	}
 	async start(program, options) {
 		desks.set(this.id, this);

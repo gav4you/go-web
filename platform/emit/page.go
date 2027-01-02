@@ -2,6 +2,7 @@ package emit
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	_ "embed" // for start.js
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -37,9 +39,16 @@ const (
 type Options struct {
 	Mode     Mode
 	Readable bool // keep names and line breaks, for people who read the result
+	// Trace keeps the names of the Go types that interfaces hold, so that
+	// webtest.Replay can compare them, too.
+	Trace bool
 	// Browser is JavaScript that takes the place of web.js and start.js, for tests
 	// that want to call the functions of a page themselves.
 	Browser string
+	// Pause is for tests, too. All other goroutines can go on whenever something calls a
+	// function that is declared at a place for which it returns true. What a page does must
+	// not depend on that.
+	Pause func(at token.Position) bool
 }
 
 // Output is a page as JavaScript.
@@ -57,7 +66,7 @@ type Output struct {
 
 // Module is one JavaScript file.
 type Module struct {
-	Name    string   // that of its feature, or "" for the opening module
+	Name    string   // that of its feature, JobName and the name of a job, or "" for the opening module
 	Path    string   // its import path
 	Code    string   // JavaScript
 	Actions []string // the actions that need it
@@ -94,6 +103,8 @@ type action struct {
 	form               bool // id is that of a form, and its fields come along
 	native             bool // the browser may send the form itself
 	optional           bool // the page may lack the element
+	prevent            bool // the browser must not react to the event
+	links              bool // page code answers the links itself
 	fn                 *types.Func
 	pos                token.Pos
 }
@@ -105,6 +116,7 @@ type pageTable struct {
 	state         types.Type
 	open, loading *types.Func
 	actions       []action
+	jobs          []job
 }
 
 // Page translates the web.Page in the package variable path.name.
@@ -113,29 +125,84 @@ func (prog *Program) Page(path, name string, opts Options) (_ *Output, err error
 	if err != nil {
 		return nil, err
 	}
-	b := newBuilder(prog)
+	var b *builder
 	defer func() {
 		if r := recover(); r != nil {
 			err = prog.errorf(b.now, "the translator itself failed near this place. Please report it: %v\n%s", r, debug.Stack())
 		}
 	}()
-	b.readable = opts.Readable
-	for _, a := range t.actions {
-		b.actions[a.name] = true
-	}
-	l := &layout{b: b, t: t, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
-	l.collect()
-	if len(b.errs) > 0 {
-		sort.SliceStable(b.errs, func(i, j int) bool {
-			x, y := b.errs[i].Pos, b.errs[j].Pos
-			if x.Filename != y.Filename {
-				return x.Filename < y.Filename
+	// While everything is translated, a text can turn out to have loose bytes, code to wait, and
+	// the page to need a piece of the runtime that changes others, see extensions. When all that
+	// is settled, it shows what runs often.
+	translate := func(t *pageTable, job bool, collect func(l *layout)) *layout {
+		loose, had, paused := false, map[string]bool{}, map[flow]bool{}
+		var hot *heat
+		for {
+			b = newBuilder(prog, path)
+			b.readable, b.loose, b.had, b.paused, b.pause, b.heat = opts.Readable, loose, had, paused, opts.Pause, hot
+			for _, a := range t.actions {
+				b.actions[a.name] = true
+				b.hears[a.on] = true
 			}
-			return x.Offset < y.Offset
-		})
-		return nil, b.errs
+			b.jobs = map[string]bool{}
+			for _, j := range t.jobs {
+				b.jobs[j.name] = true
+			}
+			l := &layout{b: b, t: t, trace: opts.Trace, fns: map[string]*decl{}, web: or(opts.Browser, prog.pkgs[WebPath].adapter)}
+			if collect(l); len(b.errs) > 0 {
+				return l
+			}
+			all, more := b.waiting()
+			for name := range extensions {
+				if name == "$Ref" && b.byKey["$addressOf"] == nil {
+					continue // it changes nothing else
+				}
+				if b.byKey[name] != nil && !had[name] {
+					had, more = maps.Clone(had), true
+					had[name] = true
+				}
+			}
+			settled := !more
+			if !loose && l.loosens() {
+				loose, settled = true, false
+			}
+			if !settled {
+				hot = nil
+			} else if hot != nil {
+				return l
+			} else if hot = b.warm(job); hot == nil {
+				return l
+			}
+			paused = all
+		}
 	}
-	return l.build(opts.Mode)
+	page := translate(t, false, (*layout).collect)
+	errs := b.errs
+	works := make([]*layout, len(t.jobs))
+	for i, j := range t.jobs {
+		works[i] = translate(&pageTable{pkg: prog.of[j.fn.Pkg()], pos: j.pos}, true, func(l *layout) { l.work(j) })
+		errs = append(errs, b.errs...)
+	}
+	if len(errs) == 0 {
+		for i, w := range works {
+			b = w.b
+			w.alone(t.jobs[i], page)
+			errs = append(errs, b.errs...)
+		}
+	}
+	if len(errs) > 0 {
+		return nil, errs.sorted()
+	}
+	b = page.b
+	out, err := page.build(opts.Mode)
+	if err != nil {
+		return nil, err
+	}
+	for i, w := range works {
+		b = w.b
+		out.Modules = append(out.Modules, w.program(t.jobs[i]))
+	}
+	return out, nil
 }
 
 // HasPage reports whether a package has a variable with this name that is a
@@ -168,8 +235,11 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 		return nil, err
 	}
 	p := prog.pkgs[path]
-	lit, ok := ast.Unparen(p.initializer(v)).(*ast.CompositeLit)
-	if !ok {
+	var lit *ast.CompositeLit
+	if i := p.initializer(v); i != nil {
+		lit, _ = ast.Unparen(i.Rhs).(*ast.CompositeLit)
+	}
+	if lit == nil {
 		return nil, prog.errorf(v.Pos(), "%s has to be written as a web.Page literal", name)
 	}
 	t := &pageTable{pkg: p, pos: v.Pos(), state: n.TypeArgs().At(0)}
@@ -184,6 +254,9 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 		return nil, prog.errorf(lit.Pos(), "the page has no Open function")
 	}
 	if t.loading, err = prog.named(p, lit, fields["Loading"]); err != nil {
+		return nil, err
+	}
+	if t.jobs, err = prog.readJobs(p, fields["Jobs"]); err != nil {
 		return nil, err
 	}
 	if fields["Actions"] == nil {
@@ -205,23 +278,27 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 		}
 		a := action{pos: entry.Pos()}
 		form := ""
-		for field, to := range map[string]*string{"Name": &a.name, "On": &a.on, "ID": &a.id, "Keys": &a.keys, "Form": &form} {
-			if e := fields[field]; e != nil {
-				value := p.info.Types[e].Value
-				if value == nil {
-					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
-				}
-				*to = constant.StringVal(value)
-			}
-		}
 		custom := false
-		for field, to := range map[string]*bool{"Native": &a.native, "Optional": &a.optional, "Custom": &custom} {
-			if e := fields[field]; e != nil {
-				value := p.info.Types[e].Value
-				if value == nil {
-					return nil, prog.errorf(e.Pos(), "%s has to be a constant", field)
-				}
-				*to = constant.BoolVal(value)
+		for _, f := range []struct {
+			name string
+			text *string
+			yes  *bool
+		}{
+			{"Name", &a.name, nil}, {"On", &a.on, nil}, {"ID", &a.id, nil}, {"Form", &form, nil}, {"Keys", &a.keys, nil},
+			{"Native", nil, &a.native}, {"Optional", nil, &a.optional}, {"Prevent", nil, &a.prevent}, {"Links", nil, &a.links}, {"Custom", nil, &custom},
+		} {
+			e := fields[f.name]
+			if e == nil {
+				continue
+			}
+			value := p.info.Types[e].Value
+			switch {
+			case value == nil:
+				return nil, prog.errorf(e.Pos(), "%s has to be a constant", f.name)
+			case f.text != nil:
+				*f.text = constant.StringVal(value)
+			default:
+				*f.yes = constant.BoolVal(value)
 			}
 		}
 		if a.fn, err = prog.named(p, entry, fields["Do"]); err != nil {
@@ -244,13 +321,34 @@ func (prog *Program) readTable(path, name string) (*pageTable, error) {
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for submit, so it needs a Form", a.name)
 		case a.on != "submit" && a.native:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Native, which only works with submit", a.name)
+		case a.links && a.on != "click":
+			return nil, prog.errorf(entry.Pos(), "the action %q has Links, which only works with click", a.name)
+		case a.links && a.prevent:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Links and Prevent. Links is enough: the browser doesn't follow the links that the function gets", a.name)
+		case a.native && a.prevent:
+			return nil, prog.errorf(entry.Pos(), "the action %q has Native and Prevent, so the browser should send the form itself, and it shouldn't", a.name)
+		case a.prevent && a.on == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q has Prevent, but no event to wait for", a.name)
+		case a.prevent && a.on == "keydown" && a.id == "" && a.keys == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q takes all keys away from the browser, also Tab and F5. Keys says which ones it needs", a.name)
+		case a.prevent && a.on == "click" && a.id == "" && form == "":
+			return nil, prog.errorf(entry.Pos(), "the action %q switches off all links, boxes and buttons of the page. ID says which one is meant", a.name)
+		case a.on == "keyup" && strings.Contains(a.keys, "+") && a.keys != "+":
+			return nil, prog.errorf(entry.Pos(), "the action %q waits for keyup, and nobody lets go of two keys at once: use keydown", a.name)
 		case a.id == "" && form == "" && a.optional:
 			return nil, prog.errorf(entry.Pos(), "the action %q has Optional, but no element that could be missing", a.name)
 		case form != "" && (a.on == "click" || a.on == "keydown" || a.on == "keyup"):
 			return nil, prog.errorf(entry.Pos(), "the action %q waits for %s, which does not bring the fields of a form along: use ID", a.name, a.on)
 		}
 		if a.on != "" && !custom {
-			if wrong := wrongEvent(a.on); wrong != "" {
+			wrong := wrongEvent(a.on)
+			if wrong == "" {
+				wrong = wrongPlace(a.on, a.id != "", form != "")
+			}
+			if wrong == "" && a.prevent {
+				wrong = wrongPrevent(a.on)
+			}
+			if wrong != "" {
 				return nil, prog.errorf(fields["On"].Pos(), "%s", wrong)
 			}
 		}
@@ -288,17 +386,11 @@ func (prog *Program) named(p *pkg, near ast.Node, e ast.Expr) (*types.Func, erro
 	if e == nil || p.info.Types[e].IsNil() {
 		return nil, nil
 	}
-	var o types.Object
-	switch x := ast.Unparen(e).(type) {
-	case *ast.Ident:
-		o = p.info.Uses[x]
-	case *ast.SelectorExpr:
-		if p.info.Selections[x] == nil {
-			o = p.info.Uses[x.Sel]
-		}
+	var fn *types.Func
+	if x, ok := ast.Unparen(e).(*ast.SelectorExpr); !ok || p.info.Selections[x] == nil {
+		fn = prog.callee(p, e)
 	}
-	fn, ok := o.(*types.Func)
-	if !ok || prog.standard(fn.Pkg()) || fn.Signature().TypeParams().Len() > 0 {
+	if fn == nil || prog.standard(fn.Pkg()) {
 		return nil, prog.errorf(e.Pos(), "name a function here, so that it is clear which package it belongs to")
 	}
 	return fn, nil
@@ -314,9 +406,16 @@ type layout struct {
 	fns      map[string]*decl // the function of each action
 	take     *decl
 	starts   []*decl
-	zeros    [3]string // the state, the Browser and an Event
-	entry    *decl     // stands for the last line of the opening module
-	web      string    // the adapter that connects the page to the browser
+	begun    map[*pkg]bool // all packages that it starts
+	changing *tracker
+	faces    []types.Type                        // what goes into interfaces, see alone
+	std      bool                                // this is about the standard logger, see settles
+	either   func(is func(b *builder) bool) bool // asks the page and the job
+	zeros    [3]string                           // the state, the Browser and an Event
+	looks    map[string]bool                     // the fields of a web.Event that page code looks at
+	entry    *decl                               // stands for the last line of the opening module
+	web      string                              // the adapter that connects the page to the browser
+	trace    bool
 }
 
 // A feature is a Go package whose functions are only needed for some actions. It
@@ -333,39 +432,32 @@ func (l *layout) collect() {
 	b, t := l.b, l.t
 	l.why = map[*decl]string{}
 	l.entry = b.add(startDecl, "$entry")
+	if l.trace {
+		b.special(l.entry, "$name")
+	}
 	if bad := b.prog.badType(t.state); bad != "" {
 		b.fail(t.pos, "page code can't use %s", bad)
 		return
 	}
-	root := func(fn *types.Func, why string) *decl {
-		b.now = fn.Pos()
-		d := b.function(fn)
-		b.ref(l.entry, d)
-		l.roots = append(l.roots, d)
-		if l.why[d] == "" {
-			l.why[d] = why
-		}
-		return d
-	}
 	webPkg := b.prog.pkgs[WebPath]
 	named := func(name string) types.Type { return webPkg.types.Scope().Lookup(name).Type() }
-	l.zeros = [3]string{b.zero(l.entry, t.state), b.zero(l.entry, named("Browser")), b.zero(l.entry, named("Event"))}
+	l.zeros = [3]string{b.zero(l.entry, t.state), b.zero(l.entry, named("Browser"))}
 	browser := named("Browser").(*types.Named)
 	for m := range browser.Methods() {
 		if m.Name() == "Take" {
-			l.take = root(m, "the browser adapter")
+			l.take = l.root(m, "the browser adapter")
 		}
 	}
 	b.use(l.entry, "$items")
-	root(t.open, "the page opens")
+	l.root(t.open, "the page opens")
 	if t.loading != nil {
-		root(t.loading, "code is downloaded")
+		l.root(t.loading, "code is downloaded")
 	}
 	groups := map[string]*feature{}
 	for _, a := range t.actions {
-		p := b.prog.pkgs[a.fn.Pkg().Path()]
+		p := b.prog.of[a.fn.Pkg()]
 		if p == t.pkg {
-			l.fns[a.name] = root(a.fn, "the action "+a.name)
+			l.fns[a.name] = l.root(a.fn, "the action "+a.name)
 			continue
 		}
 		b.now = a.pos
@@ -392,12 +484,234 @@ func (l *layout) collect() {
 	}
 	l.startup()
 	b.drain()
-	b.checkOrder(l.starts)
+	l.look(named("Event"))
+	b.drain()
+	l.takeTurns()
+	l.changing = b.track()
 	for _, a := range t.actions {
+		if a.links && !l.looks["Address"] {
+			b.fail(a.pos, "the action %q has Links, and no code of the page looks at the Address in the web.Event, which says where a link leads", a.name)
+		}
 		if (a.on == "input" || a.on == "change") && l.repeats(l.fns[a.name]) {
 			b.fail(a.pos, "the action %q sends something when a field changes, so its code has to look at Restored in the web.Event. After Back, the browser fills in the fields again, and then this action runs although nobody changed anything", a.name)
 		}
 	}
+}
+
+// takeTurns adds what runs goroutines if there are any.
+func (l *layout) takeTurns() {
+	if b := l.b; b.had["$pool"] || b.byKey["$pool"] != nil {
+		b.use(l.entry, "$turn")
+	}
+}
+
+// root makes a function a part of the opening module, or of the program of a job.
+func (l *layout) root(fn *types.Func, why string) *decl {
+	b := l.b
+	b.now = fn.Pos()
+	d := b.function(fn)
+	b.ref(l.entry, d)
+	l.roots = append(l.roots, d)
+	if l.why[d] == "" {
+		l.why[d] = why
+	}
+	return d
+}
+
+// look finds out which fields of an Event page code looks at. An Event has fields
+// for everything that can happen, and most pages need few of them. So the events of
+// a page only have these, and the adapter only fills these in.
+func (l *layout) look(event types.Type) {
+	b := l.b
+	fields := event.Underlying().(*types.Struct)
+	// Code that compares events, writes them as JSON, or puts them into an interface
+	// can look at all of them.
+	all := l.trace || len(l.alike(fields, "equal", "json read", "json write", "json write fixed")) > 0
+	for _, d := range b.decls {
+		all = all || d.t != nil && holds(d.t, event, map[types.Type]bool{})
+	}
+	l.looks = map[string]bool{}
+	named := func(p *pkg, n ast.Node) {
+		if n == nil {
+			return
+		}
+		ast.Inspect(n, func(n ast.Node) bool {
+			x, ok := n.(*ast.SelectorExpr)
+			if !ok || p.info.Selections[x] == nil || p.info.Selections[x].Kind() != types.FieldVal {
+				return true
+			}
+			// An Event can also be a part of another struct, or have been converted to a
+			// type that has the same fields.
+			at, path := p.info.Selections[x].Recv(), p.info.Selections[x].Index()
+			for _, i := range path[:len(path)-1] {
+				at = structOf(at).Field(i).Type()
+			}
+			if s := structOf(at); s != nil && types.IdenticalIgnoreTags(s, fields) {
+				l.looks[x.Sel.Name] = true
+			}
+			return true
+		})
+	}
+	each := func(f func(p *pkg, n ast.Node)) {
+		for _, d := range b.decls {
+			if d.pkg == nil {
+				continue
+			}
+			if d.src != nil {
+				f(d.pkg, d.src)
+			}
+			if d.init != nil {
+				f(d.pkg, d.init)
+			}
+			for _, e := range d.values {
+				f(d.pkg, e)
+			}
+			if d.kind == startDecl {
+				for _, src := range d.pkg.inits {
+					f(d.pkg, src)
+				}
+			}
+		}
+	}
+	each(named)
+	if l.looks["HTML"] {
+		each(func(p *pkg, n ast.Node) { l.trusts(p, fields, n) })
+		for _, d := range l.alike(fields, "json read") {
+			b.fail(d.pos, "page code with SetHTML can't read JSON into a web.Event, because the JSON could say that it is HTML from your server. Read it into a type of your own")
+		}
+	}
+	var parts []string
+	for f := range fields.Fields() {
+		if l.looks[f.Name()] = all || l.looks[f.Name()]; l.looks[f.Name()] {
+			parts = append(parts, f.Name()+":"+b.zero(l.entry, f.Type()))
+		}
+	}
+	l.zeros[2] = "{" + strings.Join(parts, ",") + "}"
+	if l.looks["Files"] {
+		b.use(l.entry, "$list")
+	}
+}
+
+// alike returns the helpers for types with the fields of an Event, and those for the JSON of a
+// struct in which such a type is embedded, because they go through all of its fields, too.
+func (l *layout) alike(fields *types.Struct, what ...string) (found []*decl) {
+	like := func(t types.Type) bool {
+		s := structOf(t)
+		return s != nil && types.IdenticalIgnoreTags(s, fields)
+	}
+	around := func(t types.Type) bool {
+		list, _ := l.b.jsonFields(t)
+		return slices.ContainsFunc(list, func(f jsonField) bool {
+			return slices.ContainsFunc(f.path, func(v *types.Var) bool { return like(v.Type()) })
+		})
+	}
+	for _, list := range l.b.types {
+		for _, t := range list {
+			if _, ok := types.Unalias(t).Underlying().(*types.Struct); !ok {
+				continue
+			}
+			for _, w := range what {
+				if d := l.b.byKey[w+" "+l.b.typeKey(t)]; d != nil && (like(t) || strings.HasPrefix(w, "json") && around(t)) {
+					found = append(found, d)
+				}
+			}
+		}
+	}
+	return found
+}
+
+// trusts refuses page code that says itself that a text is HTML from its own server, or
+// changes what came from there.
+func (l *layout) trusts(p *pkg, event *types.Struct, n ast.Node) {
+	wrong := func(at ast.Node, field string) {
+		switch field {
+		case "HTML":
+			l.b.fail(at.Pos(), "only the browser can say that a reply is HTML from your server. SetText shows a text that page code makes")
+		case "Body":
+			l.b.fail(at.Pos(), "SetHTML trusts what your server has sent, so page code can't change Body. Give the new text a variable of its own")
+		}
+	}
+	set := func(e ast.Expr) {
+		x, ok := ast.Unparen(e).(*ast.SelectorExpr)
+		if !ok || p.info.Selections[x] == nil || p.info.Selections[x].Kind() != types.FieldVal {
+			return
+		}
+		at, path := p.info.Selections[x].Recv(), p.info.Selections[x].Index()
+		for _, i := range path[:len(path)-1] {
+			at = structOf(at).Field(i).Type()
+		}
+		if s := structOf(at); s != nil && types.IdenticalIgnoreTags(s, event) {
+			wrong(x.Sel, x.Sel.Name)
+		}
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for _, e := range x.Lhs {
+				set(e)
+			}
+		case *ast.RangeStmt:
+			set(x.Key)
+			set(x.Value)
+		case *ast.UnaryExpr:
+			if x.Op == token.AND {
+				set(x.X)
+			}
+		case *ast.CompositeLit:
+			if s := structOf(p.info.TypeOf(x)); s == nil || !types.IdenticalIgnoreTags(s, event) {
+				return true
+			}
+			for i, e := range x.Elts {
+				name, value := event.Field(i).Name(), e
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					name, value = kv.Key.(*ast.Ident).Name, kv.Value
+				}
+				if v := p.info.Types[value].Value; name == "HTML" && (v == nil || constant.BoolVal(v)) {
+					wrong(e, name)
+				}
+			}
+		}
+		return true
+	})
+}
+
+// structOf returns the struct that t is, or that it points to.
+func structOf(t types.Type) *types.Struct {
+	if p, ok := types.Unalias(t).Underlying().(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	s, _ := types.Unalias(t).Underlying().(*types.Struct)
+	return s
+}
+
+// holds reports whether a value of type t leads to one of type event.
+func holds(t, event types.Type, seen map[types.Type]bool) bool {
+	t = types.Unalias(t)
+	if types.IdenticalIgnoreTags(t.Underlying(), event.Underlying()) {
+		return true
+	}
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	in := func(t types.Type) bool { return holds(t, event, seen) }
+	switch u := t.Underlying().(type) {
+	case *types.Pointer:
+		return in(u.Elem())
+	case *types.Slice:
+		return in(u.Elem())
+	case *types.Array:
+		return in(u.Elem())
+	case *types.Map:
+		return in(u.Key()) || in(u.Elem())
+	case *types.Struct:
+		for f := range u.Fields() {
+			if in(f.Type()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // repeats reports whether a function, or an action that it starts, changes
@@ -426,6 +740,9 @@ func (l *layout) repeats(d *decl) bool {
 		}
 		sends = sends || d.sends
 		next = append(next, d.refs...)
+		if d.kind == wishDecl {
+			next = append(next, d.pairs...)
+		}
 		for _, name := range d.fires {
 			next = append(next, l.fns[name])
 		}
@@ -447,14 +764,17 @@ func (l *layout) startup() {
 		}
 		seen[p] = true
 		for _, i := range p.imports {
-			visit(b.prog.pkgs[i])
+			visit(b.prog.find(i))
 		}
 		order = append(order, p)
 	}
 	visit(l.t.pkg)
+	b.prog.inTurn(order)
+	l.begun = seen
 
 	starts := map[*pkg]*fn{}
-	code := map[any]string{} // of a value, or of the init functions of a package
+	code := map[any]string{}   // of a value, or of the init functions of a package
+	needs := map[any][]*decl{} // what it refers to
 	collect := func(p *pkg, key any, translate func(f *fn)) {
 		f := starts[p]
 		if f == nil {
@@ -464,9 +784,17 @@ func (l *layout) startup() {
 			f.indent = 1
 			starts[p] = f
 		}
+		refs, where := f.d.refs, f.d.where
+		f.d.refs, f.d.where = nil, map[*decl]token.Pos{}
 		translate(f)
-		code[key] = f.out.String()
+		code[key], needs[key] = f.out.String(), f.d.refs
 		f.out.Reset()
+		for _, d := range needs[key] {
+			if _, known := where[d]; !known {
+				refs, where[d] = append(refs, d), f.d.where[d]
+			}
+		}
+		f.d.refs, f.d.where = refs, where
 	}
 	for _, p := range order {
 		if len(p.inits) > 0 {
@@ -484,11 +812,22 @@ func (l *layout) startup() {
 		again = false
 		b.drain()
 		for _, p := range order {
-			for _, i := range p.computed() {
-				used := slices.ContainsFunc(i.Lhs, func(v *types.Var) bool { return b.byObj[v] != nil })
-				if _, done := code[i]; !done && (used || !p.idle(i.Rhs)) {
+			for _, i := range p.info.InitOrder {
+				if !b.computed(p, i) {
+					continue
+				}
+				var user *decl
+				for _, v := range i.Lhs {
+					user = cmp.Or(user, b.byObj[v])
+				}
+				used := user != nil
+				// Nobody notices when a package of Go computes something that no one uses.
+				if _, done := code[i]; !done && (used || !p.idle(i.Rhs) && b.prog.lib[p.path] != p) {
 					said := len(b.errs)
-					collect(p, i, func(f *fn) { f.startValue(i) })
+					collect(p, i, func(f *fn) {
+						defer b.looksAt(cmp.Or(user, f.d))()
+						f.startValue(i)
+					})
 					for _, e := range b.errs[said:] {
 						if !used && i.Lhs[0].Name() != "_" {
 							e.Msg += ". Nothing here uses " + i.Lhs[0].Name() + ", but Go computes it at the start"
@@ -499,19 +838,27 @@ func (l *layout) startup() {
 			}
 		}
 	}
+	l.early(order, needs, func(p *pkg, i *types.Initializer) {
+		if delete(code, i); b.computed(p, i) {
+			collect(p, i, func(f *fn) { f.startValue(i) })
+		}
+	})
 	for _, p := range order {
 		f := starts[p]
 		if f == nil {
 			continue
 		}
 		d, all := f.d, ""
-		for _, i := range p.computed() {
+		for _, i := range p.info.InitOrder {
 			if part, ok := code[i]; ok {
 				d.values = append(d.values, i.Rhs)
 				all += part
 			}
 		}
-		d.code = "function " + b.ref(d, d) + "(){" + all + code[p] + "\n}"
+		if all += code[p]; all == "" {
+			continue // only code that does nothing in this page
+		}
+		d.code = "function " + b.ref(d, d) + "(){" + all + "\n}"
 		b.ref(l.entry, d)
 		l.roots = append(l.roots, d)
 		l.why[d] = "start-up code of " + p.path
@@ -523,32 +870,35 @@ func (l *layout) startup() {
 func (f *fn) startValue(i *types.Initializer) {
 	b := f.b
 	b.now, f.at = i.Rhs.Pos(), i.Rhs.Pos()
+	f.code, f.shared = []body{{f.p, i.Rhs}}, nil
+	// It can be the second time, see early. Then the names of the first time are gone.
+	f.kept, f.copied, f.entries, f.heads = map[ast.Expr]string{}, map[ast.Expr]bool{}, map[ast.Expr]string{}, nil
+	f.asked, f.did = map[ast.Expr]bool{}, map[ast.Expr]bool{}
+	defer f.complete()
+	f.lines(f.beforeFirst(i.Rhs))
 	if len(i.Lhs) == 1 {
 		v := i.Lhs[0]
 		if v.Name() == "_" {
 			f.line(f.start(f.expr(i.Rhs).s) + ";")
 			return
 		}
-		d := b.variable(v)
-		d.assigned = true
-		f.line(f.ref(d) + "=" + f.value(i.Rhs, v.Type()) + ";")
+		f.line(f.setFirst(v, f.value(i.Rhs, v.Type())) + ";")
 		return
 	}
 	code, first := f.several(i.Rhs)
 	if code == "" {
 		return
 	}
+	have := f.typeOf(i.Rhs).(*types.Tuple)
 	var names, stores []string
 	for k, v := range i.Lhs {
 		t := f.temp()
 		names = append(names, t)
 		if v.Name() != "_" {
-			d := b.variable(v)
-			d.assigned = true
 			if k == 0 && first != nil {
-				t = b.copying(f.d, first, t)
+				t = b.given(f.d, first, t)
 			}
-			stores = append(stores, f.ref(d)+"="+t)
+			stores = append(stores, f.setFirst(v, f.into(t, have.At(k).Type(), v.Type())))
 		}
 	}
 	f.line("let [" + strings.Join(names, ",") + "]=" + code + ";")
@@ -557,15 +907,28 @@ func (f *fn) startValue(i *types.Initializer) {
 	}
 }
 
+// setFirst returns the expression that gives the package variable v its first value.
+func (f *fn) setFirst(v *types.Var, value string) string {
+	if f.b.placed[v] && owned(v.Type()) {
+		return f.b.setting(f.d, v.Type()) + "(" + f.ref(f.b.variable(v)) + "," + value + ")"
+	}
+	return f.setVariable(v, value)
+}
+
 // startInit translates an init function.
 func (f *fn) startInit(src *ast.FuncDecl) {
-	if !returns(src.Body) {
+	defer f.complete()
+	f.code, f.shared = []body{{f.p, src.Body}}, nil
+	if defers, _ := f.p.ends(src.Body); !defers && !returns(src.Body) {
 		f.block(src.Body.List)
 		return
 	}
 	f.at = src.Pos()
 	f.line(f.own("(()=>{"))
-	f.enter(f.p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body)
+	if caught := f.enter(f.p.info.Defs[src.Name].(*types.Func).Signature(), src.Type, src.Body); caught != "" {
+		// Nobody defers this function, so its own calls of recover find nothing.
+		f.line("let " + caught + ";")
+	}
 	f.block(src.Body.List)
 	f.leave()
 	f.line(f.own("})();"))
@@ -583,16 +946,6 @@ func returns(body *ast.BlockStmt) bool {
 		return !found
 	})
 	return found
-}
-
-// imports reports whether p imports q, directly or not.
-func imports(prog *Program, p, q *pkg) bool {
-	for _, path := range p.imports {
-		if i := prog.pkgs[path]; i != nil && (i == q || imports(prog, i, q)) {
-			return true
-		}
-	}
-	return false
 }
 
 // build chooses which features are downloaded on demand and writes the modules.
@@ -666,23 +1019,37 @@ func (l *layout) divide(late map[*feature]bool) []*Module {
 			roots = append(roots, f.roots...)
 		}
 	}
-	// What two features need goes into the opening module, so that it exists once.
+	// What two features need goes into the opening module, so that it exists once. And
+	// if one makes a value for an interface, of which only another one asks something,
+	// the opening has its class: then the other one can bring the answer along.
 	var first map[*decl]bool
 	for {
-		first = reach(roots)
+		first = reach(roots, nil)
+		own := map[*feature]map[*decl]bool{}
 		count := map[*decl]int{}
 		for _, f := range l.features {
 			if late[f] {
-				for d := range reach(f.roots) {
-					if !first[d] {
-						count[d]++
-					}
+				own[f] = reach(f.roots, first)
+				for d := range own[f] {
+					count[d]++
 				}
 			}
 		}
+		apart := func(made *decl) bool {
+			for _, f := range l.features {
+				if own[f][made] {
+					continue
+				}
+				asks := func(g *decl) bool { return own[f][g.both[1]] }
+				if slices.ContainsFunc(made.pairs, asks) || slices.ContainsFunc(made.class.pairs, asks) {
+					return true
+				}
+			}
+			return false
+		}
 		grown := false
 		for _, d := range l.b.decls { // in a fixed order
-			if count[d] > 1 && !first[d] {
+			if count[d] > 1 || count[d] > 0 && d.kind == madeDecl && apart(d) {
 				roots = append(roots, d)
 				grown = true
 			}
@@ -697,16 +1064,11 @@ func (l *layout) divide(late map[*feature]bool) []*Module {
 		if !late[f] {
 			continue
 		}
-		own := reach(f.roots)
+		own := reach(f.roots, first)
 		imports := map[*decl]bool{}
 		for d := range own {
-			if first[d] {
-				delete(own, d)
-			}
-		}
-		for d := range own {
 			for _, r := range d.refs {
-				if first[r] {
+				if first[r] && !r.silent() {
 					imports[r], needed[r] = true, true
 				}
 			}
@@ -754,7 +1116,7 @@ func (s *scope) name(d *decl) string {
 
 func (s *scope) text(code string) string { return s.b.resolve(code, s.name) }
 
-var lazily = regexp.MustCompile(`^(function|class) |^const \S+=(\([^()]*\)|\w+)=>`)
+var lazily = regexp.MustCompile(`^(function|class) |^function\*|^const \S+=(\([^()]*\)|\w+)=>`)
 
 // ordered sorts parts so that what is computed when the module starts comes
 // after what it needs. Functions come first: they only run later.
@@ -811,8 +1173,9 @@ func ordered(set map[*decl]bool) []*decl {
 	return append(functions, values...)
 }
 
-// write writes the parts of a module and records them.
-func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) string {
+// write writes the parts of a module and records them. there is what the module gets
+// from the opening.
+func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl, there map[*decl]bool) string {
 	var out strings.Builder
 	list := ordered(set)
 	// The parts that are used most get the shortest names.
@@ -825,13 +1188,13 @@ func (l *layout) write(m *Module, s *scope, set map[*decl]bool, roots []*decl) s
 	byUse := append([]*decl(nil), list...)
 	sort.SliceStable(byUse, func(i, j int) bool { return uses[byUse[i]] > uses[byUse[j]] })
 	for _, d := range byUse {
-		if d.kind != adapterDecl && d != l.entry {
+		if d.kind != adapterDecl && d.kind != grantDecl && !d.silent() && d != l.entry {
 			s.name(d)
 		}
 	}
-	why := l.chains(roots)
+	why := l.chains(roots, there)
 	for _, d := range list {
-		if d.kind == adapterDecl || d == l.entry {
+		if d.kind == adapterDecl || d.silent() || d == l.entry {
 			continue
 		}
 		code := d.code
@@ -864,16 +1227,16 @@ func (l *layout) tidy(code string) string {
 // part describes d with its code, and why it is needed.
 func (l *layout) part(d *decl, code string, why []string) Part {
 	code, _ = l.b.finish(code)
-	p := Part{Name: strings.ReplaceAll(d.name, "$", "."), Bytes: len(code), Why: why}
+	p := Part{Name: d.label(), Bytes: len(code), Why: why}
 	switch d.kind {
 	case funcDecl:
 		p.Kind = "Go function"
 	case varDecl:
 		p.Kind = "Go variable"
-	case helperDecl:
+	case helperDecl, classDecl, grantDecl:
 		p.Kind = "Go type"
 	case runtimeDecl:
-		p.Kind, p.Name = "runtime", d.name
+		p.Kind = "runtime"
 	case adapterDecl:
 		p.Kind = "adapter"
 	case startDecl:
@@ -884,8 +1247,8 @@ func (l *layout) part(d *decl, code string, why []string) Part {
 
 // chains returns a function that gives the uses which bring a part in, starting
 // at one of the roots. Many chains begin alike, so it works out each use once.
-func (l *layout) chains(roots []*decl) func(*decl) []string {
-	from, known := routes(roots), map[*decl][]string{}
+func (l *layout) chains(roots []*decl, there map[*decl]bool) func(*decl) []string {
+	from, known := routes(roots, there), map[*decl][]string{}
 	var chain func(d *decl) []string
 	chain = func(d *decl) []string {
 		by := from[d]
@@ -897,7 +1260,7 @@ func (l *layout) chains(roots []*decl) func(*decl) []string {
 		case by != d:
 			use := "the browser adapter"
 			if by != l.entry {
-				use = l.b.prog.where(by.where[d]) + " uses " + strings.TrimPrefix(strings.ReplaceAll(d.name, "$", "."), ".")
+				use = l.b.prog.where(by.where[d]) + " uses " + d.label()
 			}
 			why = append(slices.Clip(chain(by)), use)
 		case l.why[d] != "":
@@ -922,7 +1285,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 			roots = append(roots, f.roots...)
 		}
 	}
-	code := l.write(m, s, set, roots)
+	code := l.write(m, s, set, roots, nil)
 	var table, shared, ops []string
 	owner := map[string]string{}
 	for _, f := range l.features {
@@ -940,7 +1303,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		}
 		row := []string{quote(a.name), do, quote(a.on), quote(a.id), quote(a.keys)}
 		is := 0
-		for bit, set := range []bool{a.form, a.native, a.optional} {
+		for bit, set := range []bool{a.form, a.native, a.optional, a.prevent, a.links} {
 			if set {
 				is |= 1 << bit
 			}
@@ -956,9 +1319,9 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 	for _, d := range ordered(set) {
 		switch {
 		case d.kind == adapterDecl:
-			js := l.adapterCode(d.pkg.script, d.code, len(owner) > 0)
+			js := l.adapterCode(d.pkg, d.pkg.script, d.code, len(owner) > 0)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots)(d)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(roots, nil)(d)))
 		case !needed[d]:
 		case d.kind == varDecl && d.assigned:
 			n := s.name(d)
@@ -976,7 +1339,7 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		loading = s.name(l.b.byObj[l.t.loading])
 	}
 	hand := func(name, file, js string) string {
-		js = l.adapterCode(file, js, len(owner) > 0)
+		js = l.adapterCode(l.b.prog.pkgs[WebPath], file, js, len(owner) > 0)
 		size, _ := l.b.finish(js)
 		m.Parts = append(m.Parts, Part{Name: name, Kind: "adapter", Bytes: len(size), Why: []string{"the page opens"}})
 		return "(" + js + ")"
@@ -987,7 +1350,14 @@ func (l *layout) opening(late map[*feature]bool, set, needed map[*decl]bool) *Mo
 		file = "" // a test brought it
 	}
 	b := s.text(l.zeros[1])
-	page := "((state,browser)=>" + hand("web", file, l.web) + "({state,browser,event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ")"
+	list := ""
+	if l.looks["Files"] {
+		list = "list:" + s.name(l.b.byKey["$list"]) + ","
+	}
+	if turn := l.b.byKey["$turn"]; turn != nil {
+		list += "turn:" + s.name(turn) + ","
+	}
+	page := "((state,browser)=>" + hand("web", file, l.web) + "({state,browser," + list + "event:()=>(" + s.text(l.zeros[2]) + "),take:()=>" + s.name(l.b.byKey["$items"]) + "(" + s.name(l.take) + "(browser)),start(){" + starts + "},open:" + s.name(l.b.byObj[l.t.open]) + ",loading:" + or(loading, "0") + ",actions:[" + strings.Join(table, ",") + "],adapters:[" + strings.Join(ops, ",") + "],shared:{" + strings.Join(shared, ",") + "}}))(" + s.text(l.zeros[0]) + "," + b + ")"
 	if file == "" {
 		code += page + ";"
 	} else {
@@ -1012,9 +1382,12 @@ func or(a, b string) string {
 	return a
 }
 
-// saved reports whether Open may look at what the browser stored before: it
-// reads more of its web.Start than Data, Visit and Time, or passes it on.
-func (l *layout) saved() bool {
+// opens reports whether Open may look at one of these fields of its web.Start: it
+// names one, or passes the web.Start on.
+func (l *layout) opens(fields ...string) bool {
+	if l.t.open == nil { // of a job
+		return false
+	}
 	open := l.b.byObj[l.t.open]
 	start := l.t.open.Signature().Params().At(2)
 	is := func(n ast.Node) bool {
@@ -1023,7 +1396,7 @@ func (l *layout) saved() bool {
 	}
 	found := false
 	ast.Inspect(open.src.Body, func(n ast.Node) bool {
-		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && x.Sel.Name != "Saved" && x.Sel.Name != "Blocked" {
+		if x, ok := n.(*ast.SelectorExpr); ok && is(x.X) && !slices.Contains(fields, x.Sel.Name) {
 			return false
 		}
 		found = found || n != nil && is(n)
@@ -1058,7 +1431,7 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	if len(taken) > 0 {
 		code += "const{" + strings.Join(taken, ",") + "}=$;"
 	}
-	code += l.write(m, s, own, f.roots)
+	code += l.write(m, s, own, f.roots, first)
 	var table, ops []string
 	for _, a := range f.actions {
 		m.need(a)
@@ -1066,9 +1439,9 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 	}
 	for _, d := range ordered(own) {
 		if d.kind == adapterDecl {
-			js := l.adapterCode(d.pkg.script, d.code, true)
+			js := l.adapterCode(d.pkg, d.pkg.script, d.code, true)
 			ops = append(ops, js)
-			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots)(d)))
+			m.Parts = append(m.Parts, l.part(d, js, l.chains(f.roots, first)(d)))
 		}
 	}
 	m.Code, m.pieces = l.b.finish(code + "return{actions:{" + strings.Join(table, ",") + "},adapters:[" + strings.Join(ops, ",") + "]}}\n")
@@ -1082,16 +1455,38 @@ func (l *layout) module(f *feature, own, imports, first map[*decl]bool) *Module 
 //
 // with comments on lines of their own, so that this needs no JavaScript parser.
 // What stands between "//goweb:if a b" and "//goweb:end" is only needed if the
-// page uses a or b. web.js has the list of names.
-func (l *layout) adapterCode(file, js string, late bool) string {
-	uses := map[string]bool{"late": late, "form": false, "native": false, "saved": l.saved()}
+// page uses a or b. web.js has the list of names. One with a capital letter is that of
+// a function in the adapter's package p, such as Drawing.FillText. !a is for pages that
+// don't use a.
+func (l *layout) adapterCode(p *pkg, file, js string, late bool) string {
+	uses := map[string]bool{
+		"late": late, "form": false, "native": false, "prevent": false, "links": false, "together": false, "editable": false,
+		"saved": l.opens("Saved", "Blocked"), "start:Address": l.opens("Address", "Site"), "throws": l.b.byKey["$throws"] != nil, "loose": l.b.loose,
+		"turns": l.b.byKey["$turn"] != nil,
+	}
 	for _, a := range l.t.actions {
 		uses["on:"+a.on] = true
+		uses["on:drag"] = uses["on:drag"] || a.on == "drop" || strings.HasPrefix(a.on, "drag")
 		uses["form"] = uses["form"] || a.form
-		uses["native"] = uses["native"] || a.native
+		uses["native"] = uses["native"] || a.native || a.links || a.prevent && a.on == "click" || late && a.on == "popstate"
+		uses["prevent"] = uses["prevent"] || a.prevent
+		uses["links"] = uses["links"] || a.links
+		uses["editable"] = uses["editable"] || !a.form && slices.Contains([]string{"input", "blur", "focusout"}, a.on)
+		uses["together"] = uses["together"] || strings.Contains(strings.ReplaceAll(" "+a.keys, " +", ""), "+")
+	}
+	for name, on := range l.looks {
+		uses["event:"+name] = on
+	}
+	for _, d := range l.b.decls {
+		if d.kind == funcDecl && d.pkg == p {
+			uses[strings.TrimPrefix(d.label(), p.types.Name()+".")] = true
+		}
 	}
 	use := func(name string) bool {
-		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") {
+		if not, ok := strings.CutPrefix(name, "!"); ok {
+			return !uses[not]
+		}
+		if on, ok := uses[name]; ok || strings.HasPrefix(name, "on:") || ast.IsExported(name) {
 			return on
 		}
 		return l.b.ops[name] || l.b.ops[""]

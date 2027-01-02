@@ -4,9 +4,15 @@ package page
 
 import (
 	"github.com/gav4you/go-web/platform/internal/conform"
+	"github.com/gav4you/go-web/platform/internal/conform/careful"
 	"github.com/gav4you/go-web/platform/internal/conform/echo"
+	"github.com/gav4you/go-web/platform/internal/conform/faces"
+	"github.com/gav4you/go-web/platform/internal/conform/formats"
+	"github.com/gav4you/go-web/platform/internal/conform/generics"
 	"github.com/gav4you/go-web/platform/internal/conform/late"
+	"github.com/gav4you/go-web/platform/internal/conform/links"
 	"github.com/gav4you/go-web/platform/internal/conform/stops"
+	"github.com/gav4you/go-web/platform/internal/conform/tools"
 	"github.com/gav4you/go-web/platform/web"
 )
 
@@ -59,6 +65,57 @@ var Page = web.Page[conform.State]{
 		{Name: "once", On: "once", Custom: true, Do: once},
 		{Name: "files", On: "files", Custom: true, Do: files},
 		{Name: "prints", On: "prints", Custom: true, Do: prints},
+		{Name: "shapes", On: "shapes", Custom: true, Do: faces.Shapes},
+		{Name: "calculations", On: "calculations", Custom: true, Do: faces.Calculations},
+		{Name: "values", On: "values", Custom: true, Do: faces.Values},
+		{Name: "switches", On: "switches", Custom: true, Do: faces.Switches},
+		{Name: "errors", On: "errors", Custom: true, Do: faces.Errors},
+		{Name: "meanings", On: "meanings", Custom: true, Do: faces.Meanings},
+		{Name: "leaves", On: "leaves", Custom: true, Do: faces.Leaves},
+		{Name: "keyed", On: "keyed", Custom: true, Do: faces.Keys},
+		{Name: "gives", On: "gives", Custom: true, Do: gives},
+		{Name: "takes", On: "takes", Custom: true, Do: late.Takes},
+		{Name: "returns", On: "returns", Custom: true, Do: returns},
+		{Name: "tables", On: "tables", Custom: true, Do: formats.Tables},
+		{Name: "printing", On: "printing", Custom: true, Do: formats.Values},
+		{Name: "addresses", On: "addresses", Custom: true, Do: formats.Addresses},
+		{Name: "wraps", On: "wraps", Custom: true, Do: formats.Wraps},
+		{Name: "console", On: "console", Custom: true, Do: formats.Console},
+		{Name: "orders", On: "orders", Custom: true, Do: formats.Orders},
+		{Name: "writers", On: "writers", Custom: true, Do: formats.Writers},
+		{Name: "changes", On: "changes", Custom: true, Do: formats.Changes},
+		{Name: "turns", On: "turns", Custom: true, Do: formats.Turns},
+		{Name: "fails", On: "fails", Custom: true, Do: formats.Fails},
+		{Name: "generic", On: "generic", Custom: true, Do: generics.Lists},
+		{Name: "stores", On: "stores", Custom: true, Do: generics.Stores},
+		{Name: "rules", On: "rules", Custom: true, Do: generics.Rules},
+		{Name: "typenames", On: "typenames", Custom: true, Do: generics.Names},
+		{Name: "chosen", On: "chosen", Custom: true, Do: generics.Chosen[int]},
+		{Name: "another", On: "another", Custom: true, Do: (generics.Chosen[*conform.Point])},
+		{Name: "newer", On: "newer", Custom: true, Do: generics.Newer},
+		{Name: "sequences", On: "sequences", Custom: true, Do: generics.Sequences},
+		{Name: "exits", On: "exits", Custom: true, Do: generics.Exits},
+		{Name: "links", On: "links", Custom: true, Do: links.Links},
+		{Name: "found", On: "found", Custom: true, Do: links.Found},
+		{Name: "windows", On: "windows", Custom: true, Do: links.Windows},
+		{Name: "sides", On: "sides", Custom: true, Do: links.Sides},
+		{Name: "holds", On: "holds", Custom: true, Do: links.Holds},
+		{Name: "moves", On: "moves", Custom: true, Do: links.Moves},
+		{Name: "counting", On: "counting", Custom: true, Do: tools.Counting},
+		{Name: "queues", On: "queues", Custom: true, Do: tools.Queues},
+		{Name: "streams", On: "streams", Custom: true, Do: tools.Streams},
+		{Name: "words", On: "words", Custom: true, Do: tools.Words},
+		{Name: "locks", On: "locks", Custom: true, Do: tools.Locks},
+		{Name: "waves", On: "waves", Custom: true, Do: tools.Waves},
+		{Name: "settings", On: "settings", Custom: true, Do: tools.Settings},
+		{Name: "parsing", On: "parsing", Custom: true, Do: careful.Parsing},
+		{Name: "cleaning", On: "cleaning", Custom: true, Do: careful.Cleaning},
+		{Name: "failing", On: "failing", Custom: true, Do: careful.Failing},
+		{Name: "halfway", On: "halfway", Custom: true, Do: careful.Halfway},
+		{Name: "promoted", On: "promoted", Custom: true, Do: careful.Embedded},
+		{Name: "tooearly", On: "tooearly", Custom: true, Do: careful.Early},
+		{Name: "hooks", On: "hooks", Custom: true, Do: careful.Hooks},
+		{Name: "kits", On: "kits", Custom: true, Do: late.Kits},
 
 		{Name: "late", On: "late", Custom: true, Do: late.Late},
 		{Name: "again", On: "again", Custom: true, Do: late.Again},

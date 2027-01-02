@@ -7,9 +7,13 @@ type State struct{ N int }
 
 var list []int
 
-var first = list[len(list)]
+// Go looks for the first of these numbers before it calls later. In a function, it would call
+// later first.
+var numbers = []int{list[len(list)], later()}
 
-// Page needs the value of first.
+func later() int { panic("Go doesn't come to this") }
+
+// Page needs the numbers.
 var Page = web.Page[State]{Open: open}
 
-func open(s *State, b *web.Browser, start web.Start) { s.N = first }
+func open(s *State, b *web.Browser, start web.Start) { s.N = numbers[0] }

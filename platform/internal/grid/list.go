@@ -15,6 +15,10 @@ type fn struct {
 	name string
 	over []string // the names of variables, each followed by a list in package values or a number
 	body string
+	// of is the type that T stands for in a generic function, and under what is behind it.
+	of, under string
+	code      string // of a function that body calls
+	old       bool   // whether it has to be in a file for Go 1.21, see old.go
 }
 
 var fns []fn
@@ -25,7 +29,7 @@ func add(name string, over []string, body string, with ...string) {
 	for i, word := range with {
 		body = strings.ReplaceAll(body, []string{"TYPE", "OP", "CONST"}[i], word)
 	}
-	fns = append(fns, fn{name, over, body})
+	fns = append(fns, fn{name: name, over: over, body: body})
 }
 
 // addEach adds a function that has one more case for each body.
@@ -47,9 +51,10 @@ type integer struct {
 
 var integers = []integer{
 	{"int8", 8, true}, {"Num", 8, true}, {"int16", 16, true}, {"int32", 32, true}, {"int64", 64, true}, {"int", 64, true},
-	{"uint8", 8, false}, {"uint16", 16, false}, {"uint32", 32, false}, {"Word", 32, false}, {"uint64", 64, false}, {"uint", 64, false}, {"Long", 64, false},
+	{"uint8", 8, false}, {"uint16", 16, false}, {"uint32", 32, false}, {"Word", 32, false}, {"uint64", 64, false}, {"uint", 64, false}, {"Long", 64, false}, {"uintptr", 64, false},
 }
 var floats = []string{"float64", "float32", "Deg"}
+var complexes = []string{"complex128", "complex64", "Wave"}
 
 // holds says whether a constant fits the type.
 func (t integer) holds(text string) bool {
@@ -77,11 +82,92 @@ func list() {
 	for _, t := range floats {
 		listFloat(t)
 	}
+	for _, t := range complexes {
+		listComplex(t)
+	}
+	add("parts", []string{"x", "Reals", "y", "FewReals"}, `
+		z := complex(x, y)
+		s.C(z)
+		s.C(complex(imag(z), real(z)))
+		w := complex(float32(x), float32(y))
+		s.C(complex128(w))
+		s.F(float64(real(w)))
+		s.F(float64(imag(w)))
+		s.F(float64(imag(Wave(z))))
+		s.C(complex(x, 2) * complex(-1, y))`)
+	add("waves_random", []string{"seed", "400"}, `
+		roll := Dice(seed)
+		for range 20 {
+			x, y := complex(Real(roll), Real(roll)), complex(Real(roll), Real(roll))
+			for _, z := range []complex128{x * y, x / y, y / x, x/y - y, x*x + y*y, 1 / x, x / 1i, x / complex(real(y), 0), x / complex(0, imag(y))} {
+				s.C(z)
+			}
+			v, w := complex64(x), complex64(y)
+			for _, z := range []complex64{v * w, v / w, w / v, v/w - w, v*v + w*w, 1 / v, v / 1i, v * w * v, (v + w) * (v - w)} {
+				s.C(complex128(z))
+			}
+		}`)
 	for _, t := range []string{"string", "Tag"} {
 		listText(t)
 	}
+	listBounds()
 	listLibrary()
 	listMemory()
+}
+
+// listBounds lists loops whose numbers page code knows before it runs: how large they get, and
+// that they never need more than JavaScript's operators.
+func listBounds() {
+	add("bounds_together", []string{"top", "60"}, `
+		a, b := 0, 1
+		for range top {
+			a, b = a+1, b*3
+		}
+		s.I(a)
+		s.I(b)
+		c, d := top, uint32(1)
+		for i := 0; i < top; i++ {
+			d, c = d*5+uint32(c), c-1
+			c, d = c+3, d^uint32(i)
+		}
+		s.I(c)
+		s.I(int(d))
+		for i, j, k := 0, top, 1; i < j; i, j = i+1, j-1 {
+			k, a = k-2, a*k
+			s.I(i*1000 + j)
+			s.I(a)
+		}`)
+	add("bounds_zeros", []string{"top", "3"}, `
+		for i := -2; i <= 2; i++ {
+			for j := 0; j <= top; j++ {
+				for _, x := range []int{i * j, j * i, i * 0, i % 2, i / 3, -j, -(i * j), j * -1, i &^ i, i >> 9 * 0} {
+					s.I(x)
+					s.B(math.Signbit(float64(x)))
+				}
+				i32, u8 := int32(i), uint8(j)
+				for _, x := range []float64{float64(i32 * int32(j)), float64(i32 % 2), float64(-int32(j)), float64(u8 * uint8(i)), float64(-u8)} {
+					s.B(math.Signbit(x))
+				}
+			}
+		}`)
+	add("bounds_down", []string{"top", "40"}, `
+		sum := 0
+		for i := top; i >= 0; i -= 3 {
+			sum = sum*7 + i
+		}
+		for i := uint8(top); i > 2; i -= 2 {
+			sum += int(i * 11)
+		}
+		for i := int8(top); i >= -100; i -= 9 {
+			sum = sum<<1 ^ int(i*3)
+		}
+		for i := uint32(top) + 5; i < 1<<31 && i > 0; i *= 3 {
+			sum += int(i*i) >> 3
+		}
+		for i := 1 << 40; i > top; i /= 7 {
+			sum ^= i * i
+		}
+		s.I(sum)`)
 }
 
 func one(t string) []string { return []string{"x", "X" + t} }
@@ -150,6 +236,40 @@ func listInteger(t integer) {
 	for word, op := range map[string]string{"plus_": "+", "minus_": "-", "not_": "^"} {
 		add(word+name, one(name), `s.I(int(OPx))`, name, op)
 	}
+	// Several operations in one line. Page code only goes back into the type where the next one
+	// needs that.
+	for _, op := range []string{"+", "-", "*"} {
+		add(words[op]+"_and_"+name, two(name), `
+			l := []int{5, 6, 7, 8}
+			s.I(int((x OP y) >> 1))
+			s.I(int((x OP y) >> (y & 7)))
+			s.I(int((x OP y) << 1))
+			s.I(int((x OP y) / 3))
+			s.I(int((x OP y) % 3))
+			s.I(int((x OP y) & 100 | y))
+			s.I(int((x OP y) ^ x &^ y))
+			s.I(int((x OP y) OP x))
+			s.I(int(-(x OP y)))
+			s.I(int(^(x OP y)))
+			s.B(x OP y < x)
+			s.B(x OP y == y OP x)
+			s.I(int(min(x OP y, y)))
+			s.I(int(max(x OP y, x OP 1)))
+			s.I(int(uint8(x OP y)))
+			s.I(int(int16(x OP y)))
+			s.I(int(uint32(x OP y)))
+			s.I(int(int64(x OP y)))
+			s.F(float64(x OP y))
+			s.B(math.Signbit(float64(x OP y)))
+			s.T(strconv.Itoa(int(x OP y)))
+			s.I(l[x OP y & 3])
+			switch x OP y {
+			case y:
+				s.I(1)
+			case 1, 100:
+				s.I(2)
+			}`, name, op)
+	}
 	for _, op := range []string{"++", "--"} {
 		add(map[string]string{"++": "inc_", "--": "dec_"}[op]+name, one(name), `
 			y := x
@@ -211,9 +331,9 @@ func listInteger(t integer) {
 		for i := range TYPE(i) {
 			s.I(int(i))
 		}`, name)
-	add("marshal_"+name, one(name), marshal, name)
+	add("marshal_"+name, one(name), toJSON, name)
 	body := strings.NewReplacer("NOTE", "s.I(int", "END", ")").Replace(unmarshal)
-	if name == "uint8" {
+	if t.bits == 8 && !t.signed {
 		body = strings.Replace(body, "B []TYPE", "B []int", 1) // page code can't use []byte in JSON
 	}
 	add("unmarshal_"+name, []string{"x", "Large"}, body, name)
@@ -229,7 +349,7 @@ const keys = `
 	_, ok := m[y]
 	s.B(ok)`
 
-const marshal = `
+const toJSON = `
 	data, err := json.Marshal(struct {
 		A TYPE
 		B *struct{ C TYPE } ` + "`json:\",omitempty\"`" + `
@@ -340,8 +460,83 @@ func listFloat(t string) {
 		s.I(int(short))
 		s.F(float64(math.Float32frombits(short)))`)
 	if t == "float64" {
-		add("marshal_"+t, one(t), marshal, t)
+		add("marshal_"+t, one(t), toJSON, t)
 		add("unmarshal_"+t, []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.F", "END", "").Replace(unmarshal), t)
+	}
+}
+
+func listComplex(t string) {
+	constants := []string{"0", "1", "2", "0.1", "-3", "1i", "0.5 - 2i", "1e30i"}
+	for _, op := range []string{"+", "-", "*", "/"} {
+		add(words[op]+"_"+t, two(t), `
+			s.C(complex128(x OP y))
+			x OP= y
+			s.C(complex128(x))`, t, op)
+		var by, from []string
+		for _, c := range constants {
+			from = append(from, fmt.Sprintf("s.C(complex128((%s) %s x))", c, op))
+			if c != "0" || op != "/" {
+				by = append(by, fmt.Sprintf("s.C(complex128(x %s (%s)))", op, c))
+			}
+		}
+		addEach(words[op]+"_by_"+t, one(t), by)
+		addEach(words[op]+"_from_"+t, one(t), from)
+	}
+	for _, op := range []string{"==", "!="} {
+		add(words[op]+"_"+t, two(t), `
+			s.B(x OP y)
+			s.B(!(x OP y))
+			s.B(x OP 1)
+			s.B(0 OP y)`, t, op)
+	}
+	add("signs_"+t, one(t), `
+		s.C(complex128(-x))
+		s.C(complex128(+x))
+		s.C(complex128(-(-x + 1)))
+		y := x
+		x++
+		s.C(complex128(x))
+		s.C(complex128(y))
+		x--
+		s.C(complex128(x))`)
+	add("places_"+t, two(t), `
+		var o struct{ A, B TYPE }
+		o.A = x
+		o.B += y
+		p := o
+		p.A *= y
+		p.B++
+		l := []TYPE{x, x, 5: y}
+		l[1] -= y
+		m := map[string]TYPE{"a": x}
+		m["a"] *= y
+		m["b"]--
+		a := [2]TYPE{x}
+		b := a
+		b[1] += 1i
+		q := &p.A
+		*q /= 2
+		var none TYPE
+		func() { none -= x }()
+		for _, z := range append(l, o.A, o.B, p.A, p.B, m["a"], m["b"], m["c"], a[0], a[1], b[0], b[1], none) {
+			s.C(complex128(z))
+		}
+		s.B(o == p)
+		s.B(a == b)
+		s.B(a != [2]TYPE{x})`, t)
+	add("switch_"+t, two(t), `
+		switch x {
+		case y:
+			s.I(1)
+		case 1, 0.1i:
+			s.I(2)
+		case 0:
+			s.I(3)
+		default:
+			s.I(4)
+		}`)
+	for _, to := range complexes {
+		add("to_"+to+"_"+t, one(t), `s.C(complex128(TYPE(x)))`, to)
 	}
 }
 
@@ -407,7 +602,7 @@ func listText(t string) {
 		add(name+"_"+t, []string{"x", "X" + t, "i", "Places"}, body)
 	}
 	add("part_"+t, []string{"x", "X" + t, "i", "Places", "j", "Places"}, `s.T(string(x[i:j]))`)
-	add("marshal_"+t, one(t), marshal, t)
+	add("marshal_"+t, one(t), toJSON, t)
 	add("unmarshal_"+t, []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.T(string", "END", ")").Replace(unmarshal), t)
 }
 
@@ -453,7 +648,8 @@ func listLibrary() {
 			}
 		}`)
 	add("repeat", []string{"x", "Xstring", "i", "5"}, `s.T(strings.Repeat(x, i-1))`)
-	add("atoi", []string{"x", "Numbers"}, `
+	add("atoi", []string{"x", "Numbers", "after", `[]string{"", "x", " ", ".5", "_0", "-", "é", "\n", "\x00"}`}, `
+		x += after
 		n, err := strconv.Atoi(x)
 		s.I(n)
 		if err != nil {
@@ -474,6 +670,32 @@ func listLibrary() {
 		s.B(v.A["a"] == nil)
 		s.I(len(v.A[x]))`)
 	add("unmarshal_bool", []string{"x", "Large"}, strings.NewReplacer("NOTE", "s.B", "END", "").Replace(unmarshal), "bool")
+	number := strings.NewReplacer("NOTE", "s.T(string", "END", ")", "TYPE", "json.Number").Replace(unmarshal)
+	add("unmarshal_number", []string{"x", "Large"}, number)
+	add("unmarshal_digits", []string{"x", "Digits", "quoted", "2"}, `
+		if quoted == 1 {
+			data, _ := json.Marshal(x)
+			x = string(data)
+		}`+number)
+	add("marshal_number", []string{"x", "Digits"}, `
+		d := json.Number(x)
+		data, err := json.Marshal(struct {
+			A json.Number
+			B json.Number `+"`json:\",omitempty\"`"+`
+			C *struct{ D json.Number }
+			D map[json.Number]string
+			E string
+		}{d, d, &struct{ D json.Number }{d}, map[json.Number]string{d: "a"}, d.String()})
+		s.T(string(data))
+		s.B(err == nil)
+		data, err = json.Marshal([]json.Number{"1", d, "2"})
+		s.T(string(data))
+		s.B(err == nil)
+		data, err = json.Marshal(map[string]json.Number{"n": d})
+		s.T(string(data))
+		s.B(err == nil)
+		s.All(d.Float64())
+		s.All(d.Int64())`)
 	add("unmarshal_keys", []string{"x", "Large"}, `
 		var v struct {
 			A map[int]int
@@ -569,6 +791,7 @@ func listMemory() {
 	add("append", places, slice+"k := append(l[:i], 9)"+show+"k = append(l[j:], 8, 7)"+show+"k = l"+show)
 	add("copy_over", places, slice+"s.I(copy(l[i:], l[j:]))\nk := l"+show)
 	add("copy_back", places, slice+"s.I(copy(l[:i], l[j:]))\nk := l"+show)
+	add("wipe", places, slice+"k := l\nclear(l[i:j])"+show+"clear(k[1:])"+show+"clear(k[:0])\nclear([]int(nil))"+show)
 	add("make", []string{"i", "Sizes", "j", "Sizes"}, "k := make([]int, i)"+show+"k = make([]int, i, j)"+show+"k = append(k, 1)"+show)
 	add("make_map", []string{"i", "Sizes"}, `
 		m := make(map[int]int, i)

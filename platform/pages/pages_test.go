@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
@@ -8,7 +9,11 @@ import (
 	"encoding/json"
 	"html/template"
 	"io"
+	"log"
+	"maps"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -25,7 +30,7 @@ var (
 
 func TestHead(t *testing.T) {
 	p := New(first, map[string]File{"a": second, "b": third})
-	head := regexp.MustCompile(`^<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
+	head := regexp.MustCompile(`^<meta name="turbo-cache-control" content="no-cache">\n<script>(.*)</script>\n<script type="module" id="goweb-code" src="(.*)" integrity="(.*)"></script>$`).FindStringSubmatch(string(p.Head()))
 	if head == nil {
 		t.Fatalf("head: %s", p.Head())
 	}
@@ -41,7 +46,7 @@ func TestHead(t *testing.T) {
 
 	// A page that tells the server what goes wrong has another script.
 	forms.Report = `/mistakes?a=1&b="2"`
-	told, _ := strings.CutPrefix(string(forms.Head()), "<script>")
+	before, told, _ := strings.Cut(string(forms.Head()), "<script>")
 	reports, element, _ := strings.Cut(told, "</script>\n")
 	if !strings.Contains(reports, "sendBeacon") || strings.Contains(head[1], "sendBeacon") {
 		t.Errorf("only a page with an address reports what goes wrong: %s", told)
@@ -52,7 +57,7 @@ func TestHead(t *testing.T) {
 
 	// Browsers run neither element without the nonce, if the server demands one.
 	forms.Nonce = `a"b`
-	if got, want := string(forms.Head()), strings.Replace("<script>"+told, "<script>", `<script nonce="a&#34;b">`, 1); got != strings.TrimSuffix(want, "></script>")+` nonce="a&#34;b"></script>` {
+	if got, want := string(forms.Head()), before+`<script nonce="a&#34;b">`+told; got != strings.TrimSuffix(want, "></script>")+` nonce="a&#34;b"></script>` {
 		t.Errorf("nonce: %s", got)
 	}
 	for _, script := range []string{head[1], reports} {
@@ -75,7 +80,7 @@ func TestBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := `{"a":["/x/second.js","` + asset.Integrity(second.Code) + `"],"b":["/x/third.js","` + asset.Integrity(third.Code) + `"]}`
-	if want := `<script type="application/json" data-code="/x/first.js" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
+	if want := `<script type="application/json" data-code="/x/first.js" data-hx-history="false" id="goweb">{"key":"k","modules":` + list + `,"trace":true}</script>`; !strings.HasPrefix(string(body), want+"\n") {
 		t.Errorf("body: %s", body)
 	}
 	if n := strings.Count(string(body), "</script>"); n != 2 {
@@ -86,7 +91,7 @@ func TestBody(t *testing.T) {
 	}
 	// The forms stand here, too, where nothing on the way changes them.
 	forms, err := New(first, nil, "order", "search").Body("k", nil)
-	if want := `<script type="application/json" data-code="/x/first.js" data-forms="order search" id="goweb">`; err != nil || !strings.HasPrefix(string(forms), want) {
+	if want := `<script type="application/json" data-code="/x/first.js" data-hx-history="false" data-forms="order search" id="goweb">`; err != nil || !strings.HasPrefix(string(forms), want) {
 		t.Errorf("with forms: %s %v", forms, err)
 	}
 
@@ -172,13 +177,171 @@ func TestSet(t *testing.T) {
 		{"GET", "/static/goweb.json", 404},
 		{"GET", "/static/secret.txt", 404},
 		{"GET", "/static/", 404},
-		{"GET", "/static/../" + cart, 404},
+		{"GET", "/static/../secret.txt", 404},
 	} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest(x.method, x.path, nil))
 		if w.Code != x.status || x.status != 200 && x.status != 405 && !strings.Contains(w.Body.String(), "not found") {
 			t.Errorf("%s %s: %d %s", x.method, x.path, w.Code, w.Body)
 		}
+		if keep := w.Header().Get("Cache-Control"); x.status == 404 && keep != "no-store" {
+			t.Errorf("%s %s: services in front may keep this answer: %q", x.method, x.path, keep)
+		}
+	}
+}
+
+// A server in front of this one can put the website into a folder, and take the folder
+// away again before it asks this one. http.StripPrefix can take away everything.
+func TestInAFolder(t *testing.T) {
+	files := built()
+	s, err := Read(files, "/shop/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Page("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head := string(p.Head()); !strings.Contains(head, `src="/shop/static/`+name("shop", "open")+`"`) {
+		t.Errorf("head: %s", head)
+	}
+	cart := name("shop-cart", strings.Repeat("later;", 100))
+	for _, front := range []string{"/shop/static/", "/static/", "/", ""} {
+		for file, want := range map[string]string{cart: string(files[cart].Data), "goweb.json": "", "secret.txt": "", "": ""} {
+			r := httptest.NewRequest("GET", "/", nil)
+			r.URL.Path = front + file
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, r)
+			if want != "" && w.Body.String() != want || w.Code == 200 != (want != "") {
+				t.Errorf("%q: %d %.40s", r.URL.Path, w.Code, w.Body)
+			}
+		}
+	}
+}
+
+// A directory can have files that goweb build didn't write, such as the style sheet
+// of a server. Whoever asks for them gets nothing, and the maker reads why, once.
+func TestOthersInTheDirectory(t *testing.T) {
+	files := built()
+	files["app.css"] = file([]byte("h1 { color: green }"))
+	s, err := Read(files, "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said bytes.Buffer
+	log.SetOutput(&said)
+	defer log.SetOutput(os.Stderr)
+	for _, path := range []string{"app.css", "app.css", "goweb.json", "other.css", "../app.css", ""} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+path, nil))
+		if w.Code != 404 {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+	if text := said.String(); strings.Count(text, "\n") != 1 || !strings.Contains(text, `mux.Handle("GET /static/app.css", ...)`) {
+		t.Errorf("the log says %q", text)
+	}
+}
+
+// Middleware that compresses every answer works in one of these ways. The browser gets
+// each file as it was built.
+func TestBehindMiddleware(t *testing.T) {
+	files := built()
+	s, err := Read(files, "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cart := name("shop-cart", strings.Repeat("later;", 100))
+	for how, x := range map[string]struct {
+		before map[string]string                             // what it writes into the header first
+		wraps  func(h http.Header, data []byte) (again bool) // whether it compresses what is written then
+	}{
+		"none":            {nil, func(http.Header, []byte) bool { return false }},
+		"looks":           {nil, func(h http.Header, _ []byte) bool { return h.Get("Content-Encoding") == "" }},
+		"Echo's":          {map[string]string{"Vary": "Accept-Encoding"}, func(http.Header, []byte) bool { return true }},
+		"many websites'":  {map[string]string{"Content-Encoding": "gzip"}, func(http.Header, []byte) bool { return true }},
+		"with small ones": {map[string]string{"Vary": "Origin, accept-encoding"}, func(http.Header, []byte) bool { return true }},
+		"Gin's": {map[string]string{"Content-Encoding": "gzip", "Vary": "Accept-Encoding"}, func(h http.Header, data []byte) bool {
+			if bytes.HasPrefix(data, []byte{0x1f, 0x8b}) {
+				h.Del("Content-Encoding")
+				return false
+			}
+			return true
+		}},
+	} {
+		for _, accept := range []string{"gzip, deflate, br, zstd", "br", ""} {
+			r := httptest.NewRequest("GET", "/static/"+cart, nil)
+			r.Header.Set("Accept-Encoding", accept)
+			w := httptest.NewRecorder()
+			if strings.Contains(accept, "gzip") {
+				for key, value := range x.before {
+					w.Header().Set(key, value)
+				}
+			}
+			s.ServeHTTP(w, r)
+			body, h := w.Body.Bytes(), w.Header()
+			if strings.Contains(accept, "gzip") && x.wraps(h, body) {
+				var b bytes.Buffer
+				z := gzip.NewWriter(&b)
+				z.Write(body)
+				z.Close()
+				body = b.Bytes()
+				h.Set("Content-Encoding", "gzip")
+			}
+			if h.Get("Content-Encoding") == "gzip" {
+				z, err := gzip.NewReader(bytes.NewReader(body))
+				if err != nil {
+					t.Errorf("behind %s, for %q: %v", how, accept, err)
+					continue
+				}
+				body, _ = io.ReadAll(z)
+			}
+			if string(body) != string(files[cart].Data) {
+				t.Errorf("behind %s, for %q, the browser gets %.20q", how, accept, body)
+			}
+			if !strings.Contains(strings.ToLower(h.Get("Vary")), "accept-encoding") {
+				t.Errorf("behind %s, for %q: Vary: %s", how, accept, h.Get("Vary"))
+			}
+		}
+	}
+}
+
+// The files are the same for everybody, whatever others have written into Vary by then.
+// With Cookie in it, a browser loads them again whenever a cookie has changed.
+func TestSameForEverybody(t *testing.T) {
+	s, err := Read(built(), "/static/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cart, small := name("shop-cart", strings.Repeat("later;", 100)), name("shop", "old")
+	for before, want := range map[string][2]string{
+		"":                                {"Accept-Encoding", ""},
+		"Cookie":                          {"Accept-Encoding", ""},
+		"*":                               {"Accept-Encoding", ""},
+		"Origin":                          {"Origin, Accept-Encoding", "Origin"},
+		"Accept-Language, origin, Cookie": {"Origin, Accept-Encoding", "Origin"},
+		"accept-encoding, Cookie":         {"Accept-Encoding", "Accept-Encoding"},
+	} {
+		for i, file := range []string{cart, small} {
+			w := httptest.NewRecorder()
+			for _, one := range strings.Split(before, ", ") {
+				if one != "" {
+					w.Header().Add("Vary", one)
+				}
+			}
+			s.ServeHTTP(w, httptest.NewRequest("GET", "/static/"+file, nil))
+			if vary := strings.Join(w.Header().Values("Vary"), ", "); w.Code != 200 || vary != want[i] {
+				t.Errorf("%s, with Vary: %s from others: %d, Vary: %s, want %s", file, before, w.Code, vary, want[i])
+			}
+		}
+	}
+}
+
+// within puts the files into a directory, as go:embed does.
+func within(dir string, files fstest.MapFS) {
+	for name, file := range maps.Clone(files) {
+		delete(files, name)
+		files[dir+"/"+name] = file
 	}
 }
 
@@ -191,6 +354,8 @@ func TestReadRefuses(t *testing.T) {
 		want   string
 	}{
 		{"no list", "/s/", func(f fstest.MapFS) { delete(f, asset.ListName) }, "goweb build writes this file"},
+		{"another directory", "/s/", func(f fstest.MapFS) { within("static", f) }, `it is in the directory "static" there, and fs.Sub(files, "static") gives`},
+		{"a directory in another one", "/s/", func(f fstest.MapFS) { within("web/static", f) }, `fs.Sub(files, "web/static") gives`},
 		{"a broken list", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte("{") }, "goweb.json: "},
 		{"another version", "/s/", func(f fstest.MapFS) { f[asset.ListName].Data = []byte(`{"pages":{}}`) }, "run goweb build again"},
 		{"a changed file", "/s/", func(f fstest.MapFS) { f[cart].Data = []byte("other") }, "page shop: " + cart + " was changed"},

@@ -7,10 +7,21 @@ export const library = () => {
 	globalThis.Event = function (e) {
 		this.event = e;
 	};
+	// DateJS
+	Date.parse = (x) => (x ? new Date(x) : null);
 	// Prototype fails for an element without a place.
 	HTMLElement.prototype.remove = function () {
 		this.parentNode.removeChild(this);
 		return this;
+	};
+	// Prototype 1.7.3. With an older one, this returns the list itself.
+	delete Array.prototype.entries;
+	// Prototype up to 1.7.1: they don't look at a second argument.
+	String.prototype.startsWith = function (x) {
+		return this.lastIndexOf(x, 0) === 0;
+	};
+	String.prototype.endsWith = function (x) {
+		return this.length >= x.length && this.lastIndexOf(x) === this.length - x.length;
 	};
 	// Prototype 1.6
 	Array.prototype.reduce = function () {
