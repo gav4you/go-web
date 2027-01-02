@@ -1,8 +1,8 @@
 # Handoff
 
-For whoever goes on with Go Web and knows only this repository. Written on 1 January 2027.
+For whoever goes on with Go Web and knows only this repository. Written on 1 and 2 January 2027.
 
-**Checked** means that I ran it or read it at its source on that day. **Remembered** means that it comes
+**Checked** means that I ran it or read it at its source on one of these days. **Remembered** means that it comes
 from my notes or from somebody else's text, and nobody has looked again.
 
 - [In short](#in-short)
@@ -22,10 +22,10 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
 - **[Pull request 6](https://github.com/gav4you/go-web/pull/6) is the work in progress.** Its branch is
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
-- **Not all browser checks have passed on this code.** The last full run was on an older commit,
-  [e7c5546](https://github.com/gav4you/go-web/actions/runs/53121652984), and failed in 14 of its jobs.
-  Nearly all of those failures have a repair here, but most repairs were only tried one by one. The push of
-  this file started the first full run with all of them.
+- **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
+  [the one of e2c14db](https://github.com/gav4you/go-web/actions/runs/53217744177). What failed there has a repair here, and
+  [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
+  full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
 
 **Only the owner merges, tags, publishes or deletes a branch.** Ask for a yes each time, and for each
@@ -59,23 +59,21 @@ All of this is in pull request 6. `main` has none of it.
 | Changing a list in place by key: `Arrange` | [`web.go`](platform/web/web.go) | 5,000 random lists in a Go test, and check `live` |
 | A page that several people use at the same time | [`live.go`](platform/internal/conform/live/live.go) | Check `live`: notes that one person adds, moves or removes show for the other, the focus stays, and the page connects again after the connection was lost |
 
-### In which browsers the repairs were tried
+### In which browsers the checks passed
 
-These are the newest results from single tries on `claude/go-web-quick`, each on an earlier commit than
-this one. Checked in the logs of GitHub.
+Checked in the logs of GitHub. "Full run" is the run of e2c14db, and the single tries came later, on `claude/go-web-quick`.
 
-| Browser | Passed after its repair | Not tried again yet |
+| Where | Full run | What failed, and whether its repair was tried |
 |---|---|---|
-| Chromium, Linux | `editor`, `live`, `device`, `requests`, `events`, `html`, `jobs` | `same-library` |
-| Chrome, Windows | `same-library`, `same-logged`, `zones`, `jobs`, `offline-off` | The new checks: `editor` and `device` failed once before their repairs, and `live` never ran |
-| Edge, Windows | Nothing was tried | `same-library`, `same-logged`, `zones`, `jobs-left`, `offline-off`, and the new checks |
-| Firefox, Linux | `editor`, `live`, `device`, `requests`, `events`, `news`, `unheard`, `swap-back-turbo` | `address` and `offline-tabs` passed once, before later changes |
-| Firefox, Windows | `live`, `device`, `offline-rules` | `address`, `editor`, `events`, `news`, `unheard`, `zones`, `same-library`, `same-logged`, `swap-back-turbo`, `requests` |
-| WebKit, Linux | All that had failed: `early`, `stream`, all `offline` checks, `swap-back-turbo`. Also `html`, `events`, `requests` and the new checks | |
-| WebKit, macOS | `editor`, `live`, `device`, `events`, `canvas`, `early`, `offline-tabs`, `offline-open`, `offline-off` | `html`, `offline-cached`, `swap-back-turbo`, `offline-beside`, `offline-through`, `offline-login` |
-| Safari, macOS | Nothing was tried | `early`, `events`, `fail-opening`, `offline-cached`, `offline-tabs`, `swap-back-turbo`, and the new checks |
-| Android 15 and 17, emulated | `editor`, `clipboard`, `canvas`, `misdrawn`, `seen`, `landing`, `offline-open`, all `swap` checks that a phone can do, and `turns-stop` on Android 17 | `events`, `html`, `live`, `device`, `address` and `requests`, and on Android 15 `turns-stop`, failed in the [last try](https://github.com/gav4you/go-web/actions/runs/53130096947). The checks were changed afterwards. `offline-off` failed there, too, on Android 15 only, and **nobody has looked why**: the browser was still going to its page for errors. `early`, `offline-release`, `offline-rules` and `offline-through` have no result |
-| Go, Windows and macOS | | Both failed on e7c5546. The repairs never ran there |
+| Go on Linux, Windows and macOS, and the import into another project | Passed | |
+| Chromium, Chrome, Edge and WebKit on Linux and Windows, Chromium 83 | Passed | |
+| Firefox, Linux | 181 of 183 | `stream` and `offline-off`. Four times each since then, all passed |
+| Firefox, Windows | 183 of 185 | `live` and `misdrawn`. Twelve times each since then, all passed, and `events`, too |
+| Chromium 86 | 173 of 175 | `device` and `editor`. Passed since then |
+| Firefox 79 | 167 of 170 | `offline-off`, `editor` and `device`. Passed since then |
+| WebKit, macOS | 180 of 182 | `offline-cached`, which passed since then, and `offline-login`, which no longer runs there |
+| Android 15 and 17, emulated | 152 of 156, and 78 of 79 in one half of Android 17. The other half passed | `events`, and on Android 15 `turns-stop`, `address` and `offline-off` |
+| Safari, macOS | SAFARI | SAFARI2 |
 
 ### Checks that ask for less than before
 
@@ -87,6 +85,9 @@ I changed these because I took the browser, and not Go Web, for the cause. They 
 | `html` | Android | That the page stays where it is when a new field takes the place of the one with the focus. I think that the keyboard moves it, but haven't proved that |
 | `device` | Android | Where the cursor is after a tap on a button |
 | `events` | Android | A click with Ctrl, and a link to another window |
+| `offline-login` | WebKit on macOS | Everything, as in Safari: there the system asks for the password, and not the page |
+| `events` | Android | Hearing that the window has another size, because nobody can change that of a phone |
+| `turns-stop` | Android 15 | The line of a call without an end. Its Chrome 124 only says in which function that is |
 | `early` | WebKit from Playwright | A link to a download, because this WebKit shows the file as a page |
 | `offline-cached` | WebKit, Safari | That a copy has the newest style sheet on the same day. README.md says so |
 | `canvas` | Screens where one pixel of a page is no whole number of pixels | Equal edges. One number in 500 may differ |
@@ -109,9 +110,9 @@ I changed these because I took the browser, and not Go Web, for the cause. They 
    | What `main` lacks for the page: news from the server, where somebody tapped, `Remove`, `MoveBefore`, `Arrange`, `Reveal`, `Match`, files, pasting, `Select` | All in pull request 6 now, also `Arrange` and `Select`, which weren't in e7c5546 |
    | Go that `main` refuses | All in pull request 6 |
    | An example for buttons in a list that changes | In README.md, under "Clicks, keys and dragging" |
-   | The failed checks | Nearly all have a repair, see the table above. Its sentence that nobody has looked for the causes is out of date |
+   | The failed checks | See the table above. Its sentence that nobody has looked for the causes is out of date |
    | `go test ./emit` takes 114 seconds | 79 to 105 seconds on four processors. Its parts run at the same time now |
-   | The README doesn't say that `Open` has to be a named function | **Open** |
+   | The README doesn't say that `Open` has to be a named function | It does now, under "Page code" |
    | The same page is 13% larger than with `main` | **Open.** Nobody has looked which pieces could be left out |
    | No tag, no real phone | **Open**, see 4 and 5 |
 
@@ -211,6 +212,9 @@ it there.
 - **Firefox gives a script's `ClipboardEvent` no data**, so the checks put their own into it.
 - **Chrome drops the space behind a word** when a paste takes its place. See `behind` in `rich.js`.
 - **Places on a page can have parts of a pixel.** Round them before you compare, above all on phones.
+- **On Windows, all pages of Playwright's Firefox share one mouse.** When several checks press at the same time, one page can hear
+  where the mouse of another one is. `takesTurns` in `qa/lib.mjs` gives the mouse to one page at a time.
+- **In Firefox, a page can get an answer from a service worker before it knows that there is one.** `offline.js` waits for that.
 - **An emulated phone is slow.** One press takes two seconds, so short waits in a check run out before it.
 - **SVG links have no `click()`**, and their `href` is an object.
 - **On Windows, paths have `\`** and the time zones come from Go, not from the system. Macs with Intel need more than twice as long
