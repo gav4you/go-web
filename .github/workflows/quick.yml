@@ -7,15 +7,17 @@ permissions:
   contents: read
 jobs:
   browser:
-    name: ${{ matrix.browser }}, ${{ matrix.os }}, ${{ matrix.only }}
+    name: ${{ matrix.browser }}, ${{ matrix.os }}, ${{ matrix.only }}, ${{ matrix.variant }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: safari, only: "events" }
-          - { os: macos-15-intel, browser: safari, only: "early" }
+          - { os: macos-15-intel, browser: safari, only: "early", variant: "a" }
+          - { os: macos-15-intel, browser: safari, only: "early", variant: "b" }
+          - { os: macos-15-intel, browser: safari, only: "early", variant: "c" }
+          - { os: macos-15-intel, browser: safari, only: "fail-opening" }
     defaults:
       run:
         working-directory: qa
@@ -30,5 +32,6 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - if: ${{ matrix.browser == 'safari' }}
         run: sudo safaridriver --enable
-      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
+      - env: { VARIANT: "${{ matrix.variant }}" }
+        run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
 
