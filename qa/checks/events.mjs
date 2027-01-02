@@ -198,8 +198,9 @@ const pages = {
 	},
 	Together: {
 		act: async (page) => {
-			const press = (keys) => page.keyboard.press(keys);
 			const key = (init, id = "") => send(page, id, "KeyboardEvent", "keydown", init);
+			// Safari's driver scrolls with this one where nothing has the focus, and tells nobody.
+			const press = (keys) => (page.safari && keys == "Alt+ArrowUp" ? page.evaluate(() => document.activeElement.id).then((id) => key({ key: "ArrowUp", altKey: true }, id)) : page.keyboard.press(keys));
 			for (const keys of ["s", "Shift+s", "Control+s", "Control+Shift+Z", "Alt+ArrowUp", "Shift+ArrowUp", "Shift+Enter", "Enter", "Control+1", "F2", "Shift+?"]) await press(keys);
 			is(await key({ key: "+", ctrlKey: true, shiftKey: true }), false, "Ctrl and +");
 			await page.click("#inside");

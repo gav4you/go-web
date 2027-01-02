@@ -126,6 +126,7 @@ class Context {
 class Window extends Page {
 	constructor(context, handle) {
 		super(context);
+		this.safari = true;
 		this.handle = handle;
 	}
 	/** Sends a command to this window. */
