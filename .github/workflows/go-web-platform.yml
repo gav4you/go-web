@@ -60,6 +60,15 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: false # there is nothing to download
+      # Until https://go.dev/issue/81238 is repaired, Go crashes on some of GitHub's processors when it
+      # recovers from using nil. This is the room that it leaves for Windows, see the traps in HANDOFF.md.
+      - if: runner.os == 'Windows'
+        name: Give Windows more room below the stack of Go
+        shell: bash
+        run: |
+          file="$(go env GOROOT)/src/runtime/stack.go"
+          sed -i 's/goos.IsWindows\*4096/goos.IsWindows*16384/' "$file"
+          grep 'stackSystem = goos.IsWindows\*16384' "$file"
       - run: go vet ./...
       - run: go test -timeout 12m ./... # a Mac with an Intel processor takes more than twice as long as the others
       - run: go vet ./... && go test -timeout 5m ./...
@@ -115,6 +124,15 @@ jobs:
         with:
           go-version: stable
           cache: false
+      # Until https://go.dev/issue/81238 is repaired, Go crashes on some of GitHub's processors when it
+      # recovers from using nil. This is the room that it leaves for Windows, see the traps in HANDOFF.md.
+      - if: runner.os == 'Windows'
+        name: Give Windows more room below the stack of Go
+        shell: bash
+        run: |
+          file="$(go env GOROOT)/src/runtime/stack.go"
+          sed -i 's/goos.IsWindows\*4096/goos.IsWindows*16384/' "$file"
+          grep 'stackSystem = goos.IsWindows\*16384' "$file"
       - uses: actions/setup-node@v7
         with:
           node-version: 24

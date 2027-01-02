@@ -300,7 +300,7 @@ export default (page, steps) => {
 	// listening has the address that each name listens to. A part can still come after Cancel.
 	const listening = new Map();
 	const news = (e) => {
-		if (listening.get(e.ID) != e.Name) return;
+		if ((listening.get(e.ID) ?? e.Name) != e.Name) return;
 		const it = state(e);
 		const { asked } = it;
 		const now = performance.now();
@@ -503,7 +503,7 @@ export default (page, steps) => {
 		"listen part": news,
 		cancel: (e) => {
 			ran(e.ID);
-			listening.delete(e.ID);
+			listening.set(e.ID, "");
 		},
 		stream: (e, name) => {
 			states.delete(["stream", e.ID, e.Name].join(" "));
