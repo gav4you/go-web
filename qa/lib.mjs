@@ -63,7 +63,7 @@ export function match(got, pattern, what) {
 	if (!pattern.test(got)) throw Error(`${what}: got ${JSON.stringify(got)}, want ${pattern}`);
 }
 
-// On Windows, all pages of a Firefox that Playwright drives share one mouse: a press in one
+// All pages of a Firefox that Playwright drives share one mouse: a press in one
 // page can arrive where the mouse of another one is. So only one page has it at a time.
 let mouse = Promise.resolve();
 const takes = () => {
@@ -214,7 +214,7 @@ export class Test {
 		const onDisk = keeps && this.world.name == "webkit";
 		const context = onDisk ? await playwright.webkit.launchPersistentContext("", options) : await browser.newContext(options);
 		this.open.push(context);
-		if (this.world.name == "firefox" && process.platform == "win32" && context.on) context.on("page", takesTurns);
+		if (this.world.name == "firefox" && context.on) context.on("page", takesTurns);
 		context.setDefaultTimeout(60000);
 		// The first page of a browser that just started can take long on a busy
 		// computer. The notes say so then.
