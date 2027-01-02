@@ -171,18 +171,17 @@ const pages = {
 			await page.evaluate(() => removeEventListener("click", stays));
 		},
 		shows: "more more |jump jump |drawn drawn ",
-		check: async (page, open, site) => {
+		check: async (page) => {
 			is(await page.evaluate(() => [location.pathname, location.hash]), ["/parts/Link/", ""], "where the page is after clicks on its links");
 			if (!page.context().waitForEvent || page.phone) return;
 			for (const [what, act] of [
 				["with Ctrl", () => page.click("#more", { modifiers: ["ControlOrMeta"] })],
-				["to another window", () => page.evaluate(() => void ((more.target = "_blank"), more.click()))],
+				// A browser only opens one when somebody has really pressed, and not long ago.
+				["to another window", () => page.evaluate(() => void (more.target = "_blank")).then(() => page.click("#more"))],
 			]) {
-				// The server knows it. On a busy computer, Playwright can miss the other window.
-				const opened = () => site.log.filter((e) => e.path == "/parts/Elements/").length;
-				const before = opened();
-				await act();
-				await eventually("the page that opens " + what, () => opened() > before);
+				const [other] = await Promise.all([page.context().waitForEvent("page"), act()]);
+				await until(other, "the page that opens " + what, () => /\/parts\/Elements\/$/.test(location.pathname));
+				await other.close();
 				is(await page.evaluate(() => out.textContent.split("|").length), 3, "events after a click " + what);
 			}
 			// The page has stopped, and its links still work.

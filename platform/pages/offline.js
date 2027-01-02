@@ -29,30 +29,29 @@ if (self.document) {
 		try {
 			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
 		} catch (e) {}
-		// Among several tabs, WebKit doesn't tell each of them of the worker, or that it's activated.
-		// Such a tab still knows who looks after it, though it says "installing" of that for good.
-		const keeper = () => [workers.controller].find((x) => x && own(x) && x.state != "redundant");
-		// When one with another name has just left, Chrome takes it back and puts this one beside it.
-		const mine = await workers.register(address);
-		// In Firefox, a page can hear of it a moment before it knows the worker.
-		for (let i = 0; i < 50 && !all(mine)[0]; i++) await new Promise((done) => setTimeout(done, 100));
-		let worker = all(mine)[0] || keeper();
-		if (!worker) return no("the browser doesn't start the service worker that looks after it");
-		let timer;
-		await new Promise((done, fail) => {
-			const look = (gone) => {
-				if (/^activat/.test(worker.state)) done();
-				if (gone === true || worker.state == "redundant") fail(`its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`);
-			};
-			worker.addEventListener("statechange", look);
-			look();
-			// Firefox doesn't always tell that a worker has failed.
-			timer = setInterval(() => {
-				const it = keeper();
-				if (it) done((worker = it));
-				else look(!all(mine)[0]);
-			}, 5000);
-		}).finally(() => clearInterval(timer));
+		// Browsers don't tell every tab of everything: in WebKit, a worker can say "installing" for
+		// good, and a registration can have none at all. In Firefox, a page can hear of it a moment
+		// before it knows the worker, and never that it has failed. So this looks itself, asks anew
+		// after five seconds, and takes the worker that looks after the page if there is one.
+		const ready = async () => {
+			for (let i = 0; i < 6; i++) {
+				// When one with another name has just left, Chrome takes it back and puts this one beside it.
+				const mine = await workers.register(address);
+				let worker;
+				for (let k = 0; k < 50; k++) {
+					worker = worker || all(mine)[0];
+					const { state } = worker || {};
+					if (/^activat/.test(state)) return worker;
+					if (state == "redundant") break;
+					await new Promise((done) => setTimeout(done, 100));
+				}
+				const { controller } = workers;
+				if (controller && own(controller) && controller.state != "redundant") return controller;
+				if (worker && worker.state == "redundant") break;
+			}
+			throw `its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`;
+		};
+		const worker = await ready();
 		const page = document.getElementById("goweb");
 		const code = page ? [[page.dataset.code], ...Object.values(JSON.parse(page.textContent).modules)].map(([address, digest]) => [new URL(address, document.baseURI).href, digest]) : [];
 		// The digest of the first file stands in its element.

@@ -1020,7 +1020,8 @@ export default [
 			});
 			await visit(page, taken);
 			is(await said(page), ["the service worker /other.js looks after it"], "the console about another worker");
-			is(await page.evaluate(async () => (await navigator.serviceWorker.ready).active.scriptURL.split("/").pop()), "other.js", "the worker");
+			// Firefox 79 can say that it's ready before it knows the worker.
+			await eventually("the other worker", () => page.evaluate(() => navigator.serviceWorker.getRegistration().then((it) => /\/other\.js$/.test(it?.active?.scriptURL))));
 
 			// These rules would forbid the worker to ask for anything, also for the pages.
 			const strict = await shop(t);
