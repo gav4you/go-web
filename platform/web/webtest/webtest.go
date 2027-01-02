@@ -255,8 +255,9 @@ func Replay[S any](p web.Page[S], steps []json.RawMessage) error {
 			return nil
 		}
 		err := compared()
-		// The goroutines of the page went on after this step. In Go, they need some time, too.
-		for begin := time.Now(); err != nil && parts.longer && time.Since(begin) < 10*time.Second; err = compared() {
+		// The goroutines of the page can go on after this step, and one that sleeps for a moment
+		// even in it, when a browser takes its time. In Go, they need some time, too.
+		for begin := time.Now(); err != nil && (parts.longer || s.turns.several) && time.Since(begin) < 10*time.Second; err = compared() {
 			list = append(list, s.pass(time.Millisecond)...)
 		}
 		if err != nil {
@@ -393,7 +394,12 @@ func compare(at string, a, b any) string {
 			}
 		}
 		if len(x) != len(y) {
-			return fmt.Sprintf("%s has %d elements in the browser and %d in Go", at, len(x), len(y))
+			more, in := x, "the browser"
+			if len(x) < len(y) {
+				more, in = y, "Go"
+			}
+			first, _ := json.Marshal(more[min(len(x), len(y)):][:min(5, len(more)-min(len(x), len(y)))])
+			return fmt.Sprintf("%s has %d elements in the browser and %d in Go. Only %s has %.500s", at, len(x), len(y), in, first)
 		}
 		return ""
 	case map[string]any:

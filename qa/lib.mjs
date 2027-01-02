@@ -1,7 +1,7 @@
 // What the checks share: browsers, a server for each check, and ways to look at
 // a page.
 import { spawn, execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,7 @@ export const playwright = createRequire(import.meta.url)("playwright");
 export const platform = join(dirname(fileURLToPath(import.meta.url)), "..", "platform");
 const recorder = readFileSync(join(platform, "web", "webtest", "record.js"), "utf8");
 const execute = promisify(execFile);
+let replays = 0;
 
 /** Runs a program and returns what it printed. */
 export async function run(program, ...args) {
@@ -272,7 +273,14 @@ export class Test {
 	 * without those of start-up code, since the program has all pages in it. */
 	async replay(...files) {
 		if (!files.length) return []; // this browser could open none of the pages
-		const { stderr } = await execute(this.world.replay, ["check", ...files], { cwd: platform, maxBuffer: 1 << 26 });
+		// What it writes goes to a file, because it would have to wait for this program at a full
+		// pipe. When that takes long, package webtest takes the page for one that waits for good.
+		const file = `${files.at(-1)}-${++replays}.txt`;
+		const to = openSync(file, "w");
+		const status = await new Promise((done, fail) => spawn(this.world.replay, ["check", ...files], { cwd: platform, stdio: ["ignore", "ignore", to] }).on("error", fail).on("close", done)).finally(() => closeSync(to));
+		const stderr = readFileSync(file, "utf8");
+		rmSync(file);
+		if (status) throw Error(stderr.slice(stderr.lastIndexOf("replay: ")).trim() || "replay ended with " + status);
 		return stderr.split(/^replay begins\r?\n/m).at(-1).split("\n").slice(0, -1);
 	}
 

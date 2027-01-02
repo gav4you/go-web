@@ -3,6 +3,7 @@ package webtest_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"runtime"
@@ -130,6 +131,31 @@ func TestWaiting(t *testing.T) {
 	same(t, s.State.Log, "<nil> <nil>")
 }
 
+// An action goes on after it has printed something, also when whoever reads that takes some time.
+func TestSlowReader(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan bool)
+	go func() {
+		time.Sleep(3 * time.Second)
+		io.Copy(io.Discard, r)
+		done <- true
+	}()
+	s := webtest.Open(web.Page[office]{
+		Open: func(s *office, b *web.Browser, start web.Start) {},
+		Actions: []web.Action[office]{{Name: "print", Do: func(s *office, b *web.Browser, e web.Event) {
+			fmt.Fprint(w, strings.Repeat("x", 1<<20))
+			s.Sum++
+		}}},
+	}, web.Start{})
+	s.Fire("print", web.Event{})
+	same(t, fmt.Sprint(s.State.Sum), "1")
+	w.Close()
+	<-done
+}
+
 // Inside of synctest.Test, the race detector knows what comes after what.
 func TestRace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -218,6 +244,14 @@ func TestReplayGoroutines(t *testing.T) {
 		}
 	}
 	replay("<nil>", steps("2"))
+	// A browser that takes its time can do a part of that in the same step.
+	replay("<nil>", []json.RawMessage{
+		step("open", web.Start{}, nil, state("")),
+		step("blink", web.Event{Name: "blink"}, []web.Effect{text("light", "0")}, state("")),
+		step(webtest.Goroutines, nil, []web.Effect{text("light", "1"), text("light", "2")}, state("dark ")),
+		step("blink", web.Event{Name: "blink"}, []web.Effect{text("light", "0"), text("light", "1"), text("light", "2")}, state("dark dark ")),
+		step("close", web.Event{Name: "close"}, []web.Effect{text("sum", "closed")}, state("dark dark ")),
+	})
 	replay(`step 1 (blink): the requests differ: [2].Text is "3" in the browser and "2" in Go`, steps("3"))
 	if !race {
 		if err := webtest.Replay(waiting, steps("2")); err != nil {

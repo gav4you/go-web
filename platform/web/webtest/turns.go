@@ -1,6 +1,7 @@
 package webtest
 
 import (
+	"bytes"
 	"os"
 	"regexp"
 	"runtime"
@@ -87,10 +88,11 @@ func (t *turns) turn(d time.Duration, f func()) {
 func rest(known outsiders, enough func() bool) {
 	looks := 0
 	for n := 0; enough == nil || n&1023 < 1023 || !enough(); n++ {
-		if ready, outside := others(); ready == 0 && (outside <= known.count || n > 1e7) {
-			// One that prints something is outside of Go for a moment. Others can be there for good.
+		if ready, outside := others(); ready == 0 && (outside <= known.count || n > 5e7) {
+			// One that prints something is outside of Go for a moment, or for seconds when whoever
+			// reads that is busy. Others can be there for good. So this looks for some ten seconds.
 			looks++
-			if list, back := away(); !back && (looks > 20000 || n > 1e7 || !slices.ContainsFunc(list, func(id string) bool { return !slices.Contains(known.names, id) })) {
+			if list, back := away(); !back && (looks > 100000 || n > 5e7 || !slices.ContainsFunc(list, func(id string) bool { return !slices.Contains(known.names, id) })) {
 				meet()
 				return
 			}
@@ -112,11 +114,11 @@ func look() (o outsiders) {
 	return o
 }
 
-var heads = regexp.MustCompile(`(?m)^goroutine (\d+) .*?\[(runnable|running|syscall)\b`)
+var heads = regexp.MustCompile(`(?m)^goroutine (\d+) .*?\[(runnable|running|syscall|IO wait)\b`)
 
-// away returns the goroutines that are in a call of the system, and says whether another one is on
-// its way back from there. For a moment, such a one is in none of the two numbers of others. Go stops
-// all of them to write down how each one is, so this never misses it.
+// away returns the goroutines that are in a call of the system or write to a full pipe, and says
+// whether another one is on its way back from there. For a moment, such a one is in none of the two
+// numbers of others. Go stops all of them to write down how each one is, so this never misses it.
 func away() (list []string, back bool) {
 	for size := 1 << 16; ; size *= 4 {
 		text := make([]byte, size)
@@ -124,10 +126,18 @@ func away() (list []string, back bool) {
 		if n == size && size < 1<<26 {
 			continue
 		}
-		for i, m := range heads.FindAllSubmatch(text[:n], -1) {
-			if string(m[2]) == "syscall" {
+		for i, one := range bytes.Split(text[:n], []byte("\n\n")) {
+			m := heads.FindSubmatch(one)
+			switch {
+			case m == nil:
+			case string(m[2]) == "syscall":
 				list = append(list, string(m[1]))
-			} else if i > 0 { // the first one is this one
+			case string(m[2]) == "IO wait":
+				// Here, Go itself waits until a full pipe takes more.
+				if bytes.Contains(one, []byte("\nos.(*File).Write(")) {
+					list = append(list, string(m[1]))
+				}
+			case i > 0: // the first one is this one
 				back = true
 			}
 		}

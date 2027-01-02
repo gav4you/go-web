@@ -236,8 +236,8 @@ const pages = {
 	"Moves, up and down": {
 		act: async (page) => {
 			const y = () => page.evaluate(() => scrollY);
-			// Firefox moves a page by a part of a pixel a moment after scrolling, so that it fits the screen.
-			const near = (got, want, what) => ok(Math.abs(got - want) < 1, `${what}: got ${got}, want ${want}`);
+			// In Firefox on Windows, a page sometimes stands one pixel further a moment after scrolling.
+			const near = (got, want, what) => ok(Math.abs(got - want) < 2, `${what}: got ${got}, want ${want}`);
 			await moves(page, "focus=field to=form", moving);
 			ok(Math.abs(await top(page, "form")) < 2, "page code has scrolled to another place"); // a part of a pixel can be missing
 			is(await page.evaluate(() => document.activeElement.id), "field", "the focus after that");
