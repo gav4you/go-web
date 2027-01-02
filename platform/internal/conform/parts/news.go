@@ -159,7 +159,7 @@ func copied(s *State, b *web.Browser, e web.Event) {
 	}
 }
 
-// Streamed shows a reply while it comes, and Patient only waits for a second until there
+// Streamed shows a reply while it comes, and Patient only waits for three seconds until there
 // is more.
 var (
 	Streamed = page{Open: streamed, Actions: []action{
@@ -174,7 +174,7 @@ func streamed(s *State, b *web.Browser, start web.Start) {
 }
 
 func patient(s *State, b *web.Browser, start web.Start) {
-	b.Stream(web.Request{Action: "part", Address: "answer", Timeout: 1000})
+	b.Stream(web.Request{Action: "part", Address: "answer", Timeout: 3000})
 }
 
 func part(s *State, b *web.Browser, e web.Event) {

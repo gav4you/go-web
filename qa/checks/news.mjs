@@ -536,7 +536,7 @@ const streams = (t) => ({
 			r.writeHead(200, plain);
 			for (const text of ["1", "2", "3", "4", "5"]) {
 				r.write(text);
-				await sleep(350);
+				await sleep(800); // all of them take longer than the page waits for one
 			}
 			await until(page, "the end", () => /end/.test(out.textContent));
 			// Some parts can come together.
