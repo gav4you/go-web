@@ -813,7 +813,12 @@ export default (p) => {
 			if (!e.On) return x.open && (x.close ? x.close() : x.removeAttribute("open"));
 			// One that stands in the page already, or that this browser can't put in front.
 			if (!x.showModal) x.setAttribute("open", "");
-			else if (!x.open) x.showModal();
+			else if (!x.open) {
+				const before = document.activeElement;
+				x.showModal();
+				// Chrome 86 doesn't give the focus back.
+				x.addEventListener("close", () => document.activeElement == document.body && before?.focus?.(), { once: true });
+			}
 		},
 		//goweb:end
 		//goweb:if select
