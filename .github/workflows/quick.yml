@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit, firefox]
-        n: [1, 2, 3, 4, 5, 6]
+        browser: [webkit]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: qa
@@ -29,32 +29,3 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.browser == 'webkit' && 'offline-tabs' || matrix.browser == 'firefox' && 'unheard,hints' || 'offline,unheard' }} --repeat ${{ 16 }} --out "$RUNNER_TEMP/qa"
-  windows:
-    name: windows ${{ matrix.n }}
-    runs-on: windows-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    defaults:
-      run:
-        working-directory: platform
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: { go-version: stable, cache: false }
-      - run: |
-          powershell -command "(Get-CimInstance Win32_Processor).Name" | sed 's/^/RESULT /'
-          try() {
-            for n in 1 2; do
-              go run ./internal/grid $RUNNER_TEMP/$1$n turns ends interfaces > out.txt 2>&1 && echo "RESULT $1 grid right" || { echo "RESULT $1 grid failed"; grep -m3 'fatal\|^grid\|stack=' out.txt; }
-              go test -count=1 ./internal/conform/... ./web/webtest > out.txt 2>&1 && echo "RESULT $1 test right" || { echo "RESULT $1 test failed"; grep -m3 'fatal\|FAIL\|stack=' out.txt; }
-            done
-          }
-          try before
-          file="$(go env GOROOT)/src/runtime/stack.go"
-          sed -i 's/goos.IsWindows\*4096/goos.IsWindows*16384/' "$file"
-          grep "stackSystem = " "$file" | sed 's/^/RESULT /'
-          try after
