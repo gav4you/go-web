@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: safari, only: "early", variant: "a" }
-          - { os: macos-15-intel, browser: safari, only: "early", variant: "b" }
-          - { os: macos-15-intel, browser: safari, only: "early", variant: "c" }
-          - { os: macos-15-intel, browser: safari, only: "fail-opening" }
+          - { os: macos-15-intel, browser: safari, only: "early,fail-opening,events" }
+          - { os: ubuntu-latest, browser: webkit, only: "early,fail-opening,events" }
+          - { os: ubuntu-latest, browser: chromium, only: "early,fail-opening,events" }
+          - { os: ubuntu-latest, browser: firefox, only: "early,fail-opening,events" }
     defaults:
       run:
         working-directory: qa
