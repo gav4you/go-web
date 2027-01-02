@@ -110,6 +110,8 @@ const takesTurns = (page) => {
 // first result and the first picture of the video. Browsers that are too old for
 // Go Web can run it, too.
 const watch = () => {
+	globalThis.errs = [];
+	addEventListener("error", (e) => errs.push([Math.round(performance.now()), e.target.id || "", e.target.tries, e.message, document.readyState]), true);
 	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
