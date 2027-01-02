@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, browser: firefox, only: "same-library,same-auto,same-bundle --repeat 25" }
-          - { os: ubuntu-latest, browser: firefox, only: "same-library --repeat 40" }
+          - { os: windows-latest, browser: firefox, only: "address,turns,same-auto,same-library --repeat 12" }
+          - { os: macos-26-intel, browser: webkit, only: "turns,same-auto,same-library --repeat 8" }
+          - { os: ubuntu-latest, browser: firefox, only: "address,turns,same-auto,same-library,stops,jobs,trace --repeat 8" }
     defaults:
       run:
         working-directory: qa
