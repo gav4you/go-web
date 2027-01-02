@@ -63,6 +63,48 @@ export function match(got, pattern, what) {
 	if (!pattern.test(got)) throw Error(`${what}: got ${JSON.stringify(got)}, want ${pattern}`);
 }
 
+// On Windows, all pages of a Firefox that Playwright drives share one mouse: a press in one
+// page can arrive where the mouse of another one is. So only one page has it at a time.
+let mouse = Promise.resolve();
+const takes = () => {
+	let back;
+	const before = mouse;
+	mouse = new Promise((done) => (back = done));
+	return before.then(() => back);
+};
+const takesTurns = (page) => {
+	for (const name of ["click", "dblclick", "hover", "dragAndDrop"]) {
+		const act = page[name].bind(page);
+		page[name] = async (...x) => {
+			const back = await takes();
+			try {
+				return await act(...x);
+			} finally {
+				back();
+			}
+		};
+	}
+	// Whoever moves it has it until the button is up, or until nothing comes for a while.
+	let back;
+	let timer;
+	const leave = () => {
+		clearTimeout(timer);
+		back?.();
+		back = undefined;
+	};
+	page.on("close", leave);
+	for (const name of ["move", "down", "wheel", "up"]) {
+		const act = page.mouse[name].bind(page.mouse);
+		page.mouse[name] = async (...x) => {
+			clearTimeout(timer);
+			back ??= await takes();
+			await act(...x);
+			if (name == "up") leave();
+			else timer = setTimeout(leave, 5000);
+		};
+	}
+};
+
 // watch runs before the page's own code. It counts every use of WebAssembly and
 // every worker, and notes what the page said when, and when a click showed its
 // first result and the first picture of the video. Browsers that are too old for
@@ -172,6 +214,7 @@ export class Test {
 		const onDisk = keeps && this.world.name == "webkit";
 		const context = onDisk ? await playwright.webkit.launchPersistentContext("", options) : await browser.newContext(options);
 		this.open.push(context);
+		if (this.world.name == "firefox" && process.platform == "win32" && context.on) context.on("page", takesTurns);
 		context.setDefaultTimeout(60000);
 		// The first page of a browser that just started can take long on a busy
 		// computer. The notes say so then.
