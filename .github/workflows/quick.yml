@@ -14,13 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: safari, only: "offline-tabs --repeat 16" }
-          - { os: macos-15-intel, browser: safari, only: "offline-tabs --repeat 16 " }
-          - { os: macos-15-intel, browser: safari, only: "offline --repeat 1" }
-          - { os: macos-latest, browser: webkit, only: "offline" }
-          - { os: ubuntu-latest, browser: webkit, only: "offline --repeat 2" }
-          - { os: ubuntu-latest, browser: chromium, only: "offline --repeat 2" }
-          - { os: ubuntu-latest, browser: firefox, only: "offline --repeat 2" }
+          - { os: windows-latest, browser: chrome, only: "," }
+          - { os: windows-latest, browser: msedge, only: "," }
     defaults:
       run:
         working-directory: qa
