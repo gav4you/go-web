@@ -60,9 +60,17 @@ const forgets = (t) => /^(webkit|safari)$/.test(t.world.name);
 const runs = (page) => until(page, "the page's code", () => document.getElementById("goweb")?.dataset.run != undefined);
 /** Opens an address of the website, and comes from another website. */
 const visit = async (page, site, path = "shop/") => {
-	// Chrome on a slow phone can still be on its way to its own page for an error from before,
-	// or begin this way twice after one.
-	await page.goto(site.away).catch((e) => (/chrome-error|interrupted by another navigation/.test(e.message) ? page.goto(site.away) : Promise.reject(e)));
+	// Chrome on a slow phone can still be on its way to its own page for an error from before.
+	// And a second try can meet the first one, which goes on after all.
+	for (let i = 0; ; i++) {
+		try {
+			await page.goto(site.away);
+			break;
+		} catch (e) {
+			if (i == 5 || !/chrome-error|interrupted by another navigation/.test(e.message)) throw e;
+			await sleep(500);
+		}
+	}
 	await page.goto(site.url + path);
 };
 /** Does the same, and waits until the worker has kept the page. Returns what it said. */
