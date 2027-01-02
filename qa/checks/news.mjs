@@ -250,6 +250,7 @@ const seen = {
 		},
 		act: async (page, open, site) => {
 			const asked = () => site.log.map((e) => /rows\?page=(\d+)/.exec(e.path)?.[1]).filter(Boolean).map(Number);
+			await eventually("the second page of rows, which comes without scrolling", () => asked().length > 1); // a slow phone takes its time between two
 			for (let last = -1; last != asked().length || !last; await sleep(700)) last = asked().length;
 			const first = asked().length;
 			ok(first > 1 && first < 9, `${first} pages of rows came before somebody had scrolled`);

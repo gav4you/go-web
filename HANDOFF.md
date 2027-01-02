@@ -23,7 +23,7 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
 - **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
-  [the one of 3644f45](https://github.com/gav4you/go-web/actions/runs/53254517274). What failed there has a repair here, and
+  [the one of 0eecebf](https://github.com/gav4you/go-web/actions/runs/53261823790). What failed there has a repair here, and
   [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
   full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
@@ -61,19 +61,17 @@ All of this is in pull request 6. `main` has none of it.
 
 ### In which browsers the checks passed
 
-Checked in the logs of GitHub. "Full run" is [the run of 3644f45](https://github.com/gav4you/go-web/actions/runs/53254517274), and the single tries
-came later, on `claude/go-web-quick`. Every failure here was the fault of a check or of the program that compares a page with Go.
+Checked in the logs of GitHub. "Full run" is [the run of 0eecebf](https://github.com/gav4you/go-web/actions/runs/53261823790).
 
 | Where | Full run | What failed, and whether its repair was tried |
 |---|---|---|
-| Go on Linux, Windows and macOS, and the import into another project | Passed | |
-| Chromium 83, 86 and the newest one, WebKit on Linux, Chrome and Edge on Windows, Android 17 (emulated) | Passed | |
-| Firefox, Linux | All but one | `same-library`, see the Go side in [Traps](#traps). 25 times since then, all passed, and a Go test shows the repair |
-| Firefox 79 | All but one | `same-library`, the same |
-| Firefox, Windows | 184 of 185 | `address`. 16 times since then, all passed |
-| WebKit, macOS | 180 of 181 | `turns`, see the Go side in [Traps](#traps). A Go test shows the repair |
-| Android 15, emulated | One half passed, and 76 of 77 in the other one | `address`. Its repair is the one for Firefox |
-| Safari, macOS | 168 of 169 | `address`, where a request came a moment later than the check asked for it. It now waits for that |
+| Go on Linux and macOS, and the import into another project | Passed | |
+| Chromium 83, 86 and the newest one, WebKit on Linux, Chrome on Windows | Passed | |
+| Firefox on Linux and Windows, Firefox 79 | Passed | |
+| WebKit and Safari, macOS | Passed | |
+| Android 17, emulated | Passed | |
+| Android 15, emulated | One half passed, and 76 of 77 in the other one | `seen`, where the check took a slow phone's pause between two loads for the end of them. It passed when it ran again alone, and it now waits for the second load |
+| Go on Windows, Edge on Windows | Go itself crashed | See Windows in [Traps](#traps). Both passed in the run before. The larger stack is there since then, and no machine that crashes has tried it |
 
 ### Checks that ask for less than before
 
