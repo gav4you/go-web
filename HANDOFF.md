@@ -23,7 +23,7 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
 - **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
-  [the one of 5f6a42b](https://github.com/gav4you/go-web/actions/runs/53276124273). What failed there has a repair here, and
+  [the one of 0fe94e0](https://github.com/gav4you/go-web/actions/runs/53283453982). What failed there has a repair here, and
   [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
   full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
@@ -61,16 +61,16 @@ All of this is in pull request 6. `main` has none of it.
 
 ### In which browsers the checks passed
 
-Checked in the logs of GitHub. "Full run" is [the run of 5f6a42b](https://github.com/gav4you/go-web/actions/runs/53276124273).
+Checked in the logs of GitHub. "Full run" is [the run of 0fe94e0](https://github.com/gav4you/go-web/actions/runs/53283453982).
 
 | Where | Full run |
 |---|---|
 | Go on Linux, Windows and macOS, and the import into another project | Passed |
 | Chromium 83, 86 and the newest one, Firefox 79 and the newest one, WebKit, all on Linux | Passed |
 | Chrome, Edge and Firefox on Windows | Passed |
-| Safari, macOS | Passed |
-| Android 15 and 17, emulated | Passed |
-| WebKit, macOS | 180 of 181. `same-packages` took longer than 5 minutes, and half of that when it ran again alone. Macs have 10 minutes for each check now |
+| WebKit and Safari on macOS | Passed |
+| Android 17, emulated | Passed |
+| Android 15, emulated | All but one. In `misdrawn`, Go Web said rightly that the phone took 330 ms to open the page. No check counts that as a mistake on a phone now, except `jobs-hints`, which wants it |
 
 ### Checks that ask for less than before
 
