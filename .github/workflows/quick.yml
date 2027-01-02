@@ -40,6 +40,18 @@ jobs:
             url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
             sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
             program: firefox/firefox
+          - browser: firefox
+            version: 79
+            n: 5
+            url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
+            sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
+            program: firefox/firefox
+          - browser: firefox
+            version: 79
+            n: 6
+            url: https://archive.mozilla.org/pub/firefox/releases/79.0/linux-x86_64/en-US/firefox-79.0.tar.bz2
+            sha256: d57ce2ec9d39d4f0e1100a2faf7cfdc827eeb45db672511d5a6aea7229430f85
+            program: firefox/firefox
     defaults:
       run:
         working-directory: qa
@@ -79,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit, chromium]
+        browser: [webkit]
         n: [1, 2]
     defaults:
       run:
