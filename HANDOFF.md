@@ -63,12 +63,11 @@ All of this is in pull request 6. `main` has none of it.
 
 Checked in the logs of GitHub. "Full run" is [the run of 3644f45](https://github.com/gav4you/go-web/actions/runs/53254517274), and the single tries
 came later, on `claude/go-web-quick`. Every failure here was the fault of a check or of the program that compares a page with Go.
-Android 17 was still running in one half when I wrote this, and had passed in the run before.
 
 | Where | Full run | What failed, and whether its repair was tried |
 |---|---|---|
 | Go on Linux, Windows and macOS, and the import into another project | Passed | |
-| Chromium 83, 86 and the newest one, WebKit on Linux, Chrome and Edge on Windows | Passed | |
+| Chromium 83, 86 and the newest one, WebKit on Linux, Chrome and Edge on Windows, Android 17 (emulated) | Passed | |
 | Firefox, Linux | All but one | `same-library`, see the Go side in [Traps](#traps). 25 times since then, all passed, and a Go test shows the repair |
 | Firefox 79 | All but one | `same-library`, the same |
 | Firefox, Windows | 184 of 185 | `address`. 16 times since then, all passed |
