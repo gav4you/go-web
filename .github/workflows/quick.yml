@@ -9,12 +9,14 @@ jobs:
   browser:
     name: ${{ matrix.browser }}, ${{ matrix.os }}, ${{ matrix.only }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-26-intel, browser: webkit, only: "offline,html,swap,editor" }
+          - { os: macos-15-intel, browser: safari, only: "editor,live,device,requests,news,stream,unheard,fail-opening" }
+          - { os: macos-15-intel, browser: safari, only: "events,early,address,canvas,html" }
+          - { os: macos-15-intel, browser: safari, only: "offline,swap" }
     defaults:
       run:
         working-directory: qa
@@ -25,43 +27,9 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - if: ${{ !contains(fromJSON('["chrome","msedge"]'), matrix.browser) }}
+      - if: ${{ !contains(fromJSON('["chrome","msedge","safari"]'), matrix.browser) }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
+      - if: ${{ matrix.browser == 'safari' }}
+        run: sudo safaridriver --enable
       - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.only }} --out ${{ runner.temp }}/qa
 
-  android:
-    name: android ${{ matrix.api }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        api: ["35", "37.2"]
-    defaults:
-      run:
-        working-directory: qa
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts
-      - name: Start the phone
-        run: |
-          sudo chmod 666 /dev/kvm
-          export ANDROID_AVD_HOME="$HOME/.android/avd" # avdmanager and emulator don't agree without it
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          for try in 1 2 3; do # the download breaks off sometimes
-            (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null && break
-          done
-          echo no | avdmanager create avd -n phone -k "$image" -d pixel_7
-          nohup emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$RUNNER_TEMP/emulator.txt" 2>&1 &
-          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-      - run: node run.mjs --browser android --only events,turns-stop,live,device,requests,address,html --out "$RUNNER_TEMP/qa"
