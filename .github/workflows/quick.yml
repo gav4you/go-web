@@ -14,9 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: safari, only: "fail-opening,device" }
-          - { os: ubuntu-latest, browser: firefox, only: "device" }
-          - { os: ubuntu-latest, browser: chromium, only: "device" }
+          - { os: macos-15-intel, browser: safari, only: "events" }
+          - { os: macos-15-intel, browser: safari, only: "early" }
     defaults:
       run:
         working-directory: qa
