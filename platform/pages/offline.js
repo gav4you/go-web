@@ -12,6 +12,8 @@ if (self.document) {
 		const workers = navigator.serviceWorker;
 		if (!workers) return no(self.isSecureContext ? "this window has no service workers" : "browsers only keep pages whose address begins with https:// or http://localhost");
 		if (!at.startsWith(new URL(".", src).href)) return no(`only pages in the folder of ${src}, and below it, can be kept`);
+		const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+		const soon = (x) => Promise.race([x, wait(5000)]);
 		// The newest one first. It takes the place of the others, and then these never answer.
 		const all = (it) => [it?.installing, it?.waiting, it?.active].filter((x) => x);
 		const own = ({ scriptURL }) => scriptURL.split("?")[0] == src.split("?")[0];
@@ -19,10 +21,10 @@ if (self.document) {
 		// one with an older name, which leaves in a moment.
 		let other;
 		for (let i = 0; i < 4; i++) {
-			const there = all(await workers.getRegistration());
+			const there = all(await soon(workers.getRegistration()));
 			other = !there.some(own) && there[0];
 			if (!other) break;
-			await new Promise((done) => setTimeout(done, 500));
+			await wait(500);
 		}
 		if (other) return no(`the service worker ${other.scriptURL} looks after it`);
 		let address = src;
@@ -31,23 +33,25 @@ if (self.document) {
 		} catch (e) {}
 		// Browsers don't tell every tab of everything: in WebKit, a worker can say "installing" for
 		// good, and a registration can have none at all. In Firefox, a page can hear of it a moment
-		// before it knows the worker, and never that it has failed. So this looks itself, asks anew
-		// after five seconds, and takes the worker that looks after the page if there is one.
+		// before it knows the worker, or never get an answer. So this looks itself, and after five
+		// seconds it takes the worker that looks after the page already, or asks anew.
 		const ready = async () => {
-			for (let i = 0; i < 6; i++) {
-				// When one with another name has just left, Chrome takes it back and puts this one beside it.
-				const mine = await workers.register(address);
-				let worker;
-				for (let k = 0; k < 50; k++) {
-					worker = worker || all(mine)[0];
-					const { state } = worker || {};
-					if (/^activat/.test(state)) return worker;
-					if (state == "redundant") break;
-					await new Promise((done) => setTimeout(done, 100));
-				}
+			let [mine, worker, why] = [];
+			// When one with another name has just left, Chrome takes it back and puts this one beside it.
+			const ask = () => workers.register(address).then((it) => (mine = it), (e) => (why = e));
+			await soon(ask());
+			if (why) throw why;
+			for (let i = 1; i < 400 && !why; i++) {
+				worker = worker || all(mine)[0];
+				const { state } = worker || {};
+				if (/^activat/.test(state)) return worker;
+				if (state == "redundant") break;
+				await wait(100);
+				if (i % 50) continue;
 				const { controller } = workers;
 				if (controller && own(controller) && controller.state != "redundant") return controller;
-				if (worker && worker.state == "redundant") break;
+				worker = undefined;
+				ask();
 			}
 			throw `its service worker doesn't start. Does ${src} have a Content-Security-Policy that forbids requests?`;
 		};
