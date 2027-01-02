@@ -32,13 +32,25 @@ if (self.document) {
 		// When one with another name has just left, Chrome takes it back and puts this one beside it.
 		// In Firefox, a page can hear of it a moment before it knows the worker. Among several
 		// tabs, WebKit can give one of them a registration that never has any.
-		let worker;
+		let worker, mine0;
 		for (let i = 0, mine; i < 50 && !worker; i++) {
-			if (i % 10 == 0) mine = await workers.register(address);
+			if (i % 10 == 0) mine0 = mine = await workers.register(address);
 			[worker] = all(mine);
 			if (!worker) await new Promise((done) => setTimeout(done, 100));
 		}
-		if (!worker) return no("the browser doesn't start the service worker that looks after it");
+		if (!worker) {
+			const say = (it) => it && [it.scope, !!it.installing, !!it.waiting, it.active?.state];
+			const list = [];
+			const t0 = performance.now();
+			for (let i = 0; i < 4; i++) {
+				const g = await workers.getRegistration();
+				const gs = await workers.getRegistrations();
+				const ready = await Promise.race([workers.ready, new Promise((done) => setTimeout(() => done(), 300))]);
+				list.push([Math.round(performance.now() - t0), "mine", say(mine0), "get", say(g), g == mine0, "all", gs.map(say), "ready", say(ready), "controller", workers.controller?.state]);
+				await new Promise((done) => setTimeout(done, 2500));
+			}
+			return no("DIAG " + JSON.stringify(list));
+		}
 		await new Promise((done, fail) => {
 			const look = () => {
 				// Among several tabs, Safari doesn't tell each of them that it's activated.

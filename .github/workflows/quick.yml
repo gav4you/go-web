@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
-        n: [1, 2]
+        browser: [firefox, webkit]
+        n: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: qa
@@ -28,26 +28,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --only offline-tabs,unheard,offline-html,offline-o --repeat 8 --out "$RUNNER_TEMP/qa"
-  windows:
-    name: windows ${{ matrix.n }}
-    runs-on: windows-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
-    defaults:
-      run:
-        working-directory: platform
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: { go-version: stable, cache: false }
-      - run: |
-          powershell -command "(Get-CimInstance Win32_Processor).Name" | sed 's/^/RESULT /'
-          for n in 1 2 3; do
-            go run ./internal/grid $RUNNER_TEMP/g$n > out.txt 2>&1 && echo "RESULT grid right" || { echo "RESULT grid failed"; grep -m3 'fatal\|^grid\|stack=' out.txt; }
-            go test -count=3 ./internal/conform/... ./web/webtest > out.txt 2>&1 && echo "RESULT test right" || { echo "RESULT test failed"; grep -m3 'fatal\|FAIL\|stack=' out.txt; }
-          done
+      - run: node run.mjs --browser ${{ matrix.browser }} --only ${{ matrix.browser == 'webkit' && 'offline-tabs' || 'unheard' }} --repeat 16 --out "$RUNNER_TEMP/qa"
