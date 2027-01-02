@@ -189,7 +189,8 @@ const answers = () => {
 const sockets = (site) => {
 	site.tries = 0;
 	site.socket = (request, socket) => {
-		if (++site.tries == 1) return socket.destroy();
+		// Without an answer, Safari tries once more by itself, and the page never hears of it.
+		if (++site.tries == 1) return socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
 		const key = createHash("sha1").update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
 		socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${key}\r\n\r\n`);
 		const say = (text, kind = 1) => {
