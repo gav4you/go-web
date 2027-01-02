@@ -23,7 +23,7 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
 - **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
-  [the one of 808f7cd](https://github.com/gav4you/go-web/actions/runs/53242661342). What failed there has a repair here, and
+  [the one of 3644f45](https://github.com/gav4you/go-web/actions/runs/53254517274). What failed there has a repair here, and
   [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
   full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
@@ -61,19 +61,19 @@ All of this is in pull request 6. `main` has none of it.
 
 ### In which browsers the checks passed
 
-Checked in the logs of GitHub. "Full run" is [the run of 808f7cd](https://github.com/gav4you/go-web/actions/runs/53242661342), and the single tries
-came later, on `claude/go-web-quick`.
+Checked in the logs of GitHub. "Full run" is [the run of 3644f45](https://github.com/gav4you/go-web/actions/runs/53254517274), and the single tries
+came later, on `claude/go-web-quick`. Every failure here was the fault of a check or of the program that compares a page with Go.
 
 | Where | Full run | What failed, and whether its repair was tried |
 |---|---|---|
 | Go on Linux, Windows and macOS, and the import into another project | Passed | |
-| Chromium 83, 86 and the newest one, Firefox and WebKit on Linux, WebKit on macOS | Passed | |
-| Chrome and Edge, Windows | No check ran, because Go crashed, see [Traps](#traps) | All 185 passed in a second run of each |
-| Firefox, Windows | 184 of 185 | `unheard`. Eight times since then, all passed |
-| Firefox 79 | No check ran, because a program of `internal/grid` didn't end | Everything passed when it ran again. I couldn't make a program hang again in some 850 runs. Now it's stopped after ten minutes, and says where it stood |
-| Android 17, emulated | Passed | |
-| Android 15, emulated | One half passed, and 76 of 78 in the other one | `offline-off`, ten times since then, all passed. `hints` passed five times since then, but I don't know why it failed: the report was cut off. It now names the difference |
-| Safari, macOS | 168 of 169 | `same-json` took longer than the 4.5 minutes that it had. It has 9.5 now. Not tried again |
+| Chromium 83, 86 and the newest one, WebKit on Linux, Chrome and Edge on Windows, Android 17 (emulated) | Passed | |
+| Firefox, Linux | All but one | `same-library`, see the Go side in [Traps](#traps). 25 times since then, all passed, and a Go test shows the repair |
+| Firefox 79 | All but one | `same-library`, the same |
+| Firefox, Windows | 184 of 185 | `address`. 16 times since then, all passed |
+| WebKit, macOS | 180 of 181 | `turns`, see the Go side in [Traps](#traps). A Go test shows the repair |
+| Android 15, emulated | One half passed, and 76 of 77 in the other one | `address`. Its repair is the one for Firefox |
+| Safari, macOS | 168 of 169 | `address`, where a request came a moment later than the check asked for it. It now waits for that |
 
 ### Checks that ask for less than before
 
@@ -220,9 +220,11 @@ it there.
 - **Without an answer, Safari asks for a WebSocket once more by itself**, and the page never hears of the first try.
 - **An emulated phone is slow.** One press takes two seconds, so short waits in a check run out before it.
 - **SVG links have no `click()`**, and their `href` is an object.
-- **On Windows, Go 1.27.5 itself can crash while the checks are built**, with `exception dispatched below goroutine stack bottom`.
-  Then no check has run, and the job has to run again. Go's [issue 84173](https://github.com/golang/go/issues/84173) has the same
-  message and was open on 2 January.
+- **A program of `internal/grid` didn't end once** before Firefox 79 began, and some 850 more runs of these programs did. Now it's stopped
+  after ten minutes, and says where it stood.
+- **On Windows, a Go program can crash when it recovers from using nil**, with `exception dispatched below goroutine stack bottom`. It
+  depends on the processor that GitHub gives, and is an open [issue of Go](https://github.com/golang/go/issues/81238). `room` in `webtest` and
+  `internal/grid/native` gives such goroutines a larger stack. If it still happens, the job has to run again.
 - **A difference from native Go can come from the Go side.** Two have: `webtest` gave up on a goroutine that printed into a full pipe, and
   it didn't expect a browser to do in one step what Go does in two. Both are repaired, and have a test in `webtest`.
 - **A check with a fast clock can be too fast for a slow computer.** See `hurry` in `qa/checks/news.mjs`.

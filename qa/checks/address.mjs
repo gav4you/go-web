@@ -413,7 +413,7 @@ const pages = {
 		serve: (site) => (site.fault = ({ path }) => (path.startsWith("/shoes") ? { status: 204 } : {})),
 		scripts: [() => top == self && document.addEventListener("readystatechange", () => document.readyState == "interactive" && document.getElementById("shoes")?.click())],
 		act: async (page, open, site) => {
-			ok(site.log.some(({ path }) => path.startsWith("/shoes")), "the browser didn't follow the link");
+			await eventually("the browser following the link", () => site.log.some(({ path }) => path.startsWith("/shoes")));
 			await sleep(200);
 			await send(page, "near", "MouseEvent", "click");
 		},
