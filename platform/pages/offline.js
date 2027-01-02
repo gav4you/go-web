@@ -27,9 +27,10 @@ if (self.document) {
 			await wait(500);
 		}
 		if (other) return no(`the service worker ${other.scriptURL} looks after it`);
-		let address = src;
+		let trust = (x) => x;
 		try {
-			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
+			const policy = trustedTypes.createPolicy("goweb-offline", { createScriptURL: trust });
+			trust = (x) => policy.createScriptURL(x);
 		} catch (e) {}
 		// Browsers don't tell every tab of everything: in WebKit, a worker can say "installing" for
 		// good, and a registration can have none at all. In Firefox, a page can hear of it a moment
@@ -39,7 +40,7 @@ if (self.document) {
 			let [mine, worker, why] = [];
 			let lost = 0;
 			// When one with another name has just left, Chrome takes it back and puts this one beside it.
-			const ask = () => workers.register(address).then((it) => (mine = it), (e) => (why = e));
+			const ask = () => workers.register(trust(src + (lost ? (src.includes("?") ? "&" : "?") + "again=" + lost : ""))).then((it) => (mine = it), (e) => (why = e));
 			await soon(ask());
 			if (why) throw why;
 			for (let i = 1; i < 400 && !why; i++) {
@@ -48,7 +49,8 @@ if (self.document) {
 				if (/^activat/.test(state)) return worker;
 				await wait(100);
 				if (state == "redundant") {
-					// It can also have left, because a page in another tab is none to keep.
+					// It can also have left, because a page in another tab is none to keep. While that
+					// tab is open, Firefox only gives back the one that has left, unless it gets another name.
 					if (++lost > 2) break;
 					worker = undefined;
 					await wait(400);
