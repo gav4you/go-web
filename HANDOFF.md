@@ -88,7 +88,6 @@ I changed these because I took the browser, and not Go Web, for the cause. They 
 | `offline-login` | WebKit on macOS | Everything, as in Safari: there the system asks for the password, and not the page |
 | `events` | Android | Hearing that the window has another size, because nobody can change that of a phone |
 | `turns-stop` | Android 15 | The line of a call without an end. Its Chrome 124 only says in which function that is |
-| `address` | All | That a page stands at exactly the same pixel after `PushAddress`. In Firefox on Windows, it's sometimes one further, and I don't know why |
 | `early` | WebKit from Playwright | A link to a download, because this WebKit shows the file as a page |
 | `offline-cached` | WebKit, Safari | That a copy has the newest style sheet on the same day. README.md says so |
 | `canvas` | Screens where one pixel of a page is no whole number of pixels | Equal edges. One number in 500 may differ |
