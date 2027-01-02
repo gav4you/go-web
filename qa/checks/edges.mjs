@@ -324,7 +324,7 @@ export default [
 				const serve = (site) => {
 					site.extra["/now.json"] = "0";
 					const now = () => site.log.some(({ path }) => path == "/now.json");
-					site.fault = ({ path }) => (/\/page-/.test(path) ? { wait: eventually("a click", now).then(() => sleep(300), () => {}) } : path == "/parts/Elements/" && answer);
+					site.fault = ({ path }) => (/Link\/page-/.test(path) ? { wait: eventually("a click", now).then(() => sleep(300), () => {}) } : path == "/parts/Elements/" && answer);
 				};
 				if (t.world.name != "safari") {
 					await compare(t, {
