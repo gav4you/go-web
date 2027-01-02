@@ -188,17 +188,22 @@ export default [
 			// An extension can put something in the place of workers that does nothing.
 			site.fault = undefined;
 			const nothing = () => {
+				globalThis.begun = 0;
 				globalThis.Worker = class {
+					constructor() {
+						begun++;
+					}
 					postMessage() {}
 					terminate() {}
 				};
 			};
 			const still = await opens(await t.profile({ scripts: [clock, nothing] }), site, "Lost");
 			await says(still, "open");
-			await still.evaluate(() => void late.splice(0)); // that of the page's own code
 			await still.click("#button");
-			for (const n of [2, 1]) {
-				await until(still, "the next limit of 20 seconds", (n) => late.length == n, n);
+			// Safari can have a damaged copy of the program from before, and then the page asks for it
+			// twice. So this doesn't count the limits, but the workers.
+			for (const n of [1, 2]) {
+				await until(still, "worker " + n, (n) => begun == n, n);
 				await still.evaluate(() => late.splice(0).forEach((f) => f()));
 			}
 			await says(still, "result slow no 0 the browser didn't start the job");
