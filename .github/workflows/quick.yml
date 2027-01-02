@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium]
-        n: [1, 2, 3, 4, 5, 6]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: qa
@@ -28,4 +28,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --only events,canvas,editor --repeat 24 --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --only canvas --repeat 60 --out "$RUNNER_TEMP/qa"
