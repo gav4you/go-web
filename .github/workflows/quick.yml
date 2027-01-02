@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, browser: safari, only: "jobs --repeat 4" }
-          - { os: ubuntu-latest, browser: chromium, only: "jobs" }
-          - { os: ubuntu-latest, browser: firefox, only: "jobs" }
-          - { os: ubuntu-latest, browser: webkit, only: "jobs" }
+          - { os: macos-15-intel, browser: safari, only: "same-random" }
+          - { os: macos-15-intel, browser: safari, only: "same-json,same-packages,same-times,same-pa" }
+          - { os: macos-15-intel, browser: safari, only: "trace,stops,time,look,keyboard,captions,transcript,rtl,scene" }
+          - { os: macos-15-intel, browser: safari, only: "same-a,same-b,same-c,same-d,same-e,same-f,same-g,same-h,same-i,same-k,same-l,same-m,same-n,same-o,same-pr,same-q,same-re,same-s,same-tu,same-u,same-v,same-w" }
     defaults:
       run:
         working-directory: qa
