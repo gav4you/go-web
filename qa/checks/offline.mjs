@@ -126,19 +126,7 @@ const looks = (page) =>
 		getComputedStyle(document.body).outlineColor,
 		document.getElementById("logo").naturalWidth,
 		document.getElementById("sprite").getBoundingClientRect().width,
-		await (async () => {
-			const t = performance.now();
-			let why = "none";
-			const got = await document.fonts.load("20px Block").catch((e) => ((why = String(e)), []));
-			if (got.length) return got.length;
-			const at = performance.now() - t;
-			const kept = [];
-			for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) kept.push(r.url);
-			const first = await fetch("/block.ttf").then((r) => r.status, String);
-			await new Promise((done) => setTimeout(done, 3000));
-			const later = (await document.fonts.load("20px Block").catch((e) => String(e))).length;
-			return [why, at, [...document.fonts].map((x) => x.status), kept, first, later, performance.getEntriesByType("resource").map((x) => [x.name, x.startTime, x.duration])];
-		})(),
+		(await document.fonts.load("20px Block").catch(() => [])).length,
 		!!document.documentElement.dataset.offline,
 	]);
 const like = (title, copy, width = 17) => [title, "rgb(1, 2, 3)", width, 9, 1, copy];
