@@ -30,8 +30,8 @@ if (self.document) {
 			address = trustedTypes.createPolicy("goweb-offline", { createScriptURL: (x) => x }).createScriptURL(src);
 		} catch (e) {}
 		// Among several tabs, WebKit doesn't tell each of them of the worker, or that it's activated.
-		// Such a tab still knows who looks after it.
-		const keeper = () => [workers.controller].find((x) => x && own(x) && x.state == "activated");
+		// Such a tab still knows who looks after it, though it says "installing" of that for good.
+		const keeper = () => [workers.controller].find((x) => x && own(x) && x.state != "redundant");
 		// When one with another name has just left, Chrome takes it back and puts this one beside it.
 		const mine = await workers.register(address);
 		// In Firefox, a page can hear of it a moment before it knows the worker.
