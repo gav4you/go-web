@@ -59,7 +59,8 @@ const forgets = (t) => /^(webkit|safari)$/.test(t.world.name);
 const runs = (page) => until(page, "the page's code", () => document.getElementById("goweb")?.dataset.run != undefined);
 /** Opens an address of the website, and comes from another website. */
 const visit = async (page, site, path = "shop/") => {
-	await page.goto(site.away);
+	// Chrome on a slow phone can still be on its way to its own page for an error from before.
+	await page.goto(site.away).catch((e) => (/chrome-error/.test(e.message) ? page.goto(site.away) : Promise.reject(e)));
 	await page.goto(site.url + path);
 };
 /** Does the same, and waits until the worker has kept the page. Returns what it said. */
