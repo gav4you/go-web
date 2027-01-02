@@ -23,7 +23,7 @@ server gives out ordinary HTML, and [README.md](README.md) shows how somebody us
   `claude/go-web-next`, and this file is on it. `main` doesn't have any of it yet.
 - **All Go tests pass** on Linux with Go 1.27.5 and 1.26.5, for the code of this commit. Checked.
 - **Most browser checks have passed, and the rest have a repair.** The last full run that I have read is
-  [the one of 0eecebf](https://github.com/gav4you/go-web/actions/runs/53261823790). What failed there has a repair here, and
+  [the one of ff37a50](https://github.com/gav4you/go-web/actions/runs/53268015451). What failed there has a repair here, and
   [this table](#in-which-browsers-the-checks-passed) says which of these were tried. The push of this version started the next
   full run.
 - **Nothing is released.** There is no tag, and nobody has tried it on a real phone.
@@ -61,17 +61,18 @@ All of this is in pull request 6. `main` has none of it.
 
 ### In which browsers the checks passed
 
-Checked in the logs of GitHub. "Full run" is [the run of 0eecebf](https://github.com/gav4you/go-web/actions/runs/53261823790).
+Checked in the logs of GitHub. "Full run" is [the run of ff37a50](https://github.com/gav4you/go-web/actions/runs/53268015451), and the single
+tries came later, on `claude/go-web-quick`.
 
 | Where | Full run | What failed, and whether its repair was tried |
 |---|---|---|
-| Go on Linux and macOS, and the import into another project | Passed | |
-| Chromium 83, 86 and the newest one, WebKit on Linux, Chrome on Windows | Passed | |
-| Firefox on Linux and Windows, Firefox 79 | Passed | |
-| WebKit and Safari, macOS | Passed | |
-| Android 17, emulated | Passed | |
-| Android 15, emulated | One half passed, and 76 of 77 in the other one | `seen`, where the check took a slow phone's pause between two loads for the end of them. It passed when it ran again alone, and it now waits for the second load |
-| Go on Windows, Edge on Windows | Go itself crashed | See Windows in [Traps](#traps). Both passed in the run before. The larger stack is there since then, and no machine that crashes has tried it |
+| Go on Linux, Windows and macOS, and the import into another project | Passed | |
+| Chromium 83 and 86, Firefox 79, Chrome and Edge on Windows | Passed | |
+| Safari, macOS | Passed | |
+| Android 15 and 17, emulated | Passed | |
+| Firefox, Linux | All but one | `unheard`, where the clock of the check was too fast. 96 times since then, all passed |
+| WebKit, Linux | All but one | `offline-tabs`. It was a mistake in `offline.js`: among several tabs, WebKit doesn't tell each of them of the service worker. 128 times since the repair, all passed; before it, about one in 30 failed |
+| Chromium on Linux, Firefox on Windows, WebKit on macOS | Not begun | Go itself crashed or hung before, see [Traps](#traps). In the run before, all three passed |
 
 ### Checks that ask for less than before
 
@@ -223,7 +224,10 @@ it there.
 - **Go itself can crash or hang when it recovers.** Both faults depend on where the stack of a goroutine is and how large. So the
   workflow and `internal/grid` set `GODEBUG=gcshrinkstackoff=1`, and `room` in `webtest` and `internal/grid/native` makes the stack large first.
   - On some newer processors, Windows needs more room below the stack than Go leaves, and the program ends with `exception dispatched below
-    goroutine stack bottom`. It is an open [issue of Go](https://github.com/golang/go/issues/81238).
+    goroutine stack bottom`. It is an open [issue of Go](https://github.com/golang/go/issues/81238). Of GitHub's computers, the few
+    with an Intel Xeon 6973P-C do that. A goroutine that a page starts itself can't get `room`, so on Windows the workflow changes
+    one number in the Go that it has just installed. On two such computers `internal/grid` failed every time without that, and never with it.
+    Take the step away when the issue is closed.
   - When a function panics, then `defer f()` runs with an `f` that is nil, and the stack moves before somebody recovers, Go 1.27.5 recovers
     for ever, or ends with `bad recovery` or a segmentation fault. This program of a few lines does that every time: a goroutine that calls
     `func() { defer func() { large(); recover() }(); var f func(); defer f(); panic("first") }()` twice, where `large` needs 64 KB of
