@@ -181,9 +181,9 @@ func ask(source, dir string) error {
 	compile := exec.Command("go", append(args, "./"+filepath.ToSlash(source))...)
 	cmd := exec.Command(program)
 	// Page code has the time zones of the installed Go. Without this, Go takes those of the computer.
-	cmd.Env = append(cmd.Environ(), "ZONEINFO="+filepath.Join(build.Default.GOROOT, "lib", "time", "zoneinfo.zip"))
+	cmd.Env = append(cmd.Environ(), "ZONEINFO="+filepath.Join(build.Default.GOROOT, "lib", "time", "zoneinfo.zip"), "GODEBUG=gcshrinkstackoff=1") // see room in package native
 	if filepath.Base(source) == "_turns" {
-		cmd.Env = append(cmd.Env, "GRID_TURNS=1", "GOMAXPROCS=1", "GODEBUG=asyncpreemptoff=1")
+		cmd.Env = append(cmd.Env, "GRID_TURNS=1", "GOMAXPROCS=1", "GODEBUG=gcshrinkstackoff=1,asyncpreemptoff=1")
 	}
 	if name := filepath.Base(source); name == "_numbers" || name == "_library" && runtime.GOOS == "windows" {
 		compile.Env = append(compile.Environ(), "GOOS=js", "GOARCH=wasm")
