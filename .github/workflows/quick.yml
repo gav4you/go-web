@@ -28,4 +28,4 @@ jobs:
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - run: node run.mjs --browser ${{ matrix.browser }} --repeat 1 --random new:20 --out "$RUNNER_TEMP/qa"
+      - run: node run.mjs --browser ${{ matrix.browser }} --only offline-tabs,offline-rules,offline-o --repeat 16 --out "$RUNNER_TEMP/qa"
