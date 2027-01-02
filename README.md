@@ -166,7 +166,8 @@ func Open(s *home.State, b *web.Browser, start web.Start) {
 
 `Open` is in the same package and arrives with the page. `search` is another package, so its code
 arrives with the first letter that someone types. Nobody has to write that down: the platform works
-out what can wait, and lets it wait only if the page starts the same way and gets smaller.
+out what can wait, and lets it wait only if the page starts the same way and gets smaller. So each
+function in this variable needs a name: `goweb build` refuses `Open: func(…) {…}`.
 
 A function gets the state of the page and the event, and asks the browser for what should happen.
 Because it is ordinary Go, `go test` can run the whole page without a browser. Package

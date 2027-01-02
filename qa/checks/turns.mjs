@@ -167,9 +167,10 @@ export default [
 			for (const [i, [what, [, ...places]]] of Object.entries(crashes).entries()) {
 				const found = [...lines[i].matchAll(/^    at (\S+ \(\S+\/waits\.go:\d+\))$/gm)].map(([, place]) => place);
 				// Calls without an end stop anywhere in the last one, or in a function of the browser.
-				// Chrome 124 on a phone names several such places, so only the calls count.
-				if (what == "deep") found.splice(0, found.length, ...found.slice(1).filter((place) => at("deep").test(place)));
-				for (const [k, name] of places.entries()) match(found[k] ?? "", at(name), `line ${k + 1} of ${what}`);
+				if (what == "deep") found.shift();
+				// Chrome 124 on a phone only says in which function these calls are.
+				const old = what == "deep" && parseInt(t.world.browser.version()) < 130 && t.world.browser.phone;
+				for (const [k, name] of places.entries()) match(found[k] ?? "", old ? /^waits\.deep \(/ : at(name), `line ${k + 1} of ${what}: ${lines[i].slice(0, 500)}`);
 			}
 		},
 	},

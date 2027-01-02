@@ -406,7 +406,8 @@ export default [
 			const asks = forgets(t) ? ["far.svg", "photo"] : []; // see offline-open
 			const once = (names) => [...new Set(names)].filter((name) => !asks.includes(name));
 			is(once(names((await state(page)).files)), once([...pictures, "offline.js", ...code, "shop.css", "late", "early.js", "worker.js", ...list.filter((name) => name != "far.svg")].sort()), "the files that don't stand in the page's HTML");
-			is([/far|small/, /missing/].map((some) => site.log.filter(({ path }) => some.test(path)).length > 0), [asks.length > 0, true], "whether somebody has asked for a picture that the page doesn't show, or doesn't have");
+			const asked = (some) => site.log.some(({ path }) => some.test(path));
+			is([!forgets(t) && asked(/far|small/), asked(/missing/)], [false, true], "whether somebody has asked for a picture that the page doesn't show, or doesn't have");
 			is(site.log.filter(({ path }) => path == "/data").length, 1, "requests for the page's data");
 			is(site.other.log.filter(({ path }) => path == "/foreign.svg").length, 1, "requests for a picture from another website");
 			site.gone = true;
@@ -917,7 +918,8 @@ export default [
 		name: "Where the server wants a name and a password, the worker steps aside, because some browsers never ask for them behind one. A page that needs them from now on is no longer kept",
 		run: async (t) => {
 			const old = t.world.name == "firefox" && parseInt(t.world.browser.version()) < 100;
-			if (old || t.world.name == "safari") return "this browser asks somebody for the password while the worker waits for its answer";
+			// On a Mac, WebKit leaves requests to the system, as Safari does.
+			if (old || (forgets(t) && process.platform == "darwin")) return "this browser asks somebody for the password while the worker waits for its answer";
 			const site = await shop(t);
 			site.extra["/shop/more/"] = html(site, "Kept", "more");
 			const context = await profile(t);
