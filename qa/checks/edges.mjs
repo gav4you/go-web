@@ -345,6 +345,7 @@ export default [
 				}
 				// Safari's driver waits until a page has loaded, and WebKit never says so here. That's
 				// why another page opens this one.
+				t.step = "another window, for " + what;
 				const site = await t.site("conform", { base: "/" });
 				serve(site);
 				const context = await t.profile({ scripts: [`if (location.pathname == "/parts/Link/") ${does(act)}`] });
@@ -365,6 +366,7 @@ export default [
 			// lets no code come any more by then.
 			const did = (name) => links.log.some(({ path }) => path == "/did-" + name);
 			links.fault = ({ path }) => (path.endsWith("/Elements/") ? { wait: Promise.race([eventually("the page's code", () => did("open")).then(() => sleep(300)), sleep(3000)]) } : {});
+			t.step = "a link to another page";
 			await away.goto(links.url + "parts/Link/");
 			await until(away, "following the link", () => location.pathname == "/parts/Elements/" && out.textContent == '"fetch"');
 			ok(!did("more"), "page code answered a link that the browser had followed");

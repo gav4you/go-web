@@ -165,6 +165,7 @@ export const compare = async (t, pages) => {
 		};
 		site.extra[`/parts/${name}/reply.json`] = "hello";
 		if (stored) await (await open("Elements")).evaluate(([key, stored]) => (localStorage[key] = stored) && undefined, [key, stored]);
+		t.step = "opening the page " + what;
 		const page = await open(name, at);
 		const { deviceScaleFactor: scale } = profile ?? {};
 		if (scale && (await page.evaluate(() => devicePixelRatio)) != scale) throw new NotHere("this browser keeps the pixels of its screen");
