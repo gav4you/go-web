@@ -111,7 +111,7 @@ const takesTurns = (page) => {
 // first result and the first picture of the video. Browsers that are too old for
 // Go Web can run it, too.
 const watch = () => {
-	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [] });
+	const seen = (globalThis.qa = { wasm: [], workers: [], marks: {}, problems: [], video: [], events: [], skips: [], said: [], lines: [], slow: [] });
 	addEventListener("error", (e) => seen.problems.push(String(e.message)));
 	addEventListener("unhandledrejection", (e) => seen.problems.push(String(e.reason)));
 	addEventListener("securitypolicyviolation", (e) => {
@@ -121,8 +121,10 @@ const watch = () => {
 	});
 	const { error, warn, log } = console;
 	console.error = (...args) => (seen.problems.push(args.join(" ")), error.apply(console, args));
-	// Hints about usual mistakes, see hints.js.
-	console.warn = (...args) => (/^goweb: /.test(args[0]) && seen.problems.push(args[0]), warn.apply(console, args));
+	// Hints about usual mistakes, see hints.js. Nobody waits for an emulated phone, which can
+	// take long to open any page.
+	const late = (x) => /Android/.test(navigator.userAgent) && /^goweb: opening this page took/.test(x);
+	console.warn = (...args) => (/^goweb: /.test(args[0]) && seen[late(args[0]) ? "slow" : "problems"].push(args[0]), warn.apply(console, args));
 	console.log = (...args) => (seen.lines.push(args), log.apply(console, args));
 	const count = (object, name, list) => {
 		const real = object?.[name];
@@ -394,8 +396,7 @@ export async function healthy(page) {
 	is(page.problems, [], "problems in the console");
 	ok(!(await shown(page, "goweb-stopped")), "the page stopped");
 	const { wasm, workers, problems } = await page.evaluate(() => globalThis.qa);
-	// Nobody waits for an emulated phone, which can take long for everything.
-	is(page.phone ? problems.filter((x) => !/^goweb: opening this page took/.test(x)) : problems, [], "problems in the page");
+	is(problems, [], "problems in the page");
 	is(wasm, [], "uses of WebAssembly");
 	is(workers, [], "workers");
 }

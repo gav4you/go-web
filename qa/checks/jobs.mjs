@@ -305,7 +305,7 @@ export default [
 			await until(page, "the file with the hints", () => performance.getEntriesByType("resource").some(({ name }) => name.includes("hints")));
 			const hints = async (what, ...want) => {
 				await sleep(200);
-				is(await page.evaluate(() => qa.problems.splice(0).map((x) => x.replace(/[2-9]\d\d+ milli/, "N milli"))), want.map((x) => "goweb: " + x), "hints about " + what);
+				is(await page.evaluate(() => [...qa.slow.splice(0), ...qa.problems.splice(0)].map((x) => x.replace(/[2-9]\d\d+ milli/, "N milli"))), want.map((x) => "goweb: " + x), "hints about " + what);
 			};
 			const busy = (what, why = "") => `${what} took N milliseconds, and nobody can click or type meanwhile. ${why}A Job does long work beside the page, see Work in package web`;
 			// Chrome 85 tells of long tasks, but not of those that are over.
